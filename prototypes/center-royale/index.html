@@ -36,7 +36,8 @@ const Q = new URLSearchParams(location.search);
 const AUTO = Q.has('auto'), FAST = Q.has('fast'), LOWGFX = Q.has('lowgfx');
 const SPEED = Math.max(1, Math.min(8, +Q.get('speed') || 1));
 let rng = Math.random;
-if (Q.get('seed')) { let s = (+Q.get('seed') || 1) >>> 0; rng = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+function setSeed(seed) { let s = (+seed || 1) >>> 0; rng = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+if (Q.get('seed')) setSeed(Q.get('seed'));
 const R = (a = 0, b = 1) => a + (b - a) * rng();
 const pick = a => a[Math.floor(rng() * a.length)];
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -75,7 +76,7 @@ const glc = document.getElementById('gl'), hud = document.getElementById('hud'),
 let W = 0, H = 0, DPR = 1, U = 1;
 const renderer = new THREE.WebGLRenderer({ canvas: glc, antialias: !LOWGFX, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = !LOWGFX;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap; // r186 에서 PCFSoftShadowMap 이 없어져 경고가 났음
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -353,10 +354,10 @@ function cleanupScene() {
   for (const b of G.battles) removeArena(b);
   if (G.zoneMesh) scene.remove(G.zoneMesh);
 }
-function newGame(state = 'play') {
+function newGame(state = 'play', net = null) {
   cleanupScene();
   G = {
-    state, players: [], centers: [], crates: [], battles: [], toasts: [], feed: [], bonds: {}, myBattle: null,
+    state, net, netT: 0, players: [], centers: [], crates: [], battles: [], toasts: [], feed: [], bonds: {}, myBattle: null,
     phase: 0, timeLeft: PHASES[0], t: 0, zone: { x: 0, z: 0, r: ISL + 30, fx: 0, fz: 0, fr: ISL + 30, sx: 0, sz: 0, sr: ISL + 30, k: 1 },
     final: null, result: null, spectate: 0, overtime: 0, snapCam: true, lastTick: 99, tipT: 0, fullToastT: 0, endT: 0, zoneMesh: null, deadShown: false,
   };
@@ -385,6 +386,7 @@ function newGame(state = 'play') {
     p.mesh = makePlayerMesh(p);
     G.players.push(p);
   }
+  if (net) netAssignSlots(net);
   camYaw = Math.atan2(humanP().x, humanP().z);
   // 보급 상자
   for (let i = 0; i < 56; i++) spawnCrate();
@@ -547,11 +549,11 @@ function assignRoles(parts) {
 function recordRoles(r) { r.pet.petN++; r.pet.roles.push('pet'); r.pet.battlesN++; if (r.trainer) { r.trainer.trnN++; r.trainer.roles.push('trainer'); r.trainer.battlesN++; } }
 function startChallenge(ch, c) {
   if (!ch.alive || ch.battle || ch.center || !c.alive || ch.chalCd > 0 || G.timeLeft <= 0) return false;
-  const freeOcc = [...c.occ].filter(q => q.alive && !q.battle);
+  const freeOcc = [...c.occ].filter(q => q.alive && !q.battle && !q.remote); // 다른 사람(온라인)은 아직 내 화면 배틀에 못 끌어옴
   if (!freeOcc.length) return false;
   const d1 = pick(freeOcc), rest = freeOcc.filter(q => q !== d1);
   const d2 = rest.length ? pick(rest) : null;
-  const outs = G.players.filter(q => q !== ch && q.alive && !q.battle && !q.center && dXZ(q, ch) < 26).sort((a, b) => dXZ(a, ch) - dXZ(b, ch));
+  const outs = G.players.filter(q => q !== ch && q.alive && !q.battle && !q.center && !q.remote && dXZ(q, ch) < 26).sort((a, b) => dXZ(a, ch) - dXZ(b, ch));
   const partner = outs[0] || null;
   const A = [ch, partner].filter(Boolean), D = [d1, d2].filter(Boolean);
   const dn = norm(ch.x - c.x, ch.z - c.z);
@@ -868,6 +870,7 @@ function update(dt) {
     if (!p.alive) { p.deadT += dt; continue; }
     p.chalCd -= dt;
     if (p.battle) continue;
+    if (p.remote) { netApply(p, dt); continue; } // 다른 사람: 그 사람 화면이 보낸 위치·센터·생존을 그대로
     let mv = { x: 0, z: 0 };
     if (p.stun > 0) p.stun -= dt;
     else if (p.ai) mv = botMove(p, dt);
@@ -889,6 +892,7 @@ function update(dt) {
   for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) { const a = ps[i], c = ps[j], d = Math.hypot(a.x - c.x, a.z - c.z), m = a.r + c.r; if (d < m && d > 0.001) { const nx = (a.x - c.x) / d, nz = (a.z - c.z) / d, k = (m - d) / 2; a.x += nx * k; a.z += nz * k; c.x -= nx * k; c.z -= nz * k; } }
   for (const b of [...G.battles]) updateBattle(b, dt);
   animateCollapse(dt);
+  if (G.net) netSendState(dt);
   if (G.timeLeft <= 0) {
     // 진행 중인 도전은 끝날 때까지 판정 대기 (최대 20초), 그동안 새 도전은 못 함
     if (G.battles.length && G.overtime < 20) G.overtime += dt;
@@ -899,7 +903,7 @@ function update(dt) {
 function animateCollapse(dt) { for (const c of G.centers) if (!c.alive && c.removeT > 0 && c.removeT < 3) c.removeT += dt; }
 function nearFullCenter(p) {
   if (p.center || p.battle || !p.alive) return null;
-  for (const c of aliveCenters()) if (c.occ.size >= CAP && dXZ(p, c) < CENTER_R + 4.5 && [...c.occ].some(q => !q.battle)) return c;
+  for (const c of aliveCenters()) if (c.occ.size >= CAP && dXZ(p, c) < CENTER_R + 4.5 && [...c.occ].some(q => !q.battle && !q.remote)) return c;
   return null;
 }
 function humanActions(p) {
@@ -908,7 +912,101 @@ function humanActions(p) {
   if (keys.KeyQ) camYaw += 0.04; if (keys.KeyE) camYaw -= 0.04;
 }
 function useHealExplore(p) { if (p.items.heal > 0 && p.hp < 100) { p.items.heal--; p.hp = Math.min(100, p.hp + 35); SFX.pick(); toast('회복 젤리 +35', '#2b8a3e', 1.2); } }
-function startGame() { newGame('play'); }
+function startGame() {
+  // 온라인: 방장이면 서버에 시작 요청 (모두 같은 시드로 시작), 아니면 기다림. 연결 안 됐으면 혼자(봇과)
+  if (NET.url && NET.status === 'room') { if (netIsHost()) netSend({ t: 'start' }); else toast('방장이 시작하면 같이 들어가요', '#1c7ed6', 1.6); return; }
+  newGame('play');
+}
+
+// ---------------------------------------------------------------- 온라인 (1단계: 방·대기실·같은 섬·위치 공유)
+// ?online (server/server.js 가 내려준 페이지) 또는 ?server=ws://주소:8787 · ?room=이름 · ?name=닉네임
+// 서버가 없거나 연결이 끊기면 그대로 혼자(봇과) 플레이. 판정(정원·탈락·배틀)은 아직 각자 화면에서 → 로드맵 2단계
+const NET_URL = Q.get('server') || (Q.has('online') && /^https?:$/.test(location.protocol) ? (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host : null);
+const NET = { url: NET_URL, ws: null, status: NET_URL ? 'connecting' : 'off', id: 0, lobby: null, ping: 0, pingT: 0, room: (Q.get('room') || 'main').slice(0, 20), name: (Q.get('name') || '손님' + (1 + Math.floor(Math.random() * 99))).slice(0, 8) };
+function netSend(m) { if (NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify(m)); }
+const netIsHost = () => !!(NET.lobby && NET.lobby.host === NET.id);
+function netConnect() {
+  if (!NET.url) return;
+  let ws; try { ws = new WebSocket(NET.url); } catch (e) { NET.status = 'fail'; return; }
+  NET.ws = ws; NET.status = 'connecting';
+  ws.onopen = () => { NET.status = 'open'; netSend({ t: 'hello', name: NET.name, room: NET.room }); };
+  ws.onerror = () => { if (NET.status === 'connecting') NET.status = 'fail'; };
+  ws.onclose = () => {
+    NET.status = NET.status === 'connecting' || NET.status === 'fail' ? 'fail' : NET.status === 'full' ? 'full' : 'closed'; NET.ws = null;
+    if (G && G.net) { for (const p of G.players) if (p.remote) p.remote = false; G.net = null; if (G.state === 'play') toast('서버 연결이 끊겼어요 · 봇과 계속해요', '#e03131', 3); } // 남은 사람은 봇이 이어받음
+  };
+  ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (er) { return; } netOnMessage(m); };
+}
+function netOnMessage(m) {
+  if (m.t === 'welcome') { NET.id = m.id; NET.status = 'room'; }
+  else if (m.t === 'full') { NET.status = 'full'; }
+  else if (m.t === 'lobby') {
+    NET.lobby = m;
+    if (m.state === 'lobby' && G && G.net && G.state !== 'title') newGame('title'); // 방장이 대기실로 돌아감
+  }
+  else if (m.t === 'start') {
+    const me = m.humans.find(h => h.id === NET.id); if (!me) return;
+    setSeed(m.seed); // 모두 같은 시드 → 같은 섬·센터·최종 지점·출발 위치
+    newGame('play', { seed: m.seed, round: m.round, humans: m.humans, mySlot: me.slot });
+    toast(`온라인 시작! 사람 ${m.humans.length}명 + 봇 ${N_PLAYERS - m.humans.length}명`, '#1c7ed6', 2.6);
+  }
+  else if (m.t === 'snap') {
+    if (!G || !G.net) return;
+    const now = performance.now();
+    for (const [slot, x, z, yaw, alive, cause, center, battle] of m.p) {
+      const p = G.players.find(q => q.id === slot); if (!p || !p.remote) continue;
+      (p.netBuf || (p.netBuf = [])).push({ t: now, x, z, yaw, alive, cause, center, battle });
+      if (p.netBuf.length > 20) p.netBuf.shift();
+    }
+  }
+  else if (m.t === 'left') {
+    if (!G || !G.net) return;
+    const p = G.players.find(q => q.id === m.slot);
+    if (p && p.remote) { p.remote = false; p.goal = null; p.think = 0; feed(`${p.name} 나감 · 봇이 이어받아요`, '#ced4da'); }
+  }
+  else if (m.t === 'pong') { NET.ping = Math.round(performance.now() - m.c); }
+}
+// 서버가 정한 자리(slot)대로: 내 자리를 배열 0번(=나)으로, 다른 사람 자리는 remote
+function netAssignSlots(net) {
+  const bySlot = [...G.players];
+  for (const p of bySlot) { p.human = false; p.ai = true; p.remote = false; if (p.id === 0) p.name = '하루'; }
+  for (const h of net.humans) {
+    const p = bySlot[h.slot]; if (!p) continue;
+    p.name = h.name;
+    if (h.slot === net.mySlot) { p.human = true; p.ai = AUTO; }
+    else { p.remote = true; p.netBuf = []; }
+  }
+  const me = bySlot[net.mySlot];
+  G.players = [me, ...bySlot.filter(p => p !== me)];
+}
+const NET_DELAY = 120; // ms, 다른 사람 위치는 이만큼 늦게 보간해서 부드럽게
+function netApply(p, dt) {
+  const buf = p.netBuf; if (!buf || !buf.length) return;
+  const rt = performance.now() - NET_DELAY;
+  while (buf.length > 2 && buf[1].t <= rt) buf.shift();
+  const a = buf[0], b = buf[1] || buf[0], k = b.t > a.t ? clamp((rt - a.t) / (b.t - a.t), 0, 1) : 1;
+  const nx = lerp(a.x, b.x, k), nz = lerp(a.z, b.z, k), d = Math.max(dt, 1e-3);
+  p.vx = clamp((nx - p.x) / d, -12, 12); p.vz = clamp((nz - p.z) / d, -12, 12);
+  p.walk += Math.hypot(nx - p.x, nz - p.z); p.x = nx; p.z = nz;
+  let dy = b.yaw - p.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); p.yaw += dy * Math.min(1, dt * 12);
+  const L = buf[buf.length - 1];
+  // 센터: 그 사람 화면의 판정을 믿음 (내 화면에서 가득 찼으면 봇 하나를 밀어냄)
+  const want = L.center >= 0 ? G.centers[L.center] : null;
+  if (want !== p.center) {
+    if (p.center) { p.center.occ.delete(p); p.center = null; }
+    if (want && want.alive) {
+      if (want.occ.size >= CAP) { const bot = [...want.occ].find(q => !q.human && !q.remote && !q.battle); if (bot) { leaveCenter(bot); const n = norm(bot.x - want.x, bot.z - want.z); bot.x = want.x + n.x * (CENTER_R + 1.5); bot.z = want.z + n.y * (CENTER_R + 1.5); bot.goal = null; bot.think = 0; } }
+      if (want.occ.size < CAP) { want.occ.add(p); p.center = want; }
+    }
+  }
+  if (!L.alive && p.alive) eliminate(p, L.cause || '탈락', G.players.filter(q => q.alive).length);
+}
+function netSendState(dt) {
+  G.netT -= dt; if (G.netT > 0) return; G.netT = 0.1;
+  const me = humanP();
+  netSend({ t: 'st', x: me.x, z: me.z, yaw: me.yaw, alive: me.alive, cause: me.cause, center: me.center ? me.center.id : null, battle: !!me.battle });
+  NET.pingT -= 0.1; if (NET.pingT <= 0) { NET.pingT = 2; netSend({ t: 'ping', c: performance.now() }); }
+}
 
 // ---------------------------------------------------------------- 3D 반영 · 카메라
 const _v = new THREE.Vector3();
@@ -984,7 +1082,15 @@ function syncScene(dt) {
   let tx, tz, dist, hgt;
   if (G.state === 'title') { camYaw += dt * 0.08; tx = 0; tz = 0; dist = 150; hgt = 95; }
   else if (G.myBattle && me.alive) {
-    const b = G.myBattle; tx = b.origin.x; tz = b.origin.z; dist = W < H ? 13.5 : 11; hgt = W < H ? 11 : 8.5;
+    // 두 펫이 다 보이게: 펫 사이 거리에 맞춰 카메라를 당기고 밂 (세로 화면은 가로 폭이 좁아 배틀장이 잘렸음)
+    const b = G.myBattle, pts = [b.teams[0].pet, b.teams[1].pet];
+    if (b.humanRole === 'trainer') pts.push(b.teams[b.mySide].tpos); // 내가 트레이너면 나도 화면 안에
+    const x0 = Math.min(...pts.map(p => p.x)), x1 = Math.max(...pts.map(p => p.x)), y0 = Math.min(...pts.map(p => p.y)), y1 = Math.max(...pts.map(p => p.y));
+    const mid = bW(b, (x0 + x1) / 2, (y0 + y1) / 2);
+    const k = W < H ? 0.81 : 0.77, hTan = Math.tan(camera.fov * Math.PI / 360) * camera.aspect * (W < H ? 1 : 0.6);
+    const need = Math.max(4.5, Math.max(x1 - x0, y1 - y0) / BU / 2 + 2.6);
+    tx = lerp(b.origin.x, mid.x, 0.7); tz = lerp(b.origin.z, mid.z, 0.7);
+    dist = clamp(need / hTan / Math.sqrt(1 + k * k), W < H ? 13.5 : 11, 30); hgt = dist * k;
     if (camYawTarget != null) { let dy = camYawTarget - camYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); camYaw += dy * Math.min(1, dt * 4); }
   } else if (me.alive) {
     tx = me.x; tz = me.z; dist = 10.5; hgt = 5.6;
@@ -1066,7 +1172,7 @@ function drawWorldLabels() {
     if (!p.alive || p.battle) continue;
     const d = Math.hypot(p.x - camera.position.x, p.z - camera.position.z); if (d > 45) continue;
     const s = toScreen(p.x, 2.0, p.z); if (!s.vis) continue;
-    txtO(p.human ? '나' : p.name, s.x, s.y, 12 * U, p.human ? '#d6336c' : '#3a2e2a', '#fff');
+    txtO(p.human ? '나' : p.name, s.x, s.y, 12 * U, p.human ? '#d6336c' : p.remote ? '#1971c2' : '#3a2e2a', '#fff');
     if (p.stun > 0) txtO('기절', s.x, s.y - 14 * U, 11 * U, '#5c7cfa', '#fff');
   }
   for (const b of G.battles) {
@@ -1091,7 +1197,7 @@ function drawMinimap(x, y, s) {
   if (G.zone.k < 1) { const fc = P(G.zone.fx, G.zone.fz); ctx.setLineDash([4, 4]); ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(fc.x, fc.y, G.zone.fr * sc, 0, TAU); ctx.stroke(); ctx.setLineDash([]); }
   for (const c of G.centers) { if (!c.alive) continue; const q = P(c.x, c.z), full = c.occ.size >= CAP; ctx.fillStyle = full ? '#e03131' : '#1c7ed6'; ctx.beginPath(); ctx.arc(q.x, q.y, 6.5 * U, 0, TAU); ctx.fill(); txt(String(c.occ.size), q.x, q.y + 0.5, 9 * U, '#fff', 'center', 900); }
   for (const b of G.battles) { const q = P(b.origin.x, b.origin.z); swords(q.x, q.y, 4 * U); }
-  for (const p of G.players) { if (!p.alive || p.human) continue; const q = P(p.x, p.z); ctx.fillStyle = 'rgba(40,30,30,0.6)'; ctx.beginPath(); ctx.arc(q.x, q.y, 2 * U, 0, TAU); ctx.fill(); }
+  for (const p of G.players) { if (!p.alive || p.human) continue; const q = P(p.x, p.z); ctx.fillStyle = p.remote ? '#1971c2' : 'rgba(40,30,30,0.6)'; ctx.beginPath(); ctx.arc(q.x, q.y, 2 * U, 0, TAU); ctx.fill(); }
   const me = humanP(); if (me.alive) { const q = P(me.x, me.z); ctx.fillStyle = '#ff4d8d'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(q.x, q.y, 4.5 * U, 0, TAU); ctx.fill(); ctx.stroke(); }
   ctx.restore();
 }
@@ -1104,7 +1210,7 @@ function drawPlayHUD() {
   const tw = Math.min(W - 130 * U, 250 * U), th = 50 * U, tx = W / 2 - tw / 2, ty = 10 * U;
   panel(tx, ty, tw, th, 16 * U, urgent ? 'rgba(255,230,230,0.95)' : 'rgba(255,250,243,0.92)');
   txt(G.timeLeft <= 0 ? '마감! 도전 판정 중…' : `${last ? '최종 마감' : '센터 마감'}까지 ${fmtT(G.timeLeft)}`, W / 2, ty + 17 * U, 16 * U, urgent ? '#e03131' : '#3a2e2a', 'center', 900);
-  txt(`생존 ${aliveN}/${N_PLAYERS} · 센터 ${cs.length}개 (자리 ${cs.length * CAP})`, W / 2, ty + 36 * U, 11 * U, '#7a6a60', 'center', 800);
+  txt(`생존 ${aliveN}/${N_PLAYERS} · 센터 ${cs.length}개 (자리 ${cs.length * CAP})` + (G.net ? ` · 핑 ${NET.ping}ms` : ''), W / 2, ty + 36 * U, 11 * U, '#7a6a60', 'center', 800);
   // 오른쪽: 미니맵
   const ms = 100 * U; drawMinimap(W - ms - 12 * U, 72 * U, ms);
   // 왼쪽: 내 상태
@@ -1151,7 +1257,8 @@ function drawDeadHUD() {
   txt(`원인: ${me.cause} · 펫 ${me.petN}번 · 트레이너 ${me.trnN}번`, W / 2, py + 52 * U, 12 * U, '#7a6a60', 'center', 800);
   const bw = (pw - 36 * U) / 2;
   button('spec', px + 12 * U, py + 72 * U, bw, 60 * U, '다른 사람 보기', () => { G.spectate++; }, { color: '#e7f5ff', size: 15 * U });
-  button('again', px + 24 * U + bw, py + 72 * U, bw, 60 * U, '다시 하기', () => startGame(), { color: '#ff8fab', textCol: '#fff', size: 17 * U });
+  const wait = NET.status === 'room' && !netIsHost();
+  button('again', px + 24 * U + bw, py + 72 * U, bw, 60 * U, wait ? '방장 대기' : '다시 하기', () => startGame(), { color: '#ff8fab', textCol: '#fff', size: 17 * U, disabled: wait });
 }
 
 // ---------------------------------------------------------------- HUD: 배틀
@@ -1243,7 +1350,8 @@ function drawBattleControls(b, my) {
 // ---------------------------------------------------------------- HUD: 타이틀 · 결과
 function drawTitle() {
   ctx.fillStyle = 'rgba(20,40,70,0.25)'; ctx.fillRect(0, 0, W, H);
-  const pw = Math.min(W - 24 * U, 430 * U), ph = 470 * U, px = (W - pw) / 2, py = Math.max(12 * U, (H - ph) / 2);
+  const netH = NET.url ? 58 * U : 0;
+  const pw = Math.min(W - 24 * U, 430 * U), ph = 470 * U + netH, px = (W - pw) / 2, py = Math.max(12 * U, (H - ph) / 2);
   panel(px, py, pw, ph, 26 * U);
   txtO('누가 펫이야?', W / 2, py + 42 * U, 32 * U, '#d6336c', '#fff');
   txt('센터 로얄 · 3D 프로토타입', W / 2, py + 74 * U, 15 * U, '#1c7ed6', 'center', 900);
@@ -1257,8 +1365,22 @@ function drawTitle() {
     ['마지막 센터에 남은 4명이 우승', ''],
   ];
   lines.forEach(([a, b2], i) => { const y = py + 108 * U + i * 36 * U; ctx.fillStyle = '#e7f5ff'; ctx.beginPath(); ctx.arc(px + 30 * U, y + 4 * U, 10 * U, 0, TAU); ctx.fill(); txt(String(i + 1), px + 30 * U, y + 5 * U, 12 * U, '#1c7ed6', 'center', 900); txt(a, px + 48 * U, y + (b2 ? -1 : 5) * U, 13 * U, '#3a2e2a', 'left', 900); if (b2) txt(b2, px + 48 * U, y + 13 * U, 11 * U, '#8a7060', 'left', 700); });
-  button('start', px + 30 * U, py + ph - 96 * U, pw - 60 * U, 56 * U, '시작하기', () => startGame(), { color: '#ff8fab', textCol: '#fff', size: 22 * U });
+  if (NET.url) drawLobby(px + 18 * U, py + ph - 100 * U - netH, pw - 36 * U, netH - 6 * U);
+  const online = NET.url && NET.status === 'room', host = netIsHost(), nH = NET.lobby ? NET.lobby.players.length : 1;
+  const label = !online ? (NET.url ? '혼자 하기 (봇과)' : '시작하기') : host ? `같이 시작 · 사람 ${nH} + 봇 ${N_PLAYERS - nH}` : '방장이 시작하길 기다려요';
+  button('start', px + 30 * U, py + ph - 96 * U, pw - 60 * U, 56 * U, label, () => startGame(), { color: online && !host ? '#d0ebff' : '#ff8fab', textCol: online && !host ? '#1c7ed6' : '#fff', size: (online ? 17 : 22) * U, disabled: online && !host });
   txt('PC: WASD 이동 · 마우스 끌기/Q·E 시점 · F 도전 · H 회복 · 배틀 J/K/L · Z/X/C · 1~4', W / 2, py + ph - 26 * U, 10 * U, '#9a8a80', 'center', 700);
+}
+function drawLobby(x, y, w, h) {
+  ctx.fillStyle = '#e7f5ff'; rr(x, y, w, h, 12 * U); ctx.fill();
+  const st = { connecting: '서버에 연결 중…', open: '서버에 연결 중…', fail: '서버에 연결하지 못했어요 · 혼자 할 수 있어요', full: '방이 가득 찼어요 (16명) · 혼자 할 수 있어요', closed: '서버 연결이 끊겼어요 · 혼자 할 수 있어요' }[NET.status];
+  if (NET.status !== 'room' || !NET.lobby) { txt(st || '온라인', x + w / 2, y + h / 2, 12 * U, NET.status === 'connecting' || NET.status === 'open' ? '#1c7ed6' : '#e03131', 'center', 900); return; }
+  const L = NET.lobby;
+  txt(`온라인 방 「${L.room}」 · 사람 ${L.players.length}/${L.max}` + (L.state === 'play' ? ' · 판 진행 중 (다음 판부터)' : ''), x + 10 * U, y + 14 * U, 12 * U, '#1c7ed6', 'left', 900);
+  ctx.save(); ctx.beginPath(); ctx.rect(x + 6 * U, y, w - 12 * U, h); ctx.clip();
+  const names = L.players.map(p => (p.id === L.host ? '★' : '') + p.name + (p.id === NET.id ? '(나)' : '')).join(' · ');
+  txt(names, x + 10 * U, y + 34 * U, 11 * U, '#3a2e2a', 'left', 800);
+  ctx.restore();
 }
 function drawEnd() {
   const r = G.result, me = humanP();
@@ -1278,7 +1400,8 @@ function drawEnd() {
   });
   const rec = G.rec;
   if (rec) txt(`지금까지 ${rec.plays}판 · 우승 ${rec.wins || 0}번 · 최고 ${rec.best}위`, W / 2, py + ph - 82 * U, 11 * U, '#9a8a80', 'center', 700);
-  button('again2', px + 30 * U, py + ph - 68 * U, pw - 60 * U, 52 * U, '한 판 더', () => startGame(), { color: '#ff8fab', textCol: '#fff', size: 20 * U, disabled: G.endT < 0.8 });
+  const wait = NET.status === 'room' && !netIsHost();
+  button('again2', px + 30 * U, py + ph - 68 * U, pw - 60 * U, 52 * U, wait ? '방장이 다시 시작하길 기다려요' : '한 판 더', () => startGame(), { color: '#ff8fab', textCol: '#fff', size: (wait ? 15 : 20) * U, disabled: G.endT < 0.8 || wait });
 }
 
 // ---------------------------------------------------------------- 메인 루프
@@ -1302,9 +1425,10 @@ function frame(now) {
   } catch (e) { console.error(e); window.__err = String(e && e.stack || e); }
   requestAnimationFrame(frame);
 }
-newGame(AUTO ? 'play' : 'title');
+newGame(AUTO && !NET.url ? 'play' : 'title');
+netConnect();
 window.__dbg = {
-  get G() { return G; },
+  get G() { return G; }, NET,
   step: (n = 1, dt = 1 / 60) => { for (let i = 0; i < n; i++) { update(dt); pressed.clear(); } syncScene(dt); renderer.render(scene, camera); drawHUD(); },
   startGame,
   challenge: () => { const me = humanP(); const c = aliveCenters().filter(c => c.occ.size > 0).sort((a, b) => b.occ.size - a.occ.size)[0]; if (!c || !me.alive) return false; if (me.center) leaveCenter(me); const n = norm(me.x - c.x, me.z - c.z); me.x = c.x + n.x * (CENTER_R + 2); me.z = c.z + n.y * (CENTER_R + 2); me.chalCd = 0; return startChallenge(me, c); },
