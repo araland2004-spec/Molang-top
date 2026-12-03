@@ -242,6 +242,8 @@ func quest_intro(i: int) -> void:
 		"endless":
 			say(["이번엔 무한 모드예요!", "양쪽 반원이 다 눌리기 전까지 계속 점수를 쌓아요.",
 				"무한 모드 이번 주 최고 점수로 「주간 리그」 순위가 정해져요."], func(): main._go_game("endless"))
+		"box":
+			say(["퀘스트: %s!" % q["t"], "상자를 열면 새 몰랑이 친구가 섬에 놀러 와요."], func(): main._open_shop())
 		"daily":
 			say(["오늘의 판은 하루에 딱 한 번!", "모두 같은 순서로 몰랑이가 나와서, 실력으로 겨뤄요.", "날마다 규칙이 바뀌어요. 랭킹에서 오늘 순위를 볼 수 있어요."], func(): main.open_daily_or_rank())
 		"dex":
