@@ -414,8 +414,10 @@ func open_dex(tab := "") -> void:
 		if got:
 			var tt := t
 			var ee: Dictionary = e
+			# 왼쪽 버튼을 뗄 때만 (폰 터치도 왼쪽 클릭으로 같이 들어와요). 터치까지 받으면 한 번 눌러도 두 번 열리고,
+			# 아무 버튼이나 받으면 PC 웹에서 휠을 굴리거나 오른쪽 클릭만 해도 상세가 열렸어요.
 			dc.gui_input.connect(func(ev: InputEvent):
-				if (ev is InputEventMouseButton or ev is InputEventScreenTouch) and not ev.pressed:
+				if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
 					open_dex_detail(tt, ee))
 		cell.add_child(dc)
 		var sub := ("%d번%s" % [int(e["n"]), (" · ✦%d" % int(e["s"])) if int(e.get("s", 0)) > 0 else ""]) if got else ("젤리 +%d" % Save.dex_reward(t) if Save.dex_reward(t) > 0 else "???")
