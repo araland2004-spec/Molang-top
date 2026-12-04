@@ -1003,10 +1003,7 @@ func _build_hud() -> void:
 	# 오늘의 판 띠
 	daily_btn = Button.new()
 	daily_btn.focus_mode = Control.FOCUS_NONE
-	var dst := Mol.cream_btn(30)
-	dst.content_margin_left = 24
-	for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
-		daily_btn.add_theme_stylebox_override(k, dst)
+	Mol.skin(daily_btn, "cream")
 	daily_btn.custom_minimum_size.y = 104
 	Mol.press(daily_btn, "primary")
 	daily_btn.pressed.connect(open_daily_or_rank)
@@ -1031,11 +1028,23 @@ func _build_hud() -> void:
 	daily_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	daily_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dv.add_child(daily_sub)
+	var dmol := TextureRect.new()
+	dmol.texture = Mol.art_up("res://assets/ui/pack/chr_pink_alt.png", 2.0)
+	dmol.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	dmol.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	dmol.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	dmol.offset_left = -112
+	dmol.offset_right = -12
+	dmol.offset_top = -50
+	dmol.offset_bottom = 46
+	dmol.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	daily_btn.add_child(dmol)
+	dv.offset_right = -120
 	# 스테이지 · 무한 모드
 	var crow := HBoxContainer.new()
 	crow.add_theme_constant_override("separation", 12)
 	bot.add_child(crow)
-	var sc_btn := _play_card(day, Mol.ORANGE_TEXT, Mol.ORANGE, "STAGE", "%d" % (cur + 1), "", "")
+	var sc_btn := _play_card(day, Mol.ORANGE_TEXT, Mol.ORANGE, "STAGE", "스테이지 %d" % (cur + 1), "눌러서 이어 하기", "▶ 플레이")
 	sc_btn.pressed.connect(func(): open_stage_popup(cur, ""))
 	crow.add_child(sc_btn)
 	var run: Dictionary = Save.d.get("run", {})
@@ -1048,6 +1057,7 @@ func _build_hud() -> void:
 	var mrow := HBoxContainer.new()
 	mrow.add_theme_constant_override("separation", 18)
 	mrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mrow.visible = false
 	bot.add_child(mrow)
 	for k in 3:
 		if k == 1:
@@ -1144,7 +1154,11 @@ func _px_btn(text: String, bg := C_CREAM, size := 26) -> Button:
 	var ds := st0.duplicate() as StyleBoxFlat
 	ds.bg_color.a *= 0.45
 	b.add_theme_stylebox_override("disabled", ds)
-	b.custom_minimum_size.y = maxf(b.custom_minimum_size.y, 76)
+	if bg == C_YELLOW:
+		Mol.skin(b, "gold")
+	elif bg == C_CREAM:
+		Mol.skin(b, "cream")
+	b.custom_minimum_size.y = maxf(b.custom_minimum_size.y, 80)
 	hud_blocks.append(b)
 	return b
 
@@ -1176,10 +1190,7 @@ func _comma(n: int) -> String:
 func _play_card(day: bool, col: Color, bg: Color, cap: String, title: String, line1: String, line2: String) -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
-	var st := Mol.primary_solid(30) if cap == "STAGE" else Mol.mint_btn(30)
-	st.bg_color = bg
-	for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
-		b.add_theme_stylebox_override(k, st)
+	Mol.skin(b, "gold" if cap == "STAGE" else "mint", Vector2(20, 14))
 	b.custom_minimum_size.y = 150
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	Mol.press(b, "primary")

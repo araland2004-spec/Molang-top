@@ -477,16 +477,88 @@ func _week_view(v: VBoxContainer) -> void:
 	var mr: int = L.my_rank()
 	v.add_child(_wrap("무한 모드 이번 주 최고 점수로 겨뤄요 · 내 기록 %s%s\n%s" % [GameCore.score_text(L.my_best()), (" · %d등" % mr) if (mr > 0 and L.my_best() > 0) else "",
 		("위 %d명 승급" % z.x if z.x > 0 else "맨 위 리그") + (" · 아래 %d명 강등" % z.y if z.y > 0 else "")], 19))
-	var list := _scroll(v, 640)
+	if rows.size() >= 3:
+		v.add_child(_podium(rows))
+	var list := _scroll(v, 380 if rows.size() >= 3 else 640)
 	for i in rows.size():
+		if i < 3 and rows.size() >= 3:
+			continue
 		var r: Dictionary = rows[i]
 		var zone := "up" if i < z.x else ("down" if (z.y > 0 and i >= rows.size() - z.y) else "")
 		list.add_child(_rank_row(i + 1, str(r["name"]), int(r["score"]), bool(r["me"]), zone))
+	v.add_child(_best_footer(L.my_best()))
 	var go: Button = main._px_btn("무한 모드로 기록 올리기", main.C_YELLOW, 24)
 	go.pressed.connect(func():
 		close_sheet()
 		main._go_game("endless"))
 	v.add_child(go)
+
+
+## 시안 랭킹: 1~3등 시상대 (가운데 1등이 제일 높게)
+func _podium(rows: Array) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	var cols := [Color("#DCE3EA"), Color("#FFD36A"), Color("#EDB48C")]
+	var unders := [Color("#9FAAB6"), Color("#D9A23A"), Color("#B97A52")]
+	var heights := [128, 156, 112]
+	var avs := ["t:4", "t:6", "t:3"]
+	for k in 3:
+		var idx: int = [1, 0, 2][k]
+		var r: Dictionary = rows[idx]
+		var col := VBoxContainer.new()
+		col.alignment = BoxContainer.ALIGNMENT_END
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 0)
+		var ic := MolIcon.new()
+		var s := 104 if idx == 0 else 84
+		ic.custom_minimum_size = Vector2(s, s)
+		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		ic.show_num = false
+		var av := str(r.get("avatar", ""))
+		if bool(r.get("me", false)):
+			av = Save.avatar()
+		ic.set_who(av if av != "" else avs[k])
+		col.add_child(ic)
+		var ped := PanelContainer.new()
+		var st := Mol.bevel(Mol.sb(cols[k], Color(0, 0, 0, 0), 22, Vector2(8, 8)), unders[k], Color(1, 1, 1, 0.8))
+		ped.add_theme_stylebox_override("panel", st)
+		ped.custom_minimum_size.y = heights[k]
+		col.add_child(ped)
+		var pv := VBoxContainer.new()
+		pv.alignment = BoxContainer.ALIGNMENT_CENTER
+		pv.add_theme_constant_override("separation", 0)
+		ped.add_child(pv)
+		var md := TextureRect.new()
+		md.texture = Mol.art("medal_%d" % (idx + 1), 64)
+		md.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		pv.add_child(md)
+		var nm := Mol.lbl(str(r["name"]) + (" (나)" if bool(r.get("me", false)) else ""), 21, Mol.CREAM_TEXT, "b")
+		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		nm.clip_text = true
+		nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		pv.add_child(nm)
+		var sc := Mol.lbl(GameCore.score_text(int(r["score"])) if int(r["score"]) > 0 else "-", 20, Color(Mol.CREAM_TEXT, 0.8), "num")
+		sc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pv.add_child(sc)
+		h.add_child(col)
+	return h
+
+
+## 시안 랭킹 아래: 내 최고 기록 · 이번 주 최고 기록
+func _best_footer(week_best: int) -> Control:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Mol.cream_btn(22))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 16)
+	p.add_child(h)
+	for it in [["내 최고 기록", int(Save.d.get("best", 0))], ["이번 주 최고", week_best]]:
+		var c := VBoxContainer.new()
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.add_theme_constant_override("separation", 0)
+		c.add_child(Mol.lbl(str(it[0]), 18, Color(Mol.CREAM_TEXT, 0.7), "m"))
+		c.add_child(Mol.lbl(GameCore.score_text(int(it[1])) if int(it[1]) > 0 else "-", 28, Mol.CREAM_TEXT, "num"))
+		h.add_child(c)
+	return p
 
 
 func _daily_view(v: VBoxContainer) -> void:

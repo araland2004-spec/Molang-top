@@ -157,6 +157,46 @@ static func bevel(s: StyleBoxFlat, under: Color, hi := Color(1, 1, 1, 0.7)) -> S
 	return s
 
 
+## 리소스 팩 버튼 배경 (assets/ui/pack/btn_*.png) — 가장자리 곡선은 그대로, 가운데만 늘어나요
+static var _tx := {}
+static func tex(kind: String, pad := Vector2(30, 16)) -> StyleBoxTexture:
+	if not _tx.has(kind):
+		_tx[kind] = load("res://assets/ui/pack/btn_%s.png" % kind)
+	var t: Texture2D = _tx[kind]
+	var s := StyleBoxTexture.new()
+	s.texture = t
+	var h := float(t.get_height())
+	s.texture_margin_left = h * 0.45
+	s.texture_margin_right = h * 0.45
+	s.texture_margin_top = h * 0.34
+	s.texture_margin_bottom = h * 0.34
+	s.content_margin_left = pad.x
+	s.content_margin_right = pad.x
+	s.content_margin_top = pad.y
+	s.content_margin_bottom = pad.y + 4
+	return s
+
+
+static func tex_pressed(kind: String, pad := Vector2(30, 16)) -> StyleBoxTexture:
+	if kind == "gold":
+		var g := tex("gold_pressed", pad)
+		return g
+	var s := tex(kind, pad)
+	s.modulate_color = Color(0.9, 0.9, 0.9)
+	return s
+
+
+## 버튼 하나에 리소스 팩 배경 입히기 (평소·눌림·꺼짐)
+static func skin(b: BaseButton, kind: String, pad := Vector2(30, 16)) -> void:
+	var st := tex(kind, pad)
+	for k in ["normal", "hover", "focus"]:
+		b.add_theme_stylebox_override(k, st)
+	var pr := tex_pressed(kind, pad)
+	b.add_theme_stylebox_override("pressed", pr)
+	b.add_theme_stylebox_override("hover_pressed", pr)
+	b.add_theme_stylebox_override("disabled", tex("disabled", pad))
+
+
 static func cream_btn(radius := 28) -> StyleBoxFlat:
 	return bevel(sb(CREAM, Color(0, 0, 0, 0), radius, Vector2(28, 20)), CREAM_UNDER, Color.WHITE)
 
@@ -244,6 +284,10 @@ static func btn(text: String, kind := "sec", size := 28, day := false) -> Button
 	ds.bg_color.a *= 0.5
 	b.add_theme_stylebox_override("disabled", ds)
 	b.custom_minimum_size.y = 88
+	match kind:
+		"primary": skin(b, "gold")
+		"glow": skin(b, "mint")
+		"sec": skin(b, "cream")
 	press(b, "primary" if kind in ["primary", "glow"] else "soft")
 	return b
 
@@ -356,6 +400,16 @@ static func art(name: String, px := 0) -> Texture2D:
 	return ImageTexture.create_from_image(img)
 
 
+## 작은 리소스를 k배 키워서 (LANCZOS) — 확대 흐림을 줄여요
+static func art_up(path: String, k := 2.0) -> Texture2D:
+	var t: Texture2D = load(path)
+	if t == null:
+		return null
+	var img := t.get_image()
+	img.resize(int(img.get_width() * k), int(img.get_height() * k), Image.INTERPOLATE_LANCZOS)
+	return ImageTexture.create_from_image(img)
+
+
 static func icon(name: String, day := false) -> Texture2D:
 	return load("res://assets/ui/icons_%s/ic_%s.png" % ["day" if day else "night", name])
 
@@ -371,7 +425,8 @@ static func icon_btn(ic: String, text: String, day := false, h := 132) -> Button
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(v)
 	var t := TextureRect.new()
-	t.texture = icon(ic, true)
+	var nav := "res://assets/ui/pack/nav_%s.png" % ic
+	t.texture = load(nav) if ResourceLoader.exists(nav) else icon(ic, true)
 	t.custom_minimum_size = Vector2(48, 48)
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
