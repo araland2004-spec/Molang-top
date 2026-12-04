@@ -321,6 +321,17 @@ static func _tok(pitch := 1.0) -> void:
 	_tok_player.play()
 
 
+## 시안에서 뽑은 컬러 리소스 (assets/ui/art). px: 화면에 보일 크기
+static func art(name: String, px := 0) -> Texture2D:
+	var t: Texture2D = load("res://assets/ui/art/%s.png" % name)
+	if px <= 0 or t == null:
+		return t
+	var img := t.get_image()
+	var k := float(px) / maxf(img.get_width(), img.get_height())
+	img.resize(maxi(1, int(img.get_width() * k)), maxi(1, int(img.get_height() * k)), Image.INTERPOLATE_LANCZOS)
+	return ImageTexture.create_from_image(img)
+
+
 static func icon(name: String, day := false) -> Texture2D:
 	return load("res://assets/ui/icons_%s/ic_%s.png" % ["day" if day else "night", name])
 

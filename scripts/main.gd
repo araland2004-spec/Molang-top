@@ -952,13 +952,27 @@ func _build_hud() -> void:
 		c.expand_icon = false
 		c.add_theme_constant_override("icon_max_width", 34)
 
+	# 타이틀 로고 (시안 리소스)
+	var logo := TextureRect.new()
+	logo.texture = load("res://assets/ui/art/logo.png")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	logo.offset_left = -130
+	logo.offset_right = 130
+	logo.offset_top = 286
+	logo.offset_bottom = 286 + 196
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui_root.add_child(logo)
+	hud_groups.append(logo)
+
 	# 처음 온 사람: 섬 위 안내
 	empty_hint = Mol.lbl("게임에서 새 숫자를 만들면\n몰랑이 친구들이 놀러 와요", 24, txt, "m")
 	empty_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	empty_hint.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	empty_hint.offset_left = -300
 	empty_hint.offset_right = 300
-	empty_hint.offset_top = 300
+	empty_hint.offset_top = 560
 	empty_hint.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
 	empty_hint.add_theme_constant_override("shadow_outline_size", 6)
 	empty_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1189,38 +1203,12 @@ func _play_card(day: bool, col: Color, bg: Color, cap: String, title: String, li
 func gem_icon() -> Texture2D:
 	if _gem_tex:
 		return _gem_tex
-	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
-	for y in 16:
-		for x in 16:
-			var d := absf(x - 7.5) / 7.5 + absf(y - 8.0) / 7.0
-			if d <= 1.0:
-				var c := Color("#7ED6FF")
-				if y < 8 and x < 8:
-					c = Color("#c9f0ff")
-				elif y >= 9:
-					c = Color("#4aa8e0")
-				img.set_pixel(x, y, c)
-	var t := ImageTexture.create_from_image(img)
-	t.set_size_override(Vector2i(32, 32))
-	_gem_tex = t
-	return t
+	_gem_tex = Mol.art("cur_gem", 36)
+	return _gem_tex
 
 
-func _jelly_icon() -> ImageTexture:
-	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
-	for y in 16:
-		for x in 16:
-			var inside := x >= 1 and x <= 14 and y >= 3 and y <= 13 and not ((x <= 2 or x >= 13) and (y <= 4 or y >= 12))
-			if inside:
-				var c := Color("#FF9DBB")
-				if y <= 5 and x >= 3 and x <= 8:
-					c = Color("#ffd2df")
-				elif y >= 11:
-					c = Color("#e77a9b")
-				img.set_pixel(x, y, c)
-	var t := ImageTexture.create_from_image(img)
-	t.set_size_override(Vector2i(40, 40))
-	return t
+func _jelly_icon() -> Texture2D:
+	return Mol.art("cur_jelly", 40)
 
 
 func _jelly_gain(a: int, b: int) -> void:

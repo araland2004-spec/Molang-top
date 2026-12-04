@@ -1976,6 +1976,14 @@ func draw_blob(b: Blob) -> void:
 		draw_circle(Vector2(b.cx, b.cy), b.r * b.s, col)
 	else:
 		draw_colored_polygon(poly, col)
+		if not b.rock:
+			# 젤리 속살: 가운데가 밝고 가장자리가 짙게 (시안의 광택 젤리)
+			var cc := Vector2(b.cx, b.cy - b.r * b.s * 0.12)
+			var inner := PackedVector2Array()
+			inner.resize(pts.size())
+			for i in pts.size():
+				inner[i] = cc + (pts[i] - cc) * 0.8
+			draw_colored_polygon(inner, Color(col.lightened(0.16), col.a))
 	var loop := pts.duplicate()
 	loop.append(pts[0])
 	if b.shiny:
@@ -1984,6 +1992,8 @@ func draw_blob(b: Blob) -> void:
 	else:
 		draw_polyline(loop, EDGE, 2.6, true)
 	var R := b.r * b.s
+	if not b.rock:
+		_gloss(Vector2(b.cx, b.cy), R)
 	if b.shiny:
 		# 반짝임 두 개 (돌아가며 빛나요)
 		for k2 in 2:
@@ -2007,6 +2017,21 @@ func draw_blob(b: Blob) -> void:
 		return
 	var size := minf(R * 0.85, 13 + R * 0.1)
 	_text_center(num_text(b.t), Vector2(b.cx, b.cy + size * 0.05), size, INK, num_font, blob_angle(b))
+
+
+## 젤리 하이라이트 (왼쪽 위 흰 빛 + 작은 점)
+func _gloss(c: Vector2, R: float) -> void:
+	var hc := c + Vector2(-R * 0.36, -R * 0.44)
+	var ca := cos(-0.55)
+	var sa := sin(-0.55)
+	var e := PackedVector2Array()
+	for i in 14:
+		var a := TAU * i / 14.0
+		var x := cos(a) * R * 0.26
+		var y := sin(a) * R * 0.13
+		e.append(hc + Vector2(x * ca - y * sa, x * sa + y * ca))
+	draw_colored_polygon(e, Color(1, 1, 1, 0.62))
+	draw_circle(c + Vector2(-R * 0.06, -R * 0.64), R * 0.055, Color(1, 1, 1, 0.55))
 
 
 ## 숫자 몸이 돌아간 각도 (점들이 처음 자리에서 평균 얼마나 돌았나) → 글자도 같이 돌려요

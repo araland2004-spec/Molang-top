@@ -423,13 +423,21 @@ func open_rank(tab := "") -> void:
 	_close_btn(v)
 
 
-func _tier_badge(t: int) -> Label:
+func _tier_badge(t: int) -> Control:
 	var L = Save.league
 	var col := Color(L.TIER_COL[t])
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var sh := TextureRect.new()
+	sh.texture = Mol.art("tier_%d" % t, 56)
+	sh.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	box.add_child(sh)
 	var b := Mol.lbl(" %s 리그 " % L.TIERS[t], 26, col, "b")
 	b.add_theme_stylebox_override("normal", Mol.sb(Color(col, 0.14), Color(col, 0.6), 999, Vector2(18, 6)))
-	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	return b
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	box.add_child(b)
+	return box
 
 
 func _week_view(v: VBoxContainer) -> void:
@@ -534,7 +542,14 @@ func _rank_row(n: int, nm: String, sc: int, me: bool, zone: String, av := "") ->
 	var nl := Mol.lbl(str(n), 24, Mol.AMBER if n <= 3 else Mol.TEXT_SUB, "num")
 	nl.custom_minimum_size.x = 54
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	row.add_child(nl)
+	if n <= 3:
+		var md := TextureRect.new()
+		md.texture = Mol.art("medal_%d" % n, 54)
+		md.custom_minimum_size = Vector2(54, 40)
+		md.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		row.add_child(md)
+	else:
+		row.add_child(nl)
 	if av != "":
 		var ic := MolIcon.new()
 		ic.custom_minimum_size = Vector2(48, 48)

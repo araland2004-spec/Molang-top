@@ -93,6 +93,12 @@ func _draw() -> void:
 			for sx in [-1, 1]:
 				draw_circle(c + Vector2(sx * R * 0.68, -R * 0.68), R * 0.28, col)
 				draw_arc(c + Vector2(sx * R * 0.68, -R * 0.68), R * 0.28, 0, TAU, 20, edge, 2.0, true)
+	# 꼭지 (시안의 말랑 꼭지: 장식 없는 몰랑이만)
+	if ear == "none" and hat == "none":
+		var tp := _ellipse(c + Vector2(R * 0.1, -R * 0.92), R * 0.17, R * 0.21)
+		draw_colored_polygon(tp, col)
+		tp.append(tp[0])
+		draw_polyline(tp, edge, 2.0, true)
 	# 몸
 	if shiny and not silhouette:
 		draw_colored_polygon(_ellipse(c, R * 1.12, R * 0.98), Color("#ffd84a"))
@@ -100,9 +106,14 @@ func _draw() -> void:
 	draw_colored_polygon(body, col)
 	if not silhouette and lk.get("id", "") == "ghost":
 		draw_colored_polygon(_ellipse(c + Vector2(0, R * 0.2), R * 0.95, R * 0.6), Color(0.8, 0.9, 1.0, 0.35))
+	if not silhouette and lk.get("id", "") != "ghost":
+		draw_colored_polygon(_ellipse(c + Vector2(0, -R * 0.1), R * 0.8, R * 0.66), col.lightened(0.16))
 	var bl := body.duplicate()
 	bl.append(body[0])
 	draw_polyline(bl, edge, 2.4, true)
+	if not silhouette:
+		draw_colored_polygon(_ellipse(c + Vector2(-R * 0.4, -R * 0.42), R * 0.22, R * 0.12), Color(1, 1, 1, 0.6))
+		draw_circle(c + Vector2(-R * 0.1, -R * 0.62), R * 0.05, Color(1, 1, 1, 0.5))
 	if silhouette:
 		var fs := int(R * 0.8)
 		var w := font.get_string_size("?", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
