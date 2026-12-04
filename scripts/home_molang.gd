@@ -26,6 +26,8 @@ var hop_len := 0.42
 var squash := 0.0          # 착지 찌그러짐
 var clock := 0.0
 var sparkle: CPUParticles3D
+var shadow: MeshInstance3D
+static var _sh_mat: StandardMaterial3D
 
 
 var body_mat: StandardMaterial3D
@@ -88,6 +90,22 @@ func _build() -> void:
 	body.add_child(mesh)
 	if not look.is_empty():
 		_add_parts(col)
+	# 발밑 그림자: 도트 화면은 반투명이 안 보여서, 잔디보다 어두운 불투명 원으로 (뛰면 작아져요)
+	if _sh_mat == null:
+		_sh_mat = StandardMaterial3D.new()
+		_sh_mat.albedo_color = Color(0.25, 0.42, 0.2)
+		_sh_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shadow = MeshInstance3D.new()
+	var sc := CylinderMesh.new()
+	sc.top_radius = r * 0.95
+	sc.bottom_radius = r * 0.95
+	sc.height = 0.01
+	sc.radial_segments = 16
+	shadow.mesh = sc
+	shadow.material_override = _sh_mat
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shadow.position.y = 0.012
+	add_child(shadow)
 	# 눈 두 개 + 볼
 	var em := StandardMaterial3D.new()
 	em.albedo_color = Color("#2a2533")
@@ -235,6 +253,11 @@ func _add_parts(col: Color) -> void:
 
 func _process(dt: float) -> void:
 	clock += dt
+	if shadow:
+		var hgt := position.y - floor_y
+		shadow.position.y = -hgt + 0.012
+		var k := clampf(1.0 - hgt * 1.5, 0.55, 1.0)
+		shadow.scale = Vector3(k, 1, k * 0.9)
 	if look.get("col", "") == "rainbow" and body_mat:
 		body_mat.albedo_color = Color.from_hsv(fmod(clock * 0.2, 1.0), 0.45, 1.0)
 	if hop_t >= 0.0:

@@ -80,8 +80,8 @@ func _ready() -> void:
 	synth.muted = bool(Save.d.get("muted", false))
 	core = GameCore.new()
 	# 판 위 숫자 몰랑이는 예전 글꼴(얇은 Poppins Light·Noto Light) 그대로
-	core.num_font = load("res://assets/fonts/Poppins-Light.ttf")
-	core.txt_font = load("res://assets/fonts/NotoSansKR-Light-sub.otf")
+	core.num_font = load("res://assets/fonts/Poppins-Regular.ttf")     # Light 는 작은 숫자가 흐려 보였음
+	core.txt_font = load("res://assets/fonts/NotoSansKR-Medium-ui.otf")
 	core.synth = synth
 	core.stages = Save.data.get("stages", [])
 	var iu: Dictionary = Save.data.get("itemUnlock", {})
@@ -679,7 +679,9 @@ func _toast(text: String) -> void:
 	toast_lbl.text = text
 	toast_lbl.visible = true
 	toast_lbl.reset_size()
-	toast_lbl.position = Vector2((size.x - toast_lbl.size.x) / 2, board_area.position.y + board_area.size.y * 0.55)
+	# 처음 안내 글이 떠 있으면 그 위쪽(대기줄 아래)에, 아니면 판 가운데쯤
+	var ty := 0.22 if hint_lbl.visible else 0.55
+	toast_lbl.position = Vector2((size.x - toast_lbl.size.x) / 2, board_area.position.y + board_area.size.y * ty)
 	toast_t = 1.65
 
 

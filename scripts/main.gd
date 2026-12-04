@@ -9,7 +9,7 @@ const HomeMenus := preload("res://scripts/home_menus.gd")
 const GameCore := preload("res://scripts/game_core.gd")
 
 const FLOOR_TOP := 1.0
-const ISLAND := 3                 # 섬 반지름 (칸): -3 ~ 3 → 7×7 (둥글게)
+var ISLAND := 3                   # 섬 반지름 (칸): 모은 몰랑이가 많아지면 4 · 5로 넓어져요
 const ZOOM_MIN := 16.0
 const ZOOM_MAX := 42.0
 const BLOCK_DIR := "res://assets/blocks/"
@@ -92,6 +92,8 @@ func _ready() -> void:
 		_go_game.call_deferred("endless")
 		return
 	_build_world()
+	ISLAND = _island_for(_mol_list_count())
+	zoom = 27.0 * (ISLAND + 0.6) / 3.6
 	_build_island()
 	_build_sky()
 	_build_hud()
@@ -194,6 +196,26 @@ func _in_island(x: int, z: int) -> bool:
 	return Vector2(x, z).length() <= ISLAND + 0.6
 
 
+## 모은 몰랑이 수로 섬 크기: 8마리까지 3 · 16마리까지 4 · 그 위 5
+func _island_for(n: int) -> int:
+	return 3 if n <= 8 else (4 if n <= 16 else 5)
+
+
+func _mol_list_count() -> int:
+	var n := 0
+	for t in range(Save.DEX_FROM, Save.DEX_TO + 1):
+		var e: Dictionary = Save.dex().get(str(t), {})
+		if int(e.get("n", 0)) > 0:
+			n += 2 if int(e.get("s", 0)) > 0 else 1
+	return n + Save.boxmol_count()
+
+
+func _rebuild_island() -> void:
+	for c in land_root.get_children():
+		c.queue_free()
+	_build_island()
+
+
 func _build_island() -> void:
 	var n1 := FastNoiseLite.new()
 	n1.seed = 7
@@ -228,6 +250,13 @@ func _put(name: String, x: int, y: int, z: int) -> void:
 
 ## 도감에 모은 숫자마다 몰랑이 한 마리 (반짝이를 만났으면 반짝이도 한 마리 더). 처음엔 2 몰랑이만.
 func spawn_molangs() -> void:
+	var want := _island_for(_mol_list_count())
+	if want != ISLAND and land_root:
+		ISLAND = want
+		_rebuild_island()
+		_zoom_to(27.0 * (ISLAND + 0.6) / 3.6)
+		if is_inside_tree() and molangs.size() > 0:
+			_toast("몰랑이가 늘어서 섬이 넓어졌어요!")
 	for m in molangs:
 		if is_instance_valid(m):
 			m.queue_free()
@@ -252,12 +281,19 @@ func spawn_molangs() -> void:
 		var m := HomeMolang.new()
 		mol_root.add_child(m)
 		m.setup(str(it[0]), bool(it[1]), int(it[2]), walk, FLOOR_TOP)
-		# 섬 동그라미 밖이면 안으로
-		var p := Vector2(m.position.x, m.position.z)
-		if p.length() > ISLAND - 0.5:
-			p = p.normalized() * (ISLAND - 0.5) * randf()
-			m.position = Vector3(p.x, FLOOR_TOP, p.y)
-		add_blob_shadow(m, m.r * 1.1)
+		# 섬 안에 서로 떨어지게 자리 잡기 (예전엔 한쪽에 뭉쳐 있었음)
+		var best_p := Vector2.ZERO
+		var best_d := -1.0
+		for tries in 24:
+			var a := randf() * TAU
+			var p := Vector2(cos(a), sin(a)) * sqrt(randf()) * (ISLAND - 0.5)
+			var dmin := 99.0
+			for o in molangs:
+				dmin = minf(dmin, p.distance_to(Vector2(o.position.x, o.position.z)) - o.r)
+			if dmin > best_d:
+				best_d = dmin
+				best_p = p
+		m.position = Vector3(best_p.x, FLOOR_TOP, best_p.y)
 		molangs.append(m)
 	if empty_hint:
 		empty_hint.visible = Save.dex_count() <= 1
@@ -306,6 +342,11 @@ func _build_sky() -> void:
 		star_layer.add_child(s)
 		stars.append([s, randf(), randf() * 0.55, randf() * 9.0])
 	_update_sky(0.0)
+	var cloud_layer := Control.new()
+	cloud_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cloud_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	back.add_child(cloud_layer)
+	_make_clouds(cloud_layer)
 	var front := CanvasLayer.new()
 	front.layer = 1
 	add_child(front)
@@ -423,6 +464,8 @@ func _process(delta: float) -> void:
 	var vs := get_viewport().get_visible_rect().size
 	snow.position = Vector2(vs.x * 0.5, -20)
 	snow.emission_rect_extents = Vector2(vs.x * 0.6, 10)
+	_separate()
+	_drift_clouds(delta)
 	# 가만히 두면 섬이 천천히 돌아요
 	idle_t += delta
 	if idle_t > 6.0 and touches.is_empty():
@@ -435,6 +478,93 @@ func _process(delta: float) -> void:
 	if toast_t > 0:
 		toast_t -= delta
 		toast_label.modulate.a = clampf(toast_t * 2.0, 0, 1)
+
+
+## 몰랑이끼리 겹치지 않게 살짝 밀어내요 (땅에 있을 때만, 섬 밖으로는 안 나가게)
+func _separate() -> void:
+	var n := molangs.size()
+	for i in n:
+		var a = molangs[i]
+		if not is_instance_valid(a):
+			continue
+		for j in range(i + 1, n):
+			var b = molangs[j]
+			if not is_instance_valid(b):
+				continue
+			var d := Vector2(b.position.x - a.position.x, b.position.z - a.position.z)
+			var want: float = (a.r + b.r) * 1.15
+			var l := d.length()
+			if l < want and l > 0.0001:
+				var push := d / l * (want - l) * 0.5
+				if a.hop_t < 0.0:
+					a.position.x -= push.x
+					a.position.z -= push.y
+				if b.hop_t < 0.0:
+					b.position.x += push.x
+					b.position.z += push.y
+	var lim := ISLAND - 0.45
+	for m in molangs:
+		if is_instance_valid(m):
+			var p := Vector2(m.position.x, m.position.z)
+			if p.length() > lim:
+				p = p.normalized() * lim
+				m.position.x = p.x
+				m.position.z = p.y
+
+
+# ───────────────────────── 구름 ─────────────────────────
+## 하늘에 천천히 흘러가는 뭉게구름 (그림 파일 없이 동그라미로). 밤엔 어둡고 옅게
+
+class Cloud extends Control:
+	var puffs: Array = []
+	var col := Color(1, 1, 1, 0.85)
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		# 납작한 바닥 위에 가운데가 볼록한 뭉게구름
+		var n := randi_range(3, 4)
+		for k in n:
+			var u := (k - (n - 1) / 2.0) / maxf(1.0, (n - 1) / 2.0)     # -1 ~ 1
+			puffs.append([Vector2(u * 46.0, -18.0 * (1.0 - u * u) + randf_range(-3, 3)), 26.0 + 16.0 * (1.0 - u * u)])
+	func _draw() -> void:
+		var shade := Color(col.r * 0.9, col.g * 0.92, col.b * 0.97, col.a)
+		# 바닥(납작한 캡슐) → 볼록한 윗부분
+		draw_rect(Rect2(-60, 0, 120, 22), shade)
+		draw_circle(Vector2(-60, 11), 11, shade)
+		draw_circle(Vector2(60, 11), 11, shade)
+		for p in puffs:
+			draw_circle(p[0], p[1], col)
+		draw_rect(Rect2(-60, -2, 120, 13), col)
+
+
+var clouds: Array = []
+
+
+func _make_clouds(parent: Control) -> void:
+	var vs := get_viewport().get_visible_rect().size
+	for k in 5:
+		var c := Cloud.new()
+		var sc := randf_range(0.7, 1.3)
+		c.scale = Vector2.ONE * sc
+		c.position = Vector2(randf() * vs.x, vs.y * (0.08 + 0.42 * randf()))
+		parent.add_child(c)
+		clouds.append([c, randf_range(6.0, 16.0) * sc])
+
+
+func _drift_clouds(dt: float) -> void:
+	if clouds.is_empty():
+		return
+	var vs := get_viewport().get_visible_rect().size
+	var night: float = _sky_now()["night"]
+	var col := Color(1, 1, 1, 0.8).lerp(Color(0.3, 0.36, 0.55, 0.16), night)
+	for c in clouds:
+		var node: Cloud = c[0]
+		node.position.x += c[1] * dt
+		if node.position.x > vs.x + 200:
+			node.position.x = -200
+			node.position.y = vs.y * (0.08 + 0.42 * randf())
+		if node.col != col:
+			node.col = col
+			node.queue_redraw()
 
 
 # ───────────────────────── 입력 ─────────────────────────
@@ -695,9 +825,9 @@ func _build_hud() -> void:
 		c.focus_mode = Control.FOCUS_NONE
 		for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
 			c.add_theme_stylebox_override(k, chip_sb)
-		c.custom_minimum_size = Vector2(128 if num else 0, 68)
-		c.add_theme_font_override("font", Mol.font("num" if num else "m"))
-		c.add_theme_font_size_override("font_size", 26 if num else 22)
+		c.custom_minimum_size = Vector2(128 if num else 104, 68)
+		c.add_theme_font_override("font", Mol.font("num" if num else "b"))
+		c.add_theme_font_size_override("font_size", 26 if num else 23)
 		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 			c.add_theme_color_override(k, txt)
 		if icon:
@@ -1226,11 +1356,37 @@ func open_stage_popup(cur: int, goal := "") -> void:
 	for it in STAGE_ITEMS:
 		var k: String = it[0]
 		var n := Save.bag_count(k)
-		var b := Mol.icon_btn(it[2], "%s\n%d개" % [it[1], n], day, 128)
+		# 창은 늘 어두운 판이라 아이콘·글씨도 밤 모양으로 (낮엔 밝은 칸이 떠 보였음) · 글씨가 칸 밖으로 넘치지 않게 작게
+		var b := Mol.icon_btn(it[2], "", false, 136)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var bv: VBoxContainer = null
+		for c in b.get_children():
+			if c is VBoxContainer:
+				bv = c
+		if bv:
+			bv.add_theme_constant_override("separation", 2)
+			var nl := Mol.lbl(str(it[1]), 19, Mol.TEXT, "m")
+			nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			bv.add_child(nl)
+			var cl := Mol.lbl("%d개" % n, 17, Mol.AMBER if n > 0 else Mol.TEXT_DIM, "num_m")
+			cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			bv.add_child(cl)
 		b.toggle_mode = true
 		b.disabled = n <= 0
+		var on_sb := Mol.sb(Color(0.494, 0.941, 0.784, 0.2), Mol.MINT, 24, Vector2(8, 8), 3)
 		b.toggled.connect(func(on: bool):
+			for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+				if on:
+					b.add_theme_stylebox_override(st, on_sb)
+				else:
+					b.remove_theme_stylebox_override(st)
+			if not on:
+				var base := Mol.btn("", "sec", 24, false)
+				for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+					b.add_theme_stylebox_override(st, base.get_theme_stylebox(st))
+				base.free()
 			stage_pick[k] = on
 			synth_tone(660 if on else 520, 880 if on else 400, 0.05, 0.06))
 		row.add_child(b)

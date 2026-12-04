@@ -12,9 +12,9 @@ signal buzz(ms: int)   # 진동 (웹: 합치기 8/16, 세게 던지기 12, 클�
 
 const INK := Color("#111113")
 const MILK := Color("#f4f4f2")
-const FRAME := Color("#434348")
-const FRAME_HI := Color("#56565c")
-const WELL := Color("#151517")
+const FRAME := Color("#3a4a4c")      # 판 테두리: 앱 색(청록)에 맞춰 살짝 푸르게 (예전 #434348 회색)
+const FRAME_HI := Color("#4f6668")
+const WELL := Color("#121a1c")       # 판 바닥 (예전 #151517) — 아래로 갈수록 조금 더 어두워요
 const EDGE := Color("#151517")
 var _cur_off := Vector2.ZERO
 const COLORS := ["#ff4034", "#ffe135", "#5cff3a", "#2bf5b0", "#4a94ff", "#ad66ff", "#ff3aa6", "#ff7f33", "#d6ff33", "#f2f2f2", "#2ff3ff", "#6f7dff", "#dc4dff"]
@@ -1358,6 +1358,15 @@ func check_goal() -> void:
 
 
 func float_text(x: float, y: float, txt: String, big := false) -> void:
+	# 같은 곳에 겹치면 위로 한 줄씩 비켜서
+	for k in 4:
+		var moved := false
+		for f in floaters:
+			if absf(float(f[0]) - x) < 90 and absf(float(f[1]) - y) < 26 and float(f[4]) > 0.5:
+				y = float(f[1]) - 28
+				moved = true
+		if not moved:
+			break
 	floaters.append([x, y, txt, big, 1.0])
 
 
@@ -2067,6 +2076,9 @@ func _draw() -> void:
 	draw_set_transform(off)
 	_cur_off = off
 	draw_rect(Rect2(0, 0, W, H), WELL)
+	# 위는 살짝 밝고 아래로 어두워지는 바닥 (판이 깊어 보이게)
+	draw_polygon(PackedVector2Array([Vector2(0, SHELF_BOT), Vector2(W, SHELF_BOT), Vector2(W, H), Vector2(0, H)]),
+		PackedColorArray([Color(0.494, 0.941, 0.784, 0.035), Color(0.494, 0.941, 0.784, 0.035), Color(0, 0, 0, 0.18), Color(0, 0, 0, 0.18)]))
 	draw_colored_polygon(PackedVector2Array([Vector2(0, H - chamfer), Vector2(chamfer, H), Vector2(0, H)]), FRAME)
 	draw_colored_polygon(PackedVector2Array([Vector2(W, H - chamfer), Vector2(W - chamfer, H), Vector2(W, H)]), FRAME)
 	for w in bars:
@@ -2133,7 +2145,12 @@ func _draw() -> void:
 		f[1] -= 38 * dt
 		var c := MILK
 		c.a = minf(1, f[4] * 2.5)
-		_text_center(f[2], Vector2(clampf(f[0], 60, W - 60), f[1]), 24 if f[3] else 18, c, txt_font)
+		# 숫자 위에 떠도 읽히게 어두운 테두리
+		var fp := Vector2(clampf(f[0], 60, W - 60), f[1])
+		var oc := Color(0.05, 0.08, 0.09, c.a * 0.85)
+		for o in [Vector2(-1.2, 0), Vector2(1.2, 0), Vector2(0, -1.2), Vector2(0, 1.2)]:
+			_text_center(f[2], fp + o, 24 if f[3] else 18, oc, txt_font)
+		_text_center(f[2], fp, 24 if f[3] else 18, c, txt_font)
 		fk.append(f)
 	floaters = fk
 	draw_set_transform(Vector2.ZERO)

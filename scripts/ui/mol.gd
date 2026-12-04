@@ -56,7 +56,12 @@ static func font(k: String) -> Font:
 	return _f[k]
 
 
+static var day_override := -1     # 테스트용: 1 낮 · 0 밤 · -1 실제 시간
+
+
 static func is_day() -> bool:
+	if day_override >= 0:
+		return day_override == 1
 	var h := fmod((Time.get_unix_time_from_system() / 3600.0) + 9.0, 24.0)
 	return h >= 7.0 and h < 17.5
 
