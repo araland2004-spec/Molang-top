@@ -853,19 +853,26 @@ func _build_hud() -> void:
 	ui_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ui_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(ui_root)
+	# 폴더블(펼친 화면)처럼 넓으면 가운데 780 폭으로 모아요
+	var fit := func():
+		var w := get_viewport().get_visible_rect().size.x
+		var m := maxf(0.0, (w - 780.0) / 2.0)
+		ui_root.offset_left = m
+		ui_root.offset_right = -m
+	get_viewport().size_changed.connect(fit)
+	fit.call()
 	var day := Mol.is_day()
 	var txt := Mol.DAY_TEXT if day else Mol.TEXT
 	var sub := Mol.DAY_TEXT_SUB if day else Mol.TEXT_SUB
 	var frame := Mol.Brackets.new()
 	if day:
 		frame.col = Mol.DAY_LINE
-	ui_root.add_child(frame)
-	hud_groups.append(frame)
+	frame.queue_free()      # 시안엔 모서리 장식 없음
 
 	# 위 왼쪽: 프로필 (누르면 프로필 — 사진·이름·친구 코드)
 	var tl := Button.new()
 	tl.focus_mode = Control.FOCUS_NONE
-	var tls := Mol.sb(Color(1, 1, 1, 0.82) if day else Color(0.031, 0.094, 0.106, 0.55), Mol.DAY_PANEL_LINE if day else Color(0.494, 0.941, 0.784, 0.14), 32, Vector2(10, 6))
+	var tls := Mol.bevel(Mol.sb(Color(1, 1, 1, 0.94), Color(0, 0, 0, 0), 36, Vector2(10, 6)), Color(0.55, 0.45, 0.35, 0.35), Color.WHITE)
 	for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
 		tl.add_theme_stylebox_override(k, tls)
 	tl.position = Vector2(48, 80)
@@ -941,6 +948,20 @@ func _build_hud() -> void:
 		c.add_theme_constant_override("h_separation", 8)
 		c.pressed.connect(cb)
 		Mol.press(c, "icon")
+		if num:
+			# 시안: 재화 칩 오른쪽 + 동그라미
+			c.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			c.custom_minimum_size.x = 172
+			var pl := TextureRect.new()
+			pl.texture = Mol.art_up("res://assets/ui/pack/ib_plus.png", 0.9)
+			pl.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+			pl.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+			pl.offset_left = -46
+			pl.offset_right = -6
+			pl.offset_top = -20
+			pl.offset_bottom = 20
+			pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			c.add_child(pl)
 		cur_row.add_child(c)
 		hud_blocks.append(c)
 		return c
@@ -950,11 +971,13 @@ func _build_hud() -> void:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cur_row.add_child(sp)
-	var fc: Button = mk_chip.call(Mol.icon("friend", true), "친구", func(): menus.open_friends(), false)
-	var sc2: Button = mk_chip.call(Mol.icon("share", true), "공유", share_game, false)
+	var fc: Button = mk_chip.call(Mol.icon("friend", true), "", func(): menus.open_friends(), false)
+	var sc2: Button = mk_chip.call(Mol.icon("share", true), "", share_game, false)
 	for c in [fc, sc2]:
+		c.custom_minimum_size = Vector2(76, 68)
 		c.expand_icon = false
-		c.add_theme_constant_override("icon_max_width", 34)
+		c.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		c.add_theme_constant_override("icon_max_width", 40)
 
 	# 타이틀 로고 (시안 리소스)
 	var logo := TextureRect.new()
@@ -969,6 +992,7 @@ func _build_hud() -> void:
 	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_root.add_child(logo)
 	hud_groups.append(logo)
+	(func(): Mol.bob(logo, 7.0, 2.4)).call_deferred()
 
 	# 처음 온 사람: 섬 위 안내
 	empty_hint = Mol.lbl("게임에서 새 숫자를 만들면\n몰랑이 친구들이 놀러 와요", 24, txt, "m")
@@ -1037,6 +1061,7 @@ func _build_hud() -> void:
 	dmol.offset_bottom = 46
 	dmol.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	daily_btn.add_child(dmol)
+	(func(): Mol.bob(dmol, 5.0, 1.4)).call_deferred()
 	dv.offset_right = -120
 	# 스테이지 · 무한 모드
 	var crow := HBoxContainer.new()
@@ -1052,6 +1077,9 @@ func _build_hud() -> void:
 		("하던 판 · %s점" % _comma(int(run.get("score", 0)))) if going else "주간 리그 기록", "보상 %d판 남음" % Save.endless_paid_left())
 	en_btn.pressed.connect(func(): _go_game("endless"))
 	crow.add_child(en_btn)
+	Mol.pop_in(sc_btn, 0.02)
+	Mol.pop_in(en_btn, 0.08)
+	Mol.pop_in(daily_btn, 0.0)
 	var mrow := HBoxContainer.new()
 	mrow.add_theme_constant_override("separation", 18)
 	mrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1100,6 +1128,7 @@ func _build_hud() -> void:
 				quest_dot = dot
 		dock.add_child(b)
 		hud_blocks.append(b)
+		Mol.pop_in(b, 0.05 * dock.get_child_count())
 
 	# 알림: 게임 화면과 같은 어두운 알약 (낮 하늘에서 흰 글씨만 있으면 안 읽혔음)
 	toast_label = Mol.lbl("", 24, Mol.TEXT, "m")

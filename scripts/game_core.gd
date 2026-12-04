@@ -12,9 +12,9 @@ signal buzz(ms: int)   # 진동 (웹: 합치기 8/16, 세게 던지기 12, 클�
 
 const INK := Color("#111113")
 const MILK := Color("#f4f4f2")
-const FRAME := Color("#3a4a4c")      # 판 테두리: 앱 색(청록)에 맞춰 살짝 푸르게 (예전 #434348 회색)
-const FRAME_HI := Color("#4f6668")
-const WELL := Color("#121a1c")       # 판 바닥 (예전 #151517) — 아래로 갈수록 조금 더 어두워요
+const FRAME := Color("#2F6F78")      # 판 테두리: 앱 색(청록)에 맞춰 살짝 푸르게 (예전 #434348 회색)
+const FRAME_HI := Color("#8FD3D8")
+const WELL := Color("#D3ECF4")       # 판 바닥 (예전 #151517) — 아래로 갈수록 조금 더 어두워요
 const EDGE := Color("#151517")
 var _cur_off := Vector2.ZERO
 const COLORS := ["#ff4034", "#ffe135", "#5cff3a", "#2bf5b0", "#4a94ff", "#ad66ff", "#ff3aa6", "#ff7f33", "#d6ff33", "#f2f2f2", "#2ff3ff", "#6f7dff", "#dc4dff"]
@@ -2080,7 +2080,7 @@ func draw_arrow() -> void:
 		tip = room
 		from = minf(from, maxf(0, tip - 26))
 	var neck := tip - 13
-	var col := INK if from < edge else MILK
+	var col := INK if from < edge else Color("#12363C")
 	var o := Vector2(hx, hy)
 	draw_line(o + Vector2(ux, uy) * from, o + Vector2(ux, uy) * neck, col, 4, true)
 	draw_colored_polygon(PackedVector2Array([
@@ -2103,7 +2103,7 @@ func _draw() -> void:
 	draw_rect(Rect2(0, 0, W, H), WELL)
 	# 위는 살짝 밝고 아래로 어두워지는 바닥 (판이 깊어 보이게)
 	draw_polygon(PackedVector2Array([Vector2(0, SHELF_BOT), Vector2(W, SHELF_BOT), Vector2(W, H), Vector2(0, H)]),
-		PackedColorArray([Color(0.494, 0.941, 0.784, 0.035), Color(0.494, 0.941, 0.784, 0.035), Color(0, 0, 0, 0.18), Color(0, 0, 0, 0.18)]))
+		PackedColorArray([Color(1, 1, 1, 0.35), Color(1, 1, 1, 0.35), Color(0.18, 0.45, 0.55, 0.22), Color(0.18, 0.45, 0.55, 0.22)]))
 	draw_colored_polygon(PackedVector2Array([Vector2(0, H - chamfer), Vector2(chamfer, H), Vector2(0, H)]), FRAME)
 	draw_colored_polygon(PackedVector2Array([Vector2(W, H - chamfer), Vector2(W - chamfer, H), Vector2(W, H)]), FRAME)
 	for w in bars:
@@ -2132,10 +2132,10 @@ func _draw() -> void:
 	for p in pegs:
 		draw_circle(Vector2(p[0], p[1]), p[2], FRAME)
 		draw_circle(Vector2(p[0] - p[2] * 0.3, p[1] - p[2] * 0.3), p[2] * 0.25, FRAME_HI)
-	draw_rect(Rect2(0, SHELF_TOP - 4, W, SHELF_BOT - SHELF_TOP + 8), Color(1, 1, 1, 0.03))
+	draw_rect(Rect2(0, SHELF_TOP - 4, W, SHELF_BOT - SHELF_TOP + 8), Color(0.18, 0.43, 0.47, 0.12))
 	if rocks_on():
 		for k in MISS_LIMIT:
-			draw_circle(Vector2(W / 2 - 16 + k * 16, SHELF_BOT + 15), 4.5, Color("#e2574c") if k < miss_count else Color(1, 1, 1, 0.12))
+			draw_circle(Vector2(W / 2 - 16 + k * 16, SHELF_BOT + 15), 4.5, Color("#e2574c") if k < miss_count else Color(0, 0, 0, 0.15))
 	var mem := Color("#4fc36b") if shake_safe > 0 else FRAME
 	for i in 2:
 		var cxm: float = W + MEM_TRAVEL * gauge[i] if i == 1 else -MEM_TRAVEL * gauge[i]
@@ -2180,7 +2180,7 @@ func _draw() -> void:
 	floaters = fk
 	draw_set_transform(Vector2.ZERO)
 	# 테두리 (웹 버전 6px 프레임)
-	draw_rect(Rect2(-3, -3, W + 6, H + 6), FRAME, false, 6)
+	draw_rect(Rect2(-4, -4, W + 8, H + 8), Color("#FFF5E5"), false, 8)
 	# 게이지: 반원 옆 프레임 안 세로 막대
 	for i in 2:
 		var gx := -10.0 if i == 0 else W + 6

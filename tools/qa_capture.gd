@@ -27,6 +27,18 @@ func _go() -> void:
 	var mode = OS.get_environment("QA_MODE")
 	var Mol = load("res://scripts/ui/mol.gd")
 	Mol.day_override = 1 if mode.begins_with("day") else 0
+	var bt = load("res://scenes/boot.tscn").instantiate()
+	root.add_child(bt)
+	await wait(3)
+	bt.set_process(false)
+	bt.shown = 62.0
+	bt.bar.value = 62.0
+	bt.bar.visible = true
+	bt.pct.text = "몰랑이들을 깨우는 중... 62%"
+	await wait(3)
+	shot(mode + "_boot")
+	bt.queue_free()
+	await wait(2)
 	var s = load("res://scenes/main.tscn").instantiate()
 	if not mode.begins_with("day"): s.debug_hour = 21.0
 	else: s.debug_hour = 12.0

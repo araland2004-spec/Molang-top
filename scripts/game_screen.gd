@@ -151,7 +151,18 @@ func _lbl(text: String, size: int, col := Mol.TEXT, font: Font = null) -> Label:
 
 class GoalBar extends Control:
 	var frac := 0.0
+	var tk: Texture2D = preload("res://assets/launch/gold_track.png")
+	var fl: Texture2D = preload("res://assets/launch/gold_fill.png")
 	func _draw() -> void:
+		# 시작 리소스의 금색 진행바 (track 위에 fill 을 비율만큼 잘라서)
+		var r0 := Rect2(-18, -14, size.x + 36, size.y + 28)
+		draw_texture_rect(tk, r0, false)
+		var f := clampf(frac, 0, 1)
+		if f > 0.001:
+			var tw := fl.get_width()
+			var src := Rect2(0, 0, tw * f, fl.get_height())
+			draw_texture_rect_region(fl, Rect2(r0.position, Vector2(r0.size.x * f, r0.size.y)), src)
+		return
 		var r := Rect2(0, 0, size.x, size.y)
 		draw_rect(r, Color(0.494, 0.941, 0.784, 0.10))
 		var w := size.x * clampf(frac, 0, 1)
@@ -223,7 +234,7 @@ func _build_ui() -> void:
 	goal_val = Mol.lbl("", 28, Color("#12363C"), "num")
 	gh.add_child(goal_val)
 	goal_bar = GoalBar.new()
-	goal_bar.custom_minimum_size.y = 18
+	goal_bar.custom_minimum_size.y = 24
 	goal_row.add_child(goal_bar)
 
 	# 판
@@ -263,7 +274,7 @@ func _build_ui() -> void:
 	tilt_r.button_up.connect(func(): core.tilt_btn = 0)
 	items_box.add_child(tilt_r)
 
-	hint_lbl = Mol.lbl("위에 있는 숫자 하나를 골라\n끌었다 놓으면 그 방향으로 날아가요.\n같은 숫자끼리 닿으면 합쳐져요.\n양쪽 반원이 납작해지면 끝나요.", 26, Mol.TEXT_SUB, "r")
+	hint_lbl = Mol.lbl("위에 있는 숫자 하나를 골라\n끌었다 놓으면 그 방향으로 날아가요.\n같은 숫자끼리 닿으면 합쳐져요.\n양쪽 반원이 납작해지면 끝나요.", 26, Color("#2F5F68"), "r")
 	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_lbl.visible = false
 	add_child(hint_lbl)

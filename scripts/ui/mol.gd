@@ -112,12 +112,10 @@ static func tabs(items: Array, selected: String, cb: Callable) -> HBoxContainer:
 		b.custom_minimum_size.y = H_BTN_S
 		b.add_theme_font_override("font", font("b" if on else "m"))
 		b.add_theme_font_size_override("font_size", T_LABEL)
-		var fg := TEXT if on else TEXT_SUB
+		var fg := MINT_TEXT if on else CREAM
 		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 			b.add_theme_color_override(c, fg)
-		var st := sb(Color(0.494, 0.941, 0.784, 0.16), MINT, R_PILL, Vector2(16, 10), 2) if on else sb(Color(0.02, 0.07, 0.08, 0.5), PANEL_LINE, R_PILL, Vector2(16, 10), 1)
-		for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
-			b.add_theme_stylebox_override(k, st)
+		skin(b, "mint" if on else "teal", Vector2(16, 10))
 		b.pressed.connect(func(): cb.call(key))
 		press(b, "soft")
 		row.add_child(b)
@@ -195,6 +193,60 @@ static func skin(b: BaseButton, kind: String, pad := Vector2(30, 16)) -> void:
 	b.add_theme_stylebox_override("pressed", pr)
 	b.add_theme_stylebox_override("hover_pressed", pr)
 	b.add_theme_stylebox_override("disabled", tex("disabled", pad))
+
+
+## 진행바 (시작 리소스 bars: gold / mint / opal). 0~1
+static func bar(kind: String, frac: float, h := 40) -> TextureProgressBar:
+	var b := TextureProgressBar.new()
+	b.texture_under = load("res://assets/launch/%s_track.png" % kind)
+	b.texture_progress = load("res://assets/launch/%s_fill.png" % kind)
+	b.nine_patch_stretch = true
+	b.stretch_margin_left = 40
+	b.stretch_margin_right = 40
+	b.max_value = 1000
+	b.value = clampf(frac, 0, 1) * 1000
+	b.custom_minimum_size = Vector2(0, h)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return b
+
+
+## 켜기/끄기 줄 (설정): 크림 버튼 + 오른쪽 토글 그림
+static func toggle_row(text: String, on: bool, cb: Callable) -> Button:
+	var b := btn(text, "sec", 24)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size.y = 84
+	var tg := TextureRect.new()
+	tg.texture = art_up("res://assets/ui/pack/toggle_%s.png" % ("on" if on else "off"), 1.6)
+	tg.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	tg.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	tg.offset_left = -110
+	tg.offset_right = -24
+	tg.offset_top = -30
+	tg.offset_bottom = 26
+	tg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(tg)
+	b.pressed.connect(cb)
+	return b
+
+
+## 살랑살랑 떠다니기 (로고·캐릭터)
+static func bob(c: Control, amp := 8.0, sec := 1.6) -> void:
+	var y0 := c.position.y
+	var tw := c.create_tween().set_loops()
+	tw.tween_property(c, "position:y", y0 - amp, sec / 2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(c, "position:y", y0, sec / 2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+## 아래에서 톡 튀어 오르며 나타나기
+static func pop_in(c: Control, delay := 0.0) -> void:
+	c.modulate.a = 0.0
+	c.scale = Vector2.ONE * 0.85
+	(func():
+		c.pivot_offset = c.size / 2
+		var tw := c.create_tween().set_parallel()
+		tw.tween_property(c, "modulate:a", 1.0, 0.22).set_delay(delay)
+		tw.tween_property(c, "scale", Vector2.ONE, 0.32).set_delay(delay).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)).call_deferred()
 
 
 static func cream_btn(radius := 28) -> StyleBoxFlat:

@@ -280,7 +280,14 @@ func open_quests() -> void:
 		if done and i < idx - 2:
 			continue
 		var p := PanelContainer.new()
-		p.add_theme_stylebox_override("panel", Mol.sb(Color(0.494, 0.941, 0.784, 0.12) if cur else Color(0.02, 0.07, 0.08, 0.6), Mol.MINT if cur else Color(0.494, 0.941, 0.784, 0.14), 24, Vector2(22, 14), 3 if cur else 2))
+		var qsb := Mol.cream_btn(24)
+		qsb.content_margin_left = 22
+		qsb.content_margin_right = 16
+		qsb.content_margin_top = 14
+		qsb.content_margin_bottom = 14
+		if not cur:
+			qsb.bg_color = Color(1, 0.96, 0.9, 0.55)
+		p.add_theme_stylebox_override("panel", qsb)
 		v.add_child(p)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 12)
@@ -288,12 +295,13 @@ func open_quests() -> void:
 		var col := VBoxContainer.new()
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(col)
-		col.add_child(Mol.lbl(("✓ " if done else "") + str(q["t"]), 22, Mol.TEXT if cur else Mol.TEXT_DIM, "b" if cur else "m"))
+		col.add_child(Mol.lbl(("✓ " if done else "") + str(q["t"]), 22, Mol.CREAM_TEXT if cur else Color(Mol.CREAM_TEXT, 0.55), "b" if cur else "m"))
 		var rw := "보석 %d" % int(q.get("gem", 0))
 		if cur:
-			col.add_child(Mol.lbl("%d / %d · 보상 %s" % [mini(Save.quest_val(q), int(q["need"])), int(q["need"]), rw], 18, Mol.AMBER, "r"))
+			col.add_child(Mol.lbl("%d / %d · 보상 %s" % [mini(Save.quest_val(q), int(q["need"])), int(q["need"]), rw], 18, Color("#b06a10"), "m"))
+			col.add_child(Mol.bar("mint", float(Save.quest_val(q)) / maxf(1, int(q["need"])), 30))
 		elif not done:
-			col.add_child(Mol.lbl("다음 퀘스트 · 보상 %s" % rw, 18, Mol.TEXT_DIM, "r"))
+			col.add_child(Mol.lbl("다음 퀘스트 · 보상 %s" % rw, 18, Color(Mol.CREAM_TEXT, 0.5), "r"))
 		if cur:
 			var ready := Save.quest_ready()
 			var b := Mol.btn("받기" if ready else "하러 가기", "primary" if ready else "sec", 22)
@@ -381,6 +389,7 @@ func open_dex(tab := "") -> void:
 		if int(Save.dex()[k].get("s", 0)) > 0:
 			sh += 1
 	v.add_child(_wrap("모은 몰랑이 %d/%d · 반짝이 %d · 처음 만든 숫자는 섬에 놀러 와요" % [Save.dex_count(), total, sh], 20))
+	v.add_child(Mol.bar("mint", float(Save.dex_count()) / maxf(1, total), 36))
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 8)
@@ -747,34 +756,26 @@ func open_settings() -> void:
 			main.refresh_names()
 			open_settings()))
 	v.add_child(nb)
-	var mb: Button = main._px_btn("효과음 %s" % ("꺼짐" if Save.d.get("muted", false) else "켜짐"), main.C_CREAM, 22)
-	mb.pressed.connect(func():
+	v.add_child(Mol.toggle_row("효과음", not bool(Save.d.get("muted", false)), func():
 		Save.d["muted"] = not bool(Save.d.get("muted", false))
 		Save.save()
-		open_settings())
-	v.add_child(mb)
-	var vb: Button = main._px_btn("진동 %s" % ("켜짐" if bool(Save.d.get("vibe", true)) else "꺼짐"), main.C_CREAM, 22)
-	vb.pressed.connect(func():
+		open_settings()))
+	v.add_child(Mol.toggle_row("진동", bool(Save.d.get("vibe", true)), func():
 		Save.d["vibe"] = not bool(Save.d.get("vibe", true))
 		Save.save()
 		Save.buzz(20)
-		open_settings())
-	v.add_child(vb)
-	var bb: Button = main._px_btn("배경 음악 %s" % ("켜짐" if Bgm.is_on() else "꺼짐"), main.C_CREAM, 22)
-	bb.pressed.connect(func():
+		open_settings()))
+	v.add_child(Mol.toggle_row("배경 음악", Bgm.is_on(), func():
 		Bgm.toggle()
-		open_settings())
-	v.add_child(bb)
+		open_settings()))
 	var mu: Button = main._px_btn("음악 · %s" % (Bgm.NAMES[Bgm.cur] if Bgm.is_on() else "꺼짐"), main.C_CREAM, 22)
 	mu.pressed.connect(open_music)
 	v.add_child(mu)
-	var pb: Button = main._px_btn("도트 화면 %s" % ("켜짐" if bool(Save.d.get("pixel_art", true)) else "꺼짐"), main.C_CREAM, 22)
-	pb.pressed.connect(func():
+	v.add_child(Mol.toggle_row("도트 화면 (섬)", bool(Save.d.get("pixel_art", true)), func():
 		Save.d["pixel_art"] = not bool(Save.d.get("pixel_art", true))
 		Save.save()
 		main.apply_pixel_art()
-		open_settings())
-	v.add_child(pb)
+		open_settings()))
 	var rb: Button = main._px_btn("처음부터 새로 하기", main.C_CREAM, 22)
 	rb.add_theme_color_override("font_color", Mol.ALERT)
 	rb.pressed.connect(_ask_reset)
