@@ -502,26 +502,42 @@ const BuildId := preload("res://scripts/build_id.gd")
 var update_btn: Button
 
 
+## 새 버전 받기 (JS). 옛 서비스워커가 이 페이지를 쥐고 있는 동안엔 fetch 가 옛 캐시로 빠질 수 있어서,
+## 1) 서비스워커·캐시 삭제 → 주소 바꿔 다시 열기  2) 다시 열린 페이지(서비스워커 없음)가 아직 옛 버전이면
+## 파일을 cache:'reload' 로 새로 받아 브라우저 HTTP 캐시까지 갈아 끼우고 한 번 더 열기. (자동, 최대 3번)
+const UPD_JS := "(async function(){try{var n=+(sessionStorage.getItem('mlupd')||0);sessionStorage.setItem('mlupd',n+1);}catch(e){}try{if(navigator.serviceWorker){var rs=await navigator.serviceWorker.getRegistrations();for(var r of rs){await r.unregister();}}if(window.caches){var ks=await caches.keys();for(var k of ks){await caches.delete(k);}}if(!(navigator.serviceWorker&&navigator.serviceWorker.controller)){var fs=['index.html','index.js','index.pck','index.wasm','index.audio.worklet.js','index.audio.position.worklet.js','index.service.worker.js','index.manifest.json'];await Promise.all(fs.map(function(f){return fetch(f,{cache:'reload'}).catch(function(){})}));}}catch(e){}location.replace(location.pathname+'?u='+Date.now());})()"
+
+
 func _check_update() -> void:
 	if not OS.has_feature("web") or BuildId.ID == "dev":
 		return
 	JavaScriptBridge.eval("window.__mlv='';fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){window.__mlv=(t||'').trim()}).catch(function(){})")
 	await get_tree().create_timer(2.5).timeout
 	var v := str(JavaScriptBridge.eval("window.__mlv||''"))
-	if v == "" or v == BuildId.ID or not is_instance_valid(ui_root):
+	var tried := str(JavaScriptBridge.eval("(function(){try{return sessionStorage.getItem('mlupd')||'0'}catch(e){return '0'}})()")).to_int()
+	if v == BuildId.ID:
+		if tried > 0:
+			JavaScriptBridge.eval("try{sessionStorage.removeItem('mlupd')}catch(e){}")
+			_toast("새 버전으로 업데이트했어요!")
 		return
-	update_btn = _px_btn("새 버전이 나왔어요 · 눌러서 업데이트", C_YELLOW, 24)
+	if v == "" or not is_instance_valid(ui_root):
+		return
+	if tried > 0 and tried < 3:
+		# 업데이트 누른 뒤 다시 열렸는데 아직 옛 버전 → 알아서 한 번 더 (이번엔 서비스워커 없이 새로 받아요)
+		_toast("새 버전 받는 중...")
+		JavaScriptBridge.eval(UPD_JS)
+		return
+	update_btn = _px_btn("새 버전이 나왔어요 · 눌러서 업데이트" if tried == 0 else "업데이트가 안 되면 앱을 완전히 껐다 켜 주세요", C_YELLOW, 24)
 	update_btn.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	update_btn.offset_left = -300
-	update_btn.offset_right = 300
+	update_btn.offset_left = -310
+	update_btn.offset_right = 310
 	update_btn.offset_top = 488
-	update_btn.offset_bottom = 488 + 72
-	# 서비스워커·캐시만 지우고 reload 하면 브라우저 HTTP 캐시(깃허브 페이지 10분)가 옛 index.pck 를 다시 줘서
-	# 업데이트해도 그대로고 버튼이 또 뜨는 버그 → 파일마다 cache:'reload' 로 새로 받아 둔 뒤 주소를 바꿔 다시 열어요
+	update_btn.offset_bottom = 488 + 80
 	update_btn.pressed.connect(func():
 		update_btn.text = "새 버전 받는 중..."
 		update_btn.disabled = true
-		JavaScriptBridge.eval("(async function(){try{if(navigator.serviceWorker){var rs=await navigator.serviceWorker.getRegistrations();for(var r of rs){await r.unregister();}}if(window.caches){var ks=await caches.keys();for(var k of ks){await caches.delete(k);}}var fs=['index.html','index.js','index.pck','index.wasm','index.audio.worklet.js','index.audio.position.worklet.js','index.service.worker.js','index.manifest.json','version.txt'];await Promise.all(fs.map(function(f){return fetch(f,{cache:'reload'}).catch(function(){})}));}catch(e){}location.replace(location.pathname+'?u='+Date.now());})()"))
+		JavaScriptBridge.eval("try{sessionStorage.setItem('mlupd','0')}catch(e){}")
+		JavaScriptBridge.eval(UPD_JS))
 	ui_root.add_child(update_btn)
 	hud_blocks.append(update_btn)
 
