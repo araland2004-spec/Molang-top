@@ -24,6 +24,8 @@
 - `scripts/player.gd` 더미 캐릭터 · 이동 · 애니메이션 · 가림 실루엣
 - `scripts/camera_rig.gd` 카메라
 - `scripts/touch_joystick.gd` 폰 조이스틱 · 핀치 줌
+- `assets/meshlib/nature_meshlib.tres` GridMap 용 에셋 팔레트(MeshLibrary) — Nature_Assets.glb 의 블록·계단·바위·식물·나무 328종, 이름 그대로, 블록 1칸 = 1m (구름 제외). 아이콘은 `assets/meshlib/previews/`, 머티리얼(금속 끈 사본)은 `assets/meshlib/materials/`
+- `tools/build_mesh_library.gd` 위 팔레트를 다시 만드는 도구 (사용법은 아래 개발 메모)
 
 ## 메모
 - 에셋 원본 금속 텍스처를 Godot 가 '완전 금속'으로 읽어서 색이 하얗게 날아가요 → 금속·반사를 끄고 바탕색만 써요.
@@ -59,7 +61,7 @@
 ## 로드맵 (원문 10장 Phase 순서, 위에서부터 하나씩)
 - [x] Phase 0. 섬 생성 · 더미 캐릭터 · 카메라 · 폰 조작 (2026-12-04)
 - [ ] Phase 1. 월드 제작 환경
-  - [ ] Nature_Assets.glb 로 MeshLibrary(에셋 팔레트) 만들기 — 블록·장식 전부, 이름 그대로, 1m 칸 스케일 + 다시 만드는 도구 스크립트(tools/)
+  - [x] Nature_Assets.glb 로 MeshLibrary(에셋 팔레트) 만들기 — 블록·장식 전부, 이름 그대로, 1m 칸 스케일 + 다시 만드는 도구 스크립트(tools/) (2026-12-05)
   - [ ] GridMap 기반 수작업 레벨 씬 구조: 땅 GridMap(층 높이) + 장식(GridMap 또는 씬 인스턴스), 지역별 씬(levels/)
   - [ ] 지금의 코드 생성 섬을 레벨 씬으로 한 번 구워서 저장 → 이후 에디터에서 손으로 편집
   - [ ] 충돌 자동 생성(물·장애물 칸), 지형 높이(언덕·계단 1칸)
@@ -76,8 +78,16 @@
 ## 개발 메모 (자동 작업이 참고할 것)
 - 에셋 머티리얼은 금속 텍스처 때문에 하얗게 날아감 → `nature_library.gd` 의 `_fix_materials` 가 금속·반사를 끔. 빛 세기(해 0.4 · 환경광 0.22 · ACES)는 아틀라스 원래 색과 스크린샷을 비교해 맞춘 값이라 함부로 올리지 말 것.
 - 렌더러는 GL Compatibility (웹·폰). 폰 기준 해상도 720x720 + expand.
+- 에셋 팔레트 다시 만들기 (GLB 가 바뀌었을 때):
+  1. `godot --headless -s res://tools/build_mesh_library.gd` → `assets/meshlib/nature_meshlib.tres`
+  2. 아이콘: `godot -s res://tools/build_mesh_library.gd -- --previews` (화면 필요, 리눅스 서버는 `xvfb-run -a ... --rendering-driver opengl3`) → PNG 임포트(`godot --headless --import` 또는 에디터 열기) → 1번 다시 실행하면 아이콘이 붙음.
+  - 아이템 번호는 이름별로 고정 (기존 라이브러리를 읽어서 유지, 새 에셋만 뒤에 추가) → GridMap 에 이미 칠한 칸이 깨지지 않음. **라이브러리 파일을 지우고 새로 만들면 번호가 다시 매겨질 수 있으니 지우지 말 것.**
+  - 칸 규칙: GridMap `cell_size = (1,1,1)`, `cell_center_y = true`. 모든 아이템은 바닥면이 칸 바닥에 맞춰져 있음 → 땅 블록은 칸을 꽉 채우고, 장식은 땅 바로 위 칸에 칠하면 땅 위에 섬.
+  - 배율은 블록 한 변이 정확히 1m 가 되게 1/0.462 ≈ 2.165 (코드 생성 섬의 WORLD_SCALE 2.13 보다 1.6% 큼 — 칸 사이 틈 없애려고).
+  - 팔레트엔 아직 충돌이 없음 (Phase 1 "충돌 자동 생성" 단계에서 추가).
 - 폰 테스트 페이지: claude.ai 아티팩트 (slug `0f98a391-64ac-40ab-a891-df112e51468d`). 파일당 20MB 제한 때문에 `tools/make_web_bundle.py` 로 웹 빌드를 나눠서 올림.
 
 ## 작업 일지
+- 2026-12-05 (자동): Phase 1 첫 단계 — Nature_Assets.glb → GridMap 용 MeshLibrary(`assets/meshlib/nature_meshlib.tres`, 328종, 아이콘 포함)와 다시 만드는 도구(`tools/build_mesh_library.gd`). 번호 고정·칸 바닥 정렬·금속 끈 머티리얼 사본. 헤드리스로 GridMap 에 블록·계단·나무·꽃을 칠해 칸 정렬 확인(블록 1.00m, 바닥 −0.5). QA: 메인 씬 오류·경고 0, 사방·대각선 달리기 2400프레임 — 추락·물 진입 없음, 웹(412x915·915x412, 터치 조이스틱 이동) 정상. 고친 것: 프로젝트 설명의 '요정' 문구를 세계관 v0.2 에 맞게 수정. 확인 못 한 것: 실제 Godot 에디터(GUI)에서 GridMap 팔레트 사용감 — 사용자 PC 에서 확인 필요.
 - 2026-12-05: 세계관 기획서 v0.2 반영 — 요정 → 꽃에서 태어나는 공생 생명체, 복원이 아닌 개척 이야기, 로드맵을 Phase 1~8 로 개편 (docs/기획서_v0.2_세계관.md).
 - 2026-12-04: 프로토타입 시작 — 섬 생성, 루마섬풍 더미 캐릭터, 따라가는 카메라, 터치 조이스틱·핀치 줌, 나무 뒤 실루엣, 머티리얼 색 보정, 폰 테스트 페이지.

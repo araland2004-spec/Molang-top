@@ -1,0 +1,35 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/nature/Nature_Assets_Low_poly_Plant_Basecolor.png" id="1_ah5j2"]
+
+[resource]
+resource_name = "M_Plants"
+transparency = 1
+cull_mode = 2
+albedo_texture = ExtResource("1_ah5j2")
+metallic_specular = 0.2
+metadata/extras = {
+"mmd_material": {},
+"paint_system": {},
+"vrm_addon_extension": {
+"mtoon1": {
+"emissive_texture": {},
+"extensions": {
+"vrmc_materials_mtoon": {
+"matcap_texture": {},
+"outline_width_multiply_texture": {},
+"rim_multiply_texture": {},
+"shade_multiply_texture": {},
+"shading_shift_texture": {},
+"uv_animation_mask_texture": {}
+}
+},
+"normal_texture": {},
+"pbr_metallic_roughness": {
+"base_color_texture": {}
+}
+}
+},
+"yp": {}
+}
+metadata/_gltf_primary_texture_coord = 0

@@ -1,0 +1,43 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/nature/Nature_Assets_Low_poly_texture.png" id="1_c8jey"]
+[ext_resource type="Texture2D" path="res://assets/nature/Nature_Assets_Low_poly_Emmisive.png" id="2_v853i"]
+
+[resource]
+resource_name = "M_Nature_Atlas"
+cull_mode = 2
+albedo_texture = ExtResource("1_c8jey")
+metallic_specular = 0.2
+metallic_texture_channel = 2
+roughness_texture_channel = 1
+emission_enabled = true
+emission = Color(1, 1, 1, 1)
+emission_operator = 1
+emission_texture = ExtResource("2_v853i")
+metadata/extras = {
+"mmd_material": {},
+"paint_system": {},
+"vrm_addon_extension": {
+"mtoon1": {
+"emissive_texture": {},
+"extensions": {
+"vrmc_materials_mtoon": {
+"matcap_texture": {},
+"outline_width_multiply_texture": {},
+"rim_multiply_texture": {},
+"shade_multiply_texture": {},
+"shading_shift_texture": {},
+"uv_animation_mask_texture": {}
+}
+},
+"normal_texture": {},
+"pbr_metallic_roughness": {
+"base_color_texture": {}
+}
+}
+},
+"yp": {
+"active_ypaint_node": ""
+}
+}
+metadata/_gltf_primary_texture_coord = 0
