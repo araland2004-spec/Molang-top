@@ -55,7 +55,9 @@ func _migrate_stages() -> void:
 	var rev: Dictionary = data.get("stageRev", {})
 	if rev.is_empty() or int(d.get("stage_rev", 1)) >= int(rev.get("rev", 1)):
 		return
-	var removed: Array = rev.get("removed", [])
+	var removed: Array = []
+	for r in rev.get("removed", []):
+		removed.append(int(r))      # JSON 숫자는 실수(17.0)라 removed.has(17) 가 늘 거짓이었어요 → 정수로 맞춤
 	var prog := int(d.get("prog", 0))
 	var cut := 0
 	for r in removed:

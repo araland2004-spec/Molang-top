@@ -1025,7 +1025,9 @@ func _stage_clear() -> void:
 	for k in gift:
 		names.append(ITEM_NAMES[k])
 	var note := ("던지기 %d번 남기고 성공" % core.throws_left if throws else "점수 " + GameCore.score_text(core.score)) + extra
-	note += "\n무한 모드 가방에 %s · 오늘 입장 %d번 남음" % [" · ".join(names), Save.stage_left()]
+	# 다시 깨기는 아이템이 없어서(밸런스) 「무한 모드 가방에  · …」처럼 빈 칸이 보였어요 → 받은 게 있을 때만
+	note += ("\n무한 모드 가방에 %s · " % " · ".join(names)) if names.size() > 0 else "\n"
+	note += "오늘 입장 %d번 남음" % Save.stage_left()
 	if Save.quest_ready():
 		note += "\n퀘스트 완료! 「%s」 · 홈에서 보석을 받아요" % Save.quest_cur()["t"]
 	_show_card("모든 단계를 깼어요!" if last else "클리어!", big, note,
@@ -1102,6 +1104,9 @@ func _flush_clear() -> bool:
 func show_menu() -> void:
 	if _flush_clear():
 		return      # 클리어 카드를 먼저 보여 줌
+	if core and core.mode == "daily" and not core.over:
+		core.over = true
+		Save.league.finish_daily(core.score)      # 오늘의 판 중에 목록을 눌러도 홈 버튼처럼 그때 점수로 기록 (안 그러면 0점·보상 없이 끝나요)
 	core.over = true
 	Save.home_popup = "stage"
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
