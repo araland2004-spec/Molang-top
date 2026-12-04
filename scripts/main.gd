@@ -9,9 +9,8 @@ const HomeMenus := preload("res://scripts/home_menus.gd")
 const GameCore := preload("res://scripts/game_core.gd")
 
 const FLOOR_TOP := 1.0
-var ISLAND := 3                   # 섬 반지름 (칸): 모은 몰랑이가 많아지면 4 · 5로 넓어져요
 const ZOOM_MIN := 16.0
-const ZOOM_MAX := 42.0
+const ZOOM_MAX := 60.0
 const BLOCK_DIR := "res://assets/blocks/"
 const GRASS := ["Block_Grass_01", "Block_Grass_02", "Block_Grass_03_flower"]
 const UNDER := ["Block_Soil_Dark_01", "Block_Dirt_Stony_01", "Block_Stone_Slate_01"]
@@ -92,9 +91,11 @@ func _ready() -> void:
 		_go_game.call_deferred("endless")
 		return
 	_build_world()
-	ISLAND = _island_for(_mol_list_count())
-	zoom = 27.0 * (ISLAND + 0.6) / 3.6
-	_build_island()
+	# 지난번에 본 칸까지는 바로 놓고, 그 뒤로 늘어난 칸은 홈에서 쏙 올라오게
+	var seen := int(Save.d.get("land_seen", 0))
+	var want := _land_count_for(_mol_list_count())
+	_grow_land_to(mini(seen, want) if seen > 0 else want)
+	zoom = _cam_zoom_for_land()
 	_build_sky()
 	_build_hud()
 	synth = Synth.new()
@@ -191,14 +192,49 @@ func _block(name: String) -> Node3D:
 	return (blocks[name] as Node3D).duplicate() as Node3D
 
 
-## 섬: 동글게 깎은 9×9 잔디 + 가장자리 아래로 흙·돌 두 겹 (하늘에 뜬 섬처럼)
+## 섬: 모은 몰랑이 한 마리마다 땅이 LAND_PER 칸씩 넓어져요 (처음 LAND_BASE 칸).
+## 가운데에서 가까운 칸부터 채우되 칸마다 정해진 흔들림을 섞어 울퉁불퉁 자연스러운 모양. 늘 같은 순서라 껐다 켜도 같은 섬.
+## 아래로는 흙(늘) → 돌(이웃 4칸이 다 땅이면) → 돌(두 칸 안쪽이면): 하늘에 뜬 섬. 새로 생긴 칸은 아래에서 쏙 올라와요.
+const LAND_BASE := 13
+const LAND_PER := 4
+const LAND_MAX := 160
+var land_cells: Array[Vector2i] = []      # 지금 섬 칸 (가운데부터)
+var land_set := {}                         # Vector2i → true
+static var _land_order: Array[Vector2i] = []
+
+
+static func _order() -> Array[Vector2i]:
+	if _land_order.is_empty():
+		var all: Array = []
+		for x in range(-9, 10):
+			for z in range(-9, 10):
+				var c := Vector2i(x, z)
+				var j := float(absi(hash(c * 7919)) % 1000) / 1000.0     # 칸마다 늘 같은 흔들림
+				all.append([Vector2(x, z).length() + j * 1.3, c])
+		all.sort_custom(func(p, q): return p[0] < q[0])
+		for e in all:
+			_land_order.append(e[1])
+	return _land_order
+
+
+func _land_count_for(n: int) -> int:
+	return mini(LAND_MAX, LAND_BASE + LAND_PER * maxi(0, n - 1))
+
+
+## 섬 반지름(카메라 맞추기용): 칸 수로 어림
+func _land_radius() -> float:
+	return sqrt(float(land_cells.size()) / PI)
+
+
 func _in_island(x: int, z: int) -> bool:
-	return Vector2(x, z).length() <= ISLAND + 0.6
+	return land_set.has(Vector2i(x, z))
 
 
-## 모은 몰랑이 수로 섬 크기: 8마리까지 3 · 16마리까지 4 · 그 위 5
-func _island_for(n: int) -> int:
-	return 3 if n <= 8 else (4 if n <= 16 else 5)
+func _land_noise() -> FastNoiseLite:
+	var n1 := FastNoiseLite.new()
+	n1.seed = 7
+	n1.frequency = 0.3
+	return n1
 
 
 func _mol_list_count() -> int:
@@ -210,58 +246,116 @@ func _mol_list_count() -> int:
 	return n + Save.boxmol_count()
 
 
-func _rebuild_island() -> void:
-	for c in land_root.get_children():
-		c.queue_free()
-	_build_island()
+func _cam_zoom_for_land() -> float:
+	return clampf(27.0 * (_land_radius() + 0.8) / 3.6, ZOOM_MIN, ZOOM_MAX)
 
 
-func _build_island() -> void:
-	var n1 := FastNoiseLite.new()
-	n1.seed = 7
-	n1.frequency = 0.3
-	for x in range(-ISLAND, ISLAND + 1):
-		for z in range(-ISLAND, ISLAND + 1):
-			if not _in_island(x, z):
+## 칸 수를 맞춰요. 늘어난 칸만 새로 놓고(쏙 올라오는 연출), 줄면(처음부터 새로 등) 다시 지어요. 늘어난 칸 수를 돌려줘요
+func _grow_land(animate: bool) -> int:
+	var want := _land_count_for(_mol_list_count())
+	var order := _order()
+	if want < land_cells.size():
+		for c in land_root.get_children():
+			c.queue_free()
+		_grow_land_to(want)
+		return 0
+	var added: Array[Vector2i] = []
+	for i in range(land_cells.size(), want):
+		land_cells.append(order[i])
+		land_set[order[i]] = true
+		added.append(order[i])
+	if added.is_empty():
+		return 0
+	# 새 칸 + 그 이웃 칸(아래층 모양이 바뀔 수 있음)을 다시 놓아요
+	var redo := {}
+	for c in added:
+		redo[c] = true
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
+			if land_set.has(c + d):
+				redo[c + d] = true
+	for node in land_root.get_children():
+		var k := Vector2i(roundi(node.position.x), roundi(node.position.z))
+		if redo.has(k) and not added.has(k):
+			node.queue_free()
+	var n1 := _land_noise()
+	for c in redo:
+		_put_column(c, n1, animate and added.has(c), added.find(c))
+	return added.size()
+
+
+## 칸 하나: 위 잔디 + 아래로 흙(늘) · 돌(이웃 4칸이 다 땅) · 돌(두 칸 안쪽)
+func _put_column(c: Vector2i, n1: FastNoiseLite, fresh: bool, idx: int) -> void:
+	var v := n1.get_noise_2d(c.x, c.y)
+	var top: String = GRASS[0]
+	if v > 0.25:
+		top = GRASS[1]
+	elif absi(hash(c)) % 9 == 0:
+		top = GRASS[2]
+	var nodes: Array = []
+	nodes.append(_put(top, c.x, 0, c.y))
+	nodes.append(_put(UNDER[0], c.x, -1, c.y))
+	var inner := 0
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		if land_set.has(c + d):
+			inner += 1
+	if inner >= 4:
+		nodes.append(_put(UNDER[1], c.x, -2, c.y))
+		var deep := true
+		for d in [Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
+			if not land_set.has(c + d):
+				deep = false
+		if deep:
+			nodes.append(_put(UNDER[2], c.x, -3, c.y))
+	if fresh:
+		var delay := 0.25 + idx * 0.07
+		for nd in nodes:
+			if nd == null:
 				continue
-			var v := n1.get_noise_2d(x, z)
-			var top: String = GRASS[0]
-			if v > 0.25:
-				top = GRASS[1]
-			elif hash(Vector2i(x, z)) % 9 == 0:
-				top = GRASS[2]
-			_put(top, x, 0, z)
-			# 아래로 갈수록 좁아지는 흙·돌 (하늘에 뜬 섬)
-			var d := Vector2(x, z).length()
-			_put(UNDER[0], x, -1, z)
-			if d < ISLAND - 0.4:
-				_put(UNDER[1], x, -2, z)
-			if d < ISLAND - 1.4:
-				_put(UNDER[2], x, -3, z)
+			var y0: float = nd.position.y
+			nd.position.y = y0 - 2.5
+			nd.scale = Vector3.ONE * 0.3
+			var tw: Tween = nd.create_tween().set_parallel()
+			tw.tween_property(nd, "position:y", y0, 0.45).set_delay(delay).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(nd, "scale", Vector3.ONE, 0.35).set_delay(delay).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-func _put(name: String, x: int, y: int, z: int) -> void:
+func _put(name: String, x: int, y: int, z: int) -> Node3D:
 	var n := _block(name)
 	if n == null:
-		return
+		return null
 	n.position = Vector3(x, FLOOR_TOP - 1.0 + y, z)
 	land_root.add_child(n)
+	return n
 
 
 ## 도감에 모은 숫자마다 몰랑이 한 마리 (반짝이를 만났으면 반짝이도 한 마리 더). 처음엔 2 몰랑이만.
+## 처음 지을 때 칸 수를 정해서 (연출 없이)
+func _grow_land_to(k: int) -> void:
+	var order := _order()
+	var n1 := _land_noise()
+	land_cells.clear()
+	land_set.clear()
+	for i in k:
+		land_cells.append(order[i])
+		land_set[order[i]] = true
+	for c in land_cells:
+		_put_column(c, n1, false, 0)
+
+
 func spawn_molangs() -> void:
-	var want := _island_for(_mol_list_count())
-	if want != ISLAND and land_root:
-		ISLAND = want
-		_rebuild_island()
-		_zoom_to(27.0 * (ISLAND + 0.6) / 3.6)
-		if is_inside_tree() and molangs.size() > 0:
-			_toast("몰랑이가 늘어서 섬이 넓어졌어요!")
+	var added := _grow_land(true)
+	if added > 0:
+		_zoom_to(maxf(zoom, _cam_zoom_for_land()))
+		Save.d["land_seen"] = land_cells.size()
+		Save.save()
+		_toast.call_deferred("새 몰랑이 덕분에 땅이 %d칸 넓어졌어요!" % added)
+		synth_tone.call_deferred(520, 1040, 0.25, 0.07)
+	elif int(Save.d.get("land_seen", 0)) != land_cells.size():
+		Save.d["land_seen"] = land_cells.size()
 	for m in molangs:
 		if is_instance_valid(m):
 			m.queue_free()
 	molangs.clear()
-	var walk := Rect2(-ISLAND + 0.6, -ISLAND + 0.6, (ISLAND - 0.6) * 2, (ISLAND - 0.6) * 2)
 	var list: Array = []
 	for t in range(Save.DEX_FROM, Save.DEX_TO + 1):
 		var e: Dictionary = Save.dex().get(str(t), {})
@@ -280,13 +374,13 @@ func spawn_molangs() -> void:
 	for it in list:
 		var m := HomeMolang.new()
 		mol_root.add_child(m)
-		m.setup(str(it[0]), bool(it[1]), int(it[2]), walk, FLOOR_TOP)
+		m.setup(str(it[0]), bool(it[1]), int(it[2]), land_cells, FLOOR_TOP)
 		# 섬 안에 서로 떨어지게 자리 잡기 (예전엔 한쪽에 뭉쳐 있었음)
 		var best_p := Vector2.ZERO
 		var best_d := -1.0
 		for tries in 24:
-			var a := randf() * TAU
-			var p := Vector2(cos(a), sin(a)) * sqrt(randf()) * (ISLAND - 0.5)
+			var cc: Vector2i = land_cells[randi() % land_cells.size()]
+			var p := Vector2(cc.x, cc.y) + Vector2(randf_range(-0.3, 0.3), randf_range(-0.3, 0.3))
 			var dmin := 99.0
 			for o in molangs:
 				dmin = minf(dmin, p.distance_to(Vector2(o.position.x, o.position.z)) - o.r)
@@ -502,12 +596,19 @@ func _separate() -> void:
 				if b.hop_t < 0.0:
 					b.position.x += push.x
 					b.position.z += push.y
-	var lim := ISLAND - 0.45
+	# 섬 칸 밖으로 나가면 가장 가까운 칸 쪽으로
 	for m in molangs:
 		if is_instance_valid(m):
-			var p := Vector2(m.position.x, m.position.z)
-			if p.length() > lim:
-				p = p.normalized() * lim
+			var k := Vector2i(roundi(m.position.x), roundi(m.position.z))
+			if not land_set.has(k):
+				var best := Vector2.ZERO
+				var bd := 1e9
+				for c in land_cells:
+					var dd := Vector2(c.x, c.y).distance_squared_to(Vector2(m.position.x, m.position.z))
+					if dd < bd:
+						bd = dd
+						best = Vector2(c.x, c.y)
+				var p := Vector2(m.position.x, m.position.z).move_toward(best, 0.08)
 				m.position.x = p.x
 				m.position.z = p.y
 
@@ -956,13 +1057,16 @@ func _build_hud() -> void:
 		dock.add_child(b)
 		hud_blocks.append(b)
 
-	toast_label = _label("", 26, Color.WHITE)
-	toast_label.set_anchors_preset(Control.PRESET_CENTER)
+	# 알림: 게임 화면과 같은 어두운 알약 (낮 하늘에서 흰 글씨만 있으면 안 읽혔음)
+	toast_label = Mol.lbl("", 24, Mol.TEXT, "m")
+	toast_label.add_theme_stylebox_override("normal", Mol.toast_sb())
+	toast_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	toast_label.offset_left = -300
-	toast_label.offset_right = 300
-	toast_label.offset_top = 40
+	toast_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	toast_label.offset_left = -310
+	toast_label.offset_right = 310
+	toast_label.offset_top = 296
 	toast_label.modulate.a = 0
 	toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_root.add_child(toast_label)

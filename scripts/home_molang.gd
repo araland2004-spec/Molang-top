@@ -10,7 +10,7 @@ var who := "t:1"          # "t:5" 숫자 몰랑이 · "b:cat" 상자 몰랑이
 var look := {}            # 상자 몰랑이 모양 (Save.BOX_MOLS)
 var shiny := false
 var made := 0
-var area := Rect2(-3.5, -3.5, 7, 7)     # 돌아다닐 수 있는 곳 (x, z)
+var cells: Array = []     # 돌아다닐 수 있는 섬 칸 (Vector2i, 홈과 같은 배열을 같이 써서 땅이 늘면 바로 넓게 다녀요)
 var floor_y := 1.0
 
 var body: Node3D           # 찌그러짐·통통 (발밑 기준)
@@ -33,7 +33,7 @@ static var _sh_mat: StandardMaterial3D
 var body_mat: StandardMaterial3D
 
 
-func setup(w: String, is_shiny: bool, count: int, walk: Rect2, fy: float) -> void:
+func setup(w: String, is_shiny: bool, count: int, walk: Array, fy: float) -> void:
 	who = w
 	if w.begins_with("t:"):
 		t = w.substr(2).to_int()
@@ -42,14 +42,14 @@ func setup(w: String, is_shiny: bool, count: int, walk: Rect2, fy: float) -> voi
 		t = 7 + int(look.get("r", 0)) * 2      # 크기만 (상자 몰랑이는 보통 → 전설일수록 조금 크게)
 	shiny = is_shiny
 	made = count
-	area = walk
+	cells = walk
 	floor_y = fy
 	r = clampf(0.2 + 0.024 * t, 0.22, 0.55)
 	hop_len = 0.34 + r * 0.5
 	clock = randf() * 10.0
 	wait = randf_range(0.2, 2.5)
 	_build()
-	position = Vector3(randf_range(area.position.x, area.end.x), floor_y, randf_range(area.position.y, area.end.y))
+	position = _pick_target()
 	rotation.y = randf() * TAU
 
 
@@ -294,14 +294,12 @@ func _process(dt: float) -> void:
 			wait = randf_range(0.05, 0.25)       # 잠깐씩 끊어서 통통
 
 
-## 섬이 동그래서 네모 안에서 고르고 동그라미 밖이면 다시
+## 다음에 갈 곳: 섬 칸 하나를 골라 그 안 아무 데나
 func _pick_target() -> Vector3:
-	var rad := area.size.x * 0.5
-	for i in 8:
-		var p := Vector3(randf_range(area.position.x, area.end.x), floor_y, randf_range(area.position.y, area.end.y))
-		if Vector2(p.x, p.z).length() <= rad:
-			return p
-	return Vector3(0, floor_y, 0)
+	if cells.is_empty():
+		return Vector3(0, floor_y, 0)
+	var c: Vector2i = cells[randi() % cells.size()]
+	return Vector3(c.x + randf_range(-0.3, 0.3), floor_y, c.y + randf_range(-0.3, 0.3))
 
 
 ## 누르면 폴짝 + 하트

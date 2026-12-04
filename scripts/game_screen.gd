@@ -270,7 +270,7 @@ func _build_ui() -> void:
 
 	toast_lbl = Mol.lbl("", 26, Mol.TEXT, "m")
 	toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	toast_lbl.add_theme_stylebox_override("normal", Mol.sb(Color(0.03, 0.09, 0.1, 0.92), Color(0.494, 0.941, 0.784, 0.22), 999, Vector2(32, 14)))
+	toast_lbl.add_theme_stylebox_override("normal", Mol.toast_sb())
 	toast_lbl.visible = false
 	add_child(toast_lbl)
 

@@ -66,6 +66,11 @@ static func is_day() -> bool:
 	return h >= 7.0 and h < 17.5
 
 
+# ── 알림(토스트): 홈·게임 공통. 어두운 알약 + 옅은 민트 테두리 (가이드: docs/아트-UI-가이드.md)
+static func toast_sb() -> StyleBoxFlat:
+	return sb(Color(0.03, 0.09, 0.1, 0.92), Color(0.494, 0.941, 0.784, 0.22), 999, Vector2(32, 14))
+
+
 # ── 스타일박스
 static func sb(bg: Color, line := Color(0, 0, 0, 0), radius := 28, pad := Vector2(28, 18), bw := 2) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
