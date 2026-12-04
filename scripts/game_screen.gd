@@ -183,9 +183,24 @@ func _build_ui() -> void:
 	top.name = "Top"
 	top.add_theme_constant_override("separation", 12)
 	add_child(top)
-	score_lbl = Mol.lbl("0", 76, Color("#12363C"), "num")
-	score_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(score_lbl)
+	# 시안: 점수는 딥틸 알약 카드 (크림 글자)
+	var sp := PanelContainer.new()
+	var ssb := Mol.bevel(Mol.sb(Color("#12363C"), Color(0, 0, 0, 0), 30, Vector2(26, 6)), Color(0.04, 0.12, 0.14, 0.6), Color(0.494, 0.941, 0.784, 0.5))
+	sp.add_theme_stylebox_override("panel", ssb)
+	sp.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(sp)
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", -6)
+	sp.add_child(sv)
+	sv.add_child(Mol.lbl("SCORE", 18, Mol.MINT, "num_m"))
+	score_lbl = Mol.lbl("0", 60, Mol.CREAM, "num")
+	score_lbl.custom_minimum_size.x = 170
+	sv.add_child(score_lbl)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(gap)
 	mute_btn = Mol.square_icon("sound", true)
 	mute_btn.modulate.a = 0.4 if synth.muted else 1.0
 	mute_btn.pressed.connect(func():
@@ -312,6 +327,14 @@ func _build_ui() -> void:
 	var cv := VBoxContainer.new()
 	cv.add_theme_constant_override("separation", 18)
 	cp.add_child(cv)
+	# 결과창 위 몰랑이 (시안 보상 창처럼)
+	var rc := TextureRect.new()
+	rc.texture = Mol.art_up("res://assets/ui/pack/chr_merge.png", 1.8)
+	rc.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	rc.custom_minimum_size = Vector2(0, 120)
+	rc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cv.add_child(rc)
+	(func(): Mol.bob(rc, 6.0, 1.4)).call_deferred()
 	var hl := HBoxContainer.new()
 	hl.alignment = BoxContainer.ALIGNMENT_CENTER
 	hl.add_theme_constant_override("separation", 14)
@@ -426,18 +449,18 @@ func _layout() -> void:
 	var vs := Vector2(cw, full.y)
 	var mx := 44.0
 	var top: Control = get_node("Top")
-	top.position = Vector2(x0 + mx, 40)
-	top.size = Vector2(vs.x - mx * 2, 96)
+	top.position = Vector2(x0 + mx, 36)
+	top.size = Vector2(vs.x - mx * 2, 104)
 	var info: Control = get_node("Info")
-	info.position = Vector2(x0 + mx, 132)
+	info.position = Vector2(x0 + mx, 152)
 	info.size = Vector2(vs.x - mx * 2, 40)
 	var goal: Control = get_node("Goal")
-	goal.position = Vector2(x0 + mx, 190)
+	goal.position = Vector2(x0 + mx, 208)
 	goal.size = Vector2(vs.x - mx * 2, 60)
 	# 판을 크게: 좌우 여백은 작게(12), 위는 정보 줄 바로 아래, 아래는 아이템 줄 바로 위에 붙여요 (남는 칸은 위로)
 	# 판은 글자 기둥(COL_W)에 묶지 않고 화면 폭·높이 안에서 최대로 (폴드처럼 넓은 화면에서도 크게)
 	# 위는 목표 막대 바로 아래(+12), 아래 버튼과는 32 띄움. 남는 칸은 위 1/3 · 아래 2/3
-	var top_h := (262.0 if goal_row.visible else 184.0) + 26.0
+	var top_h := (280.0 if goal_row.visible else 204.0) + 26.0
 	var bottom_h := (188.0 if items_box.visible else 28.0) + 32.0
 	var avail := Vector2((full.x - 8) / 1.1, full.y - top_h - bottom_h)    # 양옆 반원이 판 밖으로 4%쯤 튀어나와서 그만큼 남김
 	board_scale = minf(avail.x / GameCore.W, avail.y / GameCore.H)

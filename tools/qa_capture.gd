@@ -50,6 +50,8 @@ func _go() -> void:
 		s._open_shop(); await wait(8); shot(mode + "_shop")
 		s.hud_blocks.erase(s.shop_panel); s.shop_panel.queue_free(); s.shop_panel = null
 		s.menus.open_dex("num"); await wait(8); shot(mode + "_dex")
+		s.menus.open_dex_detail(6, Save.dex()["6"]); await wait(8); shot(mode + "_dexdetail")
+		s.menus.open_rank("daily"); await wait(8); shot(mode + "_rankdaily")
 		s.menus.open_dex("box"); await wait(8); shot(mode + "_dexbox")
 		s.menus.open_rank("week"); await wait(8); shot(mode + "_rank")
 		s.menus.open_profile(); await wait(8); shot(mode + "_profile")

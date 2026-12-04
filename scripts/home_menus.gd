@@ -411,6 +411,12 @@ func open_dex(tab := "") -> void:
 		dc.shiny = int(e.get("s", 0)) > 0
 		dc.font = font
 		dc.custom_minimum_size = Vector2(130, 108)
+		if got:
+			var tt := t
+			var ee: Dictionary = e
+			dc.gui_input.connect(func(ev: InputEvent):
+				if (ev is InputEventMouseButton or ev is InputEventScreenTouch) and not ev.pressed:
+					open_dex_detail(tt, ee))
 		cell.add_child(dc)
 		var sub := ("%d번%s" % [int(e["n"]), (" · ✦%d" % int(e["s"])) if int(e.get("s", 0)) > 0 else ""]) if got else ("젤리 +%d" % Save.dex_reward(t) if Save.dex_reward(t) > 0 else "???")
 		var l := Mol.lbl(sub, Mol.T_CAPTION, Mol.AMBER if (got and int(e.get("s", 0)) > 0) else (Mol.TEXT_SUB if got else Mol.TEXT_DIM), "m")
@@ -424,6 +430,41 @@ func open_dex(tab := "") -> void:
 	else:
 		v.add_child(_wrap("??? 스테이지 %d단계를 깨거나 %s를 만들면 특별한 몰랑이가 나타나요" % [Save.SHINY_STAGE, GameCore.num_text(Save.SHINY_TIER)], 18, Mol.TEXT_DIM))
 	_close_btn(v)
+
+
+## 도감 상세 (시안 05_collection 오른쪽): 큰 몰랑이 + 실제 기록
+func open_dex_detail(t: int, e: Dictionary) -> void:
+	var v := _sheet("숫자 몰랑이 " + GameCore.num_text(t), 600)
+	var stage := PanelContainer.new()
+	var ssb := Mol.sb(Color("#BFE6F2"), Color(0, 0, 0, 0), 28, Vector2(10, 10))
+	stage.add_theme_stylebox_override("panel", ssb)
+	stage.custom_minimum_size.y = 280
+	v.add_child(stage)
+	var big := MolIcon.new()
+	big.custom_minimum_size = Vector2(240, 240)
+	big.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	big.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	big.set_who("t:%d" % t, int(e.get("s", 0)) > 0)
+	stage.add_child(big)
+	(func(): Mol.bob(big, 8.0, 1.8)).call_deferred()
+	var info := PanelContainer.new()
+	info.add_theme_stylebox_override("panel", Mol.cream_btn(24))
+	v.add_child(info)
+	var iv := VBoxContainer.new()
+	iv.add_theme_constant_override("separation", 6)
+	info.add_child(iv)
+	var rar := "반짝이도 만났어요" if int(e.get("s", 0)) > 0 else "기본 몰랑이"
+	iv.add_child(Mol.lbl(rar, 20, Color("#8a63e0") if int(e.get("s", 0)) > 0 else Color(Mol.CREAM_TEXT, 0.7), "b"))
+	for row in [["만든 횟수", "%d번" % int(e.get("n", 0))], ["반짝이", "%d번" % int(e.get("s", 0))], ["발견 조건", "%s 만들기" % GameCore.num_text(t)]]:
+		var h := HBoxContainer.new()
+		var a := Mol.lbl(str(row[0]), 22, Color(Mol.CREAM_TEXT, 0.7), "m")
+		a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(a)
+		h.add_child(Mol.lbl(str(row[1]), 22, Mol.CREAM_TEXT, "b"))
+		iv.add_child(h)
+	var back: Button = main._px_btn("도감으로", main.C_YELLOW, 24)
+	back.pressed.connect(func(): open_dex("num"))
+	v.add_child(back)
 
 
 # ───────────────────────── 랭킹 ─────────────────────────
