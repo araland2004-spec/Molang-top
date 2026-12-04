@@ -322,17 +322,39 @@ class DexCell extends Control:
 	var got := false
 	var shiny := false
 	var font: Font
+	func _el(c: Vector2, rx: float, ry: float) -> PackedVector2Array:
+		var p := PackedVector2Array()
+		for i in 28:
+			var a := TAU * i / 28.0
+			p.append(c + Vector2(cos(a) * rx, sin(a) * ry))
+		return p
 	func _draw() -> void:
 		var c := size / 2 + Vector2(0, -6)
 		var rr := minf(size.x, size.y) * 0.36
 		if got:
+			# 시안 도감 칸: 크림 카드 위 젤리 몰랑이 (꼭지·속살·광택)
+			var card := Mol.cream_btn(22)
+			card.shadow_offset = Vector2(0, 4)
 			if shiny:
-				draw_circle(c, rr + 6, Color("#ffd84a"))
-			draw_circle(c, rr, GameCore.tier_color(t))
+				card.bg_color = Color("#FFF0C2")
+			draw_style_box(card, Rect2(Vector2(4, 2), size - Vector2(8, 10)))
+			var col := GameCore.tier_color(t)
+			var edge := Color(0.16, 0.14, 0.2, 0.85)
+			var bc := c + Vector2(0, rr * 0.12)
+			var tp := _el(bc + Vector2(rr * 0.12, -rr * 0.92), rr * 0.18, rr * 0.22)
+			draw_colored_polygon(tp, col)
+			tp.append(tp[0])
+			draw_polyline(tp, edge, 2.0, true)
+			var body := _el(bc, rr * 1.05, rr * 0.86)
+			draw_colored_polygon(body, col)
+			draw_colored_polygon(_el(bc + Vector2(0, -rr * 0.1), rr * 0.84, rr * 0.64), col.lightened(0.16))
+			body.append(body[0])
+			draw_polyline(body, Color("#ffd84a") if shiny else edge, 4.0 if shiny else 2.2, true)
+			draw_colored_polygon(_el(bc + Vector2(-rr * 0.45, -rr * 0.42), rr * 0.22, rr * 0.11), Color(1, 1, 1, 0.65))
 			var txt := GameCore.num_text(t)
-			var fs := int(rr * (0.7 if txt.length() <= 3 else 0.5))
+			var fs := int(rr * (0.66 if txt.length() <= 3 else 0.46))
 			var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_CENTER, -1, fs).x
-			draw_string(font, c + Vector2(-w / 2, fs * 0.35), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#2a2533"))
+			draw_string(font, bc + Vector2(-w / 2, fs * 0.38), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#2a2533"))
 		else:
 			draw_circle(c, rr, Color(0.1, 0.14, 0.16, 0.9))
 			draw_arc(c, rr, 0, TAU, 40, Color(0.494, 0.941, 0.784, 0.25), 2.0)
@@ -526,20 +548,20 @@ func _friend_view(v: VBoxContainer) -> void:
 
 func _rank_row(n: int, nm: String, sc: int, me: bool, zone: String, av := "") -> Control:
 	var p := PanelContainer.new()
-	var bg := Color(0.02, 0.07, 0.08, 0.55)
-	var ln := Color(0.494, 0.941, 0.784, 0.1)
+	var bg := Mol.CREAM
+	var ln := Color(0, 0, 0, 0)
 	if zone == "up":
-		bg = Color(0.494, 0.941, 0.784, 0.1)
+		bg = Color("#E3FFF3")
 	elif zone == "down":
-		bg = Color(1.0, 0.45, 0.45, 0.1)
+		bg = Color("#FFE8E4")
 	if me:
-		bg = Color(1.0, 0.757, 0.443, 0.2)
-		ln = Mol.AMBER
+		bg = Mol.MINT
+		ln = Color.WHITE
 	p.add_theme_stylebox_override("panel", Mol.sb(bg, ln, 18, Vector2(18, 8), 2 if me else 1))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	p.add_child(row)
-	var nl := Mol.lbl(str(n), 24, Mol.AMBER if n <= 3 else Mol.TEXT_SUB, "num")
+	var nl := Mol.lbl(str(n), 24, Color(Mol.CREAM_TEXT, 0.7), "num")
 	nl.custom_minimum_size.x = 54
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if n <= 3:
@@ -556,12 +578,12 @@ func _rank_row(n: int, nm: String, sc: int, me: bool, zone: String, av := "") ->
 		ic.show_num = false
 		ic.set_who(av)
 		row.add_child(ic)
-	var name_l := Mol.lbl(nm + ("  (나)" if me else ""), 22, Mol.TEXT, "b" if me else "m")
+	var name_l := Mol.lbl(nm + ("  (나)" if me else ""), 22, Mol.CREAM_TEXT, "b" if me else "m")
 	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_l.clip_text = true
 	row.add_child(name_l)
 	var arrow := "▲ " if zone == "up" else ("▼ " if zone == "down" else "")
-	var sl := Mol.lbl(arrow + (GameCore.score_text(sc) if sc > 0 else "-"), 22, Mol.MINT if zone == "up" else (Mol.ALERT if zone == "down" else Mol.TEXT), "num")
+	var sl := Mol.lbl(arrow + (GameCore.score_text(sc) if sc > 0 else "-"), 22, Color("#178a66") if zone == "up" else (Color("#c8402f") if zone == "down" else Mol.CREAM_TEXT), "num")
 	row.add_child(sl)
 	return p
 

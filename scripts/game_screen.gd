@@ -172,10 +172,10 @@ func _build_ui() -> void:
 	top.name = "Top"
 	top.add_theme_constant_override("separation", 12)
 	add_child(top)
-	score_lbl = Mol.lbl("0", 76, Mol.TEXT, "num")
+	score_lbl = Mol.lbl("0", 76, Color("#12363C"), "num")
 	score_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(score_lbl)
-	mute_btn = Mol.square_icon("sound")
+	mute_btn = Mol.square_icon("sound", true)
 	mute_btn.modulate.a = 0.4 if synth.muted else 1.0
 	mute_btn.pressed.connect(func():
 		synth.muted = not synth.muted
@@ -184,7 +184,7 @@ func _build_ui() -> void:
 		mute_btn.modulate.a = 0.4 if synth.muted else 1.0
 		_toast("효과음 꺼짐" if synth.muted else "효과음 켜짐"))
 	top.add_child(mute_btn)
-	var hb := Mol.square_icon("home")
+	var hb := Mol.square_icon("home", true)
 	hb.pressed.connect(go_home)
 	top.add_child(hb)
 	var mb := Mol.square_icon("list", true)
@@ -199,13 +199,13 @@ func _build_ui() -> void:
 	info.name = "Info"
 	info.add_theme_constant_override("separation", 16)
 	add_child(info)
-	stage_lbl = Mol.lbl("", 30, Mol.TEXT_SUB, "m")
+	stage_lbl = Mol.lbl("", 30, Color("#3E6A72"), "m")
 	info.add_child(stage_lbl)
-	var dl := Mol.DashLine.new(Color(0.494, 0.941, 0.784, 0.28))
+	var dl := Mol.DashLine.new(Color(0.07, 0.21, 0.24, 0.35))
 	dl.custom_minimum_size = Vector2(56, 4)
 	dl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	info.add_child(dl)
-	throws_lbl = Mol.lbl("", 30, Mol.TEXT_SUB, "m")
+	throws_lbl = Mol.lbl("", 30, Color("#3E6A72"), "m")
 	info.add_child(throws_lbl)
 	info_lbl = Label.new()      # 예전 코드 호환용 (보이지 않음)
 	info_lbl.visible = false
@@ -217,10 +217,10 @@ func _build_ui() -> void:
 	add_child(goal_row)
 	var gh := HBoxContainer.new()
 	goal_row.add_child(gh)
-	goal_name = Mol.lbl("목표 점수", 26, Mol.TEXT_SUB, "r")
+	goal_name = Mol.lbl("목표 점수", 26, Color("#3E6A72"), "r")
 	goal_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gh.add_child(goal_name)
-	goal_val = Mol.lbl("", 28, Mol.TEXT, "num")
+	goal_val = Mol.lbl("", 28, Color("#12363C"), "num")
 	gh.add_child(goal_val)
 	goal_bar = GoalBar.new()
 	goal_bar.custom_minimum_size.y = 18
@@ -377,14 +377,14 @@ func _build_ui() -> void:
 
 func _bg_tex() -> GradientTexture2D:
 	var g := Gradient.new()
-	g.set_color(0, Mol.GAME_CENTER)
-	g.add_point(0.55, Mol.GAME_MID)
-	g.set_color(g.get_point_count() - 1, Mol.GAME_EDGE)
+	# 시안: 밝은 하늘 (판은 그대로 딥틸이라 숫자는 잘 보여요)
+	g.set_color(0, Color("#8FCDEB"))
+	g.add_point(0.5, Color("#CDEBF8"))
+	g.set_color(g.get_point_count() - 1, Color("#9AD3E6"))
 	var t := GradientTexture2D.new()
 	t.gradient = g
-	t.fill = GradientTexture2D.FILL_RADIAL
 	t.fill_from = Vector2(0.5, 0.0)
-	t.fill_to = Vector2(1.1, 1.0)
+	t.fill_to = Vector2(0.5, 1.0)
 	t.width = 64
 	t.height = 128
 	return t

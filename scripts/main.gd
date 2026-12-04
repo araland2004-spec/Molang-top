@@ -911,7 +911,8 @@ func _build_hud() -> void:
 	hud_blocks.append(gear)
 
 	# 둘째 줄: 젤리(상점) · 보석(퀘스트) ··· 친구 · 공유
-	var chip_sb := Mol.sb(Color(1, 1, 1, 0.82) if day else Color(0.031, 0.094, 0.106, 0.7), Mol.DAY_LINE if day else Color(0.494, 0.941, 0.784, 0.28), 999, Vector2(16, 10))
+	var chip_sb := Mol.bevel(Mol.sb(Color(1, 1, 1, 0.94), Color(0, 0, 0, 0), 999, Vector2(16, 10)), Color(0.55, 0.45, 0.35, 0.35), Color.WHITE)
+	chip_sb.shadow_offset = Vector2(0, 4)
 	var cur_row := HBoxContainer.new()
 	cur_row.add_theme_constant_override("separation", 10)
 	cur_row.set_anchors_preset(Control.PRESET_TOP_WIDE)
@@ -930,7 +931,7 @@ func _build_hud() -> void:
 		c.add_theme_font_override("font", Mol.font("num" if num else "b"))
 		c.add_theme_font_size_override("font_size", 26 if num else 23)
 		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
-			c.add_theme_color_override(k, txt)
+			c.add_theme_color_override(k, Mol.CREAM_TEXT)
 		if icon:
 			c.icon = icon
 		c.text = text
@@ -946,8 +947,8 @@ func _build_hud() -> void:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cur_row.add_child(sp)
-	var fc: Button = mk_chip.call(Mol.icon("friend", day), "친구", func(): menus.open_friends(), false)
-	var sc2: Button = mk_chip.call(Mol.icon("share", day), "공유", share_game, false)
+	var fc: Button = mk_chip.call(Mol.icon("friend", true), "친구", func(): menus.open_friends(), false)
+	var sc2: Button = mk_chip.call(Mol.icon("share", true), "공유", share_game, false)
 	for c in [fc, sc2]:
 		c.expand_icon = false
 		c.add_theme_constant_override("icon_max_width", 34)
@@ -997,10 +998,8 @@ func _build_hud() -> void:
 	# 오늘의 판 띠
 	daily_btn = Button.new()
 	daily_btn.focus_mode = Control.FOCUS_NONE
-	var dst := Mol.primary(30)
-	dst.bg_color = Color(1.0, 0.96, 0.9, 0.92) if day else Color(0.16, 0.1, 0.16, 0.88)
-	dst.border_color = Color(C_VIOLET, 0.6)
-	dst.shadow_size = 0
+	var dst := Mol.cream_btn(30)
+	dst.content_margin_left = 24
 	for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
 		daily_btn.add_theme_stylebox_override(k, dst)
 	daily_btn.custom_minimum_size.y = 104
@@ -1016,13 +1015,13 @@ func _build_hud() -> void:
 	dv.add_theme_constant_override("separation", 0)
 	dv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	daily_btn.add_child(dv)
-	var dcap := Mol.lbl("DAILY · 하루 한 번", Mol.T_CAPTION, Color(C_VIOLET, 0.9), "num_m")
+	var dcap := Mol.lbl("DAILY · 하루 한 번", Mol.T_CAPTION, Color("#8a63e0"), "num_m")
 	dcap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dv.add_child(dcap)
-	daily_title = Mol.lbl("", 28, Color("#7a4fd0") if day else C_VIOLET, "b")
+	daily_title = Mol.lbl("", 28, Color("#6a3fc8"), "b")
 	daily_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dv.add_child(daily_title)
-	daily_sub = Mol.lbl("", 19, Color(C_VIOLET, 0.8) if not day else Color("#6a5a8a"), "r")
+	daily_sub = Mol.lbl("", 19, Color("#6a5a7a"), "r")
 	daily_sub.clip_text = true
 	daily_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	daily_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1031,12 +1030,12 @@ func _build_hud() -> void:
 	var crow := HBoxContainer.new()
 	crow.add_theme_constant_override("separation", 12)
 	bot.add_child(crow)
-	var sc_btn := _play_card(day, amber, Color(1.0, 0.92, 0.78, 0.92) if day else Color(0.17, 0.15, 0.1, 0.88), "STAGE", "%d" % (cur + 1), "", "")
+	var sc_btn := _play_card(day, Mol.ORANGE_TEXT, Mol.ORANGE, "STAGE", "%d" % (cur + 1), "", "")
 	sc_btn.pressed.connect(func(): open_stage_popup(cur, ""))
 	crow.add_child(sc_btn)
 	var run: Dictionary = Save.d.get("run", {})
 	var going: bool = run.get("blobs", []).size() > 0 and not run.get("over", false)
-	var en_btn := _play_card(day, mint, Color(0.9, 1.0, 0.96, 0.92) if day else Color(0.05, 0.16, 0.15, 0.88),
+	var en_btn := _play_card(day, Mol.MINT_TEXT, Mol.MINT,
 		"BEST %s" % _comma(int(Save.d.get("best", 0))), "무한 모드",
 		("하던 판 · %s점" % _comma(int(run.get("score", 0)))) if going else "주간 리그 기록", "보상 %d판 남음" % Save.endless_paid_left())
 	en_btn.pressed.connect(func(): _go_game("endless"))
@@ -1123,7 +1122,7 @@ func _px_btn(text: String, bg := C_CREAM, size := 26) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_override("font", Mol.font("b" if bg == C_YELLOW else "m"))
 	b.add_theme_font_size_override("font_size", size)
-	var fg := Color("#3a2408") if bg == C_YELLOW else (Color("#E4DBFF") if bg == C_VIOLET else C_INK)
+	var fg := Mol.ORANGE_TEXT if bg == C_YELLOW else (Color("#E4DBFF") if bg == C_VIOLET else (Mol.CREAM_TEXT if bg == C_CREAM else C_INK))
 	for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(st, fg)
 	b.add_theme_color_override("font_disabled_color", Color(fg, 0.35))
@@ -1172,11 +1171,8 @@ func _comma(n: int) -> String:
 func _play_card(day: bool, col: Color, bg: Color, cap: String, title: String, line1: String, line2: String) -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
-	var st := Mol.primary(30)
+	var st := Mol.primary_solid(30) if cap == "STAGE" else Mol.mint_btn(30)
 	st.bg_color = bg
-	st.border_color = Color(col, 0.55)
-	if cap != "STAGE":
-		st.shadow_size = 0      # 빛은 한 화면에 하나: 홈에선 스테이지(이어 하기) 카드만 은은하게 빛나요
 	for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
 		b.add_theme_stylebox_override(k, st)
 	b.custom_minimum_size.y = 150
@@ -1463,17 +1459,17 @@ func open_stage_popup(cur: int, goal := "") -> void:
 				bv = c
 		if bv:
 			bv.add_theme_constant_override("separation", 2)
-			var nl := Mol.lbl(str(it[1]), 19, Mol.TEXT, "m")
+			var nl := Mol.lbl(str(it[1]), 19, Mol.CREAM_TEXT, "m")
 			nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			bv.add_child(nl)
-			var cl := Mol.lbl("%d개" % n, Mol.T_CAPTION, Mol.AMBER if n > 0 else Mol.TEXT_DIM, "num_m")
+			var cl := Mol.lbl("%d개" % n, Mol.T_CAPTION, Color("#c26a12") if n > 0 else Color(Mol.CREAM_TEXT, 0.4), "num_m")
 			cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			bv.add_child(cl)
 		b.toggle_mode = true
 		b.disabled = n <= 0
-		var on_sb := Mol.sb(Color(0.494, 0.941, 0.784, 0.2), Mol.MINT, 24, Vector2(8, 8), 3)
+		var on_sb := Mol.mint_btn(24)
 		b.toggled.connect(func(on: bool):
 			for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 				if on:

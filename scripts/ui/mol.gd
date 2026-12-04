@@ -31,6 +31,15 @@ const JELLY := Color("#FF9DBB")
 const STAR := Color("#FFD76A")
 const ALERT := Color("#FF7A6B")
 const INK := Color("#101214")
+# 시안(젤리 팝) 버튼 색: 크림·오렌지·민트 + 바닥 두께
+const CREAM := Color("#FFF5E5")
+const CREAM_TEXT := Color("#3B2E26")
+const CREAM_UNDER := Color("#D2BD98")
+const ORANGE := Color("#FFB547")
+const ORANGE_TEXT := Color("#4A2A08")
+const ORANGE_UNDER := Color("#D9822B")
+const MINT_TEXT := Color("#0F3A33")
+const MINT_UNDER := Color("#3FB894")
 const OUTLINE := Color("#0B1416")
 # 숫자 몰랑이 색은 한 곳에서만: game_core.gd COLORS (tier_color). 예전 BLOB 표는 판 색과 달라서 지웠어요.
 
@@ -85,8 +94,8 @@ static var day_override := -1     # 테스트용: 1 낮 · 0 밤 · -1 실제 �
 static func is_day() -> bool:
 	if day_override >= 0:
 		return day_override == 1
-	var h := fmod((Time.get_unix_time_from_system() / 3600.0) + 9.0, 24.0)
-	return h >= 7.0 and h < 17.5
+	# 시안(젤리 팝)은 밝은 하늘이 기본이라 늘 낮 모양 (밤 모양은 day_override = 0 으로만)
+	return true
 
 
 # ── 탭(여러 개 중 하나 고르기): 고른 것만 민트 테두리·옅은 민트 바탕. 등불색(주 버튼)은 쓰지 않아요 (빛은 한 화면에 하나)
@@ -136,12 +145,32 @@ static func sb(bg: Color, line := Color(0, 0, 0, 0), radius := 28, pad := Vector
 	return s
 
 
+## 젤리 팝 두께: 아래로 6px 짙은 그림자 + 위 테두리 밝은 선
+static func bevel(s: StyleBoxFlat, under: Color, hi := Color(1, 1, 1, 0.7)) -> StyleBoxFlat:
+	s.shadow_color = under
+	s.shadow_size = 1
+	s.shadow_offset = Vector2(0, 6)
+	s.border_color = hi
+	s.set_border_width_all(0)
+	s.border_width_top = 3
+	s.expand_margin_bottom = 0
+	return s
+
+
+static func cream_btn(radius := 28) -> StyleBoxFlat:
+	return bevel(sb(CREAM, Color(0, 0, 0, 0), radius, Vector2(28, 20)), CREAM_UNDER, Color.WHITE)
+
+
+static func mint_btn(radius := 28) -> StyleBoxFlat:
+	return bevel(sb(MINT, Color(0, 0, 0, 0), radius, Vector2(28, 20)), MINT_UNDER, Color("#C9FFEA"))
+
+
 static func panel(day := false, radius := 28) -> StyleBoxFlat:
 	return sb(DAY_PANEL if day else PANEL, DAY_PANEL_LINE if day else PANEL_LINE, radius)
 
 
 static func card(radius := 36) -> StyleBoxFlat:
-	var s := sb(PANEL_SOLID, Color(0.494, 0.941, 0.784, 0.16), radius, Vector2(40, 36))
+	var s := sb(Color("#12363C"), Color(0.494, 0.941, 0.784, 0.38), radius, Vector2(40, 36), 3)
 	s.shadow_color = Color(0, 0, 0, 0.35)
 	s.shadow_size = 24
 	return s
@@ -159,16 +188,11 @@ static func primary(radius := 32) -> StyleBoxFlat:
 
 
 static func primary_solid(radius := 28) -> StyleBoxFlat:
-	var s := sb(AMBER, Color(0, 0, 0, 0), radius, Vector2(36, 24))
-	s.shadow_color = Color(1.0, 0.757, 0.443, 0.30)
-	s.shadow_size = 20
-	return s
+	return bevel(sb(ORANGE, Color(0, 0, 0, 0), radius, Vector2(36, 24)), ORANGE_UNDER, Color("#FFE0A3"))
 
 
 static func secondary(day := false, radius := 28) -> StyleBoxFlat:
-	if day:
-		return sb(Color(1, 1, 1, 0.7), DAY_PANEL_LINE, radius, Vector2(28, 20))
-	return sb(Color(0.094, 0.231, 0.231, 0.75), Color(0.494, 0.941, 0.784, 0.22), radius, Vector2(28, 20))
+	return cream_btn(radius)
 
 
 # ── 글자·버튼
@@ -194,18 +218,18 @@ static func btn(text: String, kind := "sec", size := 28, day := false) -> Button
 	match kind:
 		"primary":
 			st = primary_solid()
-			fg = Color("#3a2408")
+			fg = ORANGE_TEXT
 			b.add_theme_font_override("font", font("b"))
 		"glow":
-			st = primary()
-			fg = DAY_PRIMARY_TEXT if day else AMBER
+			st = mint_btn()
+			fg = MINT_TEXT
 			b.add_theme_font_override("font", font("b"))
 		"ghost":
 			st = sb(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 28, Vector2(20, 14))
 			fg = DAY_TEXT_SUB if day else TEXT_SUB
 		_:
 			st = secondary(day)
-			fg = DAY_TEXT if day else TEXT
+			fg = CREAM_TEXT
 	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(c, fg)
 	b.add_theme_color_override("font_disabled_color", Color(fg, 0.35))
@@ -347,7 +371,7 @@ static func icon_btn(ic: String, text: String, day := false, h := 132) -> Button
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(v)
 	var t := TextureRect.new()
-	t.texture = icon(ic, day)
+	t.texture = icon(ic, true)
 	t.custom_minimum_size = Vector2(48, 48)
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -355,7 +379,7 @@ static func icon_btn(ic: String, text: String, day := false, h := 132) -> Button
 	t.name = "Icon"
 	v.add_child(t)
 	if text != "":
-		var l := lbl(text, 26, DAY_TEXT if day else TEXT, "m")
+		var l := lbl(text, 26, CREAM_TEXT, "b")
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.name = "Text"
 		v.add_child(l)
@@ -366,10 +390,14 @@ static func icon_btn(ic: String, text: String, day := false, h := 132) -> Button
 static func square_icon(ic: String, filled := false) -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
-	var st := sb(Color(0.094, 0.231, 0.231, 0.75) if filled else Color(0, 0, 0, 0), Color(0.494, 0.941, 0.784, 0.22) if filled else Color(0, 0, 0, 0), 28, Vector2(16, 16))
+	var st := cream_btn(28) if filled else sb(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 28, Vector2(16, 16))
+	st.content_margin_left = 16
+	st.content_margin_right = 16
+	st.content_margin_top = 16
+	st.content_margin_bottom = 16
 	for s in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
 		b.add_theme_stylebox_override(s, st)
-	b.icon = icon(ic)
+	b.icon = icon(ic, filled)
 	b.expand_icon = true
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.custom_minimum_size = Vector2(84, 84)
