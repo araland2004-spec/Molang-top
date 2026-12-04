@@ -1,0 +1,76 @@
+extends SceneTree
+## 아트 QA 캡처 (docs/아트-UI-가이드.md 12). QA_MODE=day|night → /tmp/qa/<mode>_<화면>.png. 저장은 끝나면 되돌려요.
+var Save
+func _init() -> void:
+	_go()
+func shot(n: String) -> void:
+	root.get_texture().get_image().save_png("/tmp/qa/%s.png" % n)
+func wait(n: int) -> void:
+	for i in n: await process_frame
+func _go() -> void:
+	await process_frame
+	DirAccess.make_dir_recursive_absolute("/tmp/qa")
+	Save = root.get_node("/root/Save")
+	var bak = Save.d.duplicate(true)
+	Save.d["onb"] = "done"
+	Save.d["quest"] = 99
+	Save.d["prog"] = 34
+	Save.d["jelly"] = 2400
+	Save.d["gem"] = 120
+	Save.d["best"] = 182340
+	Save.d["shiny_on"] = true
+	for t in range(1, 11):
+		Save.dex()[str(t)] = {"n": 3, "s": 1 if t == 6 else 0}
+	for id in ["cat", "bunny", "king", "night", "gold", "sprout"]:
+		Save.boxmol()[id] = 1
+	Save.home()["avatar"] = "b:bunny"
+	var mode = OS.get_environment("QA_MODE")
+	var Mol = load("res://scripts/ui/mol.gd")
+	Mol.day_override = 1 if mode.begins_with("day") else 0
+	var s = load("res://scenes/main.tscn").instantiate()
+	if not mode.begins_with("day"): s.debug_hour = 21.0
+	else: s.debug_hour = 12.0
+	root.add_child(s)
+	await wait(40)
+	shot(mode + "_home")
+	if mode == "day" or mode == "night":
+		s.open_stage_popup(34, ""); await wait(8); shot(mode + "_stage"); s._close_stage_popup()
+		s._open_shop(); await wait(8); shot(mode + "_shop")
+		s.hud_blocks.erase(s.shop_panel); s.shop_panel.queue_free(); s.shop_panel = null
+		s.menus.open_dex("num"); await wait(8); shot(mode + "_dex")
+		s.menus.open_dex("box"); await wait(8); shot(mode + "_dexbox")
+		s.menus.open_rank("week"); await wait(8); shot(mode + "_rank")
+		s.menus.open_profile(); await wait(8); shot(mode + "_profile")
+		s.menus.open_quests(); await wait(8); shot(mode + "_quests")
+		s.menus.open_settings(); await wait(8); shot(mode + "_settings")
+		s.menus.close_sheet()
+		Save.d["jelly"] = 2400
+		s.menus.open_box(10); await wait(40); shot(mode + "_box10")
+		s.menus.close_sheet()
+		s.menus.say(["안녕! 나는 몰랑이야. 같은 숫자를 던져서 합쳐 봐!"], func(): pass); await wait(30); shot(mode + "_say")
+		s.menus.close_sheet()
+	s.queue_free()
+	await wait(2)
+	# 게임 판
+	Save.d["run"] = {}
+	if not Save.d["guides"].has("endless"): Save.d["guides"].append("endless")
+	Save.next_mode = "endless"
+	var g = load("res://scenes/game.tscn").instantiate()
+	root.add_child(g)
+	await wait(10)
+	seed(3)
+	var c = g.core
+	for k in 14:
+		var b = c.make_blob([1,2,3,4,5,6,3,2,7,1,4,5,8,9][k], randf_range(60, 300), randf_range(120, 260))
+		b.age = 1.0
+		if k == 9: b.shiny = true
+		c.blobs.append(b)
+		await wait(6)
+	await wait(60)
+	shot(mode + "_game")
+	c.end_game()
+	await wait(20)
+	shot(mode + "_over")
+	Save.d = bak
+	Save.save()
+	quit()
