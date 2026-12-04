@@ -514,9 +514,14 @@ func _check_update() -> void:
 	update_btn.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	update_btn.offset_left = -300
 	update_btn.offset_right = 300
-	update_btn.offset_top = 290
-	update_btn.offset_bottom = 290 + 72
-	update_btn.pressed.connect(func(): JavaScriptBridge.eval("(async function(){try{if(navigator.serviceWorker){var rs=await navigator.serviceWorker.getRegistrations();for(var r of rs){await r.unregister();}}if(window.caches){var ks=await caches.keys();for(var k of ks){await caches.delete(k);}}}catch(e){}location.reload();})()"))
+	update_btn.offset_top = 488
+	update_btn.offset_bottom = 488 + 72
+	# 서비스워커·캐시만 지우고 reload 하면 브라우저 HTTP 캐시(깃허브 페이지 10분)가 옛 index.pck 를 다시 줘서
+	# 업데이트해도 그대로고 버튼이 또 뜨는 버그 → 파일마다 cache:'reload' 로 새로 받아 둔 뒤 주소를 바꿔 다시 열어요
+	update_btn.pressed.connect(func():
+		update_btn.text = "새 버전 받는 중..."
+		update_btn.disabled = true
+		JavaScriptBridge.eval("(async function(){try{if(navigator.serviceWorker){var rs=await navigator.serviceWorker.getRegistrations();for(var r of rs){await r.unregister();}}if(window.caches){var ks=await caches.keys();for(var k of ks){await caches.delete(k);}}var fs=['index.html','index.js','index.pck','index.wasm','index.audio.worklet.js','index.audio.position.worklet.js','index.service.worker.js','index.manifest.json','version.txt'];await Promise.all(fs.map(function(f){return fetch(f,{cache:'reload'}).catch(function(){})}));}catch(e){}location.replace(location.pathname+'?u='+Date.now());})()"))
 	ui_root.add_child(update_btn)
 	hud_blocks.append(update_btn)
 
