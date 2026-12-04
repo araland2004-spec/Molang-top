@@ -499,7 +499,6 @@ func _go_game(m: String) -> void:
 ## 웹: 브라우저·홈 화면 앱이 예전 빌드를 캐시해 두는 경우가 있어서(PWA), version.txt 를 새로 받아 비교해요.
 ## 다르면 위에 「새 버전」 띠 → 누르면 캐시를 비우고 새로 고침.
 const BuildId := preload("res://scripts/build_id.gd")
-var update_btn: Button
 
 
 ## 새 버전 받기 (JS). 옛 서비스워커가 이 페이지를 쥐고 있는 동안엔 fetch 가 옛 캐시로 빠질 수 있어서,
@@ -508,6 +507,7 @@ var update_btn: Button
 const UPD_JS := "(async function(){try{var n=+(sessionStorage.getItem('mlupd')||0);sessionStorage.setItem('mlupd',n+1);}catch(e){}try{if(navigator.serviceWorker){var rs=await navigator.serviceWorker.getRegistrations();for(var r of rs){await r.unregister();}}if(window.caches){var ks=await caches.keys();for(var k of ks){await caches.delete(k);}}if(!(navigator.serviceWorker&&navigator.serviceWorker.controller)){var fs=['index.html','index.js','index.pck','index.wasm','index.audio.worklet.js','index.audio.position.worklet.js','index.service.worker.js','index.manifest.json'];await Promise.all(fs.map(function(f){return fetch(f,{cache:'reload'}).catch(function(){})}));}}catch(e){}location.replace(location.pathname+'?u='+Date.now());})()"
 
 
+## 버튼 없이: 옛 버전이 열렸으면 조용히 새로 받아 다시 열어요 (한 번만). PWA 서비스워커는 껐어요.
 func _check_update() -> void:
 	if not OS.has_feature("web") or BuildId.ID == "dev":
 		return
@@ -518,28 +518,10 @@ func _check_update() -> void:
 	if v == BuildId.ID:
 		if tried > 0:
 			JavaScriptBridge.eval("try{sessionStorage.removeItem('mlupd')}catch(e){}")
-			_toast("새 버전으로 업데이트했어요!")
 		return
-	if v == "" or not is_instance_valid(ui_root):
+	if v == "" or tried >= 2:
 		return
-	if tried > 0 and tried < 3:
-		# 업데이트 누른 뒤 다시 열렸는데 아직 옛 버전 → 알아서 한 번 더 (이번엔 서비스워커 없이 새로 받아요)
-		_toast("새 버전 받는 중...")
-		JavaScriptBridge.eval(UPD_JS)
-		return
-	update_btn = _px_btn("새 버전이 나왔어요 · 눌러서 업데이트" if tried == 0 else "업데이트가 안 되면 앱을 완전히 껐다 켜 주세요", C_YELLOW, 24)
-	update_btn.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	update_btn.offset_left = -310
-	update_btn.offset_right = 310
-	update_btn.offset_top = 488
-	update_btn.offset_bottom = 488 + 80
-	update_btn.pressed.connect(func():
-		update_btn.text = "새 버전 받는 중..."
-		update_btn.disabled = true
-		JavaScriptBridge.eval("try{sessionStorage.setItem('mlupd','0')}catch(e){}")
-		JavaScriptBridge.eval(UPD_JS))
-	ui_root.add_child(update_btn)
-	hud_blocks.append(update_btn)
+	JavaScriptBridge.eval(UPD_JS)
 
 
 ## 공유: 웹은 폰 공유 창(안 되면 링크 복사), 앱은 링크 복사. 서버가 있으면 내 친구 코드를 붙여요 (받은 사람이 열면 친구 추가)
@@ -1087,7 +1069,21 @@ func _build_hud() -> void:
 	dock.add_theme_constant_override("separation", 12)
 	bot.add_child(dock)
 	for d in [["book", "도감"], ["rank", "랭킹"], ["shop", "상점"], ["list", "퀘스트"]]:
-		var b := Mol.icon_btn(d[0], d[1], day, 116)
+		# 시작 리소스의 독 카드 그림 (글자 포함)
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		var empty := StyleBoxEmpty.new()
+		for k in ["normal", "hover", "focus", "pressed", "hover_pressed", "disabled"]:
+			b.add_theme_stylebox_override(k, empty)
+		b.custom_minimum_size = Vector2(0, 140)
+		var card := TextureRect.new()
+		card.texture = load("res://assets/launch/card_%s.png" % d[0])
+		card.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		card.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		card.set_anchors_preset(Control.PRESET_FULL_RECT)
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(card)
+		Mol.press(b, "icon")
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		match d[0]:
 			"book": b.pressed.connect(func(): menus.open_dex())
@@ -1098,7 +1094,7 @@ func _build_hud() -> void:
 				var dot := Panel.new()
 				dot.add_theme_stylebox_override("panel", Mol.sb(Mol.ALERT, Color(0, 0, 0, 0), 999, Vector2.ZERO))
 				dot.size = Vector2(20, 20)
-				dot.position = Vector2(16, 12)
+				dot.position = Vector2(118, 6)
 				dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				b.add_child(dot)
 				quest_dot = dot
@@ -1219,6 +1215,17 @@ func _play_card(day: bool, col: Color, bg: Color, cap: String, title: String, li
 	v.add_theme_constant_override("separation", 0)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(v)
+	var pic := TextureRect.new()
+	pic.texture = Mol.art("stage" if cap == "STAGE" else "infinite", 72)
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	pic.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	pic.offset_left = -88
+	pic.offset_right = -12
+	pic.offset_top = -40
+	pic.offset_bottom = 36
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(pic)
+	v.offset_right = -76
 	for ln in [[cap, 18, Color(col, 0.85), "num_m"], [title, 34, col, "b"], [line1, 19, Color(col, 0.85), "r"], [line2, 19, Color(col, 0.7), "r"]]:
 		var l := Mol.lbl(str(ln[0]), int(ln[1]), ln[2], str(ln[3]))
 		l.clip_text = true
