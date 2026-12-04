@@ -348,15 +348,7 @@ func open_dex(tab := "") -> void:
 	if tab != "":
 		dex_tab = tab
 	var v := _sheet("몰랑이 도감", 660)
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 8)
-	v.add_child(tabs)
-	for td in [["num", "숫자 몰랑이 %d" % Save.dex_count()], ["box", "상자 몰랑이 %d" % Save.boxmol_count()]]:
-		var tb: Button = main._px_btn(td[1], main.C_YELLOW if dex_tab == td[0] else main.C_CREAM, 22)
-		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var k: String = td[0]
-		tb.pressed.connect(func(): open_dex(k))
-		tabs.add_child(tb)
+	v.add_child(Mol.tabs([["num", "숫자 몰랑이 %d" % Save.dex_count()], ["box", "상자 몰랑이 %d" % Save.boxmol_count()]], dex_tab, func(k: String): open_dex(k)))
 	if dex_tab == "box":
 		_box_dex(v)
 		_close_btn(v)
@@ -390,7 +382,7 @@ func open_dex(tab := "") -> void:
 		dc.custom_minimum_size = Vector2(130, 108)
 		cell.add_child(dc)
 		var sub := ("%d번%s" % [int(e["n"]), (" · ✦%d" % int(e["s"])) if int(e.get("s", 0)) > 0 else ""]) if got else ("젤리 +%d" % Save.dex_reward(t) if Save.dex_reward(t) > 0 else "???")
-		var l := Mol.lbl(sub, 17, Mol.AMBER if (got and int(e.get("s", 0)) > 0) else (Mol.TEXT_SUB if got else Mol.TEXT_DIM), "m")
+		var l := Mol.lbl(sub, Mol.T_CAPTION, Mol.AMBER if (got and int(e.get("s", 0)) > 0) else (Mol.TEXT_SUB if got else Mol.TEXT_DIM), "m")
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cell.add_child(l)
 		grid.add_child(cell)
@@ -410,17 +402,9 @@ func open_rank(tab := "") -> void:
 		rank_tab = tab
 	var L = Save.league
 	var v := _sheet("랭킹", 660)
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 8)
-	v.add_child(tabs)
-	for td in [["week", "주간 리그"], ["friends", "친구"], ["daily", "오늘의 판"]]:
-		var tb: Button = main._px_btn(td[1], main.C_YELLOW if rank_tab == td[0] else main.C_CREAM, 22)
-		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var k: String = td[0]
-		tb.pressed.connect(func(): open_rank(k))
-		tabs.add_child(tb)
+	v.add_child(Mol.tabs([["week", "주간 리그"], ["friends", "친구"], ["daily", "오늘의 판"]], rank_tab, func(k: String): open_rank(k)))
 	if not L.online() and rank_tab != "friends":
-		v.add_child(_wrap("연습 리그 · 랭킹 서버를 연결하기 전이라 이 기기의 연습 상대와 겨뤄요", 17, Mol.TEXT_DIM))
+		v.add_child(_wrap("연습 리그 · 랭킹 서버를 연결하기 전이라 이 기기의 연습 상대와 겨뤄요", Mol.T_CAPTION, Mol.TEXT_DIM))
 	if rank_tab == "week":
 		await L.refresh_week()
 		if sheet == null or not is_instance_valid(v):
@@ -761,11 +745,11 @@ func _box_dex(v: VBoxContainer) -> void:
 		ic.set_who("b:" + str(m["id"]), false, n <= 0)
 		cell.add_child(ic)
 		var rc := Color(Save.RARITY_COL[int(m["r"])])
-		var l := Mol.lbl(str(m["n"]) if n > 0 else "???", 17, Mol.TEXT if n > 0 else Mol.TEXT_DIM, "m")
+		var l := Mol.lbl(str(m["n"]) if n > 0 else "???", Mol.T_CAPTION, Mol.TEXT if n > 0 else Mol.TEXT_DIM, "m")
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.clip_text = true
 		cell.add_child(l)
-		var l2 := Mol.lbl(Save.RARITY[int(m["r"])] + ((" · %d" % n) if n > 0 else ""), 15, rc, "r")
+		var l2 := Mol.lbl(Save.RARITY[int(m["r"])] + ((" · %d" % n) if n > 0 else ""), Mol.T_MICRO, rc, "r")
 		l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cell.add_child(l2)
 		grid.add_child(cell)
@@ -845,12 +829,12 @@ func open_box(n: int) -> void:
 		ic.set_who("b:" + str(r["id"]))
 		cell.add_child(ic)
 		var rc := Color(Save.RARITY_COL[int(m["r"])])
-		var l := Mol.lbl(str(m["n"]) if big else str(m["n"]).replace(" 몰랑", ""), 30 if big else 15, rc, "b")
+		var l := Mol.lbl(str(m["n"]) if big else str(m["n"]).replace(" 몰랑", ""), 30 if big else Mol.T_CAPTION, rc, "b")
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.clip_text = true
 		cell.add_child(l)
 		var tag: String = ("NEW · " if r["new"] else "") + str(Save.RARITY[int(m["r"])])
-		var l2 := Mol.lbl(tag, 22 if big else 13, Mol.AMBER if r["new"] else Mol.TEXT_SUB, "m")
+		var l2 := Mol.lbl(tag, 22 if big else Mol.T_MICRO, Mol.AMBER if r["new"] else Mol.TEXT_SUB, "m")
 		l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cell.add_child(l2)
 		if r["new"]:

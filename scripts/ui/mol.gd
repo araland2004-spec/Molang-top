@@ -32,8 +32,31 @@ const STAR := Color("#FFD76A")
 const ALERT := Color("#FF7A6B")
 const INK := Color("#101214")
 const OUTLINE := Color("#0B1416")
-const BLOB := ["#FF5A4C", "#FFE14A", "#6EF25A", "#36F0B4", "#5AA0FF", "#B277FF", "#FF4FAE", "#FF8A3D",
-	"#d6ff33", "#f2f2f2", "#2ff3ff", "#6f7dff", "#dc4dff"]
+# 숫자 몰랑이 색은 한 곳에서만: game_core.gd COLORS (tier_color). 예전 BLOB 표는 판 색과 달라서 지웠어요.
+
+# ── 글자 크기 (화면 너비 720 기준 = 시안 360의 2배) — docs/아트-UI-가이드.md 「글자」
+## 가장 작은 글씨는 T_CAPTION 18. 빽빽한 칸 안의 꼬리표(희귀·NEW 등)만 T_MICRO 16
+const T_SCORE := 64      # 게임 점수
+const T_TITLE := 40      # 큰 창 제목 (스테이지 팝업)
+const T_H2 := 32         # 창 제목
+const T_H3 := 26         # 카드·줄 제목
+const T_BODY := 22       # 본문
+const T_LABEL := 20      # 버튼 아래 이름·설명
+const T_CAPTION := 18    # 보조 설명 (가장 작게)
+const T_MICRO := 16      # 빽빽한 칸 꼬리표만
+
+# ── 간격·모서리·높이
+const GAP_S := 8
+const GAP := 12
+const GAP_L := 20
+const MARGIN := 48       # 화면 가장자리 (아래 묶음은 56)
+const R_BTN := 28        # 버튼 (시안 14)
+const R_CARD := 36       # 카드
+const R_SHEET := 40      # 창
+const R_PILL := 999      # 칩·알림·탭
+const H_BTN := 88        # 주 버튼 높이
+const H_BTN_S := 72      # 창 안 버튼
+const H_TOUCH := 88      # 가장 작은 누를 곳 (44pt)
 
 static var _f := {}
 
@@ -64,6 +87,32 @@ static func is_day() -> bool:
 		return day_override == 1
 	var h := fmod((Time.get_unix_time_from_system() / 3600.0) + 9.0, 24.0)
 	return h >= 7.0 and h < 17.5
+
+
+# ── 탭(여러 개 중 하나 고르기): 고른 것만 민트 테두리·옅은 민트 바탕. 등불색(주 버튼)은 쓰지 않아요 (빛은 한 화면에 하나)
+static func tabs(items: Array, selected: String, cb: Callable) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", GAP_S)
+	for it in items:
+		var key: String = it[0]
+		var on := key == selected
+		var b := Button.new()
+		b.text = str(it[1])
+		b.focus_mode = Control.FOCUS_NONE
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size.y = H_BTN_S
+		b.add_theme_font_override("font", font("b" if on else "m"))
+		b.add_theme_font_size_override("font_size", T_LABEL)
+		var fg := TEXT if on else TEXT_SUB
+		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+			b.add_theme_color_override(c, fg)
+		var st := sb(Color(0.494, 0.941, 0.784, 0.16), MINT, R_PILL, Vector2(16, 10), 2) if on else sb(Color(0.02, 0.07, 0.08, 0.5), PANEL_LINE, R_PILL, Vector2(16, 10), 1)
+		for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
+			b.add_theme_stylebox_override(k, st)
+		b.pressed.connect(func(): cb.call(key))
+		press(b, "soft")
+		row.add_child(b)
+	return row
 
 
 # ── 알림(토스트): 홈·게임 공통. 어두운 알약 + 옅은 민트 테두리 (가이드: docs/아트-UI-가이드.md)

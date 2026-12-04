@@ -946,8 +946,11 @@ func _build_hud() -> void:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cur_row.add_child(sp)
-	mk_chip.call(null, "친구", func(): menus.open_friends(), false)
-	mk_chip.call(null, "공유", share_game, false)
+	var fc: Button = mk_chip.call(Mol.icon("friend", day), "친구", func(): menus.open_friends(), false)
+	var sc2: Button = mk_chip.call(Mol.icon("share", day), "공유", share_game, false)
+	for c in [fc, sc2]:
+		c.expand_icon = false
+		c.add_theme_constant_override("icon_max_width", 34)
 
 	# 처음 온 사람: 섬 위 안내
 	empty_hint = Mol.lbl("게임에서 새 숫자를 만들면\n몰랑이 친구들이 놀러 와요", 24, txt, "m")
@@ -983,6 +986,7 @@ func _build_hud() -> void:
 	var dst := Mol.primary(30)
 	dst.bg_color = Color(1.0, 0.96, 0.9, 0.92) if day else Color(0.16, 0.1, 0.16, 0.88)
 	dst.border_color = Color(C_VIOLET, 0.6)
+	dst.shadow_size = 0
 	for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
 		daily_btn.add_theme_stylebox_override(k, dst)
 	daily_btn.custom_minimum_size.y = 104
@@ -998,7 +1002,7 @@ func _build_hud() -> void:
 	dv.add_theme_constant_override("separation", 0)
 	dv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	daily_btn.add_child(dv)
-	var dcap := Mol.lbl("DAILY · 하루 한 번", 17, Color(C_VIOLET, 0.9), "num_m")
+	var dcap := Mol.lbl("DAILY · 하루 한 번", Mol.T_CAPTION, Color(C_VIOLET, 0.9), "num_m")
 	dcap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dv.add_child(dcap)
 	daily_title = Mol.lbl("", 28, Color("#7a4fd0") if day else C_VIOLET, "b")
@@ -1157,6 +1161,8 @@ func _play_card(day: bool, col: Color, bg: Color, cap: String, title: String, li
 	var st := Mol.primary(30)
 	st.bg_color = bg
 	st.border_color = Color(col, 0.55)
+	if cap != "STAGE":
+		st.shadow_size = 0      # 빛은 한 화면에 하나: 홈에선 스테이지(이어 하기) 카드만 은은하게 빛나요
 	for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
 		b.add_theme_stylebox_override(k, st)
 	b.custom_minimum_size.y = 150
@@ -1473,7 +1479,7 @@ func open_stage_popup(cur: int, goal := "") -> void:
 			nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			bv.add_child(nl)
-			var cl := Mol.lbl("%d개" % n, 17, Mol.AMBER if n > 0 else Mol.TEXT_DIM, "num_m")
+			var cl := Mol.lbl("%d개" % n, Mol.T_CAPTION, Mol.AMBER if n > 0 else Mol.TEXT_DIM, "num_m")
 			cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			bv.add_child(cl)
