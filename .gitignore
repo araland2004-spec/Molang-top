@@ -12,3 +12,6 @@ desktop.ini
 # 테스트용
 /_*.gd
 /_*.gd.uid
+
+# 웹 빌드 결과
+build/
