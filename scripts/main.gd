@@ -75,6 +75,11 @@ var toast_label: Label
 var toast_t := 0.0
 var hud_t := 0.0
 var shop_panel: Control
+# 시안 구조: 도감·랭킹·상점·퀘스트는 아래 탭으로 바뀌는 「페이지」 (홈 가운데가 페이지로 바뀌고 탭은 그대로)
+var page_tab := ""
+var dock_btns := {}
+var logo_node: Control
+var crow_node: Control
 var stage_pop: Control
 var stage_pick := {}
 var _gem_tex: Texture2D
@@ -728,7 +733,7 @@ func _over_ui(pos: Vector2) -> bool:
 			hud_blocks.remove_at(i)
 	if menus and menus.sheet != null and is_instance_valid(menus.sheet):
 		return true
-	if shop_panel != null or stage_pop != null:
+	if (shop_panel != null and is_instance_valid(shop_panel)) or stage_pop != null:
 		return true
 	for c in hud_blocks:
 		if c.is_visible_in_tree() and c.get_global_rect().has_point(pos):
@@ -774,6 +779,40 @@ func refresh_ui() -> void:
 	if empty_hint:
 		empty_hint.visible = Save.dex_count() <= 1
 	_paint_hud()
+	_apply_page()
+
+
+func set_page(tab: String) -> void:
+	page_tab = tab
+	_apply_page()
+
+
+func _apply_page() -> void:
+	var home := page_tab == ""
+	for n in [logo_node, daily_btn, crow_node]:
+		if is_instance_valid(n):
+			n.visible = home
+	if empty_hint and not home:
+		empty_hint.visible = false
+	for k in dock_btns:
+		var b: Control = dock_btns[k]
+		if not is_instance_valid(b):
+			continue
+		var on: bool = (k == page_tab) or (k == "home" and home)
+		b.pivot_offset = b.size / 2
+		var tw := b.create_tween()
+		tw.tween_property(b, "scale", Vector2.ONE * (1.08 if on else 0.96), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		b.modulate = Color.WHITE if on else Color(0.86, 0.9, 0.93)
+
+
+## 페이지 영역: 위 프로필·재화 줄 아래부터 아래 탭 바로 위까지 (ui_root 기준)
+func page_rect() -> Rect2:
+	var top := 300.0
+	var bottom := ui_root.size.y - 200.0
+	if dock_btns.has("home") and is_instance_valid(dock_btns["home"]):
+		var d: Control = dock_btns["home"]
+		bottom = d.global_position.y - ui_root.global_position.y - 18
+	return Rect2(16, top, ui_root.size.x - 32, maxf(400, bottom - top))
 
 
 func refresh_names() -> void:
@@ -992,6 +1031,7 @@ func _build_hud() -> void:
 	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_root.add_child(logo)
 	hud_groups.append(logo)
+	logo_node = logo
 	(func(): Mol.bob(logo, 7.0, 2.4)).call_deferred()
 
 	# 처음 온 사람: 섬 위 안내
@@ -1065,6 +1105,7 @@ func _build_hud() -> void:
 	dv.offset_right = -120
 	# 스테이지 · 무한 모드
 	var crow := HBoxContainer.new()
+	crow_node = crow
 	crow.add_theme_constant_override("separation", 12)
 	bot.add_child(crow)
 	var sc_btn := _play_card(day, Mol.ORANGE_TEXT, Mol.ORANGE, "STAGE", "스테이지 %d" % (cur + 1), "눌러서 이어 하기", "▶ 플레이")
@@ -1096,6 +1137,32 @@ func _build_hud() -> void:
 	var dock := HBoxContainer.new()
 	dock.add_theme_constant_override("separation", 12)
 	bot.add_child(dock)
+	dock.add_theme_constant_override("separation", 6)
+	# 홈 탭: 카드 그림이 없어서 크림 젤리 버튼 + 집 아이콘으로 같은 크기로 만들어요
+	var hb := Button.new()
+	hb.focus_mode = Control.FOCUS_NONE
+	Mol.skin(hb, "cream", Vector2(4, 8))
+	hb.custom_minimum_size = Vector2(0, 132)
+	hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var hv := VBoxContainer.new()
+	hv.alignment = BoxContainer.ALIGNMENT_CENTER
+	hv.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hv.add_theme_constant_override("separation", 2)
+	hb.add_child(hv)
+	var hi := TextureRect.new()
+	hi.texture = Mol.art_up("res://assets/ui/pack/nav_home.png", 1.1)
+	hi.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	hi.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hv.add_child(hi)
+	var hl := Mol.lbl("홈", 24, Mol.CREAM_TEXT, "b")
+	hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hv.add_child(hl)
+	Mol.press(hb, "icon")
+	hb.pressed.connect(func(): menus.close_sheet())
+	dock.add_child(hb)
+	hud_blocks.append(hb)
+	dock_btns["home"] = hb
 	for d in [["book", "도감"], ["rank", "랭킹"], ["shop", "상점"], ["list", "퀘스트"]]:
 		# 시작 리소스의 독 카드 그림 (글자 포함)
 		var b := Button.new()
@@ -1103,7 +1170,8 @@ func _build_hud() -> void:
 		var empty := StyleBoxEmpty.new()
 		for k in ["normal", "hover", "focus", "pressed", "hover_pressed", "disabled"]:
 			b.add_theme_stylebox_override(k, empty)
-		b.custom_minimum_size = Vector2(0, 140)
+		b.custom_minimum_size = Vector2(0, 132)
+		dock_btns[{"book": "dex", "rank": "rank", "shop": "shop", "list": "quests"}[d[0]]] = b
 		var card := TextureRect.new()
 		card.texture = load("res://assets/launch/card_%s.png" % d[0])
 		card.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -1291,27 +1359,8 @@ func _jelly_gain(a: int, b: int) -> void:
 
 
 func _open_shop() -> void:
-	if shop_panel:
-		shop_panel.queue_free()
-	shop_panel = PanelContainer.new()
-	shop_panel.add_theme_stylebox_override("panel", _px_style(C_CREAM))
-	shop_panel.set_anchors_preset(Control.PRESET_CENTER)
-	shop_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	shop_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	shop_panel.custom_minimum_size = Vector2(620, 0)
-	ui_root.add_child(shop_panel)
-	hud_blocks.append(shop_panel)
-	# 내용이 길어서 화면이 짧은 폰에선 안에서 스크롤돼요
-	var sc := ScrollContainer.new()
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.scroll_deadzone = 12
-	sc.custom_minimum_size = Vector2(620, minf(1240.0, get_viewport().get_visible_rect().size.y - 200))
-	shop_panel.add_child(sc)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 14)
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc.add_child(v)
-	v.add_child(_label("상점", 32, C_INK, false))
+	var v: VBoxContainer = menus._page("상점", "shop", "art:shop")
+	shop_panel = menus.sheet
 	var desc := _label("무한 모드용 아이템을 사요. 무한 모드에서는 아이템마다 하루 한 번 무료, 그다음엔 가방에 산 만큼 더 쓸 수 있어요. (스테이지는 아이템마다 한 번씩 무료)", 20, C_SUB, false)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.custom_minimum_size.x = 580
@@ -1353,9 +1402,7 @@ func _open_shop() -> void:
 		bb.disabled = int(Save.d["jelly"]) < int(pk[1])
 		var cnt: int = pk[0]
 		bb.pressed.connect(func():
-			hud_blocks.erase(shop_panel)
-			shop_panel.queue_free()
-			shop_panel = null
+			menus.close_sheet()
 			menus.open_box(cnt))
 		bbtn.add_child(bb)
 	v.add_child(Mol.DashLine.new())
@@ -1406,12 +1453,6 @@ func _open_shop() -> void:
 			lk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			row.add_child(lk)
 	_shop_paid(v)
-	var close := _px_btn("닫기", C_CREAM, 22)
-	close.pressed.connect(func():
-		hud_blocks.erase(shop_panel)
-		shop_panel.queue_free()
-		shop_panel = null)
-	v.add_child(close)
 
 
 func _shop_paid(v: VBoxContainer) -> void:
@@ -1460,7 +1501,7 @@ func _shop_paid(v: VBoxContainer) -> void:
 
 
 func _shop_refresh() -> void:
-	if shop_panel:
+	if shop_panel and is_instance_valid(shop_panel):
 		_open_shop()
 
 

@@ -9,6 +9,7 @@ var ui: Control
 var sheet: Control
 var dev_taps := 0
 var rank_tab := "week"
+var page_tab := ""
 
 
 func setup(m: Node3D, ui_root: Control) -> void:
@@ -23,7 +24,88 @@ func close_sheet() -> void:
 		main.hud_blocks.erase(sheet)
 		sheet.queue_free()
 		sheet = null
-		main.refresh_ui()
+	main.shop_panel = null
+	if page_tab != "":
+		page_tab = ""
+		main.set_page("")
+	main.refresh_ui()
+
+
+## 시안 페이지: 위 리본 제목 + 큰 딥틸 판 (아래 탭은 그대로 보여요). 내용 전체가 안에서 스크롤돼요.
+func _page(title: String, tab: String, icon: String) -> VBoxContainer:
+	if sheet:
+		main.hud_blocks.erase(sheet)
+		sheet.queue_free()
+		sheet = null
+	page_tab = tab
+	main.set_page(tab)
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(root)
+	# 아래 탭(bot)보다 밑에 깔아서 탭은 계속 눌려요
+	var bot: Control = main.crow_node.get_parent() if is_instance_valid(main.crow_node) else null
+	if bot:
+		ui.move_child(root, bot.get_index())
+	sheet = root
+	var r: Rect2 = main.page_rect()
+	var p := PanelContainer.new()
+	var st := Mol.card(40)
+	st.content_margin_top = 58
+	st.content_margin_left = 26
+	st.content_margin_right = 26
+	st.content_margin_bottom = 24
+	p.add_theme_stylebox_override("panel", st)
+	p.position = r.position
+	p.size = r.size
+	p.custom_minimum_size = r.size
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(p)
+	main.hud_blocks.append(p)
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.scroll_deadzone = 12
+	p.add_child(sc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(v)
+	# 리본 제목 (판 위 가장자리에 걸쳐요)
+	var rb := PanelContainer.new()
+	var rsb := Mol.bevel(Mol.sb(Color("#0E2C31"), Color(0, 0, 0, 0), 999, Vector2(34, 10)), Color(0.02, 0.08, 0.09, 0.6), Color(0.494, 0.941, 0.784, 0.7))
+	rb.add_theme_stylebox_override("panel", rsb)
+	rb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var rh := HBoxContainer.new()
+	rh.add_theme_constant_override("separation", 10)
+	rb.add_child(rh)
+	var ic := TextureRect.new()
+	ic.texture = Mol.art(icon.substr(4), 0) if icon.begins_with("art:") else Mol.art_up(icon, 1.0)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.custom_minimum_size = Vector2(44, 44)
+	rh.add_child(ic)
+	rh.add_child(Mol.lbl(title, 34, Mol.CREAM, "b"))
+	root.add_child(rb)
+	(func():
+		rb.position = Vector2(r.position.x + (r.size.x - rb.size.x) / 2, r.position.y - rb.size.y * 0.45)).call_deferred()
+	# 닫기 X (홈으로)
+	var x := Button.new()
+	x.text = "✕"
+	x.focus_mode = Control.FOCUS_NONE
+	Mol.skin(x, "cream", Vector2(0, 0))
+	x.add_theme_color_override("font_color", Mol.CREAM_TEXT)
+	x.add_theme_font_size_override("font_size", 30)
+	x.custom_minimum_size = Vector2(76, 72)
+	x.position = Vector2(r.end.x - 86, r.position.y - 26)
+	x.pressed.connect(close_sheet)
+	root.add_child(x)
+	main.hud_blocks.append(x)
+	p.modulate.a = 0.0
+	p.position.y += 30
+	var tw := p.create_tween().set_parallel()
+	tw.tween_property(p, "modulate:a", 1.0, 0.18)
+	tw.tween_property(p, "position:y", r.position.y, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	return v
 
 
 func _sheet(title: String, width := 640) -> VBoxContainer:
@@ -64,12 +146,21 @@ func _wrap(text: String, size := 20, col: Color = Mol.TEXT_SUB, width := 560) ->
 
 
 func _close_btn(v: VBoxContainer) -> void:
+	if page_tab != "":
+		return      # 페이지는 위 X·아래 탭으로 닫아요
 	var cb: Button = main._px_btn("닫기", main.C_CREAM, 22)
 	cb.pressed.connect(close_sheet)
 	v.add_child(cb)
 
 
 func _scroll(v: VBoxContainer, h: float) -> VBoxContainer:
+	if page_tab != "":
+		# 페이지는 통째로 스크롤돼서 안쪽 스크롤은 안 만들어요
+		var box := VBoxContainer.new()
+		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		box.add_theme_constant_override("separation", 6)
+		v.add_child(box)
+		return box
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.custom_minimum_size.y = minf(h, ui.get_viewport_rect().size.y * 0.5)
@@ -259,7 +350,7 @@ func _after_claim(q: Dictionary) -> void:
 
 
 func open_quests() -> void:
-	var v := _sheet("퀘스트", 640)
+	var v := _page("퀘스트", "quests", "art:quests")
 	var gh := HBoxContainer.new()
 	gh.add_theme_constant_override("separation", 10)
 	v.add_child(gh)
@@ -377,7 +468,7 @@ var dex_tab := "num"
 func open_dex(tab := "") -> void:
 	if tab != "":
 		dex_tab = tab
-	var v := _sheet("몰랑이 도감", 660)
+	var v := _page("몰랑이 도감", "dex", "art:collection")
 	v.add_child(Mol.tabs([["num", "숫자 몰랑이 %d" % Save.dex_count()], ["box", "상자 몰랑이 %d" % Save.boxmol_count()]], dex_tab, func(k: String): open_dex(k)))
 	if dex_tab == "box":
 		_box_dex(v)
@@ -473,7 +564,7 @@ func open_rank(tab := "") -> void:
 	if tab != "":
 		rank_tab = tab
 	var L = Save.league
-	var v := _sheet("랭킹", 660)
+	var v := _page("랭킹", "rank", "art:ranking")
 	v.add_child(Mol.tabs([["week", "주간 리그"], ["friends", "친구"], ["daily", "오늘의 판"]], rank_tab, func(k: String): open_rank(k)))
 	if not L.online() and rank_tab != "friends":
 		v.add_child(_wrap("연습 리그 · 랭킹 서버를 연결하기 전이라 이 기기의 연습 상대와 겨뤄요", Mol.T_CAPTION, Mol.TEXT_DIM))
