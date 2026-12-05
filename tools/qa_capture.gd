@@ -60,7 +60,11 @@ func _go() -> void:
 	if mode == "day" or mode == "night":
 		s.open_stage_popup(mini(int(Save.d["prog"]), 9), ""); await wait(8); shot(mode + "_stage"); s._close_stage_popup()
 		s._open_shop(); await wait(8); shot(mode + "_shop")
-		s.hud_blocks.erase(s.shop_panel); s.shop_panel.queue_free(); s.shop_panel = null
+		s.shop_tab = "item"; s._open_shop(); await wait(8); shot(mode + "_shopitem")
+		s.shop_tab = "pay"; s._open_shop(); await wait(8); shot(mode + "_shoppay")
+		s.shop_tab = "rec"
+		s.menus.open_friends(); await wait(8); shot(mode + "_friends")
+		s.menus.close_sheet()
 		s.menus.open_dex("num"); await wait(8); shot(mode + "_dex")
 		if Save.dex().has("6"): s.menus.open_dex_detail(6, Save.dex()["6"]); await wait(8); shot(mode + "_dexdetail")
 		s.menus.open_rank("daily"); await wait(8); shot(mode + "_rankdaily")

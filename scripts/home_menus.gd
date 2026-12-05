@@ -48,6 +48,10 @@ func _page(title: String, tab: String, icon: String) -> VBoxContainer:
 		sheet.queue_free()
 		sheet = null
 	page_tab = tab
+	# 말풍선 등이 위·아래 줄을 숨겼어도 페이지에선 다시 보여요
+	for c in main.hud_groups:
+		if is_instance_valid(c):
+			c.visible = true
 	main.set_page(tab)
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
