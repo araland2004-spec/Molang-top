@@ -20,6 +20,7 @@ var seeds := {}        # 종자 id -> 개수
 var soils := {}        # 흙 id -> 개수
 var flowers := {}      # 종자 id -> 수확한 꽃 개수
 var discovered := {}   # 종자·흙 id -> true (도감)
+var creatures := {}    # 공생체 id -> true
 var bloomed := {}      # 종자 id -> true (한 번이라도 피움)
 var water := 0         # 물뿌리개에 남은 횟수
 var selected: StringName = &""
@@ -207,6 +208,23 @@ func take_soil(id: StringName) -> bool:
 
 # ---- 꽃 · 물 ----
 
+func record_bloom(id: StringName) -> bool:
+	if bloomed.has(id):
+		return false
+	discovered[id] = true
+	bloomed[id] = true
+	changed.emit()
+	return true
+
+
+func discover_creature(id: StringName) -> bool:
+	if creatures.has(id):
+		return false
+	creatures[id] = true
+	changed.emit()
+	return true
+
+
 func add_flowers(id: StringName, n: int) -> void:
 	flowers[id] = int(flowers.get(id, 0)) + n
 	bloomed[id] = true
@@ -314,6 +332,7 @@ func to_dict() -> Dictionary:
 		"flowers": flowers.duplicate(),
 		"discovered": discovered.keys(),
 		"bloomed": bloomed.keys(),
+		"creatures": creatures.keys(),
 		"water": water,
 		"selected": String(selected),
 		"tools": tools.keys(),
@@ -329,6 +348,9 @@ func from_dict(d: Dictionary) -> void:
 	discovered = {}
 	for k in d.get("discovered", []):
 		discovered[StringName(k)] = true
+	creatures = {}
+	for k in d.get("creatures", []):
+		creatures[StringName(k)] = true
 	bloomed = {}
 	for k in d.get("bloomed", []):
 		bloomed[StringName(k)] = true

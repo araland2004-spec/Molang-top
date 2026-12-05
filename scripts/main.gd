@@ -27,6 +27,9 @@ var _sun: DirectionalLight3D
 var _env: Environment
 var _sky_mat: ProceduralSkyMaterial
 var _sleeping := false
+var _restoring := false
+var companion: Node3D
+const COMPANION_SCRIPT := preload("res://scripts/bloom_companion.gd")
 var player: Player
 var camera_rig: CameraRig
 var hud: Hud
@@ -240,9 +243,32 @@ func _show_next_done() -> void:
 
 
 func _on_plot_stage(plot: Node, stage: int) -> void:
-	if stage == FlowerPlot.Stage.BLOOM:
-		var sd: SeedData = plot.get("planted")
-		quests.report("bloomed", {"seed": String(sd.id) if sd else ""})
+	if stage != FlowerPlot.Stage.BLOOM:
+		return
+	var sd: SeedData = plot.get("planted")
+	if sd == null:
+		return
+	var first := state.record_bloom(sd.id)
+	if _restoring:
+		return
+	if first:
+		hud.toast("새 꽃 기록! %s" % sd.display_name)
+	quests.report("bloomed", {"seed": String(sd.id)})
+	# 공생체는 물 환경에 맞는 특수 꽃에서 처음 한 번만 탄생한다.
+	if sd.id == &"special_a" and bool(plot.call("soil_matches")) and state.discover_creature(&"mossling"):
+		_spawn_companion(plot.global_position + Vector3(0, 0.5, 0))
+		Fx.burst(self, plot.global_position + Vector3(0, 0.5, 0), "sparkle", 1.4)
+		hud.toast("새 생명체 발견! 도감에 기록했어요.", 4.0)
+		quests.report("creature_born", {"creature": "mossling"})
+
+
+func _spawn_companion(at: Vector3) -> void:
+	if is_instance_valid(companion):
+		return
+	companion = COMPANION_SCRIPT.new()
+	add_child(companion)
+	companion.global_position = at
+	companion.call("setup", player)
 
 
 func _exit_tree() -> void:
@@ -481,6 +507,17 @@ func _open_store() -> void:
 						state.add_seeds(StringName(id), 1)
 						Sfx.play("pickup")
 						quests.report("bought", {"seed": id})})
+		# 희귀 종자 소진 시 재도전 가능. 새로운 종자는 첫 탐험에서만 발견한다.
+		if state.discovered.has(&"special_a"):
+			rows.append({"text": "낯선 청록 종자 교환",
+				"sub": "기본 꽃 A 1송이 + 기본 꽃 B 1송이",
+				"button": "교환", "enabled": int(state.flowers.get(&"basic_a", 0)) >= 1 and int(state.flowers.get(&"basic_b", 0)) >= 1,
+				"do": func():
+					if int(state.flowers.get(&"basic_a", 0)) >= 1 and int(state.flowers.get(&"basic_b", 0)) >= 1:
+						state._take_flowers(&"basic_a", 1)
+						state._take_flowers(&"basic_b", 1)
+						state.add_seeds(&"special_a", 1)
+						Sfx.play("pickup")})
 		return {"title": "상점", "sub": "가진 돈 %d 코인" % state.coins, "rows": rows})
 
 
@@ -677,6 +714,7 @@ func load_game() -> bool:
 	var data = JSON.parse_string(f.get_as_text())
 	if typeof(data) != TYPE_DICTIONARY:
 		return false
+	_restoring = true
 	state.from_dict(data.get("state", {}))
 	clock.from_dict(data.get("clock", {}))
 	quests.from_dict(data.get("quests", {}))
@@ -695,6 +733,9 @@ func load_game() -> bool:
 	var pp: Array = data.get("player", [])
 	if pp.size() == 3:
 		player.global_position = Vector3(pp[0], pp[1], pp[2])
+	_restoring = false
+	if state.creatures.has(&"mossling"):
+		_spawn_companion(player.global_position + Vector3(0.6, 0.4, 0.6))
 	_apply_daylight()
 	hud.refresh_inventory()
 	return true

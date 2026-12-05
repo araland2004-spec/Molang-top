@@ -24,6 +24,12 @@ func setup(lv: Level, st: GameState, pl: Player) -> void:
 	level = lv
 	state = st
 	player = pl
+	# 지정 화단도 점유 칸으로 등록해 삽/괭이로 덮어쓰지 않도록 한다.
+	for node in get_tree().get_nodes_in_group("flower_plot"):
+		var plot := node as FlowerPlot
+		if plot and plot.habitat_soil != &"":
+			var p := plot.global_position
+			tilled[Vector2i(floori(p.x), floori(p.z))] = plot
 	_hl = _make_highlight()
 	add_child(_hl)
 	_hl.visible = false
@@ -85,8 +91,8 @@ func preview() -> Dictionary:
 	var green := state.is_plantable_item(nm)
 	match tool:
 		"shovel":
-			if tilled.has(k):
-				return {"text": "밭은 퍼낼 수 없어요", "ok": false, "cell": k}
+			if _occupied(k):
+				return {"text": "화단이나 시설이 있는 칸은 퍼낼 수 없어요", "ok": false, "cell": k}
 			if not green:
 				return {"text": "삽: 초록 흙만 퍼 담을 수 있어요", "ok": false, "cell": k}
 			return {"text": "퍼 담기: %s" % _soil_name(state.soil_for_item(nm)), "ok": true, "do": "dig", "cell": k}
@@ -244,8 +250,10 @@ func from_dict(d: Dictionary) -> void:
 	for key in e:
 		var parts := String(key).split(",")
 		if parts.size() == 2:
-			_swap(Vector2i(int(parts[0]), int(parts[1])), String(e[key]), false)
+			var cell := Vector2i(int(parts[0]), int(parts[1]))
+			if not tilled.has(cell) and level.walkable_heights.has(cell):
+				_swap(cell, String(e[key]), false)
 	for pair in d.get("tilled", []):
 		var k := Vector2i(int(pair[0]), int(pair[1]))
-		if not tilled.has(k):
+		if not tilled.has(k) and level.walkable_heights.has(k):
 			create_plot(k)

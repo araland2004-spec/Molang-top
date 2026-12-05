@@ -20,6 +20,8 @@ const PALETTE := preload("res://assets/meshlib/nature_meshlib.tres")
 const PLANT_MUL := 1.25
 const WEED_ITEMS := ["Grass_Tuft_Green_02", "Grass_Tuft_Lime_02", "Grass_Tuft_Green_03"]
 
+## 레벨 디자이너가 지정한 서식지. 비어 있으면 기존 자유 경작 밭.
+@export var habitat_soil: StringName = &""
 var stage: int = Stage.EMPTY
 var planted: SeedData
 var soil: SoilData
@@ -135,6 +137,14 @@ func setup(state: GameState) -> void:
 	_state = state
 	_build_frame()
 	var g := _ground()
+	if g and habitat_soil != &"":
+		var fixed_soil := state.get_soil(habitat_soil)
+		if fixed_soil:
+			var fixed_item := g.mesh_library.find_item_by_name(fixed_soil.ground_item)
+			if fixed_item >= 0:
+				var fixed_cell := _ground_cell()
+				g.set_cell_item(fixed_cell, fixed_item, maxi(g.get_cell_item_orientation(fixed_cell), 0))
+			soil = fixed_soil
 	if g and soil == null:
 		var item := g.get_cell_item(_ground_cell())
 		soil = state.soil_for_item(g.mesh_library.get_item_name(item)) if item >= 0 else state.get_soil(&"barren")
@@ -521,7 +531,7 @@ func _action(state: GameState) -> String:
 	if stage != Stage.EMPTY:
 		return "water" if is_thirsty() else "growing"
 	if state.selected_is_soil():
-		return "soil"
+		return "fixed_soil" if habitat_soil != &"" else "soil"
 	return "plant"
 
 
@@ -557,6 +567,8 @@ func interact_label(state: GameState) -> String:
 			if verdance() >= 0.3:
 				tag += " · 푸른 땅"
 			return "%s 자라는 중 %d%%%s" % [_short(planted.display_name), int(progress() * 100), tag]
+		"fixed_soil":
+			return "지정 화단 · %s (환경 고정)" % soil_nm
 		"soil":
 			var ns := state.get_soil(state.selected_soil_id())
 			if ns == soil:
@@ -666,7 +678,7 @@ func to_dict() -> Dictionary:
 func from_dict(d: Dictionary) -> void:
 	if _state == null:
 		return
-	var sid := StringName(d.get("soil", "barren"))
+	var sid := habitat_soil if habitat_soil != &"" else StringName(d.get("soil", "barren"))
 	var sd := _state.get_soil(sid)
 	if sd and sd != soil:
 		var g := _ground()

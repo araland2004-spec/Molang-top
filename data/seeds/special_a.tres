@@ -6,7 +6,7 @@
 script = ExtResource("1_seed")
 id = &"special_a"
 display_name = "특수 꽃 (이름 미정)"
-description = "오래된 구조물 한가운데서 찾은 낯선 종자. 생명체가 태어날지도 모른다. [미정]"
+description = "오래된 구조물 한가운데서 찾은 낯선 종자. 젖은 이끼 흙에서 피우면 새로운 생명체가 태어날지도 모른다."
 is_special = true
 seconds_to_sprout = 16.0
 seconds_to_bud = 18.0

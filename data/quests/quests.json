@@ -12,7 +12,13 @@
       "kind": "story",
       "requires": [],
       "steps": [
-        {"event": "talked", "key": "elder", "count": 1, "text": "마을 한가운데 어르신 만나기", "hint": "집에서 서쪽, 마을 광장에 어르신이 있어요. 다가가서 Space(게임패드 A)."}
+        {
+          "event": "talked",
+          "key": "elder",
+          "count": 1,
+          "text": "마을 한가운데 어르신 만나기",
+          "hint": "집에서 서쪽, 마을 광장에 어르신이 있어요. 다가가서 Space(게임패드 A)."
+        }
       ],
       "on_complete": [
         "삽과 괭이를 받았다.\n\"초록 땅은 뭐든 자라는 땅이야. 잘 갈아 두렴.\""
@@ -22,12 +28,28 @@
       "id": "q_farm",
       "title": "첫 밭",
       "kind": "tutorial",
-      "requires": ["q_tools"],
+      "requires": [
+        "q_tools"
+      ],
       "steps": [
-        {"event": "tilled", "count": 1, "text": "초록 땅을 괭이로 갈기", "hint": "핫바에서 괭이를 들고 초록 블록 앞에서 Space. 갈아 둔 곳이 밭이 돼요."},
-        {"event": "seed_picked", "count": 1, "text": "종자 찾기", "hint": "돌 사이에서 희미하게 빛나는 것을 찾아요. 마을 상점에서 살 수도 있어요."},
-        {"event": "planted", "count": 1, "text": "밭에 심기", "hint": "종자를 들고 밭에서 Space."},
-        {"event": "watered", "count": 1, "text": "물 주기", "hint": "목마른 밭에서 Space. 물뿌리개가 비면 물가의 동그란 물결에서 채워요."}
+        {
+          "event": "seed_picked",
+          "count": 1,
+          "text": "종자 찾기",
+          "hint": "돌 사이에서 희미하게 빛나는 것을 찾아요. 마을 상점에서 살 수도 있어요."
+        },
+        {
+          "event": "planted",
+          "count": 1,
+          "text": "밭에 심기",
+          "hint": "집 서쪽, 흙이 둘러싸인 지정 화단에서 종자를 들고 Space. 자유 경작 밭도 사용할 수 있어요."
+        },
+        {
+          "event": "watered",
+          "count": 1,
+          "text": "물 주기",
+          "hint": "목마른 밭에서 Space. 물뿌리개가 비면 물가의 동그란 물결에서 채워요."
+        }
       ],
       "on_complete": [
         "작은 싹이 고개를 들었다.\n이 땅에서도, 무언가는 자란다."
@@ -37,10 +59,24 @@
       "id": "q_soil",
       "title": "초록 흙 옮기기",
       "kind": "tutorial",
-      "requires": ["q_tools"],
+      "requires": [
+        "q_tools"
+      ],
       "steps": [
-        {"event": "dug", "key": "green", "count": 1, "text": "삽으로 초록 흙 퍼 담기", "hint": "삽을 들고 초록 블록 앞에서 Space. 흙은 가방에 담겨요."},
-        {"event": "placed", "key": "green", "count": 1, "text": "원하는 곳에 초록 흙 깔기", "hint": "초록 흙을 들고 바닥 앞에서 Space. 집 앞에 깔면 그곳에서도 꽃을 키울 수 있어요."}
+        {
+          "event": "dug",
+          "key": "green",
+          "count": 1,
+          "text": "삽으로 초록 흙 퍼 담기",
+          "hint": "삽을 들고 초록 블록 앞에서 Space. 흙은 가방에 담겨요."
+        },
+        {
+          "event": "placed",
+          "key": "green",
+          "count": 1,
+          "text": "원하는 곳에 초록 흙 깔기",
+          "hint": "초록 흙을 들고 바닥 앞에서 Space. 집 앞에 깔면 그곳에서도 꽃을 키울 수 있어요."
+        }
       ],
       "on_complete": [
         "밭은 정해진 자리에만 있는 게 아니었다.\n흙을 옮기면, 그곳이 밭이 된다."
@@ -50,9 +86,16 @@
       "id": "q_rest",
       "title": "하루의 끝",
       "kind": "tutorial",
-      "requires": ["q_tools"],
+      "requires": [
+        "q_tools"
+      ],
       "steps": [
-        {"event": "slept", "count": 1, "text": "집에서 자기", "hint": "마을 동쪽 끝 내 집에 들어가 침대에서 Space. 새벽 2시가 넘으면 그 자리에서 쓰러져요. 잘 때 저장돼요."}
+        {
+          "event": "slept",
+          "count": 1,
+          "text": "집에서 자기",
+          "hint": "마을 동쪽 끝 내 집에 들어가 침대에서 Space. 새벽 2시가 넘으면 그 자리에서 쓰러져요. 잘 때 저장돼요."
+        }
       ],
       "on_complete": [
         "눈을 뜨니 밭의 싹이 어제보다 조금 자라 있었다."
@@ -62,11 +105,28 @@
       "id": "q_shop",
       "title": "꽃으로 만든 것",
       "kind": "story",
-      "requires": ["q_farm"],
+      "requires": [
+        "q_farm"
+      ],
       "steps": [
-        {"event": "harvested", "count": 1, "text": "꽃 거두기", "hint": "꽃이 피면 시들기 전에 거둬요."},
-        {"event": "crafted", "count": 1, "text": "꽃으로 음식·음료 만들기", "hint": "집 안 조리대에서 만들어요."},
-        {"event": "sold", "count": 1, "text": "판매대에서 팔기", "hint": "집 안 판매대에 올려 두면 마을 사람들이 사 가요."}
+        {
+          "event": "harvested",
+          "count": 1,
+          "text": "꽃 거두기",
+          "hint": "꽃이 피면 시들기 전에 거둬요."
+        },
+        {
+          "event": "crafted",
+          "count": 1,
+          "text": "꽃으로 음식·음료 만들기",
+          "hint": "집 안 조리대에서 만들어요."
+        },
+        {
+          "event": "sold",
+          "count": 1,
+          "text": "판매대에서 팔기",
+          "hint": "집 안 판매대에 올려 두면 마을 사람들이 사 가요."
+        }
       ],
       "on_complete": [
         "첫 손님이 꽃차를 사 갔다.\n\"이런 색은 처음 봐.\"",
@@ -77,16 +137,43 @@
       "id": "q_old_seed",
       "title": "옛 구조물의 종자",
       "kind": "story",
-      "requires": ["q_farm"],
+      "requires": [
+        "q_farm"
+      ],
       "steps": [
-        {"event": "seed_picked", "key": "special_a", "count": 1, "text": "옛 구조물 한가운데의 종자 찾기", "hint": "북쪽 언덕, 무너진 돌벽으로 둘러싸인 옛 바닥. 계단으로 올라가요."},
-        {"event": "planted", "key": "special_a", "count": 1, "text": "낯선 종자 심기", "hint": "청록 이끼 흙을 좋아하는 것 같아요."},
-        {"event": "bloomed", "key": "special_a", "count": 1, "text": "낯선 꽃 피우기", "hint": "물을 잘 주고 지켜봐요."}
+        {
+          "event": "seed_picked",
+          "key": "special_a",
+          "count": 1,
+          "text": "옛 구조물 한가운데의 종자 찾기",
+          "hint": "북쪽 언덕, 무너진 돌벽으로 둘러싸인 옛 바닥. 계단으로 올라가요."
+        },
+        {
+          "event": "planted",
+          "key": "special_a",
+          "count": 1,
+          "text": "낯선 종자 심기",
+          "hint": "청록 이끼 흙을 좋아하는 것 같아요."
+        },
+        {
+          "event": "bloomed",
+          "key": "special_a",
+          "count": 1,
+          "text": "낯선 꽃 피우기",
+          "hint": "물을 잘 주고 지켜봐요."
+        },
+        {
+          "event": "creature_born",
+          "key": "mossling",
+          "count": 1,
+          "text": "물 환경의 특수 꽃에서 생명체 관찰",
+          "hint": "마을 서쪽 물가의 청록색 지정 화단에 심어 피워요."
+        }
       ],
       "on_complete": [
         "꽃잎이 천천히 열렸다.",
-        "그 안에서… 무언가가 꼼지락거렸다.",
-        "(꽃에서 태어나는 생명체는 다음 개발 단계에서 이어져요)"
+        "물기를 머금은 꽃 속에서 작은 생명체가 움직였다.",
+        "이 땅에서 새로운 생명이 태어났다."
       ]
     }
   ]

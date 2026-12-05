@@ -616,16 +616,23 @@ func _build_dex() -> void:
 	for id in _state.seed_defs:
 		if _state.discovered.has(id):
 			seeds_found += 1
-	col.add_child(_label("식물  %d / %d" % [seeds_found, _state.seed_defs.size()], 18))
+	col.add_child(_label("개화 기록  %d / %d" % [_state.bloomed.size(), _state.seed_defs.size()], 18))
+	col.add_child(_label("종자 발견 %d / %d" % [seeds_found, _state.seed_defs.size()], 13, INK_SOFT))
 	var ids: Array = _state.seed_defs.keys()
 	ids.sort()
 	for id in ids:
 		var d: SeedData = _state.seed_defs[id]
 		if _state.discovered.has(id):
 			var bloomed := _state.bloomed.has(id)
-			col.add_child(_dex_row(d.display_name, d.description + ("" if bloomed else "  (아직 피워 보지 못했어요)"), d.tint, bloomed))
+			var hint := ""
+			if id == &"special_a":
+				hint = "\n관찰 단서: 마을 서쪽 물가의 지정 화단에서 새로운 생명이 관찰될지도 모른다."
+			col.add_child(_dex_row(d.display_name, d.description + ("" if bloomed else "  (아직 피워 보지 못했어요)") + hint, d.tint, bloomed))
 		else:
-			col.add_child(_dex_row("???", "아직 발견하지 못한 종자", Color(0.8, 0.78, 0.72), false))
+			var hint := "아직 발견하지 못한 종자"
+			if id == &"special_a":
+				hint = "관찰 단서: 북쪽 언덕의 오래된 돌 구조물 주변."
+			col.add_child(_dex_row("???", hint, Color(0.8, 0.78, 0.72), false))
 	col.add_child(_label(" ", 6))
 	var soils_found := 0
 	for id in _state.soil_defs:
@@ -642,7 +649,9 @@ func _build_dex() -> void:
 		else:
 			col.add_child(_dex_row("???", "아직 발견하지 못한 흙", Color(0.8, 0.78, 0.72), false))
 	col.add_child(_label(" ", 6))
-	col.add_child(_label("생명체  0 / ?   — 꽃에서 태어나는 생명체는 로드맵 Phase 4", 15, INK_SOFT))
+	var found := _state.creatures.has(&"mossling")
+	col.add_child(_label("공생 생명체  %d / 1" % (1 if found else 0), 18))
+	col.add_child(_dex_row("이끼방울 (가칭)" if found else "???", "청록 꽃과 물기를 머금은 흙의 공생에서 태어난 작은 생명체." if found else "물기를 머금은 환경에서 특수한 꽃을 피워 보자.", Color(0.37, 0.78, 0.75), found))
 
 
 func _dex_row(title: String, desc: String, tint: Color, strong: bool) -> Control:

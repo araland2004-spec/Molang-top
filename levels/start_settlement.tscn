@@ -10,6 +10,8 @@
 [ext_resource type="Script" path="res://scripts/npc.gd" id="8_1obji"]
 [ext_resource type="Script" path="res://scripts/door.gd" id="9_ycbkb"]
 
+[ext_resource type="PackedScene" path="res://scenes/flower_plot.tscn" id="99_habitat"]
+
 [sub_resource type="ArrayMesh" id="ArrayMesh_0r8nu"]
 resource_name = "Rock_DarkTan_04"
 _surfaces = [{
@@ -494,6 +496,30 @@ data = {
 }
 
 [node name="Plots" type="Node3D" parent="." unique_id=1318268756]
+
+[node name="Plot_8_5" parent="Plots" instance=ExtResource("99_habitat")]
+position = Vector3(8.5, 0, 5.5)
+habitat_soil = &"earth"
+
+[node name="Plot_9_5" parent="Plots" instance=ExtResource("99_habitat")]
+position = Vector3(9.5, 0, 5.5)
+habitat_soil = &"earth"
+
+[node name="Plot_-7_6" parent="Plots" instance=ExtResource("99_habitat")]
+position = Vector3(-6.5, 0, 6.5)
+habitat_soil = &"water"
+
+[node name="Plot_-7_7" parent="Plots" instance=ExtResource("99_habitat")]
+position = Vector3(-6.5, 0, 7.5)
+habitat_soil = &"water"
+
+[node name="Plot_3_-16" parent="Plots" instance=ExtResource("99_habitat")]
+position = Vector3(3.5, 1, -15.5)
+habitat_soil = &"light"
+
+[node name="Plot_3_-17" parent="Plots" instance=ExtResource("99_habitat")]
+position = Vector3(3.5, 1, -16.5)
+habitat_soil = &"light"
 
 [node name="SeedSpots" type="Node3D" parent="." unique_id=1100870201]
 
