@@ -1330,7 +1330,10 @@ func _layout_hud() -> void:
 	if hud_bot == null:
 		return
 	var vs := get_viewport().get_visible_rect().size
-	var wide := vs.x > HUD_COL_W + 112 + 260 and vs.x > vs.y * 1.1
+	# hud_bot 은 ui_root(넓은 화면에선 가운데 780 폭) 안에 있어서, 화면 폭이 아니라 그 열의 폭으로 판단해요.
+	# (화면 폭으로 판단하면 가로 화면에서 아래 묶음만 열 안 오른쪽으로 밀려 위 프로필 줄과 어긋났음)
+	var col_w := minf(vs.x, 780.0)
+	var wide := col_w > HUD_COL_W + 112 + 260 and col_w > vs.y * 1.1
 	hud_bot.anchor_left = 1.0 if wide else 0.0
 	hud_bot.offset_left = (-18 - HUD_COL_W) if wide else 18.0
 	hud_bot.anchor_right = 1.0
