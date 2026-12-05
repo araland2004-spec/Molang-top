@@ -10,6 +10,16 @@ var sheet: Control
 var dev_taps := 0
 var rank_tab := "week"
 var page_tab := ""
+## 숫자 몰랑이 이름 (도감 카드) — 2, 4, 8 ... 순서
+const NUM_NAMES := ["꼬물이", "찹쌀", "두부", "말랑이", "모찌모찌", "토실이", "몽실", "콩순", "라떼", "망고", "감자칩", "만두", "방울이", "구름빵", "솜사탕", "별사탕", "몰랑왕"]
+
+
+static func num_name(t: int) -> String:
+	return NUM_NAMES[clampi(t - 1, 0, NUM_NAMES.size() - 1)]
+
+
+static func rarity(t: int) -> int:
+	return 1 if t <= 4 else (2 if t <= 8 else (3 if t <= 11 else 4))
 
 
 func setup(m: Node3D, ui_root: Control) -> void:
@@ -509,10 +519,13 @@ func open_dex(tab := "") -> void:
 				if (ev is InputEventMouseButton or ev is InputEventScreenTouch) and not ev.pressed:
 					open_dex_detail(tt, ee))
 		cell.add_child(dc)
-		var sub := ("%d번%s" % [int(e["n"]), (" · ✦%d" % int(e["s"])) if int(e.get("s", 0)) > 0 else ""]) if got else ("젤리 +%d" % Save.dex_reward(t) if Save.dex_reward(t) > 0 else "???")
-		var l := Mol.lbl(sub, Mol.T_CAPTION, Mol.AMBER if (got and int(e.get("s", 0)) > 0) else (Mol.TEXT_SUB if got else Mol.TEXT_DIM), "m")
+		var sub := num_name(t) if got else "미발견"
+		var l := Mol.lbl(sub, 20, Mol.CREAM if got else Color(Mol.CREAM, 0.45), "b")
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cell.add_child(l)
+		var rl := Mol.lbl("◆".repeat(rarity(t)) if got else ("젤리 +%d" % Save.dex_reward(t) if Save.dex_reward(t) > 0 else ""), 15, [Color("#B9C7D6"), Color("#8FE3C6"), Color("#C9A2FF"), Color("#FFD36A")][rarity(t) - 1] if got else Color(Mol.CREAM, 0.4), "m")
+		rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cell.add_child(rl)
 		grid.add_child(cell)
 	if next_t > 0:
 		v.add_child(_wrap("다음 목표: %s 만들기 · 젤리 +%d" % [GameCore.num_text(next_t), Save.dex_reward(next_t)], 20, Mol.AMBER))
@@ -525,7 +538,7 @@ func open_dex(tab := "") -> void:
 
 ## 도감 상세 (시안 05_collection 오른쪽): 큰 몰랑이 + 실제 기록
 func open_dex_detail(t: int, e: Dictionary) -> void:
-	var v := _sheet("숫자 몰랑이 " + GameCore.num_text(t), 600)
+	var v := _sheet(num_name(t) + " · " + GameCore.num_text(t), 600)
 	var stage := PanelContainer.new()
 	var ssb := Mol.sb(Color("#BFE6F2"), Color(0, 0, 0, 0), 28, Vector2(10, 10))
 	stage.add_theme_stylebox_override("panel", ssb)
@@ -651,7 +664,7 @@ func _podium(rows: Array) -> Control:
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		col.add_theme_constant_override("separation", 0)
 		var ic := MolIcon.new()
-		var s := 104 if idx == 0 else 84
+		var s := 196 if idx == 0 else 164
 		ic.custom_minimum_size = Vector2(s, s)
 		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		ic.show_num = false
