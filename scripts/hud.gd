@@ -1,31 +1,47 @@
 class_name Hud
 extends CanvasLayer
-## 화면 UI: 종자 인벤토리 줄, 상호작용 안내 + 버튼(폰), 알림, 조작 안내, 터치 조이스틱.
+## 게임 중 화면 UI:
+##   왼쪽 위: 날짜·시간·남은 시간 / 물뿌리개
+##   오른쪽 위: 수첩 버튼
+##   아래 가운데: 핫바 8칸 (손에 든 종자·흙) + 상호작용 안내
+##   오른쪽 아래: 상호작용 버튼 (폰)
+##   알림, 대상 위 ▼, 잠들기 화면 전환
+## 기획: docs/기획_인벤토리_마을맵_랜드맵_v0.1.md
 
 signal interact_pressed
+signal notebook_pressed
 
-var _main: Node3D
+const SLOTS := 8
+
 var _state: GameState
+var _clock: GameClock
 var _player: Player
 var _rig: CameraRig
-var _inv: HBoxContainer
+var _date: Label
+var _time: Label
+var _water: Label
+var _water_panel: PanelContainer
+var _hotbar: HBoxContainer
 var _prompt_panel: PanelContainer
 var _prompt: Label
 var _button: Button
 var _toast: Label
+var _toast_panel: PanelContainer
 var _toast_t := 0.0
-var _marker: Label
+var _marker: Control
 var _marker_pos := Vector3.ZERO
 var _marker_on := false
+var _fade: ColorRect
 var _touch := false
 
 
-func setup(main: Node3D, state: GameState, player: Player, rig: CameraRig) -> void:
-	_main = main
-	add_to_group("hud")
+func setup(state: GameState, clock: GameClock, player: Player, rig: CameraRig) -> void:
 	_state = state
+	_clock = clock
 	_player = player
 	_rig = rig
+	add_to_group("hud")
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_touch = DisplayServer.is_touchscreen_available()
 	# 폰에서는 글자·버튼이 너무 작아서 UI 전체를 키워요 (3D 화면은 그대로)
 	if _touch:
@@ -41,175 +57,218 @@ func setup(main: Node3D, state: GameState, player: Player, rig: CameraRig) -> vo
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 
-	# 위: 종자 인벤토리
-	_inv = HBoxContainer.new()
-	_inv.position = Vector2(12, 10)
-	_inv.add_theme_constant_override("separation", 8)
-	root.add_child(_inv)
+	# 왼쪽 위: 날짜·시간
+	var top := VBoxContainer.new()
+	top.position = Vector2(14, 10)
+	top.add_theme_constant_override("separation", 2)
+	root.add_child(top)
+	_date = _shadow_label(18)
+	top.add_child(_date)
+	_time = _shadow_label(15)
+	top.add_child(_time)
+	_water_panel = PanelContainer.new()
+	_water = Label.new()
+	_water.add_theme_font_size_override("font_size", 14)
+	_water.add_theme_color_override("font_color", Color(0.92, 0.97, 1.0))
+	_water_panel.add_child(_water)
+	var water_row := HBoxContainer.new()
+	water_row.add_child(_water_panel)
+	top.add_child(water_row)
 
-	# 아래 가운데: 상호작용 안내
+	# 오른쪽 위: 수첩
+	var nb := Button.new()
+	nb.text = "수첩" if _touch else "수첩 (Tab)"
+	nb.focus_mode = Control.FOCUS_NONE
+	nb.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	nb.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	nb.offset_right = -12
+	nb.offset_top = 10
+	nb.add_theme_font_size_override("font_size", 15)
+	nb.add_theme_stylebox_override("normal", _box(Color(0.98, 0.95, 0.86, 0.88), 10))
+	nb.add_theme_stylebox_override("hover", _box(Color(1, 1, 0.94, 0.96), 10))
+	nb.add_theme_stylebox_override("pressed", _box(Color(0.92, 0.86, 0.7, 0.96), 10))
+	nb.add_theme_color_override("font_color", Color(0.3, 0.27, 0.22))
+	nb.add_theme_color_override("font_hover_color", Color(0.3, 0.27, 0.22))
+	nb.pressed.connect(func(): notebook_pressed.emit())
+	root.add_child(nb)
+
+	# 아래 가운데: 핫바
+	_hotbar = HBoxContainer.new()
+	_hotbar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_hotbar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_hotbar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_hotbar.offset_bottom = -14
+	_hotbar.alignment = BoxContainer.ALIGNMENT_CENTER
+	_hotbar.add_theme_constant_override("separation", 5)
+	root.add_child(_hotbar)
+
+	# 그 위: 상호작용 안내
 	_prompt_panel = PanelContainer.new()
 	_prompt_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_prompt_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_prompt_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_prompt_panel.offset_bottom = -24
+	_prompt_panel.offset_bottom = -84
 	_prompt_panel.add_theme_stylebox_override("panel", _box(Color(0.1, 0.12, 0.12, 0.62), 14))
 	_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_prompt_panel.visible = false
 	root.add_child(_prompt_panel)
 	_prompt = Label.new()
-	_prompt.add_theme_font_size_override("font_size", 20)
+	_prompt.add_theme_font_size_override("font_size", 18)
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt_panel.add_child(_prompt)
 
-	# 오른쪽 아래: 상호작용 버튼 (폰에서 누르는 용, PC 에서도 클릭 가능)
+	# 오른쪽 아래: 상호작용 버튼 (폰)
 	_button = Button.new()
 	_button.text = "●"
 	_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_button.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_button.custom_minimum_size = Vector2(96, 96)
-	_button.offset_right = -24
-	_button.offset_bottom = -28
+	_button.custom_minimum_size = Vector2(88, 88)
+	_button.offset_right = -18
+	_button.offset_bottom = -86
 	_button.add_theme_font_size_override("font_size", 22)
-	_button.add_theme_stylebox_override("normal", _box(Color(1, 0.97, 0.88, 0.85), 48))
-	_button.add_theme_stylebox_override("hover", _box(Color(1, 1, 0.94, 0.95), 48))
-	_button.add_theme_stylebox_override("pressed", _box(Color(0.95, 0.88, 0.7, 0.95), 48))
-	_button.add_theme_stylebox_override("disabled", _box(Color(1, 1, 1, 0.25), 48))
+	_button.add_theme_stylebox_override("normal", _box(Color(1, 0.97, 0.88, 0.85), 44))
+	_button.add_theme_stylebox_override("hover", _box(Color(1, 1, 0.94, 0.95), 44))
+	_button.add_theme_stylebox_override("pressed", _box(Color(0.95, 0.88, 0.7, 0.95), 44))
+	_button.add_theme_stylebox_override("disabled", _box(Color(1, 1, 1, 0.25), 44))
 	_button.add_theme_color_override("font_color", Color(0.25, 0.3, 0.28))
 	_button.focus_mode = Control.FOCUS_NONE
 	_button.visible = false
 	_button.pressed.connect(func(): interact_pressed.emit())
 	root.add_child(_button)
 
-	# 알림
+	# 알림 (밝은 모래 위에서도 읽히게 어두운 바탕)
+	_toast_panel = PanelContainer.new()
+	_toast_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_toast_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_toast_panel.offset_top = 60
+	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast_panel.add_theme_stylebox_override("panel", _box(Color(0.12, 0.14, 0.14, 0.72), 14))
+	_toast_panel.modulate.a = 0.0
+	root.add_child(_toast_panel)
 	_toast = Label.new()
-	_toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_toast.offset_top = 70
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast.add_theme_font_size_override("font_size", 20)
+	_toast.add_theme_font_size_override("font_size", 18)
 	_toast.add_theme_color_override("font_color", Color(1, 1, 1))
-	_toast.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55))
-	_toast.add_theme_constant_override("shadow_offset_x", 1)
-	_toast.add_theme_constant_override("shadow_offset_y", 2)
-	_toast.modulate.a = 0.0
-	root.add_child(_toast)
+	_toast_panel.add_child(_toast)
 
-	# 대상 위 표시
-	_marker = Label.new()
-	_marker.text = "▼"
-	_marker.add_theme_font_size_override("font_size", 22)
-	_marker.add_theme_color_override("font_color", Color(1, 0.95, 0.7))
-	_marker.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
-	_marker.add_theme_constant_override("shadow_offset_y", 1)
+	# 대상 위 표시 (아래를 가리키는 세모 — 폰트에 ▼ 글자가 없어서 직접 그려요)
+	_marker = MarkerArrow.new()
+	_marker.size = Vector2(22, 16)
+	_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_marker.visible = false
 	root.add_child(_marker)
 
-	# 조작 안내
-	var help := Label.new()
-	help.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	help.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	help.offset_left = 12
-	help.offset_bottom = -10
-	help.add_theme_font_size_override("font_size", 13)
-	help.add_theme_color_override("font_color", Color(1, 1, 1, 0.75))
-	help.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.4))
-	help.add_theme_constant_override("shadow_offset_y", 1)
-	if _touch:
-		help.text = "왼쪽을 끌어 이동 · 두 손가락으로 줌 · 위의 종자/흙을 눌러 고르기"
-	else:
-		help.text = "이동 WASD · 달리기 Shift · 상호작용 Space · 종자/흙 고르기 Tab·숫자 · 회전 Q/E · 줌 휠"
-	root.add_child(help)
+	# 잠들기 화면 전환
+	_fade = ColorRect.new()
+	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fade.color = Color(0.05, 0.06, 0.1, 0.0)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_fade)
+
+	_clock.minute_changed.connect(func(_m): _refresh_clock())
+	_clock.day_started.connect(func(_d): _refresh_clock())
+	_refresh_clock()
+
+
+func _shadow_label(size: int) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", Color(1, 1, 1))
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
+	l.add_theme_constant_override("shadow_offset_x", 1)
+	l.add_theme_constant_override("shadow_offset_y", 1)
+	return l
 
 
 func _box(c: Color, radius: int) -> StyleBoxFlat:
 	var b := StyleBoxFlat.new()
 	b.bg_color = c
 	b.set_corner_radius_all(radius)
-	b.content_margin_left = 16
-	b.content_margin_right = 16
-	b.content_margin_top = 8
-	b.content_margin_bottom = 8
+	b.content_margin_left = 12
+	b.content_margin_right = 12
+	b.content_margin_top = 5
+	b.content_margin_bottom = 5
 	return b
 
 
+func _refresh_clock() -> void:
+	_date.text = _clock.date_text()
+	var left := _clock.minutes_left()
+	var warn := "  · 곧 잠들 시간" if left <= 120 else ""
+	_time.text = _clock.time_text() + warn
+	_time.add_theme_color_override("font_color", Color(1, 0.85, 0.7) if left <= 120 else Color(1, 1, 1, 0.92))
+
+
 func refresh_inventory() -> void:
-	for c in _inv.get_children():
+	_water.text = "물뿌리개 %d/%d" % [_state.water, _state.rules.watering_can_capacity]
+	_water_panel.add_theme_stylebox_override("panel", _box(Color(0.12, 0.3, 0.38, 0.75) if _state.water > 0 else Color(0.45, 0.2, 0.15, 0.8), 10))
+	for c in _hotbar.get_children():
 		c.queue_free()
-	# 물뿌리개
-	var can := PanelContainer.new()
-	can.add_theme_stylebox_override("panel", _box(Color(0.12, 0.3, 0.38, 0.75) if _state.water > 0 else Color(0.45, 0.2, 0.15, 0.8), 12))
-	var cl := Label.new()
-	cl.text = "물 %d/%d" % [_state.water, _state.rules.watering_can_capacity]
-	cl.add_theme_font_size_override("font_size", 15)
-	cl.add_theme_color_override("font_color", Color(0.9, 0.97, 1.0))
-	can.add_child(cl)
-	_inv.add_child(can)
 	var keys := _state.owned_keys()
-	if keys.is_empty():
-		var empty := Label.new()
-		empty.text = "  종자·흙 없음"
-		empty.add_theme_font_size_override("font_size", 15)
-		empty.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
-		empty.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.4))
-		empty.add_theme_constant_override("shadow_offset_y", 1)
-		_inv.add_child(empty)
-	for i in keys.size():
-		var key: StringName = keys[i]
-		var is_soil := String(key).begins_with(GameState.SOIL_PREFIX)
-		var nm := ""
-		var tint := Color.WHITE
-		if is_soil:
-			var sd := _state.get_soil(StringName(String(key).trim_prefix(GameState.SOIL_PREFIX)))
-			nm = ("흙: " + sd.display_name.split(" (")[0]) if sd else String(key)
-			tint = sd.tint if sd else tint
+	var vp := get_viewport().get_visible_rect().size
+	var narrow := vp.x < vp.y
+	for i in SLOTS:
+		var slot := Button.new()
+		slot.focus_mode = Control.FOCUS_NONE
+		slot.custom_minimum_size = Vector2(48, 50) if narrow else Vector2(66, 58)
+		slot.clip_text = true
+		slot.add_theme_font_size_override("font_size", 12)
+		if i < keys.size():
+			var key: StringName = keys[i]
+			var info := item_info(key)
+			var sel := key == _state.selected
+			slot.text = "%s\n×%d" % [info["short"], _state.count_of(key)]
+			var tint: Color = info["tint"]
+			var fc := Color(0.16, 0.18, 0.18) if tint.get_luminance() > 0.45 else Color(1, 1, 1)
+			slot.add_theme_stylebox_override("normal", _slot(tint, sel, info["soil"]))
+			slot.add_theme_stylebox_override("hover", _slot(tint, true, info["soil"]))
+			slot.add_theme_stylebox_override("pressed", _slot(tint, true, info["soil"]))
+			slot.add_theme_color_override("font_color", fc)
+			slot.add_theme_color_override("font_hover_color", fc)
+			slot.add_theme_color_override("font_pressed_color", fc)
+			slot.pressed.connect(func(): _state.select(key))
 		else:
-			var d := _state.get_def(key)
-			nm = d.display_name.split(" (")[0] if d else String(key)
-			tint = d.tint if d else tint
-		var chip := Button.new()
-		chip.focus_mode = Control.FOCUS_NONE
-		chip.text = "%s ×%d" % [nm, _state.count_of(key)]
-		if not _touch and i < 9:
-			chip.text = "%d  %s" % [i + 1, chip.text]
-		var sel := key == _state.selected
-		var light := tint.get_luminance() > 0.45
-		var fc := Color(0.18, 0.2, 0.2) if light else Color(1, 1, 1)
-		chip.add_theme_stylebox_override("normal", _chip(tint, sel, is_soil))
-		chip.add_theme_stylebox_override("hover", _chip(tint, true, is_soil))
-		chip.add_theme_stylebox_override("pressed", _chip(tint, true, is_soil))
-		chip.add_theme_color_override("font_color", fc)
-		chip.add_theme_color_override("font_hover_color", fc)
-		chip.add_theme_color_override("font_pressed_color", fc)
-		chip.add_theme_font_size_override("font_size", 15)
-		chip.pressed.connect(func(): _state.select(key))
-		_inv.add_child(chip)
-	# 꽃 수확 수
-	var total := 0
-	for k in _state.flowers:
-		total += int(_state.flowers[k])
-	if total > 0:
-		var fl := Label.new()
-		fl.text = "  꽃 %d" % total
-		fl.add_theme_font_size_override("font_size", 15)
-		fl.add_theme_color_override("font_color", Color(1, 1, 1, 0.9))
-		fl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.4))
-		fl.add_theme_constant_override("shadow_offset_y", 1)
-		_inv.add_child(fl)
+			slot.text = ""
+			slot.disabled = true
+			slot.add_theme_stylebox_override("disabled", _slot(Color(1, 1, 1), false, false, 0.18))
+		if not _touch:
+			var num := Label.new()
+			num.text = str(i + 1)
+			num.add_theme_font_size_override("font_size", 10)
+			num.add_theme_color_override("font_color", Color(1, 1, 1, 0.75))
+			num.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
+			num.add_theme_constant_override("shadow_offset_y", 1)
+			num.position = Vector2(5, 1)
+			slot.add_child(num)
+		_hotbar.add_child(slot)
 
 
-func _chip(tint: Color, selected: bool, square := false) -> StyleBoxFlat:
+## 아이템 표시 정보 (핫바·수첩 공용)
+func item_info(key: StringName) -> Dictionary:
+	var k := String(key)
+	if k.begins_with(GameState.SOIL_PREFIX):
+		var sd := _state.get_soil(StringName(k.trim_prefix(GameState.SOIL_PREFIX)))
+		var nm := sd.display_name.split(" (")[0] if sd else k
+		return {"name": sd.display_name if sd else k, "short": nm, "tint": sd.tint if sd else Color.GRAY, "soil": true}
+	var d := _state.get_def(key)
+	var nm2 := d.display_name.split(" (")[0] if d else k
+	return {"name": d.display_name if d else k, "short": nm2.replace("기본 꽃 ", "꽃 "), "tint": d.tint if d else Color.WHITE, "soil": false}
+
+
+func _slot(tint: Color, selected: bool, square: bool, alpha := -1.0) -> StyleBoxFlat:
 	var b := StyleBoxFlat.new()
-	b.bg_color = Color(tint.r, tint.g, tint.b, 0.92 if selected else 0.55)
-	b.set_corner_radius_all(4 if square else 12)
-	b.content_margin_left = 12
-	b.content_margin_right = 12
-	b.content_margin_top = 6
-	b.content_margin_bottom = 6
+	var a := alpha if alpha >= 0.0 else (0.95 if selected else 0.62)
+	b.bg_color = Color(tint.r, tint.g, tint.b, a)
+	b.set_corner_radius_all(6 if square else 16)
+	b.content_margin_left = 4
+	b.content_margin_right = 4
+	b.content_margin_top = 4
+	b.content_margin_bottom = 4
 	if selected:
-		b.border_color = Color(1, 1, 1, 0.95)
+		b.border_color = Color(1, 1, 1, 0.98)
 		b.set_border_width_all(3)
+		b.expand_margin_top = 4
 	return b
 
 
@@ -229,23 +288,42 @@ func set_marker(world_pos: Vector3) -> void:
 	_marker_pos = world_pos
 
 
-func toast(text: String) -> void:
+func toast(text: String, seconds := 3.0) -> void:
 	_toast.text = text
-	_toast_t = 3.0
+	_toast_t = seconds
+
+
+## 잠들기 화면 전환: 어두워짐 → mid 콜백 → 밝아짐
+func sleep_transition(mid: Callable) -> void:
+	var tw := create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.tween_property(_fade, "color:a", 1.0, 0.8)
+	tw.tween_callback(mid)
+	tw.tween_interval(0.6)
+	tw.tween_property(_fade, "color:a", 0.0, 0.9)
 
 
 func _process(delta: float) -> void:
 	if _toast_t > 0.0:
 		_toast_t -= delta
-		_toast.modulate.a = clampf(_toast_t / 0.5, 0.0, 1.0)
+		_toast_panel.modulate.a = clampf(_toast_t / 0.5, 0.0, 1.0)
 	var cam := get_viewport().get_camera_3d()
-	if _marker_on and cam:
+	if _marker_on and cam and not get_tree().paused:
 		var p := _marker_pos + Vector3(0, 1.1 + sin(Time.get_ticks_msec() / 250.0) * 0.08, 0)
 		if cam.is_position_behind(p):
 			_marker.visible = false
 		else:
-			var sp := cam.unproject_position(p)
 			_marker.visible = true
-			_marker.position = sp - _marker.size * 0.5
+			_marker.position = cam.unproject_position(p) - _marker.size * 0.5
 	else:
 		_marker.visible = false
+
+
+class MarkerArrow:
+	extends Control
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		var pts := PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w * 0.5, h)])
+		draw_colored_polygon(PackedVector2Array([Vector2(1, 2), Vector2(w + 1, 2), Vector2(w * 0.5 + 1, h + 2)]), Color(0, 0, 0, 0.35))
+		draw_colored_polygon(pts, Color(1, 0.95, 0.7))

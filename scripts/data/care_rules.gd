@@ -19,6 +19,18 @@ extends Resource
 ## 잡초가 있으면 성장 속도 배율
 @export var weed_growth_multiplier := 0.5
 
+@export_group("개화 뒤")
+## 꽃이 핀 뒤 이 시간(초) 안에 수확하지 않으면 시들어요 (0 이면 안 시듦). 기본 150초 ≈ 게임 속 6시간
+@export var seconds_bloom_to_wither := 150.0
+## 이 시간(초)이 남으면 '곧 시들어요' 안내
+@export var bloom_warning_seconds := 45.0
+
+@export_group("병·벌레")
+## 심은 화단에 벌레가 꼬일 확률 (초당). 잡초가 있으면 2배
+@export var pest_chance_per_second := 0.0015
+## 벌레가 있으면 성장이 멈추고, 이 시간(초)이 지나면 식물이 죽어요
+@export var seconds_pest_to_kill := 60.0
+
 @export_group("흙 궁합")
 ## 종자가 좋아하는 흙에 심으면 성장 속도 배율
 @export var preferred_soil_multiplier := 1.6

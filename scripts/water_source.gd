@@ -42,3 +42,7 @@ func can_interact(state: GameState) -> bool:
 func interact(state: GameState) -> String:
 	state.refill_water()
 	return "물뿌리개를 채웠어요 (%d)" % state.water
+
+
+func action_minutes(_state: GameState, cal: CalendarRules) -> int:
+	return cal.minutes_water

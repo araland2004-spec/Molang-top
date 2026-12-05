@@ -78,3 +78,7 @@ func interact(state: GameState) -> String:
 	var soil := state.get_soil(soil_id)
 	var nm := soil.display_name if soil else String(soil_id)
 	return ("새 흙 발견! " if first else "") + "%s ×%d" % [nm, n]
+
+
+func action_minutes(_state: GameState, cal: CalendarRules) -> int:
+	return cal.minutes_gather

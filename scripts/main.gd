@@ -1,7 +1,9 @@
 extends Node3D
 ## Flora Isle 프로토타입 메인.
 ## - 레벨: levels/start_settlement.tscn (에디터에서 GridMap 으로 직접 고치는 씬)
-## - 탐험해서 종자를 줍고 → 화단에 심고 → 자라서 꽃이 피면 수확 (로드맵 Phase 2 첫 조각)
+## - 탐험해서 종자·흙을 줍고 → 화단에 심고 돌보고 → 꽃이 피면 수확 (로드맵 Phase 2)
+## - 달력·시간: 하루는 오전 6시~새벽 2시, 행동마다 시간이 들고, 밤엔 어두워져요. 잠들면 다음 날.
+## - 수첩(Tab): 가방·마을·달력·도감. 열려 있으면 시간이 멈춰요.
 ## - 구름: 하늘 높이 떠서 그림자만 지나가요.
 
 const LEVEL_SCENE := "res://levels/start_settlement.tscn"
@@ -13,6 +15,12 @@ var lib := NatureLibrary.new()
 var rng := RandomNumberGenerator.new()
 var level: Level
 var state: GameState
+var clock: GameClock
+var notebook: Notebook
+var _sun: DirectionalLight3D
+var _env: Environment
+var _sky_mat: ProceduralSkyMaterial
+var _sleeping := false
 var player: Player
 var camera_rig: CameraRig
 var hud: Hud
@@ -27,6 +35,11 @@ func _ready() -> void:
 	state = GameState.new()
 	state.name = "GameState"
 	add_child(state)
+	clock = GameClock.new()
+	clock.name = "GameClock"
+	clock.add_to_group("game_clock")
+	add_child(clock)
+	clock.day_ended.connect(_on_day_ended)
 
 	var packed := load(LEVEL_SCENE) as PackedScene
 	if packed == null:
@@ -47,11 +60,18 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.name = "Hud"
 	add_child(hud)
-	hud.setup(self, state, player, camera_rig)
+	hud.setup(state, clock, player, camera_rig)
 	hud.interact_pressed.connect(_on_interact)
+	hud.notebook_pressed.connect(func(): notebook.toggle())
 	state.changed.connect(hud.refresh_inventory)
 	hud.refresh_inventory()
-	hud.toast("척박한 땅… 어딘가에 종자와 흙이 있을지도 몰라요")
+	notebook = Notebook.new()
+	notebook.name = "Notebook"
+	add_child(notebook)
+	notebook.setup(state, clock, level, player, hud)
+	_apply_daylight()
+	clock.minute_changed.connect(func(_m): _apply_daylight())
+	hud.toast("%s — 척박한 땅… 어딘가에 종자와 흙이 있을지도 몰라요" % clock.date_text(), 4.0)
 
 
 func _exit_tree() -> void:
@@ -67,13 +87,23 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("interact"):
+	if _sleeping:
+		return
+	if event.is_action_pressed("notebook"):
+		notebook.toggle()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("interact"):
 		_on_interact()
 	elif event.is_action_pressed("next_seed"):
 		state.select_cycle()
+	elif event.is_action_pressed("prev_seed"):
+		var keys := state.owned_keys()
+		if not keys.is_empty():
+			var i := keys.find(state.selected)
+			state.select(keys[(i - 1 + keys.size()) % keys.size()])
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var k := (event as InputEventKey).physical_keycode
-		if k >= KEY_1 and k <= KEY_9:
+		if k >= KEY_1 and k <= KEY_8:
 			var keys := state.owned_keys()
 			var i := k - KEY_1
 			if i < keys.size():
@@ -104,13 +134,67 @@ func _update_focus() -> void:
 
 
 func _on_interact() -> void:
-	if _focus == null or not is_instance_valid(_focus):
+	if _sleeping or _focus == null or not is_instance_valid(_focus):
 		return
 	if not _focus.call("can_interact", state):
 		return
+	# 행동에 드는 시간 (플로레처럼 무엇을 하든 시간이 흘러요)
+	var mins := 0
+	if _focus.has_method("action_minutes"):
+		mins = _focus.call("action_minutes", state, clock.rules)
 	var msg: String = _focus.call("interact", state)
 	if msg != "":
 		hud.toast(msg)
+		clock.advance_minutes(mins)
+
+
+# ---------------- 하루 · 잠 ----------------
+
+func _on_day_ended(forced: bool) -> void:
+	if _sleeping:
+		return
+	_sleeping = true
+	if forced:
+		hud.toast("너무 늦었어요… 그 자리에서 잠들었어요", 3.0)
+	hud.sleep_transition(_wake_up)
+
+
+func _wake_up() -> void:
+	var skipped := clock.start_next_day()
+	# 잠든 동안 꽃이 자라요 (시들거나 죽지는 않아요)
+	for p in get_tree().get_nodes_in_group("flower_plot"):
+		p.call("skip_time", skipped)
+	# 아침엔 잠자리 옆에서 깨어나요
+	var bed := get_tree().get_first_node_in_group("rest_spot") as Node3D
+	if bed:
+		player.global_position = bed.global_position + Vector3(0, 0.2, 1.2)
+		player.velocity = Vector3.ZERO
+		camera_rig.global_position = player.global_position
+	_sleeping = false
+	_apply_daylight()
+	var msg := "%s 아침" % clock.date_text()
+	if clock.day_of_season() == 1 and clock.day_index > 0:
+		msg = "%s — %s이 왔어요" % [clock.date_text(), clock.season_name()]
+	hud.toast(msg, 3.5)
+
+
+## 시간에 따라 빛·하늘·안개 바꾸기
+func _apply_daylight() -> void:
+	if _sun == null:
+		return
+	var day := clock.daylight()
+	var dusk := clampf(clock.dusk(), 0.0, 1.0)
+	_sun.light_energy = lerpf(0.05, 0.4, day)
+	_sun.light_color = Color(1.0, 0.96, 0.9).lerp(Color(1.0, 0.68, 0.45), dusk * 0.8)
+	_sun.rotation_degrees = Vector3(lerpf(-20.0, -55.0, day), -35, 0)
+	_env.ambient_light_energy = lerpf(0.1, 0.24, day)
+	_env.ambient_light_color = Color(0.88, 0.88, 0.9).lerp(Color(0.55, 0.62, 0.85), 1.0 - day)
+	var night_top := Color(0.08, 0.1, 0.2)
+	var night_hor := Color(0.2, 0.22, 0.32)
+	_sky_mat.sky_top_color = night_top.lerp(Color(0.6, 0.72, 0.84), day)
+	_sky_mat.sky_horizon_color = night_hor.lerp(Color(0.88, 0.9, 0.9), day).lerp(Color(0.98, 0.75, 0.6), dusk * 0.5)
+	_sky_mat.ground_horizon_color = _sky_mat.sky_horizon_color
+	_env.fog_light_color = Color(0.25, 0.28, 0.38).lerp(Color(0.86, 0.88, 0.88), day).lerp(Color(0.95, 0.78, 0.66), dusk * 0.4)
 
 
 # ---------------- 입력 ----------------
@@ -124,13 +208,17 @@ func _setup_input() -> void:
 	_add_keys("cam_left", [KEY_Q])
 	_add_keys("cam_right", [KEY_E])
 	_add_keys("interact", [KEY_SPACE, KEY_F, KEY_ENTER])
-	_add_keys("next_seed", [KEY_TAB, KEY_R])
+	_add_keys("notebook", [KEY_TAB, KEY_I])
+	_add_keys("next_seed", [KEY_R])
+	_add_keys("prev_seed", [])
 	_add_axis("move_left", JOY_AXIS_LEFT_X, -1.0)
 	_add_axis("move_right", JOY_AXIS_LEFT_X, 1.0)
 	_add_axis("move_forward", JOY_AXIS_LEFT_Y, -1.0)
 	_add_axis("move_back", JOY_AXIS_LEFT_Y, 1.0)
 	_add_button("interact", JOY_BUTTON_A)
-	_add_button("next_seed", JOY_BUTTON_Y)
+	_add_button("notebook", JOY_BUTTON_BACK)
+	_add_button("next_seed", JOY_BUTTON_DPAD_RIGHT)
+	_add_button("prev_seed", JOY_BUTTON_DPAD_LEFT)
 
 
 func _add_keys(action: String, keys: Array) -> void:
@@ -164,6 +252,7 @@ func _add_button(action: String, button: JoyButton) -> void:
 func _setup_environment() -> void:
 	# 세계관 v0.2: 유백색·회색의 척박한 시작, 서정적인 안개와 자연광
 	var sky_mat := ProceduralSkyMaterial.new()
+	_sky_mat = sky_mat
 	sky_mat.sky_top_color = Color(0.6, 0.72, 0.84)
 	sky_mat.sky_horizon_color = Color(0.88, 0.9, 0.9)
 	sky_mat.ground_horizon_color = Color(0.88, 0.9, 0.9)
@@ -172,6 +261,7 @@ func _setup_environment() -> void:
 	sky.sky_material = sky_mat
 
 	var env := Environment.new()
+	_env = env
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	# 하늘색 환경광은 땅을 푸르게 물들여서, 중립에 가까운 색을 써요
@@ -194,6 +284,7 @@ func _setup_environment() -> void:
 	add_child(we)
 
 	var sun := DirectionalLight3D.new()
+	_sun = sun
 	sun.name = "Sun"
 	sun.rotation_degrees = Vector3(-55, -35, 0)
 	sun.light_color = Color(1.0, 0.96, 0.9)

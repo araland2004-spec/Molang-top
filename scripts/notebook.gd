@@ -1,0 +1,584 @@
+class_name Notebook
+extends CanvasLayer
+## 관찰 수첩: 가방 · 마을 · 달력 · 도감 탭 (기획: docs/기획_인벤토리_마을맵_랜드맵_v0.1.md)
+## - 열려 있는 동안 게임 시간이 멈춰요 (get_tree().paused).
+## - PC: Tab / I 열고 닫기, Q / E 탭 이동, Esc 닫기
+## - 게임패드: View(Back) 열고 닫기, LB / RB 탭 이동, B 닫기
+## - 섬(랜드 맵) 탭은 지역이 2곳 이상 생기면 추가 예정.
+
+const TABS := ["가방", "마을", "달력", "도감"]
+const PAPER := Color(0.97, 0.94, 0.86)
+const INK := Color(0.27, 0.24, 0.2)
+const INK_SOFT := Color(0.45, 0.41, 0.35)
+
+var _state: GameState
+var _clock: GameClock
+var _level: Level
+var _player: Node3D
+var _hud: Hud
+var _tab := 0
+var _tab_buttons: Array[Button] = []
+var _content: Control
+var _bag_filter := "all"
+var _bag_detail_key: StringName = &""
+var _cal_season := -1
+
+
+func setup(state: GameState, clock: GameClock, level: Level, player: Node3D, hud: Hud) -> void:
+	_state = state
+	_clock = clock
+	_level = level
+	_player = player
+	_hud = hud
+	layer = 5
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	visible = false
+
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.08, 0.1, 0.1, 0.45)
+	add_child(dim)
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 28)
+	add_child(margin)
+
+	var book := PanelContainer.new()
+	var st := StyleBoxFlat.new()
+	st.bg_color = PAPER
+	st.set_corner_radius_all(18)
+	st.border_color = Color(0.72, 0.62, 0.48)
+	st.set_border_width_all(3)
+	st.content_margin_left = 18
+	st.content_margin_right = 18
+	st.content_margin_top = 12
+	st.content_margin_bottom = 14
+	st.shadow_color = Color(0, 0, 0, 0.25)
+	st.shadow_size = 10
+	book.add_theme_stylebox_override("panel", st)
+	margin.add_child(book)
+
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 10)
+	book.add_child(col)
+
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 6)
+	col.add_child(tabs)
+	for i in TABS.size():
+		var b := Button.new()
+		b.text = TABS[i]
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(76, 34)
+		b.add_theme_font_size_override("font_size", 16)
+		var idx := i
+		b.pressed.connect(func(): _show_tab(idx))
+		tabs.add_child(b)
+		_tab_buttons.append(b)
+	var hint := Label.new()
+	hint.text = "  Q / E · LB / RB 탭 이동" if not DisplayServer.is_touchscreen_available() else ""
+	hint.add_theme_font_size_override("font_size", 12)
+	hint.add_theme_color_override("font_color", INK_SOFT)
+	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	tabs.add_child(hint)
+	var close := Button.new()
+	close.text = "닫기"
+	close.focus_mode = Control.FOCUS_NONE
+	close.add_theme_font_size_override("font_size", 15)
+	close.pressed.connect(close_book)
+	_style_button(close, Color(0.85, 0.78, 0.66), false)
+	tabs.add_child(close)
+
+	var sep := HSeparator.new()
+	col.add_child(sep)
+
+	_content = Control.new()
+	_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_content.clip_contents = true
+	col.add_child(_content)
+
+
+func is_open() -> bool:
+	return visible
+
+
+func toggle(tab := -1) -> void:
+	if visible:
+		close_book()
+	else:
+		open_book(tab)
+
+
+func open_book(tab := -1) -> void:
+	visible = true
+	get_tree().paused = true
+	_cal_season = -1
+	_show_tab(_tab if tab < 0 else tab)
+
+
+func close_book() -> void:
+	visible = false
+	get_tree().paused = false
+
+
+func _input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event.is_action_pressed("notebook") or event.is_action_pressed("ui_cancel"):
+		close_book()
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var k := (event as InputEventKey).physical_keycode
+		if k == KEY_Q:
+			_show_tab((_tab + TABS.size() - 1) % TABS.size())
+			get_viewport().set_input_as_handled()
+		elif k == KEY_E:
+			_show_tab((_tab + 1) % TABS.size())
+			get_viewport().set_input_as_handled()
+	elif event is InputEventJoypadButton and event.pressed:
+		var jb := (event as InputEventJoypadButton).button_index
+		if jb == JOY_BUTTON_LEFT_SHOULDER:
+			_show_tab((_tab + TABS.size() - 1) % TABS.size())
+		elif jb == JOY_BUTTON_RIGHT_SHOULDER:
+			_show_tab((_tab + 1) % TABS.size())
+		elif jb == JOY_BUTTON_B:
+			close_book()
+
+
+func _show_tab(i: int) -> void:
+	_tab = i
+	for j in _tab_buttons.size():
+		_style_button(_tab_buttons[j], Color(0.42, 0.55, 0.47) if j == i else Color(0.88, 0.82, 0.7), j == i)
+	for c in _content.get_children():
+		c.queue_free()
+	match i:
+		0:
+			_build_bag()
+		1:
+			_build_village()
+		2:
+			_build_calendar()
+		3:
+			_build_dex()
+
+
+func _style_button(b: Button, c: Color, active: bool) -> void:
+	for s in ["normal", "hover", "pressed"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = c if s != "hover" else c.lightened(0.08)
+		sb.set_corner_radius_all(10)
+		sb.content_margin_left = 12
+		sb.content_margin_right = 12
+		sb.content_margin_top = 4
+		sb.content_margin_bottom = 4
+		b.add_theme_stylebox_override(s, sb)
+	var fc := Color(1, 1, 1) if active else INK
+	b.add_theme_color_override("font_color", fc)
+	b.add_theme_color_override("font_hover_color", fc)
+	b.add_theme_color_override("font_pressed_color", fc)
+
+
+func _label(text: String, size := 15, color := INK) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	return l
+
+
+func _fill(c: Control) -> void:
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_content.add_child(c)
+
+
+# ======================= 가방 =======================
+
+func _bag_items() -> Array:
+	var out: Array = []
+	if _bag_filter in ["all", "seed", "soil"]:
+		for key in _state.owned_keys():
+			var is_soil := String(key).begins_with(GameState.SOIL_PREFIX)
+			if _bag_filter == "all" or (_bag_filter == "soil") == is_soil:
+				out.append(key)
+	if _bag_filter in ["all", "flower"]:
+		var ids: Array = _state.flowers.keys()
+		ids.sort()
+		for id in ids:
+			if int(_state.flowers[id]) > 0:
+				out.append(StringName("flower:" + String(id)))
+	return out
+
+
+func _narrow() -> bool:
+	var v := get_viewport().get_visible_rect().size
+	return v.x < v.y
+
+
+func _build_bag() -> void:
+	var row: BoxContainer = VBoxContainer.new() if _narrow() else HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	_fill(row)
+
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.size_flags_stretch_ratio = 1.4
+	left.add_theme_constant_override("separation", 8)
+	row.add_child(left)
+
+	var filters := HBoxContainer.new()
+	filters.add_theme_constant_override("separation", 4)
+	left.add_child(filters)
+	for f in [["all", "전체"], ["seed", "종자"], ["soil", "흙"], ["flower", "꽃"]]:
+		var b := Button.new()
+		b.text = f[1]
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size", 14)
+		_style_button(b, Color(0.55, 0.5, 0.42) if _bag_filter == f[0] else Color(0.9, 0.86, 0.76), _bag_filter == f[0])
+		var key: String = f[0]
+		b.pressed.connect(func():
+			_bag_filter = key
+			_show_tab(0))
+		filters.add_child(b)
+	var water := _label("   물뿌리개 %d/%d" % [_state.water, _state.rules.watering_can_capacity], 14, INK_SOFT)
+	filters.add_child(water)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.add_child(scroll)
+	var grid := GridContainer.new()
+	grid.columns = 4 if _narrow() else 5
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	scroll.add_child(grid)
+
+	var items := _bag_items()
+	if items.is_empty():
+		grid.add_child(_label("비어 있어요 — 탐험해서 종자와 흙을 찾아보세요", 14, INK_SOFT))
+	if _bag_detail_key == &"" or not items.has(_bag_detail_key):
+		_bag_detail_key = items[0] if not items.is_empty() else &""
+	for key in items:
+		var info := _info(key)
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(84, 70)
+		b.focus_mode = Control.FOCUS_NONE
+		b.clip_text = true
+		b.text = "%s\n×%d" % [info["short"], info["count"]]
+		b.add_theme_font_size_override("font_size", 13)
+		var tint: Color = info["tint"]
+		var chosen: bool = key == _bag_detail_key
+		for s in ["normal", "hover", "pressed"]:
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color(tint.r, tint.g, tint.b, 0.95 if chosen else 0.7)
+			sb.set_corner_radius_all(6 if info["kind"] == "soil" else 18)
+			if key == _state.selected:
+				sb.border_color = Color(0.25, 0.4, 0.32)
+				sb.set_border_width_all(3)
+			elif chosen:
+				sb.border_color = Color(1, 1, 1)
+				sb.set_border_width_all(2)
+			b.add_theme_stylebox_override(s, sb)
+		var fc := Color(0.16, 0.18, 0.18) if tint.get_luminance() > 0.45 else Color(1, 1, 1)
+		b.add_theme_color_override("font_color", fc)
+		b.add_theme_color_override("font_hover_color", fc)
+		b.add_theme_color_override("font_pressed_color", fc)
+		var k: StringName = key
+		b.pressed.connect(func():
+			_bag_detail_key = k
+			_show_tab(0))
+		grid.add_child(b)
+
+	# 오른쪽: 자세히
+	var detail := PanelContainer.new()
+	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	detail.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var dst := StyleBoxFlat.new()
+	dst.bg_color = Color(1, 1, 1, 0.45)
+	dst.set_corner_radius_all(12)
+	dst.content_margin_left = 14
+	dst.content_margin_right = 14
+	dst.content_margin_top = 10
+	dst.content_margin_bottom = 10
+	detail.add_theme_stylebox_override("panel", dst)
+	row.add_child(detail)
+	var dv := VBoxContainer.new()
+	dv.add_theme_constant_override("separation", 6)
+	detail.add_child(dv)
+	if _bag_detail_key == &"":
+		dv.add_child(_label("고른 것이 없어요", 15, INK_SOFT))
+		return
+	var info2 := _info(_bag_detail_key)
+	dv.add_child(_label(info2["name"], 18))
+	dv.add_child(_label(info2["kind_text"], 13, INK_SOFT))
+	for line in info2["lines"]:
+		var l := _label(line, 14)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dv.add_child(l)
+	if info2["kind"] != "flower":
+		var hold := Button.new()
+		hold.focus_mode = Control.FOCUS_NONE
+		var holding: bool = _bag_detail_key == _state.selected
+		hold.text = "손에 들고 있어요" if holding else "손에 들기"
+		hold.disabled = holding
+		hold.add_theme_font_size_override("font_size", 15)
+		_style_button(hold, Color(0.42, 0.55, 0.47), true)
+		var dk := _bag_detail_key
+		hold.pressed.connect(func():
+			_state.select(dk)
+			_show_tab(0))
+		dv.add_child(hold)
+
+
+func _elem_name(el: StringName) -> String:
+	match el:
+		&"water":
+			return "물 (수분)"
+		&"earth":
+			return "대지 (뿌리·균사)"
+		&"wind":
+			return "바람 (부유)"
+		&"fire":
+			return "불 (열)"
+		&"light":
+			return "빛 (발광)"
+	return "특성 없음"
+
+
+func _info(key: StringName) -> Dictionary:
+	var k := String(key)
+	if k.begins_with("flower:"):
+		var id := StringName(k.trim_prefix("flower:"))
+		var d := _state.get_def(id)
+		var nm := d.display_name if d else String(id)
+		return {"kind": "flower", "kind_text": "수확한 꽃", "name": nm + "의 꽃", "short": nm.split(" (")[0].replace("기본 꽃 ", "꽃 "),
+			"count": int(_state.flowers.get(id, 0)), "tint": (d.tint if d else Color.WHITE).lightened(0.15),
+			"lines": ["쓰임새는 아직 정해지지 않았어요. [미정] (교환·생명체 탄생 등)"]}
+	if k.begins_with(GameState.SOIL_PREFIX):
+		var sid := StringName(k.trim_prefix(GameState.SOIL_PREFIX))
+		var sd := _state.get_soil(sid)
+		var nm2 := sd.display_name if sd else String(sid)
+		var lines2: Array = []
+		if sd:
+			lines2.append(sd.description)
+			lines2.append("생태 특성: " + _elem_name(sd.element))
+			var dry := "보통"
+			if sd.drain_multiplier < 0.8:
+				dry = "잘 안 말라요"
+			elif sd.drain_multiplier > 1.15:
+				dry = "빨리 말라요"
+			lines2.append("수분: " + dry)
+			var likes: Array = []
+			for id2 in _state.seed_defs:
+				var s2: SeedData = _state.seed_defs[id2]
+				if s2.preferred_soil == sd.element and sd.element != &"none" and _state.discovered.has(id2):
+					likes.append(s2.display_name.split(" (")[0])
+			if not likes.is_empty():
+				lines2.append("이 흙을 좋아하는 꽃: " + ", ".join(likes))
+			lines2.append("쓰는 법: 손에 들고 빈 화단에서 상호작용하면 흙을 바꿔 깔아요.")
+		return {"kind": "soil", "kind_text": "흙", "name": nm2, "short": nm2.split(" (")[0], "count": _state.count_of(key),
+			"tint": sd.tint if sd else Color.GRAY, "lines": lines2}
+	var d2 := _state.get_def(key)
+	var nm3 := d2.display_name if d2 else k
+	var lines3: Array = []
+	if d2:
+		lines3.append(d2.description)
+		var pref := "어느 흙이든 보통" if d2.preferred_soil == &"none" else _elem_name(d2.preferred_soil) + " 흙을 좋아해요"
+		lines3.append("좋아하는 흙: " + pref)
+		var total := d2.seconds_to_sprout + d2.seconds_to_bud + d2.seconds_to_bloom
+		var hours := total / _clock.rules.seconds_per_game_hour
+		lines3.append("자라는 데: 물을 잘 주면 게임 속 약 %.1f시간 [미정]" % hours)
+		lines3.append("수확하면: 꽃 %d · 종자 %d" % [d2.flowers_on_harvest, d2.seeds_on_harvest])
+		if d2.is_special:
+			lines3.append("특별한 종자 — 무언가 태어날지도 몰라요.")
+	return {"kind": "seed", "kind_text": "종자", "name": nm3, "short": nm3.split(" (")[0].replace("기본 꽃 ", "꽃 "),
+		"count": _state.count_of(key), "tint": d2.tint if d2 else Color.WHITE, "lines": lines3}
+
+
+# ======================= 마을 =======================
+
+func _build_village() -> void:
+	var row: BoxContainer = VBoxContainer.new() if _narrow() else HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	_fill(row)
+	var map := VillageMap.new()
+	map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	map.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	map.size_flags_stretch_ratio = 2.2
+	map.setup(_level, _player, _state)
+	row.add_child(map)
+
+	var side := VBoxContainer.new()
+	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	side.add_theme_constant_override("separation", 6)
+	row.add_child(side)
+	side.add_child(_label("첫 정착지", 18))
+	side.add_child(_label("생태계: 황무지 (1/5단계) [미정]", 13, INK_SOFT))
+	var counts := {}
+	for p in get_tree().get_nodes_in_group("flower_plot"):
+		var s: String = p.call("status")
+		counts[s] = int(counts.get(s, 0)) + 1
+	side.add_child(_label(" ", 6))
+	side.add_child(_label("화단 %d칸" % get_tree().get_nodes_in_group("flower_plot").size(), 15))
+	for entry in VillageMap.LEGEND:
+		var n := int(counts.get(entry[0], 0))
+		var line := HBoxContainer.new()
+		var sw := VillageMap.Swatch.new()
+		sw.kind = entry[0]
+		sw.custom_minimum_size = Vector2(18, 18)
+		line.add_child(sw)
+		line.add_child(_label("  %s  %d" % [entry[1], n], 14, INK if n > 0 else INK_SOFT))
+		side.add_child(line)
+	side.add_child(_label(" ", 6))
+	for entry2 in [["soil_src", "흙 더미"], ["water_src", "물 뜨는 곳"], ["rest", "잠자리"], ["me", "나"]]:
+		var line2 := HBoxContainer.new()
+		var sw2 := VillageMap.Swatch.new()
+		sw2.kind = entry2[0]
+		sw2.plain = true
+		sw2.custom_minimum_size = Vector2(18, 18)
+		line2.add_child(sw2)
+		line2.add_child(_label("  " + entry2[1], 13, INK_SOFT))
+		side.add_child(line2)
+
+
+# ======================= 달력 =======================
+
+func _build_calendar() -> void:
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	_fill(col)
+	var season := _clock.season() if _cal_season < 0 else _cal_season
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 6)
+	col.add_child(head)
+	head.add_child(_label("%d년차  " % _clock.year, 20))
+	for i in _clock.rules.season_names.size():
+		var b := Button.new()
+		b.text = _clock.season_name(i)
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size", 15)
+		var colr: Color = [Color(0.93, 0.7, 0.72), Color(0.55, 0.78, 0.55), Color(0.9, 0.62, 0.38), Color(0.6, 0.72, 0.9)][i % 4]
+		_style_button(b, colr if i == season else colr.lerp(PAPER, 0.6), i == season)
+		var si := i
+		b.pressed.connect(func():
+			_cal_season = si
+			_show_tab(2))
+		head.add_child(b)
+
+	var grid := GridContainer.new()
+	grid.columns = 7
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(grid)
+	var days := _clock.rules.days_per_season
+	var today_index := _clock.day_index
+	for d in days:
+		var idx := season * days + d
+		var cell := PanelContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		cell.custom_minimum_size = Vector2(60, 56)
+		var sb := StyleBoxFlat.new()
+		sb.set_corner_radius_all(8)
+		sb.content_margin_left = 6
+		sb.content_margin_top = 3
+		if idx == today_index:
+			sb.bg_color = Color(0.42, 0.55, 0.47)
+		elif idx < today_index:
+			sb.bg_color = Color(0.86, 0.82, 0.74)
+		else:
+			sb.bg_color = Color(1, 1, 1, 0.6)
+		cell.add_theme_stylebox_override("panel", sb)
+		var v := VBoxContainer.new()
+		cell.add_child(v)
+		var fc := Color(1, 1, 1) if idx == today_index else (INK_SOFT if idx < today_index else INK)
+		v.add_child(_label(str(d + 1), 16, fc))
+		var note := _day_note(season, d + 1)
+		if note != "":
+			var nl := _label(note, 11, fc)
+			nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			v.add_child(nl)
+		if idx == today_index:
+			v.add_child(_label("오늘", 11, fc))
+		grid.add_child(cell)
+
+	var left := _clock.minutes_left()
+	col.add_child(_label("오늘 %s  ·  %s  ·  잠들 때까지 %d시간 %d분" % [_clock.date_text(), _clock.time_text(), int(left / 60), left % 60], 14))
+	var tip := _label("하루는 오전 6시에 시작해서 새벽 2시가 되면 그 자리에서 잠들어요. 잠자리에서 일찍 잘 수도 있어요. 잠든 동안에도 꽃은 자라요. 심기·물 주기 같은 행동에도 시간이 들어요.", 12, INK_SOFT)
+	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(tip)
+
+
+## 달력 칸 메모 [미정] — 계절 행사·결산은 아직 기획 전
+func _day_note(season: int, day: int) -> String:
+	var last := _clock.rules.days_per_season
+	if day == last and season == _clock.rules.season_names.size() - 1:
+		return "1년 결산 [미정]"
+	if day == last:
+		return "계절 바뀜"
+	if day == 1:
+		return _clock.season_name(season) + " 시작"
+	return ""
+
+
+# ======================= 도감 =======================
+
+func _build_dex() -> void:
+	var scroll := ScrollContainer.new()
+	_fill(scroll)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 8)
+	scroll.add_child(col)
+	var seeds_found := 0
+	for id in _state.seed_defs:
+		if _state.discovered.has(id):
+			seeds_found += 1
+	col.add_child(_label("식물  %d / %d" % [seeds_found, _state.seed_defs.size()], 18))
+	var ids: Array = _state.seed_defs.keys()
+	ids.sort()
+	for id in ids:
+		var d: SeedData = _state.seed_defs[id]
+		if _state.discovered.has(id):
+			var bloomed := _state.bloomed.has(id)
+			col.add_child(_dex_row(d.display_name, d.description + ("" if bloomed else "  (아직 피워 보지 못했어요)"), d.tint, bloomed))
+		else:
+			col.add_child(_dex_row("???", "아직 발견하지 못한 종자", Color(0.8, 0.78, 0.72), false))
+	col.add_child(_label(" ", 6))
+	var soils_found := 0
+	for id in _state.soil_defs:
+		if id == &"barren" or _state.discovered.has(StringName(GameState.SOIL_PREFIX + String(id))):
+			soils_found += 1
+	col.add_child(_label("흙  %d / %d" % [soils_found, _state.soil_defs.size()], 18))
+	var sids: Array = _state.soil_defs.keys()
+	sids.sort()
+	for id in sids:
+		var sd: SoilData = _state.soil_defs[id]
+		var known: bool = id == &"barren" or _state.discovered.has(StringName(GameState.SOIL_PREFIX + String(id)))
+		if known:
+			col.add_child(_dex_row(sd.display_name, sd.description, sd.tint, true))
+		else:
+			col.add_child(_dex_row("???", "아직 발견하지 못한 흙", Color(0.8, 0.78, 0.72), false))
+	col.add_child(_label(" ", 6))
+	col.add_child(_label("생명체  0 / ?   — 꽃에서 태어나는 생명체는 로드맵 Phase 4", 15, INK_SOFT))
+
+
+func _dex_row(title: String, desc: String, tint: Color, strong: bool) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var sw := ColorRect.new()
+	sw.color = tint if strong else tint.lerp(PAPER, 0.5)
+	sw.custom_minimum_size = Vector2(28, 28)
+	row.add_child(sw)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(v)
+	v.add_child(_label(title, 15, INK if strong else INK_SOFT))
+	var dl := _label(desc, 12, INK_SOFT)
+	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(dl)
+	return row

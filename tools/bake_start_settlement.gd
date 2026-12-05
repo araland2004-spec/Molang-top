@@ -19,6 +19,7 @@ const PLOT := preload("res://scenes/flower_plot.tscn")
 const SPOT := preload("res://scenes/seed_spot.tscn")
 const SOIL_SRC := preload("res://scenes/soil_source.tscn")
 const WATER_SRC := preload("res://scenes/water_source.tscn")
+const REST := preload("res://scenes/rest_spot.tscn")
 const LEVEL_SCRIPT := preload("res://scripts/level.gd")
 
 const MAP := [
@@ -77,6 +78,8 @@ const SOIL_SOURCES := [
 ]
 ## 물 뜨는 곳 (물가 땅 칸)
 const WATER_SOURCES := [Vector2i(19, 30), Vector2i(6, 22)]
+## 잠자리 (거주지 서쪽 돌바닥)
+const REST_CELL := Vector2i(13, 23)
 
 var rng := RandomNumberGenerator.new()
 
@@ -188,7 +191,13 @@ func _initialize() -> void:
 		ws.position = Vector3(p4.x, 0, p4.z)
 		water_holder.add_child(ws)
 
-	for n in [ground, decor, plots, spots, soil_holder, water_holder, spawn]:
+	var rest := REST.instantiate()
+	rest.name = "RestSpot"
+	var p5 := ground.map_to_local(Vector3i(REST_CELL.x + ox, 0, REST_CELL.y + oz))
+	rest.position = Vector3(p5.x, 0, p5.z)
+	root.add_child(rest)
+
+	for n in [ground, decor, plots, spots, soil_holder, water_holder, spawn, rest]:
 		n.owner = root
 	for parent in [plots, spots, soil_holder, water_holder]:
 		for child in parent.get_children():

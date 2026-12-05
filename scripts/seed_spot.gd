@@ -75,3 +75,7 @@ func interact(state: GameState) -> String:
 	if first:
 		return "새 종자 발견! %s ×%d" % [nm, count]
 	return "%s 종자 ×%d" % [nm, count]
+
+
+func action_minutes(_state: GameState, cal: CalendarRules) -> int:
+	return cal.minutes_pickup

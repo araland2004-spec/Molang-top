@@ -1,0 +1,166 @@
+class_name VillageMap
+extends Control
+## 수첩 '마을' 탭의 도면. 레벨의 GridMap 을 그대로 읽어서 그려요 → 레벨을 고치면 지도도 자동으로 바뀜.
+## 화단마다 상태 표시: 목마름(파랑 물방울) · 잡초(초록 세모) · 벌레(검은 X) · 수확(분홍 꽃) · 곧 시듦(주황) · 자라는 중(작은 점)
+
+const LEGEND := [
+	["thirsty", "목말라요"],
+	["weed", "잡초"],
+	["pest", "벌레"],
+	["harvest", "수확할 수 있어요"],
+	["wilting", "곧 시들어요"],
+	["growing", "자라는 중"],
+	["empty", "빈 화단"],
+]
+
+var _level: Level
+var _player: Node3D
+var _state: GameState
+
+
+func setup(level: Level, player: Node3D, state: GameState) -> void:
+	_level = level
+	_player = player
+	_state = state
+	resized.connect(queue_redraw)
+
+
+static func color_for(item_name: String) -> Color:
+	if item_name.contains("Water"):
+		return Color(0.55, 0.78, 0.86)
+	if item_name.contains("StoneBrick"):
+		return Color(0.68, 0.67, 0.64)
+	if item_name.contains("Stone_Light"):
+		return Color(0.93, 0.92, 0.89)
+	if item_name.contains("Dirt_Gravel"):
+		return Color(0.83, 0.68, 0.52)
+	if item_name.contains("Sand_Gravel"):
+		return Color(0.92, 0.84, 0.72)
+	if item_name.contains("Sand"):
+		return Color(0.96, 0.89, 0.76)
+	return Color(0.82, 0.76, 0.66)
+
+
+func _draw() -> void:
+	if _level == null:
+		return
+	var g := _level.ground
+	var cells := g.get_used_cells()
+	if cells.is_empty():
+		return
+	var mn := Vector2i(1 << 20, 1 << 20)
+	var mx := Vector2i(-(1 << 20), -(1 << 20))
+	var top := {}
+	var water := {}
+	for c in cells:
+		var key := Vector2i(c.x, c.z)
+		var nm := g.mesh_library.get_item_name(g.get_cell_item(c))
+		if c.y == -1:
+			top[key] = nm
+			mn = Vector2i(mini(mn.x, c.x), mini(mn.y, c.z))
+			mx = Vector2i(maxi(mx.x, c.x), maxi(mx.y, c.z))
+		elif c.y == -2 and nm.contains("Water"):
+			water[key] = true
+	# 땅 주변 2칸까지
+	mn -= Vector2i(2, 2)
+	mx += Vector2i(2, 2)
+	var cols := mx.x - mn.x + 1
+	var rows := mx.y - mn.y + 1
+	var cs := minf(size.x / cols, size.y / rows)
+	var origin := (size - Vector2(cols, rows) * cs) * 0.5
+	var to_px := func(x: float, z: float) -> Vector2:
+		return origin + Vector2(x - mn.x, z - mn.y) * cs
+
+	draw_rect(Rect2(origin, Vector2(cols, rows) * cs), Color(0.62, 0.8, 0.86, 0.55))
+	for key in water:
+		draw_rect(Rect2(to_px.call(key.x, key.y), Vector2(cs, cs)), Color(0.55, 0.78, 0.86))
+	for key in top:
+		draw_rect(Rect2(to_px.call(key.x, key.y), Vector2(cs, cs) + Vector2(0.5, 0.5)), color_for(top[key]))
+	# 막는 장식
+	var d := _level.decor
+	for c in d.get_used_cells():
+		var nm2 := d.mesh_library.get_item_name(d.get_cell_item(c))
+		if _level._is_blocking(nm2):
+			var p: Vector2 = to_px.call(c.x + 0.5, c.z + 0.5)
+			draw_circle(p, cs * 0.42, Color(0.5, 0.49, 0.46))
+	# 화단
+	for plot in get_tree().get_nodes_in_group("flower_plot"):
+		var gp: Vector3 = plot.global_position
+		var cell := g.local_to_map(g.to_local(gp + Vector3(0, -0.5, 0)))
+		var r := Rect2(to_px.call(cell.x, cell.z), Vector2(cs, cs))
+		var soil: SoilData = plot.get("soil")
+		draw_rect(r.grow(-0.5), soil.tint if soil else Color(0.65, 0.5, 0.36))
+		draw_rect(r.grow(-0.5), Color(0.35, 0.27, 0.2), false, 1.0)
+		_draw_status(r.get_center(), cs, plot.call("status"))
+	# 흙 더미 · 물 · 잠자리
+	for src in get_tree().get_nodes_in_group("soil_source"):
+		var sd := _state.get_soil(src.get("soil_id"))
+		var pp := _world_px(src.global_position, g, to_px)
+		var rr := Rect2(pp - Vector2(cs, cs) * 0.38, Vector2(cs, cs) * 0.76)
+		draw_rect(rr, sd.tint if sd else Color.GRAY)
+		draw_rect(rr, Color(0.25, 0.22, 0.2), false, 1.5)
+	for n in get_tree().get_nodes_in_group("interactable"):
+		if n is WaterSource:
+			draw_arc(_world_px(n.global_position, g, to_px), cs * 0.4, 0, TAU, 20, Color(0.2, 0.45, 0.75), 2.0)
+		elif n is RestSpot:
+			var c2 := _world_px(n.global_position, g, to_px)
+			draw_colored_polygon(PackedVector2Array([c2 + Vector2(0, -cs * 0.5), c2 + Vector2(cs * 0.5, cs * 0.35), c2 + Vector2(-cs * 0.5, cs * 0.35)]), Color(0.55, 0.42, 0.3))
+	# 나
+	if _player:
+		var pc := _world_px(_player.global_position, g, to_px)
+		draw_circle(pc, cs * 0.45, Color(1, 1, 1))
+		draw_circle(pc, cs * 0.34, Color(0.85, 0.3, 0.3))
+
+
+func _world_px(world: Vector3, g: GridMap, to_px: Callable) -> Vector2:
+	var local := g.to_local(world)
+	# 칸 좌표(칸 크기 1, 중심 정렬) → 칸 단위 연속 좌표
+	return to_px.call(local.x / g.cell_size.x, local.z / g.cell_size.z)
+
+
+func _draw_status(c: Vector2, cs: float, status: String) -> void:
+	draw_status_icon(self, c, cs * 0.34, status)
+
+
+static func draw_status_icon(ci: CanvasItem, c: Vector2, r: float, status: String) -> void:
+	match status:
+		"thirsty":
+			ci.draw_circle(c + Vector2(0, r * 0.25), r * 0.75, Color(0.2, 0.5, 0.95))
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r * 0.6, 0), c + Vector2(-r * 0.6, 0)]), Color(0.2, 0.5, 0.95))
+		"weed":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, r * 0.8), c + Vector2(-r, r * 0.8)]), Color(0.25, 0.62, 0.25))
+		"pest":
+			ci.draw_line(c - Vector2(r, r), c + Vector2(r, r), Color(0.1, 0.08, 0.06), 3.0)
+			ci.draw_line(c + Vector2(-r, r), c + Vector2(r, -r), Color(0.1, 0.08, 0.06), 3.0)
+		"harvest":
+			for i in 5:
+				var a := i * TAU / 5.0
+				ci.draw_circle(c + Vector2(cos(a), sin(a)) * r * 0.55, r * 0.42, Color(0.95, 0.5, 0.65))
+			ci.draw_circle(c, r * 0.35, Color(1, 0.9, 0.4))
+		"wilting":
+			ci.draw_circle(c, r * 0.85, Color(0.95, 0.55, 0.15))
+			ci.draw_line(c + Vector2(0, -r * 0.5), c + Vector2(0, r * 0.15), Color(1, 1, 1), 2.5)
+			ci.draw_circle(c + Vector2(0, r * 0.45), r * 0.12, Color(1, 1, 1))
+		"growing":
+			ci.draw_circle(c, r * 0.35, Color(0.35, 0.5, 0.35))
+		"soil_src":
+			ci.draw_rect(Rect2(c - Vector2(r, r) * 0.8, Vector2(r, r) * 1.6), Color(0.45, 0.66, 0.4))
+			ci.draw_rect(Rect2(c - Vector2(r, r) * 0.8, Vector2(r, r) * 1.6), Color(0.25, 0.22, 0.2), false, 1.5)
+		"water_src":
+			ci.draw_arc(c, r * 0.85, 0, TAU, 20, Color(0.2, 0.45, 0.75), 2.0)
+		"rest":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, r * 0.7), c + Vector2(-r, r * 0.7)]), Color(0.55, 0.42, 0.3))
+		"me":
+			ci.draw_circle(c, r, Color(1, 1, 1))
+			ci.draw_circle(c, r * 0.75, Color(0.85, 0.3, 0.3))
+
+
+## 범례용 작은 아이콘
+class Swatch:
+	extends Control
+	var kind := ""
+	var plain := false
+	func _draw() -> void:
+		if not plain:
+			draw_rect(Rect2(Vector2.ZERO, size), Color(0.7, 0.58, 0.44))
+		VillageMap.draw_status_icon(self, size * 0.5, size.x * 0.36, kind)
