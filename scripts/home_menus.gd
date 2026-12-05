@@ -103,14 +103,8 @@ func _page(title: String, tab: String, icon: String) -> VBoxContainer:
 	(func():
 		rb.position = Vector2(r.position.x + (r.size.x - rb.size.x) / 2, r.position.y - rb.size.y * 0.45)).call_deferred()
 	# 닫기 X (홈으로)
-	var x := Button.new()
-	x.text = "✕"
-	x.focus_mode = Control.FOCUS_NONE
-	Mol.skin(x, "cream", Vector2(0, 0))
-	x.add_theme_color_override("font_color", Mol.CREAM_TEXT)
-	x.add_theme_font_size_override("font_size", 30)
-	x.custom_minimum_size = Vector2(76, 72)
-	x.position = Vector2(r.end.x - 86, r.position.y - 26)
+	var x := Mol.close_btn(76)
+	x.position = Vector2(r.end.x - 86, r.position.y - 30)
 	x.pressed.connect(close_sheet)
 	root.add_child(x)
 	main.hud_blocks.append(x)

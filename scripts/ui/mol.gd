@@ -213,6 +213,25 @@ static func skin(b: BaseButton, kind: String, pad := Vector2(30, 16)) -> void:
 	b.add_theme_stylebox_override("disabled", tex(kind + "_disabled", pad))
 
 
+## 닫기 X: 글꼴의 ✕ 대신 HD 그림 (크림 둥근 버튼)
+static func close_btn(sz := 76) -> Button:
+	var x := Button.new()
+	x.focus_mode = Control.FOCUS_NONE
+	var st := sb(CREAM, Color(0, 0, 0, 0), 999, Vector2(sz * 0.27, sz * 0.27))
+	st.shadow_color = Color(0, 0, 0, 0.25)
+	st.shadow_size = 1
+	st.shadow_offset = Vector2(0, 4)
+	for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
+		x.add_theme_stylebox_override(k, st)
+	x.icon = load("res://assets/ui/hd/ic_close.png")
+	x.expand_icon = false
+	x.add_theme_constant_override("icon_max_width", int(sz * 0.42))
+	x.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	x.custom_minimum_size = Vector2(sz, sz)
+	press(x, "icon")
+	return x
+
+
 ## 진행바 (시작 리소스 bars: gold / mint / opal). 0~1
 static func bar(kind: String, frac: float, h := 40) -> TextureProgressBar:
 	var b := TextureProgressBar.new()

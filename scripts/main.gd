@@ -447,6 +447,7 @@ func _build_sky() -> void:
 	cloud_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	back.add_child(cloud_layer)
 	_make_clouds(cloud_layer)
+	cloud_layer.visible = false     # 구름이 버튼·아이콘 뒤에 겹쳐 보여서 빼요
 	_build_island2d(back)
 	var front := CanvasLayer.new()
 	front.layer = 1
@@ -495,7 +496,7 @@ func _build_island2d(layer: CanvasLayer) -> void:
 			tiers.append(int(k))
 	tiers.sort()
 	tiers.reverse()
-	for i in mini(2, tiers.size()):
+	for i in 0:      # 섬 그림에 몰랑이가 이미 그려져 있어서 겹치지 않게 따로 올리지 않아요
 		var m := MolIcon.new()
 		m.show_num = false
 		m.set_who("t:%d" % tiers[i], int(Save.dex()[str(tiers[i])].get("s", 0)) > 0)
@@ -1770,8 +1771,8 @@ func open_stage_popup(cur: int, goal := "") -> void:
 	var t := Mol.lbl("스테이지 %d" % (cur + 1), 44, Mol.AMBER, "b")
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(t)
-	var x := Mol.btn("✕", "ghost", 30)
-	x.custom_minimum_size = Vector2(72, 72)
+	var x := Mol.close_btn(68)
+	x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	x.pressed.connect(_close_stage_popup)
 	head.add_child(x)
 	if goal != "":
