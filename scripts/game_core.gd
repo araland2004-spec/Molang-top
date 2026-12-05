@@ -1553,6 +1553,7 @@ func take_undo() -> void:
 		"blobs": blobs.map(func(b): return b.clone()), "score": score, "throws_left": throws_left,
 		"board_tier": board_tier, "up_count": up_count, "up_tier": up_tier, "gauge": gauge.duplicate(),
 		"press": press.duplicate(), "max_tier": max_tier, "streak": streak, "shot_wait": shot_wait.duplicate(),
+		"thrown": thrown,
 	}
 	var ids := {}
 	for i in blobs.size():
@@ -1573,6 +1574,7 @@ func do_undo() -> bool:
 	up_count = S["up_count"]; up_tier = S["up_tier"]; gauge = S["gauge"].duplicate(); press = S["press"].duplicate()
 	max_tier = S["max_tier"]
 	streak = int(S.get("streak", 0)); shot_wait = S.get("shot_wait", {}).duplicate()
+	thrown = int(S.get("thrown", thrown))      # 무한 모드 「던진 N번」도 되돌림
 	pending.clear(); touches.clear(); particles.clear(); sel = null; pull = 0; hammer_armed = false
 	undo_left -= 1; undo_snap = null; miss_watch = null; miss_count = maxi(0, miss_count - 1)
 	score_changed.emit(score); info_changed.emit(); items_changed.emit()
