@@ -19,6 +19,7 @@ const PLOT_EVENTS := {"plant": "planted", "water": "watered", "weed": "weeded", 
 var lib := NatureLibrary.new()
 var rng := RandomNumberGenerator.new()
 var level: Level
+var verdance: Verdance
 var state: GameState
 var clock: GameClock
 var notebook: Notebook
@@ -46,6 +47,9 @@ func _ready() -> void:
 	rng.seed = 20261205
 	Settings.load_settings()
 	Settings.apply(get_window())
+	var sfx := Sfx.new()
+	sfx.name = "Sfx"
+	add_child(sfx)
 	_setup_input()
 	_setup_environment()
 	state = GameState.new()
@@ -64,6 +68,10 @@ func _ready() -> void:
 	level = packed.instantiate() as Level
 	add_child(level)
 	level.build_colliders()
+	verdance = Verdance.new()
+	verdance.name = "Verdance"
+	add_child(verdance)
+	verdance.setup(level.ground, level.decor)
 	for n in get_tree().get_nodes_in_group("flower_plot"):
 		n.call("setup", state)
 	for n in get_tree().get_nodes_in_group("soil_source"):
@@ -186,6 +194,8 @@ func _save_and_title() -> void:
 # ---------------- 퀘스트 ----------------
 
 func _on_quest_completed(q: Dictionary) -> void:
+	Sfx.play("quest")
+	Fx.burst(self, player.global_position + Vector3(0, 1.2, 0), "sparkle", 1.6)
 	var lines: Array = q.get("on_complete", [])
 	dialogue.show_lines(lines, "%s — 완료" % q.get("title", ""), func():
 		var nxt := quests.current()
@@ -255,21 +265,36 @@ func _update_focus() -> void:
 	if player == null:
 		return
 	var best: Node3D = null
-	var best_d := INTERACT_RANGE
+	var best_score := INF
 	var p := player.global_position
+	var fwd := player.facing()
 	for n in get_tree().get_nodes_in_group("interactable"):
 		var node := n as Node3D
 		if node == null or not node.is_inside_tree():
 			continue
-		var d := Vector2(node.global_position.x - p.x, node.global_position.z - p.z).length()
-		if d < best_d:
-			best_d = d
+		var off := Vector2(node.global_position.x - p.x, node.global_position.z - p.z)
+		var d := off.length()
+		if d >= INTERACT_RANGE:
+			continue
+		# 가까울수록 + 바라보는 쪽일수록 + 할 일이 있는(지금 할 수 있는) 대상일수록 우선
+		var score := d
+		if d > 0.05:
+			score -= 0.35 * fwd.dot(off / d)
+		if bool(node.call("can_interact", state)):
+			score -= 0.3
+		if node is FlowerPlot and (node as FlowerPlot).stage == FlowerPlot.Stage.BLOOM:
+			score -= 0.25
+		if score < best_score:
+			best_score = score
 			best = node
 	_focus = best
 	if best == null:
 		hud.set_prompt("", false)
 	else:
-		hud.set_prompt(best.call("interact_label", state), best.call("can_interact", state))
+		var prog := -1.0
+		if best is FlowerPlot and best.planted != null and best.stage != FlowerPlot.Stage.BLOOM and best.stage != FlowerPlot.Stage.EMPTY:
+			prog = best.progress()
+		hud.set_prompt(best.call("interact_label", state), best.call("can_interact", state), prog)
 		hud.set_marker(best.global_position)
 
 
@@ -302,14 +327,80 @@ func _on_interact() -> void:
 		event = "soil_gathered"
 	elif target is WaterSource:
 		event = "water_refilled"
+	var act_kind := _anim_kind(event)
+	var tpos: Vector3 = target.global_position
+	var seeds_before := _count_all(state.seeds)
+	var flowers_before := _count_all(state.flowers)
 	var msg: String = target.call("interact", state)
+	if msg == "":
+		Sfx.play("deny")
 	if msg != "":
 		hud.toast(msg)
 		clock.advance_minutes(mins)
+		player.play_action(act_kind, tpos)
+		_action_fx(event, tpos, _count_all(state.seeds) - seeds_before, _count_all(state.flowers) - flowers_before)
 		if event == "planted":
-			data["soil_match"] = float(target.call("growth_multiplier")) > 1.05
+			data["soil_match"] = bool(target.call("soil_matches"))
 		if event != "":
 			quests.report(event, data)
+
+
+func _count_all(d: Dictionary) -> int:
+	var n := 0
+	for k in d:
+		n += int(d[k])
+	return n
+
+
+func _anim_kind(event: String) -> String:
+	match event:
+		"watered", "water_refilled":
+			return "water"
+		"harvested":
+			return "harvest"
+	return "reach"
+
+
+## 행동마다 파티클·소리·떠오르는 글자
+func _action_fx(event: String, pos: Vector3, seeds_gain: int, flowers_gain: int) -> void:
+	var top := pos + Vector3(0, 0.9, 0)
+	match event:
+		"seed_picked":
+			Sfx.play("pickup")
+		"planted":
+			Fx.burst(self, pos + Vector3(0, 0.05, 0), "dirt", 0.7)
+			Sfx.play("plant")
+		"watered":
+			Fx.burst(self, pos + Vector3(0, 0.6, 0), "water")
+			Sfx.play("water")
+		"weeded":
+			Fx.burst(self, pos + Vector3(0, 0.15, 0), "leaf")
+			Sfx.play("weed")
+		"pest_removed":
+			Fx.burst(self, pos + Vector3(0, 0.3, 0), "bugs")
+			Sfx.play("pest")
+		"harvested":
+			Fx.burst(self, pos + Vector3(0, 0.5, 0), "sparkle", 1.4)
+			Fx.burst(self, pos + Vector3(0, 0.05, 0), "pop")
+			Sfx.play("harvest")
+			Fx.float_text(self, top, "+%d 꽃 · +%d 종자" % [flowers_gain, seeds_gain], Color(1.0, 0.86, 0.9))
+			var ups := verdance.add_harvest(pos)
+			if ups > 0:
+				Sfx.play("bloom", 0.8)
+				hud.toast("화단 주변 땅이 조금 푸르러졌어요 — 푸른 땅에선 꽃이 더 잘 자라요")
+				quests.report("greened", {"count": ups})
+		"soil_gathered":
+			Fx.burst(self, pos + Vector3(0, 0.15, 0), "dirt")
+			Sfx.play("gather")
+			Fx.float_text(self, top, "+%d 흙" % state.rules.soil_per_gather, Color(0.95, 0.88, 0.75))
+		"water_refilled":
+			Fx.burst(self, pos + Vector3(0, 0.1, 0), "water", 1.3)
+			Sfx.play("refill")
+			Fx.float_text(self, top, "물 가득", Color(0.75, 0.9, 1.0))
+		"soil_changed":
+			pass  # 화단이 또잉 할 때 따로 연출
+		_:
+			Sfx.play("click")
 
 
 # ---------------- 하루 · 잠 ----------------
@@ -318,6 +409,7 @@ func _on_day_ended(forced: bool) -> void:
 	if _sleeping:
 		return
 	_sleeping = true
+	Sfx.play("sleep")
 	if forced:
 		hud.toast("너무 늦었어요… 그 자리에서 잠들었어요", 3.0)
 	hud.sleep_transition(_wake_up)
@@ -363,6 +455,7 @@ func save_game() -> bool:
 		"plots": plots,
 		"soil_sources": sources,
 		"taken_seeds": _taken_seeds,
+		"verdance": verdance.to_dict(),
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f == null:
@@ -395,6 +488,7 @@ func load_game() -> bool:
 	for s2 in get_tree().get_nodes_in_group("soil_source"):
 		if sources.has(String(s2.name)):
 			s2.call("from_dict", sources[String(s2.name)])
+	verdance.from_dict(data.get("verdance", {}))
 	var pp: Array = data.get("player", [])
 	if pp.size() == 3:
 		player.global_position = Vector3(pp[0], pp[1], pp[2])
@@ -420,6 +514,8 @@ func _apply_daylight() -> void:
 	_sky_mat.sky_horizon_color = night_hor.lerp(Color(0.88, 0.9, 0.9), day).lerp(Color(0.98, 0.75, 0.6), dusk * 0.5)
 	_sky_mat.ground_horizon_color = _sky_mat.sky_horizon_color
 	_env.fog_light_color = Color(0.25, 0.28, 0.38).lerp(Color(0.86, 0.88, 0.88), day).lerp(Color(0.95, 0.78, 0.66), dusk * 0.4)
+	for n in get_tree().get_nodes_in_group("night_light"):
+		n.call("set_night", clampf(1.0 - day * 1.4, 0.0, 1.0))
 
 
 # ---------------- 입력 ----------------
@@ -525,14 +621,15 @@ func _setup_environment() -> void:
 func _build_ocean() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(400, 400)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.3, 0.6, 0.66)
-	mat.roughness = 0.3
+	# 바다·호수: 하나로 이어진 출렁이는 수면 (Level.WATER_SHADER)
+	var mat := Level.make_water_material()
+	plane.subdivide_width = 160
+	plane.subdivide_depth = 160
 	var mi := MeshInstance3D.new()
 	mi.name = "Ocean"
 	mi.mesh = plane
 	mi.material_override = mat
-	mi.position.y = -1.05   # 물 블록(y=-2 칸) 윗면 바로 아래
+	mi.position.y = -1.08   # 물 칸(y=-2) 윗면 높이 근처 — 땅 블록 아래로는 가려져요
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 

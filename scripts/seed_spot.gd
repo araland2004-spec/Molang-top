@@ -9,6 +9,7 @@ extends Node3D
 var _t := 0.0
 var _pod: Node3D
 var taken := false
+var _beam: MeshInstance3D
 
 
 func _ready() -> void:
@@ -44,12 +45,34 @@ func _ready() -> void:
 	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_pod.add_child(glow)
 	_pod.position.y = 0.2
+	# 멀리서도 보이는 옅은 빛기둥 + 반짝이
+	var beam := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.02
+	cyl.bottom_radius = 0.16
+	cyl.height = 2.2
+	beam.mesh = cyl
+	var bm := StandardMaterial3D.new()
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bm.albedo_color = Color(1.0, 0.94, 0.62, 0.16)
+	bm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	beam.material_override = bm
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beam.position.y = 1.1
+	add_child(beam)
+	_beam = beam
+	var gl := Fx.make_glimmer(Color(1.0, 0.92, 0.55), 8, 0.3)
+	gl.position.y = 0.25
+	add_child(gl)
 
 
 func _process(delta: float) -> void:
 	_t += delta
 	_pod.position.y = 0.2 + sin(_t * 2.0) * 0.05
 	_pod.rotation.y += delta * 0.8
+	if _beam:
+		_beam.scale = Vector3(1.0 + 0.15 * sin(_t * 1.7), 1, 1.0 + 0.15 * sin(_t * 1.7))
 
 
 func interact_label(state: GameState) -> String:
@@ -71,7 +94,13 @@ func interact(state: GameState) -> String:
 	state.add_seeds(seed_id, count)
 	var d := state.get_def(seed_id)
 	var nm := d.display_name if d else String(seed_id)
-	queue_free()
+	remove_from_group("interactable")
+	Fx.burst(get_parent(), global_position + Vector3(0, 0.3, 0), "sparkle")
+	Fx.float_text(get_parent(), global_position + Vector3(0, 0.9, 0), "+%d 종자" % count, Color(1.0, 0.95, 0.7))
+	var tw := create_tween()
+	tw.tween_property(_pod, "scale", Vector3.ONE * 1.6, 0.1)
+	tw.tween_property(self, "scale", Vector3(0.01, 0.01, 0.01), 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tw.tween_callback(queue_free)
 	if first:
 		return "새 종자 발견! %s ×%d" % [nm, count]
 	return "%s 종자 ×%d" % [nm, count]

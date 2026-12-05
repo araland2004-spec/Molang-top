@@ -26,8 +26,14 @@ func setup(level: Level, player: Node3D, state: GameState) -> void:
 
 
 static func color_for(item_name: String) -> Color:
-	if item_name.contains("Water"):
+	if item_name.contains("Water") or item_name in Level.WATER_ITEMS:
 		return Color(0.55, 0.78, 0.86)
+	if item_name.contains("Grass_Green"):
+		return Color(0.56, 0.76, 0.45)
+	if item_name.contains("Grass_Lime"):
+		return Color(0.72, 0.84, 0.52)
+	if item_name.contains("Dirt_Layered"):
+		return Color(0.78, 0.7, 0.52)
 	if item_name.contains("StoneBrick"):
 		return Color(0.68, 0.67, 0.64)
 	if item_name.contains("Stone_Light"):
@@ -59,7 +65,7 @@ func _draw() -> void:
 			top[key] = nm
 			mn = Vector2i(mini(mn.x, c.x), mini(mn.y, c.z))
 			mx = Vector2i(maxi(mx.x, c.x), maxi(mx.y, c.z))
-		elif c.y == -2 and nm.contains("Water"):
+		elif c.y == -2 and (nm in Level.WATER_ITEMS or nm.begins_with("Block_Water")):
 			water[key] = true
 	# 땅 주변 2칸까지
 	mn -= Vector2i(2, 2)

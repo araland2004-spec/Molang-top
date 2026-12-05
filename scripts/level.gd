@@ -11,10 +11,53 @@ extends Node3D
 ## [미정] 언덕(층 높이)·계단 오르기는 아직 안 돼요 — y = 0 층에 놓은 땅 블록은 벽이 돼요.
 
 const BLOCKING_PREFIXES := ["Rock_Boulder", "Rock_Pillar", "Tree_", "Cactus_Saguaro", "Cactus_Ribbed_Tall", "Block_", "Stairs_"]
-const NOT_WALKABLE := ["Block_Water", "Block_Lava"]
+## 물 블록. 에셋 이름이 뒤바뀌어 있어요:
+##   Block_Ice_Blue_Solid_01 / Block_Ice_Cyan_Solid_01 → 실제로는 반투명 "물" (M_Water_Atlas)
+##   Block_Water_* → 실제로는 불투명한 "얼음"처럼 보여요 (물 자리에 쓰지 마세요)
+const WATER_ITEMS := ["Block_Ice_Blue_Solid_01", "Block_Ice_Cyan_Solid_01"]
+const NOT_WALKABLE := ["Block_Water", "Block_Lava", "Block_Ice_Blue_Solid", "Block_Ice_Cyan_Solid"]
+const WATER_SHADER := """
+shader_type spatial;
+render_mode blend_mix, cull_back, unshaded, depth_draw_opaque;
+uniform vec3 deep = vec3(0.22, 0.56, 0.63);
+uniform vec3 light = vec3(0.4, 0.74, 0.78);
+uniform vec3 glint_color = vec3(0.92, 0.98, 1.0);
+uniform float alpha = 1.0;
+varying vec3 wpos;
+varying float top;
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	top = step(0.5, NORMAL.y);
+	// 윗면만 살랑살랑 (이웃 칸과 같은 식이라 이음새가 안 생겨요)
+	float wave = sin(wpos.x * 1.7 + TIME * 1.3) * 0.5 + sin(wpos.z * 1.3 - TIME * 1.1) * 0.5;
+	VERTEX.y += top * wave * 0.02;
+}
+void fragment() {
+	if (top < 0.5) { discard; }  // 옆면은 그리지 않아요 (칸 사이 줄무늬 방지)
+	vec2 p = wpos.xz;
+	float slow = sin(p.x * 0.45 + TIME * 0.25) * sin(p.y * 0.38 - TIME * 0.2) * 0.5 + 0.5;
+	vec3 base = mix(deep, light, slow * 0.6);
+	float w = sin(p.x * 3.4 + TIME * 1.2) * sin(p.y * 2.9 - TIME * 0.9)
+		+ 0.6 * sin((p.x - p.y) * 5.1 + TIME * 2.0);
+	float glint = smoothstep(1.38, 1.56, w);
+	float rip = (sin((p.x + p.y) * 4.0 - TIME * 2.4) * 0.5 + 0.5) * 0.05;
+	base = mix(base, deep * 0.8, clamp(length(p) / 70.0, 0.0, 1.0));  // 멀수록 깊은 바다
+	ALBEDO = base + glint_color * glint * 0.4 + vec3(rip);
+	ALPHA = alpha;
+}
+"""
 
 @onready var ground: GridMap = $Ground
 @onready var decor: GridMap = $Decor
+
+
+## 물 셰이더 재질 (맵 밖 바다용. 맵 안의 물은 에셋 물 블록을 그대로 써요)
+static func make_water_material() -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = WATER_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	return mat
 
 
 func get_spawn() -> Vector3:

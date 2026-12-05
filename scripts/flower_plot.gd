@@ -41,6 +41,10 @@ var _swapping := false
 var _state: GameState
 var _bugs: Node3D
 var _t := 0.0
+var _icon: Node3D          # 목마름 물방울 (머리 위)
+var _icon_mat: StandardMaterial3D
+var _glimmer: CPUParticles3D   # 개화한 꽃 반짝임
+var _last_status := ""
 
 
 func _ready() -> void:
@@ -94,6 +98,36 @@ func _ready() -> void:
 		b.mesh = sm
 		b.material_override = bm
 		_bugs.add_child(b)
+	# 머리 위 물방울 (목마를 때 · 곧 시들 때 주황)
+	_icon = Node3D.new()
+	_icon.name = "StatusIcon"
+	_icon.visible = false
+	add_child(_icon)
+	_icon_mat = StandardMaterial3D.new()
+	_icon_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_icon_mat.albedo_color = Color(0.35, 0.65, 1.0)
+	var drop := MeshInstance3D.new()
+	var dm := SphereMesh.new()
+	dm.radius = 0.09
+	dm.height = 0.18
+	drop.mesh = dm
+	drop.material_override = _icon_mat
+	drop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_icon.add_child(drop)
+	var tip := MeshInstance3D.new()
+	var tm := CylinderMesh.new()
+	tm.top_radius = 0.0
+	tm.bottom_radius = 0.085
+	tm.height = 0.13
+	tip.mesh = tm
+	tip.material_override = _icon_mat
+	tip.position.y = 0.1
+	tip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_icon.add_child(tip)
+	_glimmer = Fx.make_glimmer(Color(1.0, 0.92, 0.6), 5, 0.3)
+	_glimmer.position.y = 0.5
+	_glimmer.emitting = false
+	add_child(_glimmer)
 
 
 ## main.gd 가 시작할 때 불러요 (규칙·흙 정보 연결)
@@ -123,6 +157,16 @@ func _process(delta: float) -> void:
 	if _pop > 0.0:
 		_pop = maxf(0.0, _pop - delta * 3.0)
 		_visual.scale = Vector3.ONE * _plant_scale() * (1.0 + sin(_pop * PI) * 0.25)
+	# 머리 위 상태 표시
+	var stt := status()
+	if stt != _last_status:
+		_last_status = stt
+		_icon.visible = stt in ["thirsty", "wilting"]
+		_icon_mat.albedo_color = Color(0.35, 0.65, 1.0) if stt == "thirsty" else Color(1.0, 0.55, 0.15)
+		_glimmer.emitting = stt in ["harvest", "wilting"]
+	if _icon.visible:
+		_icon.position.y = 1.15 + sin(_t * 3.0) * 0.06
+		_icon.rotation.y += delta * 1.5
 	if has_pest:
 		for i in _bugs.get_child_count():
 			var a := _t * 3.0 + i * TAU / 3.0
@@ -189,6 +233,19 @@ func _tick(delta: float, sleeping: bool) -> void:
 
 
 ## 성장 속도 배율 (흙 궁합 × 잡초)
+## 흙이 이 꽃과 잘 맞나요 (푸르름 보너스와 별개)
+func soil_matches() -> bool:
+	if planted == null or soil == null:
+		return false
+	return planted.preferred_soil != &"none" and soil.element == planted.preferred_soil
+
+
+## 화단 칸의 푸르름 0..1
+func verdance() -> float:
+	var v := get_tree().get_first_node_in_group("verdance") if is_inside_tree() else null
+	return float(v.call("value_at", global_position)) if v else 0.0
+
+
 func growth_multiplier() -> float:
 	var r := _rules()
 	if r == null or planted == null:
@@ -201,6 +258,10 @@ func growth_multiplier() -> float:
 		m = r.mismatched_soil_multiplier
 	if has_weed:
 		m *= r.weed_growth_multiplier
+	# 푸르러진 땅일수록 더 잘 자라요
+	var v := get_tree().get_first_node_in_group("verdance") if is_inside_tree() else null
+	if v:
+		m *= float(v.call("growth_bonus", global_position))
 	return m
 
 
@@ -257,6 +318,9 @@ func harvest() -> SeedData:
 
 
 func _wither(reason := "시들었어요…") -> void:
+	if is_inside_tree():
+		Fx.burst(get_parent(), global_position + Vector3(0, 0.3, 0), "dirt", 0.6)
+		Sfx.play("deny")
 	var nm := _short(planted.display_name) if planted else ""
 	planted = null
 	moisture = 0.0
@@ -291,6 +355,9 @@ func _set_stage(s: int) -> void:
 	if stage == Stage.BLOOM:
 		bloom_age = 0.0
 		_set_pest(false)
+		if is_inside_tree() and _state:
+			Fx.burst(get_parent(), global_position + Vector3(0, 0.5, 0), "sparkle", 0.7)
+			Sfx.play("bloom")
 	_mound.visible = stage == Stage.SEEDED
 	var item := ""
 	match stage:
@@ -389,10 +456,14 @@ func change_soil(new_soil: SoilData) -> bool:
 	# 2) 꼭대기에서 새 흙으로 바뀌고 길쭉해졌다가
 	tw.tween_callback(func():
 		_set_block_mesh(block, new_id)
-		holder.scale = Vector3(0.88, 1.18, 0.88))
+		holder.scale = Vector3(0.88, 1.18, 0.88)
+		Sfx.play("soil_up"))
 	# 3) 또잉 — 탄성 있게 내려앉기
 	tw.tween_property(holder, "position:y", rest.y, 0.55).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(holder, "scale", Vector3.ONE, 0.65).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_callback(func():
+		Fx.burst(g, global_position + Vector3(0, 0.05, 0), "dirt")
+		Sfx.play("soil_land")).set_delay(0.06)
 	tw.tween_callback(func():
 		g.set_cell_item(cell, new_id, orient)
 		holder.queue_free()
@@ -454,10 +525,12 @@ func interact_label(state: GameState) -> String:
 		"growing":
 			var mult := growth_multiplier()
 			var tag := ""
-			if mult > 1.05:
+			if soil_matches():
 				tag = " · 흙이 잘 맞아요"
 			elif mult < 0.95:
 				tag = " · 느리게 자라요"
+			if verdance() >= 0.3:
+				tag += " · 푸른 땅"
 			return "%s 자라는 중 %d%%%s" % [_short(planted.display_name), int(progress() * 100), tag]
 		"soil":
 			var ns := state.get_soil(state.selected_soil_id())

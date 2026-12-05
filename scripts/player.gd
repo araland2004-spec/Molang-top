@@ -21,6 +21,14 @@ var _sprout: Node3D
 var _ghost: MeshInstance3D       # 나무 뒤에 가려지면 보이는 실루엣
 var _phase := 0.0
 var _t := 0.0
+# 행동 동작 (줍기·심기·물 주기 등)
+var _act_kind := ""
+var _act_t := 0.0
+var _act_dur := 0.0
+var _face_target := Vector3.ZERO
+var _has_face := false
+var _can: Node3D
+var _dust_acc := 0.0
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 
 
@@ -46,8 +54,34 @@ func get_move_input() -> Vector2:
 	return v.limit_length(1.0)
 
 
+## 행동 동작 재생. kind: pickup · plant · water · weed · harvest · soil · gather · refill · sleep
+## face: 바라볼 위치 (대상 쪽으로 몸을 돌려요)
+func play_action(kind: String, face: Vector3) -> void:
+	_act_kind = kind
+	_act_dur = 0.55 if kind in ["water", "refill", "harvest"] else 0.4
+	_act_t = _act_dur
+	_face_target = face
+	_has_face = true
+	if _can:
+		_can.visible = kind in ["water", "refill"]
+
+
+## 캐릭터가 바라보는 방향 (XZ 평면, 단위 벡터)
+func facing() -> Vector2:
+	if _model == null:
+		return Vector2(0, 1)
+	var r := _model.rotation.y
+	return Vector2(-sin(r), -cos(r))
+
+
+func is_acting() -> bool:
+	return _act_t > 0.0
+
+
 func _physics_process(delta: float) -> void:
 	var input := get_move_input()
+	if _act_t > 0.0:
+		input = Vector2.ZERO   # 행동하는 동안은 잠깐 멈춰요
 	var yaw := camera_rig.yaw if camera_rig else 0.0
 	var dir := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, yaw)
 	var running := Input.is_action_pressed("sprint") or touch_input.length() > 0.95
@@ -59,7 +93,11 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= _gravity * delta
 	move_and_slide()
-	if dir.length() > 0.05:
+	if _act_t > 0.0 and _has_face:
+		var to := _face_target - global_position
+		if Vector2(to.x, to.z).length() > 0.05:
+			_model.rotation.y = lerp_angle(_model.rotation.y, atan2(-to.x, -to.z), 1.0 - exp(-20.0 * delta))
+	elif dir.length() > 0.05:
 		var target_rot := atan2(-dir.x, -dir.z)
 		_model.rotation.y = lerp_angle(_model.rotation.y, target_rot, 1.0 - exp(-turn_speed * delta))
 
@@ -81,6 +119,41 @@ func _process(delta: float) -> void:
 	_body.scale = Vector3(1.0 - breathe * 0.5, 1.0 + breathe, 1.0 - breathe * 0.5)
 	_body.rotation.x = -0.12 * minf(amt, 1.2)
 	_sprout.rotation.z = sin(_t * 3.0 + _phase) * 0.15 + swing * 0.2
+	# 행동 동작 덮어쓰기
+	if _act_t > 0.0:
+		_act_t = maxf(0.0, _act_t - delta)
+		var u := 1.0 - _act_t / _act_dur          # 0 → 1
+		var k := sin(u * PI)                      # 0 → 1 → 0
+		match _act_kind:
+			"water", "refill":
+				_body.rotation.x = -0.2 * k
+				_arm_r.rotation.x = -1.35 * minf(u * 3.0, 1.0) * (1.0 if u < 0.85 else (1.0 - u) / 0.15)
+				_arm_l.rotation.x = -0.3 * k
+				if _can:
+					_can.rotation.x = -0.9 * k
+			"harvest":
+				_body.rotation.x = -0.45 * k if u < 0.5 else 0.0
+				var cheer := clampf((u - 0.5) * 2.0, 0.0, 1.0)
+				_arm_l.rotation.x = -1.1 * k if u < 0.5 else -2.6 * sin(cheer * PI)
+				_arm_r.rotation.x = -1.1 * k if u < 0.5 else -2.6 * sin(cheer * PI)
+				_body.position.y = 0.18 * sin(cheer * PI)
+			"sleep":
+				_body.rotation.x = 0.15 * k
+			_:
+				# 몸을 숙여 손을 뻗는 동작
+				_body.rotation.x = -0.5 * k
+				_body.scale = Vector3(1.0 + 0.05 * k, 1.0 - 0.1 * k, 1.0 + 0.05 * k)
+				_arm_l.rotation.x = -1.2 * k
+				_arm_r.rotation.x = -1.2 * k
+		if _act_t <= 0.0 and _can:
+			_can.visible = false
+	# 발자국 먼지 (달릴 때 더 자주)
+	if is_on_floor() and hspeed > 1.5:
+		_dust_acc += hspeed * delta
+		var every := 0.38 if hspeed > walk_speed + 0.5 else 0.7
+		if _dust_acc >= every:
+			_dust_acc = 0.0
+			Fx.burst(get_parent(), global_position + Vector3(0, 0.05, 0), "dust", 1.0 if hspeed > walk_speed + 0.5 else 0.6)
 	_update_ghost()
 
 
@@ -155,6 +228,23 @@ func _build_model() -> void:
 	_arm_r = _pivot(_body, Vector3(0.28, 0.76, 0))
 	_arm_l.rotation.z = -0.15
 	_arm_r.rotation.z = 0.15
+	# 물뿌리개 (물 줄 때만 보여요)
+	_can = Node3D.new()
+	_can.position = Vector3(0, -0.3, -0.06)
+	_can.visible = false
+	_arm_r.add_child(_can)
+	var can_mat := _mat(Color(0.45, 0.62, 0.66))
+	var can_body := CylinderMesh.new()
+	can_body.top_radius = 0.075
+	can_body.bottom_radius = 0.085
+	can_body.height = 0.15
+	_part(_can, can_body, can_mat, Vector3(0, -0.04, -0.06))
+	var spout := CylinderMesh.new()
+	spout.top_radius = 0.018
+	spout.bottom_radius = 0.025
+	spout.height = 0.2
+	var sp := _part(_can, spout, can_mat, Vector3(0, 0.0, -0.18))
+	sp.rotation.x = -1.0
 	for arm in [_arm_l, _arm_r]:
 		_part(arm, _capsule(0.07, 0.3), shirt, Vector3(0, -0.12, 0))
 		_part(arm, _sphere(0.075), skin, Vector3(0, -0.29, 0))

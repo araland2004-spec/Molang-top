@@ -144,6 +144,7 @@ func _advance() -> void:
 		_label.visible_characters = -1
 		return
 	_i += 1
+	Sfx.play("click")
 	if _i >= _lines.size():
 		visible = false
 		_set_pause(false)

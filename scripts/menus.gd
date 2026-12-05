@@ -89,6 +89,7 @@ func _btn(text: String, primary := false) -> Button:
 	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(c, fc)
 	b.add_theme_color_override("font_disabled_color", Color(0.6, 0.57, 0.52))
+	b.pressed.connect(func(): Sfx.play("click"))
 	return b
 
 
@@ -297,7 +298,7 @@ func _build_settings() -> void:
 	_add_option(v, "ui", "글자·UI 크기", [["작게", 0.85], ["보통", 1.0], ["크게", 1.2]])
 	_add_option(v, "volume", "소리 크기", [["끔", 0.0], ["작게", 0.4], ["보통", 0.8], ["크게", 1.0]])
 	_add_option(v, "day", "하루 길이", [["보통", 1.0], ["느긋하게 ×1.5", 1.5], ["아주 느긋하게 ×2", 2.0]])
-	var note := _label("하루 길이를 늘리면 시간 압박이 줄어요. 소리는 아직 없어요(준비 중).", 12, INK_SOFT)
+	var note := _label("하루 길이를 늘리면 시간 압박이 줄어요. 지금 소리는 임시 효과음이에요.", 12, INK_SOFT)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(note)
 	var close := _btn("닫기", true)

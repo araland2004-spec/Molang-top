@@ -32,6 +32,19 @@ func _ready() -> void:
 	camera.far = 300.0
 	add_child(camera)
 	camera.make_current()
+	# 햇빛에 떠다니는 아주 옅은 알갱이 (서정적인 공기)
+	var motes := Fx.make_glimmer(Color(1.0, 0.97, 0.88, 0.5), 36, 1.0)
+	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	motes.emission_box_extents = Vector3(9, 2.5, 7)
+	motes.lifetime = 7.0
+	motes.initial_velocity_min = 0.05
+	motes.initial_velocity_max = 0.18
+	motes.spread = 180.0
+	motes.scale_amount_min = 0.03
+	motes.scale_amount_max = 0.06
+	motes.position = Vector3(0, 1.5, 0)
+	motes.local_coords = false
+	add_child(motes)
 	_target_distance = distance
 	if target:
 		global_position = target.global_position

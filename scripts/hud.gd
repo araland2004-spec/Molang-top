@@ -24,6 +24,9 @@ var _water_panel: PanelContainer
 var _hotbar: HBoxContainer
 var _prompt_panel: PanelContainer
 var _prompt: Label
+var _prompt_bar: ProgressBar
+var _last_selected: StringName = &""
+var _last_quest_key := ""
 var _button: Button
 var _toast: Label
 var _toast_panel: PanelContainer
@@ -144,10 +147,27 @@ func setup(state: GameState, clock: GameClock, player: Player, rig: CameraRig) -
 	_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_prompt_panel.visible = false
 	root.add_child(_prompt_panel)
+	var pv := VBoxContainer.new()
+	pv.add_theme_constant_override("separation", 4)
+	_prompt_panel.add_child(pv)
 	_prompt = Label.new()
 	_prompt.add_theme_font_size_override("font_size", 18)
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt_panel.add_child(_prompt)
+	pv.add_child(_prompt)
+	_prompt_bar = ProgressBar.new()
+	_prompt_bar.show_percentage = false
+	_prompt_bar.custom_minimum_size = Vector2(0, 6)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(1, 1, 1, 0.18)
+	bg.set_corner_radius_all(3)
+	var fg := StyleBoxFlat.new()
+	fg.bg_color = Color(0.6, 0.85, 0.55)
+	fg.set_corner_radius_all(3)
+	_prompt_bar.add_theme_stylebox_override("background", bg)
+	_prompt_bar.add_theme_stylebox_override("fill", fg)
+	_prompt_bar.max_value = 1.0
+	_prompt_bar.visible = false
+	pv.add_child(_prompt_bar)
 
 	# 오른쪽 아래: 상호작용 버튼 (폰)
 	_button = Button.new()
@@ -259,7 +279,14 @@ func refresh_inventory() -> void:
 			slot.add_theme_color_override("font_color", fc)
 			slot.add_theme_color_override("font_hover_color", fc)
 			slot.add_theme_color_override("font_pressed_color", fc)
-			slot.pressed.connect(func(): _state.select(key))
+			slot.pressed.connect(func():
+				_state.select(key)
+				Sfx.play("select"))
+			slot.pivot_offset = slot.custom_minimum_size * 0.5
+			if sel and key != _last_selected:
+				slot.scale = Vector2(1.18, 1.18)
+				var tw := slot.create_tween()
+				tw.tween_property(slot, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		else:
 			slot.text = ""
 			slot.disabled = true
@@ -274,6 +301,7 @@ func refresh_inventory() -> void:
 			num.position = Vector2(5, 1)
 			slot.add_child(num)
 		_hotbar.add_child(slot)
+	_last_selected = _state.selected
 
 
 ## 아이템 표시 정보 (핫바·수첩 공용)
@@ -304,8 +332,11 @@ func _slot(tint: Color, selected: bool, square: bool, alpha := -1.0) -> StyleBox
 	return b
 
 
-func set_prompt(text: String, enabled: bool) -> void:
+func set_prompt(text: String, enabled: bool, progress := -1.0) -> void:
 	var on := text != ""
+	_prompt_bar.visible = on and progress >= 0.0
+	if progress >= 0.0:
+		_prompt_bar.value = progress
 	_prompt_panel.visible = on
 	_marker_on = on
 	_button.visible = on and _touch
@@ -323,6 +354,14 @@ func refresh_quest(q: QuestManager) -> void:
 		_quest_panel.visible = false
 		return
 	var st := q.current_step()
+	var key := "%s/%d" % [q.current_id, q.step]
+	if _last_quest_key != "" and key != _last_quest_key:
+		# 단계를 마쳤어요: 살짝 반짝
+		Sfx.play("step_done")
+		_quest_panel.modulate = Color(0.75, 1.0, 0.75)
+		var tw := _quest_panel.create_tween()
+		tw.tween_property(_quest_panel, "modulate", Color(1, 1, 1), 0.8)
+	_last_quest_key = key
 	_quest_panel.visible = true
 	_quest_title.text = "%s · %s" % ["튜토리얼" if cur.get("kind", "") == "tutorial" else "이야기", cur.get("title", "")]
 	var text := String(st.get("text", ""))

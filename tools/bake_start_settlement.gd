@@ -126,9 +126,9 @@ func _initialize() -> void:
 			match ch:
 				"~":
 					if _near_land(x, z, 3):
-						_put(ground, Vector3i(gx, -2, gz), "Block_Water_Ripple_01")
+						_put(ground, Vector3i(gx, -2, gz), "Block_Ice_Blue_Solid_01")  # 이름은 Ice 지만 실제로는 반투명 물 블록
 				"w":
-					_put(ground, Vector3i(gx, -2, gz), "Block_Water_Gravel_01")
+					_put(ground, Vector3i(gx, -2, gz), "Block_Ice_Cyan_Solid_01")  # 얕은 물
 				".", "r", "R", "e":
 					_put(ground, top, _pick(["Block_Sand_Solid_01", "Block_Sand_Solid_01", "Block_Sand_Layered_Wavy_01", "Block_Sand_Layered_Wavy_02"]))
 				",", "k":
