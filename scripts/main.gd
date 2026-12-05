@@ -1147,7 +1147,7 @@ func _build_hud() -> void:
 	crow_node = crow
 	crow.add_theme_constant_override("separation", 12)
 	bot.add_child(crow)
-	var sc_btn := _play_card(day, Mol.ORANGE_TEXT, Mol.ORANGE, "STAGE", "모두 깼어요" if st_done else "스테이지 %d" % (cur + 1), "아이템을 모두 열었어요" if st_done else "%d/%d · 깨면 아이템이 열려요" % [cur + 1, n_st], "▶ 다시 하기" if st_done else "▶ 플레이")
+	var sc_btn := _play_card(day, Mol.ORANGE_TEXT, Mol.ORANGE, "STAGE", "모두 깼어요" if st_done else "스테이지 %d" % (cur + 1), "아이템을 모두 열었어요" if st_done else "%d/%d · 아이템 열기" % [cur + 1, n_st], "▶ 다시 하기" if st_done else "▶ 플레이")
 	sc_btn.pressed.connect(func(): open_stage_popup(cur, ""))
 	crow.add_child(sc_btn)
 	var run: Dictionary = Save.d.get("run", {})
