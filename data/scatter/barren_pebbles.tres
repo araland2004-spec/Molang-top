@@ -1,0 +1,42 @@
+[gd_resource type="Resource" script_class="ScatterData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scatter_data.gd" id="1_data"]
+[ext_resource type="Script" path="res://scripts/data/scatter_rule.gd" id="2_rule"]
+[ext_resource type="PackedScene" path="res://scenes/props/prop_rock.tscn" id="3_rock"]
+
+[sub_resource type="Resource" id="Resource_pebble"]
+script = ExtResource("2_rule")
+prop_scene = ExtResource("3_rock")
+items = PackedStringArray("Rock_Gray_01", "Rock_Gray_02", "Rock_Beige_01", "Rock_Beige_02", "Rock_WarmGray_01", "Rock_WarmGray_02", "Rock_Brown_01", "Rock_Brown_02")
+weight = 1.0
+scale_min = 0.5
+scale_max = 0.9
+sink_min = 0.02
+sink_max = 0.08
+tilt_max_deg = 8.0
+cast_shadow = false
+block_radius = 0.0
+
+[sub_resource type="Resource" id="Resource_stone"]
+script = ExtResource("2_rule")
+prop_scene = ExtResource("3_rock")
+items = PackedStringArray("Rock_Gray_04", "Rock_Beige_04", "Rock_WarmGray_04", "Rock_Brown_04")
+weight = 0.2
+scale_min = 0.8
+scale_max = 1.2
+sink_min = 0.05
+sink_max = 0.15
+tilt_max_deg = 5.0
+cast_shadow = true
+block_radius = 0.0
+
+[resource]
+script = ExtResource("1_data")
+rules = Array[ExtResource("2_rule")]([SubResource("Resource_pebble"), SubResource("Resource_stone")])
+density = 0.08
+min_spacing = 1.0
+random_seed = 1
+ground_prefixes = PackedStringArray("Block_Dirt_", "Block_Sand_")
+keep_clear_radius = 1.5
+keep_clear_nodes = PackedStringArray("Plots", "SeedSpots", "WaterSources", "SoilSources", "Npcs", "Doors", "PlayerSpawn", "RestSpot")
+avoid_edges = false

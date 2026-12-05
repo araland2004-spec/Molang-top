@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/scatter_area.gd" id="1_area"]
+[ext_resource type="Resource" path="res://data/scatter/barren_pebbles.tres" id="2_data"]
+
+[node name="ScatterArea" type="Node3D"]
+script = ExtResource("1_area")
+data = ExtResource("2_data")
+size = Vector2(10, 10)

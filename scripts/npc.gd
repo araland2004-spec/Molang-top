@@ -10,6 +10,10 @@ extends Node3D
 
 var _model: Node3D
 var _t := 0.0
+var _tag: Label3D
+## 이름표가 보이는 거리 (m). 멀리 있는 사람 이름표가 화면 가장자리에서 HUD 글자와 겹치지 않게 가까울 때만 보여요
+const TAG_SHOW_DIST := 9.0
+const TAG_FADE := 2.0
 
 
 func _ready() -> void:
@@ -70,6 +74,7 @@ func _build() -> void:
 	if f:
 		lb.font = f
 	add_child(lb)
+	_tag = lb
 
 
 func _mat(c: Color) -> StandardMaterial3D:
@@ -84,6 +89,13 @@ func _process(delta: float) -> void:
 	_model.position.y = absf(sin(_t * 2.2)) * 0.03
 	# 가까이 오면 주인공 쪽을 봐요
 	var pl := get_tree().get_first_node_in_group("player") as Node3D
+	if _tag and _tag.visible:
+		var a := 1.0
+		if pl:
+			var d := Vector2(pl.global_position.x - global_position.x, pl.global_position.z - global_position.z).length()
+			a = clampf((TAG_SHOW_DIST - d) / TAG_FADE, 0.0, 1.0)
+		_tag.modulate.a = a
+		_tag.outline_modulate.a = a
 	if pl and pl.global_position.distance_to(global_position) < 3.0:
 		var to := pl.global_position - global_position
 		_model.rotation.y = lerp_angle(_model.rotation.y, atan2(to.x, to.z), 1.0 - exp(-6.0 * delta))
