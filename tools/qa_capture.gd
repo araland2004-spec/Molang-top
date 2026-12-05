@@ -58,7 +58,7 @@ func _go() -> void:
 	await wait(40)
 	shot(mode + "_home")
 	if mode == "day" or mode == "night":
-		s.open_stage_popup(34, ""); await wait(8); shot(mode + "_stage"); s._close_stage_popup()
+		s.open_stage_popup(mini(int(Save.d["prog"]), 9), ""); await wait(8); shot(mode + "_stage"); s._close_stage_popup()
 		s._open_shop(); await wait(8); shot(mode + "_shop")
 		s.hud_blocks.erase(s.shop_panel); s.shop_panel.queue_free(); s.shop_panel = null
 		s.menus.open_dex("num"); await wait(8); shot(mode + "_dex")
@@ -97,6 +97,14 @@ func _go() -> void:
 	c.end_game()
 	await wait(20)
 	shot(mode + "_over")
+	g._close_overlays()
+	# 스테이지 깸 카드 (2단계 → 흔들기 열림 안내)
+	c.mode = "stage"
+	c.stage_idx = 1
+	Save.d["prog"] = 1
+	g._stage_clear()
+	await wait(20)
+	shot(mode + "_clear")
 	Save.d = bak
 	Save.save()
 	quit()

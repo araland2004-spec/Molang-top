@@ -961,7 +961,7 @@ func _check_endless_goal() -> void:
 func _stage_items(i: int, first: bool, stars: int) -> Array:
 	var n := (1 if first else 0) + (1 if (first and stars >= 3) else 0)
 	var pool: Array = GOAL_ITEMS.duplicate()
-	if i >= 69:
+	if i >= 9:
 		pool.append("x2")
 	var out: Array = []
 	for k in n:
@@ -1062,11 +1062,15 @@ func _stage_clear() -> void:
 	card_stars.text = "★".repeat(stars) + "☆".repeat(3 - stars)
 	card_stars.visible = true
 	var big := GameCore.num_text(int(st["t"])) if st["goal"] == "tier" else GameCore.score_text(core.score)
-	var names: Array = []
+	var cnt := {}
 	for k in gift:
-		names.append(ITEM_NAMES[k])
+		cnt[k] = int(cnt.get(k, 0)) + 1
+	var names: Array = []
+	for k in cnt:
+		names.append(ITEM_NAMES[k] + (" %d개" % cnt[k] if int(cnt[k]) > 1 else ""))
 	var note := ("던지기 %d번 남기고 성공" % core.throws_left if throws else "점수 " + GameCore.score_text(core.score)) + extra
-	note += "\n무한 모드 가방에 %s · 오늘 입장 %d번 남음" % [" · ".join(names), Save.stage_left()]
+	if names.size() > 0:
+		note += "\n무한 모드 가방에 %s" % " · ".join(names)
 	if Save.quest_ready():
 		note += "\n퀘스트 완료! 「%s」 · 홈에서 보석을 받아요" % Save.quest_cur()["t"]
 	_show_card("모든 단계를 깼어요!" if last else "클리어!", big, note,
