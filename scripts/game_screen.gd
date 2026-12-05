@@ -91,7 +91,7 @@ func _ready() -> void:
 	core.best = int(Save.d["best"])
 	core.prog = int(Save.d["prog"])
 	Save.check_shiny_unlock()
-	core.shiny_p = Save.SHINY_P if Save.shiny_on() else 0.0     # 반짝이는 고비를 넘은 뒤부터
+	core.shiny_p = (Save.SHINY_P + Save.mol_bonus("shiny") / 100.0) if Save.shiny_on() else 0.0     # 반짝이는 고비를 넘은 뒤부터 (+ 몰랑이 능력)
 	core.made.connect(_on_made)
 	_build_ui()
 	core.score_changed.connect(func(s):
@@ -558,12 +558,39 @@ func start_endless(resume := true) -> void:
 		_toast("하던 무한 모드를 이어서 해요")
 	else:
 		core.new_game()
+		_mol_items()
 	restart_btn.text = "새 판"
 	_close_overlays()
 	_paint_info()
 	hint_lbl.visible = not bool(Save.d["seen_hint"])
 	if not Save.d["guides"].has("endless"):
 		show_guide("endless", func(): pass)
+
+
+## 새 무한 판 시작: 각성한 몰랑이 능력으로 아이템 +1 (확률)
+var mol_extra := {}
+
+
+## 몰랑이가 준 아이템을 먼저 써요 (하루 무료·가방은 그대로)
+func _spend(k: String, endless: bool) -> void:
+	if int(mol_extra.get(k, 0)) > 0:
+		mol_extra[k] = int(mol_extra[k]) - 1
+		return
+	Save.spend_item(k, endless)
+
+
+func _mol_items() -> void:
+	mol_extra = {}
+	var got := []
+	for k in ["x2", "shake", "hammer", "undo", "tilt"]:
+		var p := Save.mol_bonus(k) / 100.0
+		if p > 0 and Save.endless_open(k) and randf() < p:
+			core.daily_left[k] = int(core.daily_left.get(k, 0)) + 1
+			mol_extra[k] = 1
+			got.append(ITEM_NAMES[k])
+	if got.size() > 0:
+		core.refresh_items()
+		_toast("몰랑이 덕분에 %s +1!" % ", ".join(got))
 
 
 ## 고비를 넘어 반짝이가 열림: 바로 이 판부터 나와요
@@ -761,17 +788,17 @@ func _use_item(k: String) -> void:
 	match k:
 		"shake":
 			if core.do_shake():
-				Save.spend_item("shake", endless)
+				_spend("shake", endless)
 		"undo":
 			if core.do_undo():
-				Save.spend_item("undo", endless)
+				_spend("undo", endless)
 		"hammer":
 			if core.hammer_left > 0 and not core.over:
 				core.hammer_armed = not core.hammer_armed
 				_toast("판 안의 숫자를 눌러요" if core.hammer_armed else "뿅망치를 내려놨어요")
 		"tilt":
 			if core.do_tilt():
-				Save.spend_item("tilt", endless)
+				_spend("tilt", endless)
 		"x2":
 			if core.x2_left > 0 and not core.over:
 				core.x2_armed = not core.x2_armed
@@ -796,7 +823,7 @@ func _board_input(e: InputEvent) -> void:
 				return
 			if core.hammer_armed:
 				if core.hammer_at(lp.x, lp.y) if board_area.get_rect().has_point(e.position) else false:
-					Save.spend_item("hammer", core.mode == "endless")
+					_spend("hammer", core.mode == "endless")
 					_paint_items()
 				return
 			if core.grab(lp.x):
@@ -809,7 +836,7 @@ func _board_input(e: InputEvent) -> void:
 				var used: String = core.release(true)
 				Save.buzz(8)
 				if used == "x2":
-					Save.spend_item("x2", core.mode == "endless")
+					_spend("x2", core.mode == "endless")
 				if hint_lbl.visible and core.mode != "stage":
 					hint_lbl.visible = false
 					Save.d["seen_hint"] = true
@@ -972,6 +999,12 @@ func _game_over(reason: String) -> void:
 		_show_card(reason, GameCore.score_text(core.score), "오늘의 판 · %s · 가장 큰 숫자 %s%s\n랭킹에서 다른 사람 점수와 비교해 봐요" % [Save.league.rule()["n"], GameCore.num_text(core.max_tier), (" · %d일 연속" % stk) if stk > 1 else ""], rw, "홈으로", false)
 		card_act = "home"
 	else:
+		# 각성한 몰랑이 능력: 최종 점수 +%
+		var mb := int(core.score * Save.mol_bonus("score") / 100.0)
+		if mb > 0:
+			core.score += mb
+			core.best = maxi(core.best, core.score)
+			score_lbl.text = GameCore.score_text(core.score)
 		Save.league.submit_week(core.score)
 		Save.d["best"] = maxi(int(Save.d["best"]), core.best)
 		Save.bump("endless")
@@ -981,7 +1014,7 @@ func _game_over(reason: String) -> void:
 			reward = "이 판 보상은 이미 받았어요"
 		elif Save.endless_paid_left() > 0:
 			Save.d["erew_rid"] = core.run_id      # 같은 판 보상은 한 번만 (홈·목록·이어 하기 어디로 나가도)
-			j = Save.endless_jelly(core.score)
+			j = int(Save.endless_jelly(core.score) * (1.0 + Save.mol_bonus("jelly") / 100.0))
 			var e: Dictionary = Save.d["erew"]
 			if e.get("day", "") != Save.kst_day():
 				e = {"day": Save.kst_day(), "n": 0}
@@ -993,7 +1026,7 @@ func _game_over(reason: String) -> void:
 		else:
 			reward = "오늘 보상 판(%d번)을 다 썼어요" % Save.ENDLESS_PAID
 		Save.save()
-		_show_card(reason, GameCore.score_text(core.score), "최고 기록 %s · 가장 큰 숫자 %s%s" % [GameCore.score_text(core.best), GameCore.num_text(core.max_tier), ""], reward, "다시 하기", false)
+		_show_card(reason, GameCore.score_text(core.score), "최고 기록 %s · 가장 큰 숫자 %s%s" % [GameCore.score_text(core.best), GameCore.num_text(core.max_tier), ("\n몰랑이 보너스 +%s" % GameCore.score_text(mb)) if mb > 0 else ""], reward, "다시 하기", false)
 		card_act = "retry"
 
 

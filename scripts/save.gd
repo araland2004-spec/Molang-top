@@ -52,6 +52,10 @@ func _ready() -> void:
 
 ## 겹치던 단계를 빼서 번호가 당겨졌을 때(stageRev): 깬 단계 수·별 기록을 새 번호로 옮김
 func _migrate_stages() -> void:
+	# 스테이지는 10단계로 줄었어요: 그보다 많이 깬 기록은 「모두 깸」으로
+	var n_st: int = data.get("stages", []).size()
+	if n_st > 0 and int(d.get("prog", 0)) > n_st:
+		d["prog"] = n_st
 	var rev: Dictionary = data.get("stageRev", {})
 	if rev.is_empty() or int(d.get("stage_rev", 1)) >= int(rev.get("rev", 1)):
 		return
@@ -159,11 +163,15 @@ const QUESTS := [
 	{"id": "box1", "t": "상점에서 몰랑이 상자 1번 열기", "kind": "box", "need": 1, "gem": 20},
 	{"id": "daily1", "t": "오늘의 판 1번 하기", "kind": "daily", "need": 1, "gem": 20},
 	{"id": "dex6", "t": "몰랑이 도감 6칸 채우기 (128 만들기)", "kind": "dex", "need": 6, "gem": 30},
-	{"id": "stage20", "t": "스테이지 20단계까지 깨기", "kind": "prog", "need": 20, "gem": 50},
+	{"id": "awake1", "t": "도감에서 몰랑이 1마리 각성하기", "kind": "awake", "need": 1, "gem": 50},
 	{"id": "daily3", "t": "오늘의 판 3번 하기", "kind": "daily", "need": 3, "gem": 40},
 	{"id": "dex10", "t": "몰랑이 도감 10칸 채우기 (2048 만들기)", "kind": "dex", "need": 10, "gem": 60},
-	{"id": "stage30", "t": "스테이지 30단계까지 깨기", "kind": "prog", "need": 30, "gem": 50},
+	{"id": "stage10", "t": "스테이지 10단계 모두 깨기", "kind": "prog", "need": 10, "gem": 50},
 	{"id": "dex13", "t": "몰랑이 도감 13칸 채우기 (8192 만들기)", "kind": "dex", "need": 13, "gem": 100},
+	{"id": "awake5", "t": "몰랑이 5마리 각성하기", "kind": "awake", "need": 5, "gem": 80},
+	{"id": "lv20", "t": "몰랑이 레벨 합계 20 만들기", "kind": "lvsum", "need": 20, "gem": 100},
+	{"id": "farm1", "t": "몰랑이 농장에서 젤리 받기 5번", "kind": "farm", "need": 5, "gem": 60},
+	{"id": "lv50", "t": "몰랑이 레벨 합계 50 만들기", "kind": "lvsum", "need": 50, "gem": 150},
 ]
 
 
@@ -199,6 +207,13 @@ func quest_val(q: Dictionary) -> int:
 		return int(d["prog"])
 	if q["kind"] == "dex":
 		return dex_count()
+	if q["kind"] == "awake":
+		return mol_awake_count()
+	if q["kind"] == "lvsum":
+		var sm := 0
+		for k in dex():
+			sm += int(dex()[k].get("lv", 0))
+		return sm
 	var c: Dictionary = d.get("cnt", {}) if d.get("cnt") is Dictionary else {}
 	return int(c.get(q["kind"], 0))
 
@@ -366,7 +381,7 @@ func home() -> Dictionary:
 const DEX_FROM := 1          # 2 부터
 const DEX_TO := 14           # 16384 까지
 const SHINY_P := 0.01        # 합칠 때 반짝이가 나올 확률 (100번에 한 번쯤) — 열린 뒤에만
-const SHINY_STAGE := 30      # 반짝이가 열리는 고비: 스테이지 30단계를 깨거나
+const SHINY_STAGE := 10      # 반짝이가 열리는 고비: 스테이지 10단계(전부)를 깨거나
 const SHINY_TIER := 11       #   2048(11단계)을 처음 만들면
 
 
@@ -425,6 +440,141 @@ func dex_add(t: int, shiny := false) -> int:
 		d["jelly"] = int(d["jelly"]) + r
 		jelly_changed.emit()
 	return r
+
+
+# ───────────────────────── 몰랑이 각성 · 레벨 · 농장 ─────────────────────────
+## 숫자 몰랑이는 처음엔 능력이 없어요. 그 숫자를 여러 번 만들면(도감 n) 젤리로 각성(Lv1)·레벨 업.
+## 몰랑이마다 능력이 달라요(레벨이 오를수록 커짐). 각성한 몰랑이는 시간마다 젤리를 벌어 와요.
+const MOL_LV_MAX := 10
+const FARM_CAP_H := 12.0          # 농장 젤리는 12시간치까지 쌓여요
+## t: [능력 종류, 레벨당 값, 설명]  — 값 단위: % (shiny 는 %p)
+const MOL_ABIL := {
+	1: ["score", 1.0, "최종 점수 +%s%%"],
+	2: ["x2", 5.0, "판 시작 때 ×2 별 +1 (%s%% 확률)"],
+	3: ["shake", 5.0, "판 시작 때 흔들기 +1 (%s%% 확률)"],
+	4: ["shiny", 0.05, "반짝이 확률 +%s%%p"],
+	5: ["jelly", 3.0, "무한 모드 젤리 보상 +%s%%"],
+	6: ["hammer", 5.0, "판 시작 때 뿅망치 +1 (%s%% 확률)"],
+	7: ["undo", 5.0, "판 시작 때 되돌리기 +1 (%s%% 확률)"],
+	8: ["farm", 5.0, "몰랑이 농장 젤리 +%s%%"],
+	9: ["score", 1.5, "최종 점수 +%s%%"],
+	10: ["tilt", 5.0, "판 시작 때 기울이기 +1 (%s%% 확률)"],
+	11: ["jelly", 5.0, "무한 모드 젤리 보상 +%s%%"],
+	12: ["score", 2.0, "최종 점수 +%s%%"],
+	13: ["farm", 10.0, "몰랑이 농장 젤리 +%s%%"],
+	14: ["score", 3.0, "최종 점수 +%s%%"],
+}
+## 다음 레벨에 필요한 「만든 횟수」 기준 (작은 숫자일수록 많이 만들어야 해요)
+const MOL_NEED_BASE := {1: 20, 2: 15, 3: 10, 4: 8, 5: 6, 6: 5, 7: 4, 8: 3, 9: 2}
+
+
+func mol_lv(t: int) -> int:
+	return int(dex().get(str(t), {}).get("lv", 0))
+
+
+func mol_need(t: int, lv: int) -> int:
+	return int(MOL_NEED_BASE.get(t, 1)) * (lv + 1)
+
+
+func mol_cost(t: int, lv: int) -> int:
+	return int(round(80.0 * pow(lv + 1, 1.5) * (1.0 + t * 0.15) / 10.0)) * 10
+
+
+func mol_abil_text(t: int, lv: int) -> String:
+	var a: Array = MOL_ABIL.get(t, ["score", 1.0, "최종 점수 +%s%%"])
+	var v := float(a[1]) * lv
+	var vs := str(snappedf(v, 0.01)).trim_suffix(".0")
+	return str(a[2]) % vs
+
+
+## "" 이면 레벨 업 가능, 아니면 못 하는 까닭
+func mol_block(t: int) -> String:
+	var e: Dictionary = dex().get(str(t), {})
+	var lv := int(e.get("lv", 0))
+	if int(e.get("n", 0)) == 0:
+		return "아직 못 만났어요"
+	if lv >= MOL_LV_MAX:
+		return "최고 레벨이에요"
+	if int(e.get("n", 0)) < mol_need(t, lv):
+		return "%s을(를) %d번 더 만들어야 해요" % [str(1 << t), mol_need(t, lv) - int(e.get("n", 0))]
+	if int(d["jelly"]) < mol_cost(t, lv):
+		return "젤리가 모자라요"
+	return ""
+
+
+func mol_lvup(t: int) -> bool:
+	if mol_block(t) != "":
+		return false
+	farm_collect_silent()     # 레벨이 바뀌기 전까지 벌어 둔 건 예전 속도로 정산
+	var e: Dictionary = dex()[str(t)]
+	var lv := int(e.get("lv", 0))
+	d["jelly"] = int(d["jelly"]) - mol_cost(t, lv)
+	e["lv"] = lv + 1
+	dex()[str(t)] = e
+	jelly_changed.emit()
+	save()
+	return true
+
+
+func mol_awake_count() -> int:
+	var c := 0
+	for k in dex():
+		if int(dex()[k].get("lv", 0)) > 0:
+			c += 1
+	return c
+
+
+## 능력 합계 (같은 종류끼리 더해요). 단위 %
+func mol_bonus(kind: String) -> float:
+	var s := 0.0
+	for k in dex():
+		var lv := int(dex()[k].get("lv", 0))
+		if lv <= 0:
+			continue
+		var a: Array = MOL_ABIL.get(int(k), [])
+		if a.size() > 0 and str(a[0]) == kind:
+			s += float(a[1]) * lv
+	return s
+
+
+## 시간당 젤리: 각성한 몰랑이마다 레벨 × (2 + 숫자 단계)
+func farm_rate() -> int:
+	var r := 0.0
+	for k in dex():
+		var lv := int(dex()[k].get("lv", 0))
+		if lv > 0:
+			r += lv * (2 + int(k))
+	return int(round(r * (1.0 + mol_bonus("farm") / 100.0)))
+
+
+func farm_pending() -> int:
+	var rate := farm_rate()
+	if rate <= 0:
+		return 0
+	var now := Time.get_unix_time_from_system()
+	var t0 := float(d.get("farm_t", now))
+	var h := clampf((now - t0) / 3600.0, 0.0, FARM_CAP_H)
+	return int(rate * h)
+
+
+func farm_collect() -> int:
+	var n := farm_pending()
+	d["farm_t"] = Time.get_unix_time_from_system()
+	if n > 0:
+		add_jelly(n)
+		bump("farm")
+	save()
+	return n
+
+
+func farm_collect_silent() -> void:
+	if farm_rate() <= 0:
+		d["farm_t"] = Time.get_unix_time_from_system()
+		return
+	var n := farm_pending()
+	d["farm_t"] = Time.get_unix_time_from_system()
+	if n > 0:
+		d["jelly"] = int(d["jelly"]) + n
 
 
 # ───────────────────────── 상자 몰랑이 ─────────────────────────

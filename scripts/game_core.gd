@@ -291,7 +291,7 @@ func stage_opt(k: String) -> Variant:
 func endless_throws() -> int:
 	if mode == "daily" and daily_rule == "throws":
 		return 150
-	return roundi(550 + (prog - 20) * 450.0 / 80.0) if prog >= 20 else 300
+	return 450 if prog >= 10 else 300      # 스테이지가 10단계로 줄어서: 다 깨면 450번
 
 
 var bonus := {}          # 스테이지 입장 때 가방에서 골라 들고 온 아이템 (k → 개수)
@@ -1642,6 +1642,15 @@ func shoot(q: Blob, p: float) -> String:
 
 
 # ───────────────────────── 판 시작·끝 ─────────────────────────
+
+## 아이템 남은 수를 다시 셈 (판 시작 뒤 몰랑이 보너스가 붙었을 때)
+func refresh_items() -> void:
+	hammer_left = item_start("hammer")
+	undo_left = item_start("undo")
+	x2_left = item_start("x2")
+	tilt_left = item_start("tilt")
+	shake_left = item_start("shake")
+
 
 func new_game() -> void:
 	shake_t = 0; shake_safe = 0

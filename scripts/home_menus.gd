@@ -523,7 +523,9 @@ func open_dex(tab := "") -> void:
 		var l := Mol.lbl(sub, 20, Mol.CREAM if got else Color(Mol.CREAM, 0.45), "b")
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cell.add_child(l)
-		var rl := Mol.lbl("◆".repeat(rarity(t)) if got else ("젤리 +%d" % Save.dex_reward(t) if Save.dex_reward(t) > 0 else ""), 15, [Color("#B9C7D6"), Color("#8FE3C6"), Color("#C9A2FF"), Color("#FFD36A")][rarity(t) - 1] if got else Color(Mol.CREAM, 0.4), "m")
+		var lvn := Save.mol_lv(t)
+		var can := got and Save.mol_block(t) == ""
+		var rl := Mol.lbl(("각성 가능!" if can and lvn == 0 else ("Lv.%d ▲" % lvn if can else ("Lv.%d" % lvn if lvn > 0 else "◆".repeat(rarity(t))))) if got else ("젤리 +%d" % Save.dex_reward(t) if Save.dex_reward(t) > 0 else ""), 15, [Color("#B9C7D6"), Color("#8FE3C6"), Color("#C9A2FF"), Color("#FFD36A")][rarity(t) - 1] if got else Color(Mol.CREAM, 0.4), "m")
 		rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cell.add_child(rl)
 		grid.add_child(cell)
@@ -566,7 +568,51 @@ func open_dex_detail(t: int, e: Dictionary) -> void:
 		h.add_child(a)
 		h.add_child(Mol.lbl(str(row[1]), 22, Mol.CREAM_TEXT, "b"))
 		iv.add_child(h)
-	var back: Button = main._px_btn("도감으로", main.C_YELLOW, 24)
+	# 각성 · 레벨
+	var lv := Save.mol_lv(t)
+	var lp := PanelContainer.new()
+	var lsb := Mol.sb(Color("#0E2C31"), Color(0.494, 0.941, 0.784, 0.4), 24, Vector2(22, 16), 2)
+	lp.add_theme_stylebox_override("panel", lsb)
+	v.add_child(lp)
+	var lv_v := VBoxContainer.new()
+	lv_v.add_theme_constant_override("separation", 8)
+	lp.add_child(lv_v)
+	var lh := HBoxContainer.new()
+	var lt := Mol.lbl("각성 전" if lv == 0 else "Lv.%d / %d" % [lv, Save.MOL_LV_MAX], 28, Mol.MINT if lv > 0 else Color(Mol.CREAM, 0.7), "b")
+	lt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lh.add_child(lt)
+	if lv > 0:
+		lh.add_child(Mol.lbl("시간당 젤리 +%d" % (lv * (2 + t)), 20, Color("#FFC171"), "m"))
+	lv_v.add_child(lh)
+	lv_v.add_child(Mol.lbl(("지금: " + Save.mol_abil_text(t, lv)) if lv > 0 else "각성하면 능력이 생겨요", 22, Mol.CREAM, "m"))
+	if lv < Save.MOL_LV_MAX:
+		lv_v.add_child(Mol.lbl(("다음 레벨: " if lv > 0 else "각성하면: ") + Save.mol_abil_text(t, lv + 1), 20, Color(Mol.CREAM, 0.75), "r"))
+		var need := Save.mol_need(t, lv)
+		var nh := HBoxContainer.new()
+		var na := Mol.lbl("%s 만든 횟수" % GameCore.num_text(t), 19, Color(Mol.CREAM, 0.7), "m")
+		na.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nh.add_child(na)
+		nh.add_child(Mol.lbl("%d / %d" % [mini(int(e.get("n", 0)), need), need], 19, Mol.CREAM, "b"))
+		lv_v.add_child(nh)
+		lv_v.add_child(Mol.bar("mint", float(int(e.get("n", 0))) / need, 30))
+	var why := Save.mol_block(t)
+	if lv < Save.MOL_LV_MAX:
+		var ub := Mol.btn(("각성하기" if lv == 0 else "레벨 업") + " · 젤리 " + main._comma(Save.mol_cost(t, lv)), "primary", 26)
+		ub.icon = main._jelly_icon()
+		ub.add_theme_constant_override("icon_max_width", 32)
+		ub.disabled = why != ""
+		ub.pressed.connect(func():
+			if Save.mol_lvup(t):
+				Save.buzz(40)
+				main._toast("%s %s! %s" % [num_name(t), "각성" if lv == 0 else "Lv.%d" % (lv + 1), Save.mol_abil_text(t, lv + 1)])
+				main.refresh_ui()
+				open_dex_detail(t, Save.dex().get(str(t), e)))
+		v.add_child(ub)
+		if why != "":
+			var wl := Mol.lbl(why, 19, Color(Mol.CREAM, 0.65), "r")
+			wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			v.add_child(wl)
+	var back: Button = main._px_btn("도감으로", main.C_CREAM, 22)
 	back.pressed.connect(func(): open_dex("num"))
 	v.add_child(back)
 

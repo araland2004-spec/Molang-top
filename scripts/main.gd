@@ -79,6 +79,7 @@ var shop_panel: Control
 var page_tab := ""
 var dock_btns := {}
 var logo_node: Control
+var farm_btn: Button
 var crow_node: Control
 var stage_pop: Control
 var stage_pick := {}
@@ -577,6 +578,7 @@ func _process(delta: float) -> void:
 	if hud_t <= 0 and jelly_btn:
 		hud_t = 1.0
 		_paint_hud()
+		_paint_farm()
 	if toast_t > 0:
 		toast_t -= delta
 		toast_label.modulate.a = clampf(toast_t * 2.0, 0, 1)
@@ -782,6 +784,19 @@ func refresh_ui() -> void:
 	_apply_page()
 
 
+func _paint_farm() -> void:
+	if not is_instance_valid(farm_btn):
+		return
+	var rate := Save.farm_rate()
+	farm_btn.visible = rate > 0 and page_tab == ""
+	if rate <= 0:
+		return
+	if not Save.d.has("farm_t"):
+		Save.d["farm_t"] = Time.get_unix_time_from_system()
+	var p := Save.farm_pending()
+	farm_btn.text = ("몰랑이 농장 · 젤리 %d 받기" % p) if p > 0 else ("몰랑이 농장 · 시간당 %d" % rate)
+
+
 func set_page(tab: String) -> void:
 	page_tab = tab
 	_apply_page()
@@ -794,6 +809,7 @@ func _apply_page() -> void:
 			n.visible = home
 	if empty_hint and not home:
 		empty_hint.visible = false
+	_paint_farm()
 	for k in dock_btns:
 		var b: Control = dock_btns[k]
 		if not is_instance_valid(b):
@@ -1018,6 +1034,27 @@ func _build_hud() -> void:
 		c.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		c.add_theme_constant_override("icon_max_width", 40)
 
+	# 몰랑이 농장: 각성한 몰랑이들이 시간마다 젤리를 벌어 와요
+	farm_btn = Mol.btn("", "glow", 22)
+	farm_btn.icon = _jelly_icon()
+	farm_btn.add_theme_constant_override("icon_max_width", 34)
+	farm_btn.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	farm_btn.offset_left = -230
+	farm_btn.offset_right = 230
+	farm_btn.offset_top = 760
+	farm_btn.offset_bottom = 760 + 80
+	farm_btn.pressed.connect(func():
+		var n := Save.farm_collect()
+		if n > 0:
+			_toast("몰랑이들이 젤리 %d개를 벌어 왔어요!" % n)
+			Save.buzz(30)
+		else:
+			_toast("아직 모인 젤리가 없어요 · 시간당 %d개" % Save.farm_rate())
+		hud_t = 0
+		_paint_farm())
+	ui_root.add_child(farm_btn)
+	hud_blocks.append(farm_btn)
+
 	# 타이틀 로고 (시안 리소스)
 	var logo := TextureRect.new()
 	logo.texture = load("res://assets/ui/art/logo.png")
@@ -1059,7 +1096,9 @@ func _build_hud() -> void:
 	ui_root.add_child(bot)
 	hud_bot = bot
 	hud_groups.append(bot)
-	var cur := mini(int(Save.d.get("prog", 0)), 199)
+	var n_st: int = Save.data.get("stages", []).size()
+	var st_done := int(Save.d.get("prog", 0)) >= n_st
+	var cur := mini(int(Save.d.get("prog", 0)), n_st - 1)
 	var amber := Mol.DAY_PRIMARY_TEXT if day else Mol.AMBER
 	var mint := Mol.DAY_LINE if day else Mol.MINT
 	# 오늘의 판 띠
@@ -1108,7 +1147,7 @@ func _build_hud() -> void:
 	crow_node = crow
 	crow.add_theme_constant_override("separation", 12)
 	bot.add_child(crow)
-	var sc_btn := _play_card(day, Mol.ORANGE_TEXT, Mol.ORANGE, "STAGE", "스테이지 %d" % (cur + 1), "눌러서 이어 하기", "▶ 플레이")
+	var sc_btn := _play_card(day, Mol.ORANGE_TEXT, Mol.ORANGE, "STAGE", "모두 깼어요" if st_done else "스테이지 %d/%d" % [cur + 1, n_st], "아이템을 모두 열었어요" if st_done else "깨면 아이템이 열려요", "▶ 다시 하기" if st_done else "▶ 플레이")
 	sc_btn.pressed.connect(func(): open_stage_popup(cur, ""))
 	crow.add_child(sc_btn)
 	var run: Dictionary = Save.d.get("run", {})

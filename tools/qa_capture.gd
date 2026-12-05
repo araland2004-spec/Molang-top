@@ -39,6 +39,11 @@ func _go() -> void:
 	shot(mode + "_boot")
 	bt.queue_free()
 	await wait(2)
+	if Save.dex().has("6"):
+		Save.dex()["6"]["lv"] = 1
+	if Save.dex().has("3"):
+		Save.dex()["3"]["lv"] = 2
+	Save.d["farm_t"] = Time.get_unix_time_from_system() - 3600 * 3
 	var s = load("res://scenes/main.tscn").instantiate()
 	if not mode.begins_with("day"): s.debug_hour = 21.0
 	else: s.debug_hour = 12.0
