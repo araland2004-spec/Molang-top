@@ -1147,7 +1147,7 @@ func _build_hud() -> void:
 	crow_node = crow
 	crow.add_theme_constant_override("separation", 12)
 	bot.add_child(crow)
-	var sc_btn := _play_card(day, Mol.ORANGE_TEXT, Mol.ORANGE, "STAGE", "모두 깼어요" if st_done else "스테이지 %d/%d" % [cur + 1, n_st], "아이템을 모두 열었어요" if st_done else "깨면 아이템이 열려요", "▶ 다시 하기" if st_done else "▶ 플레이")
+	var sc_btn := _play_card(day, Mol.ORANGE_TEXT, Mol.ORANGE, "STAGE", "모두 깼어요" if st_done else "스테이지 %d" % (cur + 1), "아이템을 모두 열었어요" if st_done else "%d/%d · 깨면 아이템이 열려요" % [cur + 1, n_st], "▶ 다시 하기" if st_done else "▶ 플레이")
 	sc_btn.pressed.connect(func(): open_stage_popup(cur, ""))
 	crow.add_child(sc_btn)
 	var run: Dictionary = Save.d.get("run", {})
@@ -1578,6 +1578,8 @@ func open_stage_popup(cur: int, goal := "") -> void:
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.55)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.offset_left = -2000      # 폴더블: 가운데 780 폭 밖까지 어둡게
+	dim.offset_right = 2000
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	dim.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed:

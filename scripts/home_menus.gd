@@ -123,6 +123,8 @@ func _sheet(title: String, width := 640) -> VBoxContainer:
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.45)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.offset_left = -2000      # 폴더블: 가운데 780 폭 밖까지 어둡게
+	dim.offset_right = 2000
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	ui.add_child(dim)
 	main.hud_blocks.append(dim)

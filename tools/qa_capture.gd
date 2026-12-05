@@ -9,12 +9,16 @@ func wait(n: int) -> void:
 	for i in n: await process_frame
 func _go() -> void:
 	await process_frame
+	# -s 로 돌려도 기본 씬(boot → main)이 같이 떠서 캡처에 겹쳐요 → 치워요
+	if current_scene:
+		current_scene.queue_free()
+	await process_frame
 	DirAccess.make_dir_recursive_absolute("/tmp/qa")
 	Save = root.get_node("/root/Save")
 	var bak = Save.d.duplicate(true)
 	Save.d["onb"] = "done"
-	Save.d["quest"] = 99
-	Save.d["prog"] = 34
+	Save.d["quest"] = 5
+	Save.d["prog"] = 6
 	Save.d["jelly"] = 2400
 	Save.d["gem"] = 120
 	Save.d["best"] = 182340
