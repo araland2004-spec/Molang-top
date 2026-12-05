@@ -387,13 +387,9 @@ func open_quests() -> void:
 		if done and i < idx - 2:
 			continue
 		var p := PanelContainer.new()
-		var qsb := Mol.cream_btn(24)
-		qsb.content_margin_left = 22
-		qsb.content_margin_right = 16
-		qsb.content_margin_top = 14
-		qsb.content_margin_bottom = 14
+		var qsb := Mol.panel_tex("cream", Vector2(24, 16))
 		if not cur:
-			qsb.bg_color = Color(1, 0.96, 0.9, 0.55)
+			qsb.modulate_color = Color(1, 1, 1, 0.6)
 		p.add_theme_stylebox_override("panel", qsb)
 		v.add_child(p)
 		var row := HBoxContainer.new()
@@ -433,6 +429,11 @@ func open_quests() -> void:
 # ───────────────────────── 몰랑이 도감 ─────────────────────────
 
 class DexCell extends Control:
+	static var _tx := {}      # 그린 뒤 바로 풀리면 하얀 네모로 나와서, 그림은 붙잡아 둬요
+	static func hd(n: int) -> Texture2D:
+		if not _tx.has(n):
+			_tx[n] = load("res://assets/ui/hd/mol_t%d.png" % clampi(n, 1, 14))
+		return _tx[n]
 	var t := 1
 	var got := false
 	var shiny := false
@@ -448,34 +449,31 @@ class DexCell extends Control:
 		var rr := minf(size.x, size.y) * 0.36
 		if got:
 			# 시안 도감 칸: 크림 카드 위 젤리 몰랑이 (꼭지·속살·광택)
-			var card := Mol.cream_btn(22)
-			card.shadow_offset = Vector2(0, 4)
-			if shiny:
-				card.bg_color = Color("#FFF0C2")
+			var card := Mol.panel_tex("blush" if shiny else "cream")
 			draw_style_box(card, Rect2(Vector2(4, 2), size - Vector2(8, 10)))
-			var col := GameCore.tier_color(t)
-			var edge := Color(0.16, 0.14, 0.2, 0.85)
+			# HD 몰랑이 그림
+			var tx: Texture2D = hd(t)
+			var sz := minf(size.x, size.y) * 0.86
 			var bc := c + Vector2(0, rr * 0.12)
-			var tp := _el(bc + Vector2(rr * 0.12, -rr * 0.92), rr * 0.18, rr * 0.22)
-			draw_colored_polygon(tp, col)
-			tp.append(tp[0])
-			draw_polyline(tp, edge, 2.0, true)
-			var body := _el(bc, rr * 1.05, rr * 0.86)
-			draw_colored_polygon(body, col)
-			draw_colored_polygon(_el(bc + Vector2(0, -rr * 0.1), rr * 0.84, rr * 0.64), col.lightened(0.16))
-			body.append(body[0])
-			draw_polyline(body, Color("#ffd84a") if shiny else edge, 4.0 if shiny else 2.2, true)
-			draw_colored_polygon(_el(bc + Vector2(-rr * 0.45, -rr * 0.42), rr * 0.22, rr * 0.11), Color(1, 1, 1, 0.65))
+			if shiny:
+				draw_circle(bc, sz * 0.46, Color(1, 0.86, 0.35, 0.4))
+			draw_texture_rect(tx, Rect2(bc - Vector2(sz, sz) / 2 - Vector2(0, sz * 0.06), Vector2(sz, sz)), false)
 			var txt := GameCore.num_text(t)
-			var fs := int(rr * (0.66 if txt.length() <= 3 else 0.46))
+			var fs := int(rr * (0.82 if txt.length() <= 2 else (0.64 if txt.length() <= 3 else 0.48)))
 			var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_CENTER, -1, fs).x
-			draw_string(font, bc + Vector2(-w / 2, fs * 0.38), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#2a2533"))
+			var np := bc + Vector2(-w / 2, sz * 0.27)
+			draw_string_outline(font, np, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 7, Color(1, 1, 1, 0.92))
+			draw_string(font, np, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#2a2533"))
 		else:
-			draw_circle(c, rr, Color(0.1, 0.14, 0.16, 0.9))
-			draw_arc(c, rr, 0, TAU, 40, Color(0.494, 0.941, 0.784, 0.25), 2.0)
+			# 시안: 회색 카드 + 몰랑이 그림자 + ?
+			var gcard := Mol.panel_tex("cream")
+			gcard.modulate_color = Color(0.62, 0.66, 0.68, 0.75)
+			draw_style_box(gcard, Rect2(Vector2(4, 2), size - Vector2(8, 10)))
+			var sz2 := minf(size.x, size.y) * 0.8
+			draw_texture_rect(hd(1), Rect2(c - Vector2(sz2, sz2) / 2, Vector2(sz2, sz2)), false, Color(0.22, 0.27, 0.3, 0.45))
 			var fs2 := int(rr * 0.7)
 			var w2 := font.get_string_size("?", HORIZONTAL_ALIGNMENT_CENTER, -1, fs2).x
-			draw_string(font, c + Vector2(-w2 / 2, fs2 * 0.35), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, Color(0.494, 0.941, 0.784, 0.45))
+			draw_string(font, c + Vector2(-w2 / 2, fs2 * 0.45), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, Color(1, 1, 1, 0.8))
 
 
 var dex_tab := "num"
@@ -561,7 +559,7 @@ func open_dex_detail(t: int, e: Dictionary) -> void:
 	stage.add_child(big)
 	(func(): Mol.bob(big, 8.0, 1.8)).call_deferred()
 	var info := PanelContainer.new()
-	info.add_theme_stylebox_override("panel", Mol.cream_btn(24))
+	info.add_theme_stylebox_override("panel", Mol.panel_tex("cream", Vector2(26, 20)))
 	v.add_child(info)
 	var iv := VBoxContainer.new()
 	iv.add_theme_constant_override("separation", 6)
@@ -754,7 +752,7 @@ func _podium(rows: Array) -> Control:
 ## 시안 랭킹 아래: 내 최고 기록 · 이번 주 최고 기록
 func _best_footer(week_best: int) -> Control:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Mol.cream_btn(22))
+	p.add_theme_stylebox_override("panel", Mol.panel_tex("cream", Vector2(26, 16)))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 16)
 	p.add_child(h)

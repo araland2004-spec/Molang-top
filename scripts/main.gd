@@ -447,6 +447,7 @@ func _build_sky() -> void:
 	cloud_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	back.add_child(cloud_layer)
 	_make_clouds(cloud_layer)
+	_build_island2d(back)
 	var front := CanvasLayer.new()
 	front.layer = 1
 	add_child(front)
@@ -464,6 +465,67 @@ func _build_sky() -> void:
 	snow.scale_amount_max = 6.0
 	snow.color = Color(1, 1, 1, 0.85)
 	front.add_child(snow)
+	snow.emitting = false       # 시안: 맑은 하늘 (눈 없음)
+	snow.visible = false
+	for s in stars:
+		s[0].visible = false
+
+
+## 시안 홈: HD 공중섬 일러스트 + 모은 몰랑이(HD) 둥실둥실. 3D 섬은 그리지 않아요(뷰포트 3D 끔)
+var island2d: TextureRect
+var island_mols: Array = []
+
+
+func _build_island2d(layer: CanvasLayer) -> void:
+	get_viewport().disable_3d = true
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(root)
+	island2d = TextureRect.new()
+	island2d.texture = load("res://assets/ui/hd/island.png")
+	island2d.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	island2d.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	island2d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(island2d)
+	# 가장 큰 숫자 몰랑이 2마리가 섬 위에 놀러 와요
+	var tiers: Array = []
+	for k in Save.dex():
+		if int(Save.dex()[k].get("n", 0)) > 0:
+			tiers.append(int(k))
+	tiers.sort()
+	tiers.reverse()
+	for i in mini(2, tiers.size()):
+		var m := MolIcon.new()
+		m.show_num = false
+		m.set_who("t:%d" % tiers[i], int(Save.dex()[str(tiers[i])].get("s", 0)) > 0)
+		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(m)
+		island_mols.append(m)
+	var lay := func():
+		var vs := get_viewport().get_visible_rect().size
+		var w := minf(vs.x * 0.98, 760.0)
+		var h := w * 749.0 / 820.0
+		island2d.size = Vector2(w, h)
+		island2d.position = Vector2((vs.x - w) / 2, vs.y * 0.235)
+		var spots := [Vector2(0.62, 0.50), Vector2(0.30, 0.56)]
+		for i in island_mols.size():
+			var m: Control = island_mols[i]
+			var s := w * (0.15 if i == 0 else 0.12)
+			m.size = Vector2(s, s)
+			m.position = island2d.position + Vector2(w, h) * spots[i] - Vector2(s, s) / 2
+	get_viewport().size_changed.connect(lay)
+	lay.call()
+	var tw := island2d.create_tween().set_loops()
+	tw.tween_property(island2d, "position:y", island2d.position.y - 10, 2.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(island2d, "position:y", island2d.position.y, 2.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	for i in island_mols.size():
+		var m: Control = island_mols[i]
+		var t2 := m.create_tween().set_loops()
+		t2.tween_interval(0.4 * i)
+		t2.tween_property(m, "position:y", m.position.y - 16, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		t2.tween_property(m, "position:y", m.position.y, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		t2.tween_interval(1.2)
 
 
 # ───────────────────────── 카메라 ─────────────────────────
@@ -779,7 +841,7 @@ func refresh_ui() -> void:
 	for c in hud_groups:
 		c.visible = true
 	if empty_hint:
-		empty_hint.visible = Save.dex_count() <= 1
+		empty_hint.visible = false      # HD 섬 그림에 몰랑이들이 이미 있어서 안내 글은 숨겨요
 	_paint_hud()
 	_apply_page()
 
@@ -817,8 +879,16 @@ func _apply_page() -> void:
 		var on: bool = (k == page_tab) or (k == "home" and home)
 		b.pivot_offset = b.size / 2
 		var tw := b.create_tween()
-		tw.tween_property(b, "scale", Vector2.ONE * (1.08 if on else 0.96), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		b.modulate = Color.WHITE if on else Color(0.86, 0.9, 0.93)
+		tw.tween_property(b, "scale", Vector2.ONE * (1.06 if on else 1.0), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_dock_style(b, on)
+
+
+func _dock_style(b: Button, on: bool) -> void:
+	var st := Mol.panel_tex("cream", Vector2(4, 10))
+	if on:
+		st.modulate_color = Color(1.0, 0.86, 0.52)
+	for k in ["normal", "hover", "focus", "pressed", "hover_pressed", "disabled"]:
+		b.add_theme_stylebox_override(k, st)
 
 
 ## 페이지 영역: 위 프로필·재화 줄 아래부터 아래 탭 바로 위까지 (ui_root 기준)
@@ -1039,10 +1109,10 @@ func _build_hud() -> void:
 	farm_btn.icon = _jelly_icon()
 	farm_btn.add_theme_constant_override("icon_max_width", 34)
 	farm_btn.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	farm_btn.offset_left = -230
-	farm_btn.offset_right = 230
-	farm_btn.offset_top = 760
-	farm_btn.offset_bottom = 760 + 80
+	farm_btn.offset_left = -200
+	farm_btn.offset_right = 200
+	farm_btn.offset_top = 905
+	farm_btn.offset_bottom = 905 + 72
 	farm_btn.pressed.connect(func():
 		var n := Save.farm_collect()
 		if n > 0:
@@ -1130,7 +1200,7 @@ func _build_hud() -> void:
 	daily_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dv.add_child(daily_sub)
 	var dmol := TextureRect.new()
-	dmol.texture = Mol.art_up("res://assets/ui/pack/chr_pink_alt.png", 2.0)
+	dmol.texture = load("res://assets/ui/hd/chr_peach.png")
 	dmol.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	dmol.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	dmol.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
@@ -1181,18 +1251,26 @@ func _build_hud() -> void:
 		# 시작 리소스의 독 카드 그림 (글자 포함)
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
-		var empty := StyleBoxEmpty.new()
-		for k in ["normal", "hover", "focus", "pressed", "hover_pressed", "disabled"]:
-			b.add_theme_stylebox_override(k, empty)
-		b.custom_minimum_size = Vector2(0, 132)
+		# 시안 독: HD 크림 판 + HD 선 아이콘 + 이름 (지금 탭은 금빛)
+		_dock_style(b, false)
+		b.custom_minimum_size = Vector2(0, 120)
 		dock_btns[{"home": "home", "book": "dex", "rank": "rank", "shop": "shop", "list": "quests"}[d[0]]] = b
-		var card := TextureRect.new()
-		card.texture = load("res://assets/launch/card_%s.png" % d[0])
-		card.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		card.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		card.set_anchors_preset(Control.PRESET_FULL_RECT)
-		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(card)
+		var dkv := VBoxContainer.new()
+		dkv.alignment = BoxContainer.ALIGNMENT_CENTER
+		dkv.set_anchors_preset(Control.PRESET_FULL_RECT)
+		dkv.add_theme_constant_override("separation", 0)
+		dkv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(dkv)
+		var dki := TextureRect.new()
+		dki.texture = load("res://assets/ui/hd/ic_%s.png" % {"home": "home", "book": "book", "rank": "trophy", "shop": "shop", "list": "quest"}[d[0]])
+		dki.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		dki.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		dki.custom_minimum_size = Vector2(0, 54)
+		dki.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dkv.add_child(dki)
+		var dkl := Mol.lbl(d[1], 23, Mol.CREAM_TEXT, "b")
+		dkl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		dkv.add_child(dkl)
 		Mol.press(b, "icon")
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		match d[0]:
@@ -1205,7 +1283,8 @@ func _build_hud() -> void:
 				var dot := Panel.new()
 				dot.add_theme_stylebox_override("panel", Mol.sb(Mol.ALERT, Color(0, 0, 0, 0), 999, Vector2.ZERO))
 				dot.size = Vector2(20, 20)
-				dot.position = Vector2(118, 6)
+				dot.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+				dot.position = Vector2(-26, 6)
 				dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				b.add_child(dot)
 				quest_dot = dot
@@ -1417,14 +1496,14 @@ const SHOP_LINE := {"shake": "item_shake", "undo": "item_undo", "hammer": "item_
 ## 추천 배너: 몰랑이 상자 (분홍 젤리 카드 + 캐릭터)
 func _shop_banner() -> Control:
 	var p := PanelContainer.new()
-	var st := Mol.bevel(Mol.sb(Color("#FFD9E6"), Color(0, 0, 0, 0), 30, Vector2(22, 18)), Color("#E79AB5"), Color.WHITE)
-	p.add_theme_stylebox_override("panel", st)
+	p.add_theme_stylebox_override("panel", Mol.panel_tex("blush", Vector2(24, 20)))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 12)
 	p.add_child(h)
 	var ch := TextureRect.new()
-	ch.texture = Mol.art_up("res://assets/ui/pack/chr_opal.png", 2.2)
-	ch.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	ch.texture = load("res://assets/ui/hd/chr_opal.png")
+	ch.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ch.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	ch.custom_minimum_size = Vector2(170, 150)
 	h.add_child(ch)
 	(func(): Mol.bob(ch, 5.0, 1.6)).call_deferred()
@@ -1457,13 +1536,9 @@ func _shop_banner() -> Control:
 func _shop_tile(it: Dictionary, prog: int) -> Control:
 	var open: bool = prog >= int(it["at"]) - 1
 	var p := PanelContainer.new()
-	var st := Mol.cream_btn(24)
-	st.content_margin_left = 8
-	st.content_margin_right = 8
-	st.content_margin_top = 12
-	st.content_margin_bottom = 12
+	var st := Mol.panel_tex("cream", Vector2(10, 14))
 	if not open:
-		st.bg_color = Color("#E6DCCD")
+		st.modulate_color = Color(0.85, 0.82, 0.78)
 	p.add_theme_stylebox_override("panel", st)
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var c := VBoxContainer.new()

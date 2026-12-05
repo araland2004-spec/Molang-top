@@ -157,17 +157,22 @@ static func bevel(s: StyleBoxFlat, under: Color, hi := Color(1, 1, 1, 0.7)) -> S
 
 ## 리소스 팩 버튼 배경 (assets/ui/pack/btn_*.png) — 가장자리 곡선은 그대로, 가운데만 늘어나요
 static var _tx := {}
+## HD 리소스 (assets/ui/hd/btn_<색>_<상태>.png · 384×96). kind: gold mint cream teal pink (+ _pressed 등 상태)
 static func tex(kind: String, pad := Vector2(30, 16)) -> StyleBoxTexture:
-	if not _tx.has(kind):
-		_tx[kind] = load("res://assets/ui/pack/btn_%s.png" % kind)
-	var t: Texture2D = _tx[kind]
+	var key := kind
+	if not key.contains("_"):
+		key += "_normal"
+	if key == "disabled_normal":
+		key = "cream_disabled"
+	if not _tx.has(key):
+		_tx[key] = load("res://assets/ui/hd/btn_%s.png" % key)
+	var t: Texture2D = _tx[key]
 	var s := StyleBoxTexture.new()
 	s.texture = t
-	var h := float(t.get_height())
-	s.texture_margin_left = h * 0.45
-	s.texture_margin_right = h * 0.45
-	s.texture_margin_top = h * 0.34
-	s.texture_margin_bottom = h * 0.34
+	s.texture_margin_left = 44
+	s.texture_margin_right = 44
+	s.texture_margin_top = 28
+	s.texture_margin_bottom = 30
 	s.content_margin_left = pad.x
 	s.content_margin_right = pad.x
 	s.content_margin_top = pad.y
@@ -176,11 +181,24 @@ static func tex(kind: String, pad := Vector2(30, 16)) -> StyleBoxTexture:
 
 
 static func tex_pressed(kind: String, pad := Vector2(30, 16)) -> StyleBoxTexture:
-	if kind == "gold":
-		var g := tex("gold_pressed", pad)
-		return g
-	var s := tex(kind, pad)
-	s.modulate_color = Color(0.9, 0.9, 0.9)
+	return tex(kind + "_pressed", pad)
+
+
+## HD 판 (cream · ocean · blush, 256×256 둥근 판)
+static func panel_tex(kind := "cream", pad := Vector2(22, 16)) -> StyleBoxTexture:
+	var key := "panel_" + kind
+	if not _tx.has(key):
+		_tx[key] = load("res://assets/ui/hd/%s.png" % key)
+	var s := StyleBoxTexture.new()
+	s.texture = _tx[key]
+	s.texture_margin_left = 34
+	s.texture_margin_right = 34
+	s.texture_margin_top = 34
+	s.texture_margin_bottom = 34
+	s.content_margin_left = pad.x
+	s.content_margin_right = pad.x
+	s.content_margin_top = pad.y
+	s.content_margin_bottom = pad.y
 	return s
 
 
@@ -192,17 +210,19 @@ static func skin(b: BaseButton, kind: String, pad := Vector2(30, 16)) -> void:
 	var pr := tex_pressed(kind, pad)
 	b.add_theme_stylebox_override("pressed", pr)
 	b.add_theme_stylebox_override("hover_pressed", pr)
-	b.add_theme_stylebox_override("disabled", tex("disabled", pad))
+	b.add_theme_stylebox_override("disabled", tex(kind + "_disabled", pad))
 
 
 ## 진행바 (시작 리소스 bars: gold / mint / opal). 0~1
 static func bar(kind: String, frac: float, h := 40) -> TextureProgressBar:
 	var b := TextureProgressBar.new()
-	b.texture_under = load("res://assets/launch/%s_track.png" % kind)
-	b.texture_progress = load("res://assets/launch/%s_fill.png" % kind)
+	b.texture_under = load("res://assets/ui/hd/bar_track.png")
+	b.texture_progress = load("res://assets/ui/hd/bar_%s.png" % ("gold" if kind == "gold" else "mint"))
 	b.nine_patch_stretch = true
-	b.stretch_margin_left = 40
-	b.stretch_margin_right = 40
+	b.stretch_margin_left = 16
+	b.stretch_margin_right = 16
+	b.stretch_margin_top = 8
+	b.stretch_margin_bottom = 8
 	b.max_value = 1000
 	b.value = clampf(frac, 0, 1) * 1000
 	b.custom_minimum_size = Vector2(0, h)
@@ -217,7 +237,7 @@ static func toggle_row(text: String, on: bool, cb: Callable) -> Button:
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.custom_minimum_size.y = 84
 	var tg := TextureRect.new()
-	tg.texture = art_up("res://assets/ui/pack/toggle_%s.png" % ("on" if on else "off"), 1.6)
+	tg.texture = load("res://assets/ui/hd/toggle_%s.png" % ("on" if on else "off"))
 	tg.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	tg.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
 	tg.offset_left = -110
@@ -261,11 +281,8 @@ static func panel(day := false, radius := 28) -> StyleBoxFlat:
 	return sb(DAY_PANEL if day else PANEL, DAY_PANEL_LINE if day else PANEL_LINE, radius)
 
 
-static func card(radius := 36) -> StyleBoxFlat:
-	var s := sb(Color("#12363C"), Color(0.494, 0.941, 0.784, 0.38), radius, Vector2(40, 36), 3)
-	s.shadow_color = Color(0, 0, 0, 0.35)
-	s.shadow_size = 24
-	return s
+static func card(radius := 40) -> StyleBox:
+	return panel_tex("ocean", Vector2(40, 36))
 
 
 static func chip(day := false) -> StyleBoxFlat:

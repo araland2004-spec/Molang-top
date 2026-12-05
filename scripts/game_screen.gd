@@ -337,8 +337,9 @@ func _build_ui() -> void:
 	cp.add_child(cv)
 	# 결과창 위 몰랑이 (시안 보상 창처럼)
 	var rc := TextureRect.new()
-	rc.texture = Mol.art_up("res://assets/ui/pack/chr_merge.png", 1.8)
-	rc.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	rc.texture = load("res://assets/ui/hd/chr_sun.png")
+	rc.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rc.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	rc.custom_minimum_size = Vector2(0, 120)
 	rc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cv.add_child(rc)

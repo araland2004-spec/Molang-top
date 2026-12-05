@@ -56,7 +56,33 @@ func _star(c: Vector2, r: float) -> PackedVector2Array:
 	return pts
 
 
+static var _hd := {}
+
+
 func _draw() -> void:
+	# 숫자 몰랑이: HD 투명 그림 (assets/ui/hd/mol_tN.png) + 배에 숫자
+	if who.begins_with("t:") and not silhouette:
+		var tn := who.substr(2).to_int()
+		var path := "res://assets/ui/hd/mol_t%d.png" % clampi(tn, 1, 14)
+		if not _hd.has(path):
+			_hd[path] = load(path)
+		var tx: Texture2D = _hd[path]
+		if tx:
+			var s := minf(size.x, size.y)
+			var r := Rect2((size - Vector2(s, s)) / 2, Vector2(s, s))
+			if shiny:
+				draw_circle(size / 2 + Vector2(0, s * 0.08), s * 0.46, Color(1, 0.86, 0.35, 0.35))
+			draw_texture_rect(tx, r, false)
+			if shiny:
+				draw_colored_polygon(_star(r.position + Vector2(s * 0.78, s * 0.2), s * 0.09), Color("#ffe27a"))
+			if show_num:
+				var txt := GameCore.num_text(tn)
+				var fs := int(s * (0.3 if txt.length() <= 2 else (0.24 if txt.length() <= 3 else 0.18)))
+				var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+				var p := r.position + Vector2(s / 2 - w / 2, s * 0.8)
+				draw_string_outline(font, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, maxi(4, fs / 6), Color(1, 1, 1, 0.9))
+				draw_string(font, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#2a2533"))
+			return
 	var lk := _look()
 	var R := minf(size.x, size.y) * 0.34
 	var c := size / 2 + Vector2(0, R * 0.18)
