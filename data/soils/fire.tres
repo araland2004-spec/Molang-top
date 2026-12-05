@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="SoilData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/soil_data.gd" id="1_soil"]
+
+[resource]
+script = ExtResource("1_soil")
+id = &"fire"
+display_name = "따뜻한 재 흙 (이름 미정)"
+description = "햇볕에 데워진 듯 늘 미지근한 검은 재 흙."
+element = &"fire"
+ground_item = "Block_Coal_Nodules_01"
+tint = Color(0.3, 0.28, 0.3, 1)
+drain_multiplier = 1.3

@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="SoilData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/soil_data.gd" id="1_soil"]
+
+[resource]
+script = ExtResource("1_soil")
+id = &"water"
+display_name = "젖은 이끼 흙 (이름 미정)"
+description = "물기를 오래 머금는 푸른 이끼 흙. 잘 마르지 않는다."
+element = &"water"
+ground_item = "Block_Grass_Teal_Layered_01"
+tint = Color(0.373, 0.682, 0.620, 1)
+drain_multiplier = 0.5

@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="SoilData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/soil_data.gd" id="1_soil"]
+
+[resource]
+script = ExtResource("1_soil")
+id = &"barren"
+display_name = "척박한 흙"
+description = "이 땅 어디에나 있는 메마른 흙. 특별한 성질은 없다."
+element = &"none"
+ground_item = "Block_Dirt_Solid_01"
+tint = Color(0.659, 0.514, 0.373, 1)
+drain_multiplier = 1.0

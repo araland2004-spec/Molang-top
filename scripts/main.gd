@@ -35,6 +35,10 @@ func _ready() -> void:
 	level = packed.instantiate() as Level
 	add_child(level)
 	level.build_colliders()
+	for n in get_tree().get_nodes_in_group("flower_plot"):
+		n.call("setup", state)
+	for n in get_tree().get_nodes_in_group("soil_source"):
+		n.call("setup", state)
 	_build_ocean()
 
 	if lib.load_library():
@@ -47,7 +51,7 @@ func _ready() -> void:
 	hud.interact_pressed.connect(_on_interact)
 	state.changed.connect(hud.refresh_inventory)
 	hud.refresh_inventory()
-	hud.toast("척박한 땅… 어딘가에 종자가 있을지도 몰라요")
+	hud.toast("척박한 땅… 어딘가에 종자와 흙이 있을지도 몰라요")
 
 
 func _exit_tree() -> void:
@@ -70,10 +74,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var k := (event as InputEventKey).physical_keycode
 		if k >= KEY_1 and k <= KEY_9:
-			var ids := state.owned_seed_ids()
+			var keys := state.owned_keys()
 			var i := k - KEY_1
-			if i < ids.size():
-				state.select(ids[i])
+			if i < keys.size():
+				state.select(keys[i])
 
 
 ## 가장 가까운 상호작용 대상(화단·종자) 고르기

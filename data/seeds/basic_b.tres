@@ -18,3 +18,4 @@ bud_item = "Plant_Rosette_Tan_02"
 bloom_item = "Flower_Round_Yellow_01"
 bloom_scale = 1.5
 tint = Color(0.957, 0.827, 0.369, 1)
+preferred_soil = &"light"

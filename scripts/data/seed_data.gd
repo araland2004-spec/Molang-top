@@ -9,6 +9,9 @@ extends Resource
 ## true 면 특수 꽃 (첫 프로토타입의 '특수 꽃 1종'). 나중에 생명체 탄생과 연결.
 @export var is_special := false
 
+## 좋아하는 흙 특성 (none / water / earth / wind / fire / light). none 이면 어떤 흙이든 보통. [미정]
+@export var preferred_soil: StringName = &"none"
+
 @export_group("성장")
 ## 단계별로 걸리는 시간(초). [미정] 프로토타입용 실제 초 — 나중에 게임 속 날짜로 바꿀 예정.
 @export var seconds_to_sprout := 12.0

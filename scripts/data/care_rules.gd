@@ -1,0 +1,34 @@
+class_name CareRules
+extends Resource
+## 꽃 돌보기 규칙 (꽃밭의 플로레 비슷하게: 물 주기·잡초·흙 궁합). data/rules/care_rules.tres
+## 모든 수치는 [미정] 임시값 — 나중에 바꿀 예정이라 한곳에 모아 뒀어요.
+
+@export_group("물")
+## 심은 화단의 수분이 0 이 될 때까지 걸리는 시간(초, 흙 배율 1 기준)
+@export var seconds_to_dry := 40.0
+## 이 아래로 떨어지면 '목말라요' 표시, 물 주기 안내
+@export var thirsty_threshold := 0.35
+## 수분 0 이면 성장이 멈춰요. 이 시간(초) 넘게 말라 있으면 시들어서 사라져요 (0 이면 안 시듦)
+@export var seconds_dry_to_wither := 90.0
+## 물뿌리개 최대 횟수
+@export var watering_can_capacity := 6
+
+@export_group("잡초")
+## 화단 한 칸에 잡초가 날 확률 (초당)
+@export var weed_chance_per_second := 0.004
+## 잡초가 있으면 성장 속도 배율
+@export var weed_growth_multiplier := 0.5
+
+@export_group("흙 궁합")
+## 종자가 좋아하는 흙에 심으면 성장 속도 배율
+@export var preferred_soil_multiplier := 1.6
+## 척박한 흙(특성 없음)에 심으면
+@export var barren_soil_multiplier := 1.0
+## 맞지 않는 특성 흙에 심으면
+@export var mismatched_soil_multiplier := 0.75
+
+@export_group("흙 채집")
+## 흙 더미 한 곳에서 한 번에 얻는 양
+@export var soil_per_gather := 2
+## 다 캔 흙 더미가 다시 차는 시간(초)
+@export var soil_source_regrow_seconds := 60.0

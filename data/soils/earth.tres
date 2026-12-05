@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="SoilData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/soil_data.gd" id="1_soil"]
+
+[resource]
+script = ExtResource("1_soil")
+id = &"earth"
+display_name = "뿌리 흙 (이름 미정)"
+description = "가는 뿌리와 균사가 얽혀 이끼가 낀 흙. 식물이 단단히 자리를 잡는다."
+element = &"earth"
+ground_item = "Block_Grass_Green_Layered_01"
+tint = Color(0.45, 0.66, 0.4, 1)
+drain_multiplier = 0.9

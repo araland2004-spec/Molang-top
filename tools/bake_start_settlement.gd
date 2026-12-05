@@ -17,6 +17,8 @@ const OUT := "res://levels/start_settlement.tscn"
 const PALETTE := preload("res://assets/meshlib/nature_meshlib.tres")
 const PLOT := preload("res://scenes/flower_plot.tscn")
 const SPOT := preload("res://scenes/seed_spot.tscn")
+const SOIL_SRC := preload("res://scenes/soil_source.tscn")
+const WATER_SRC := preload("res://scenes/water_source.tscn")
 const LEVEL_SCRIPT := preload("res://scripts/level.gd")
 
 const MAP := [
@@ -66,6 +68,16 @@ const SEED_ORDER := [
 ## 거주지 바로 옆 (지도 칸 x, z) — 처음 몇 걸음 만에 찾는 종자
 const EXTRA_SEEDS := [["basic_c", 2, Vector2i(23, 25)]]
 
+## 흙 더미 (지도 칸 x, z) — [미정] 어떤 흙을 어디서 얻을지는 기획 논의 대상
+const SOIL_SOURCES := [
+	["earth", Vector2i(11, 9)],   # 옛 구조물 서쪽: 뿌리 흙
+	["water", Vector2i(9, 13)],   # 서쪽 물가: 젖은 이끼 흙
+	["light", Vector2i(24, 10)],  # 동쪽 자갈밭: 반짝이 모래
+	["fire", Vector2i(27, 23)],   # 거주지 동쪽 바위 옆: 따뜻한 재 흙
+]
+## 물 뜨는 곳 (물가 땅 칸)
+const WATER_SOURCES := [Vector2i(19, 30), Vector2i(6, 22)]
+
 var rng := RandomNumberGenerator.new()
 
 
@@ -86,6 +98,12 @@ func _initialize() -> void:
 	var spots := Node3D.new()
 	spots.name = "SeedSpots"
 	root.add_child(spots)
+	var soil_holder := Node3D.new()
+	soil_holder.name = "SoilSources"
+	root.add_child(soil_holder)
+	var water_holder := Node3D.new()
+	water_holder.name = "WaterSources"
+	root.add_child(water_holder)
 	var spawn := Marker3D.new()
 	spawn.name = "PlayerSpawn"
 	root.add_child(spawn)
@@ -154,9 +172,25 @@ func _initialize() -> void:
 		var c3 := ground.map_to_local(Vector3i(cell.x + ox, 0, cell.y + oz))
 		_add_spot(spots, extra[0], extra[1], Vector3(c3.x, 0, c3.z), "Seed_start_%s" % extra[0])
 
-	for n in [ground, decor, plots, spots, spawn]:
+	for info in SOIL_SOURCES:
+		var c: Vector2i = info[1]
+		var src := SOIL_SRC.instantiate()
+		src.name = "Soil_%s" % info[0]
+		src.set("soil_id", StringName(info[0]))
+		var p3 := ground.map_to_local(Vector3i(c.x + ox, 0, c.y + oz))
+		src.position = Vector3(p3.x, 0, p3.z)
+		soil_holder.add_child(src)
+	for i in WATER_SOURCES.size():
+		var c2: Vector2i = WATER_SOURCES[i]
+		var ws := WATER_SRC.instantiate()
+		ws.name = "Water_%d" % i
+		var p4 := ground.map_to_local(Vector3i(c2.x + ox, 0, c2.y + oz))
+		ws.position = Vector3(p4.x, 0, p4.z)
+		water_holder.add_child(ws)
+
+	for n in [ground, decor, plots, spots, soil_holder, water_holder, spawn]:
 		n.owner = root
-	for parent in [plots, spots]:
+	for parent in [plots, spots, soil_holder, water_holder]:
 		for child in parent.get_children():
 			child.owner = root
 	var packed := PackedScene.new()

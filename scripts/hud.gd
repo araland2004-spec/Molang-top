@@ -22,6 +22,7 @@ var _touch := false
 
 func setup(main: Node3D, state: GameState, player: Player, rig: CameraRig) -> void:
 	_main = main
+	add_to_group("hud")
 	_state = state
 	_player = player
 	_rig = rig
@@ -116,9 +117,9 @@ func setup(main: Node3D, state: GameState, player: Player, rig: CameraRig) -> vo
 	help.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.4))
 	help.add_theme_constant_override("shadow_offset_y", 1)
 	if _touch:
-		help.text = "왼쪽을 끌어 이동 · 두 손가락으로 줌 · 종자를 눌러 고르기"
+		help.text = "왼쪽을 끌어 이동 · 두 손가락으로 줌 · 위의 종자/흙을 눌러 고르기"
 	else:
-		help.text = "이동 WASD · 달리기 Shift · 상호작용 Space · 종자 고르기 Tab/숫자 · 회전 Q/E · 줌 휠"
+		help.text = "이동 WASD · 달리기 Shift · 상호작용 Space · 종자/흙 고르기 Tab·숫자 · 회전 Q/E · 줌 휠"
 	root.add_child(help)
 
 
@@ -136,33 +137,53 @@ func _box(c: Color, radius: int) -> StyleBoxFlat:
 func refresh_inventory() -> void:
 	for c in _inv.get_children():
 		c.queue_free()
-	var ids := _state.owned_seed_ids()
-	if ids.is_empty():
+	# 물뿌리개
+	var can := PanelContainer.new()
+	can.add_theme_stylebox_override("panel", _box(Color(0.12, 0.3, 0.38, 0.75) if _state.water > 0 else Color(0.45, 0.2, 0.15, 0.8), 12))
+	var cl := Label.new()
+	cl.text = "물 %d/%d" % [_state.water, _state.rules.watering_can_capacity]
+	cl.add_theme_font_size_override("font_size", 15)
+	cl.add_theme_color_override("font_color", Color(0.9, 0.97, 1.0))
+	can.add_child(cl)
+	_inv.add_child(can)
+	var keys := _state.owned_keys()
+	if keys.is_empty():
 		var empty := Label.new()
-		empty.text = "종자 없음"
+		empty.text = "  종자·흙 없음"
 		empty.add_theme_font_size_override("font_size", 15)
 		empty.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
 		empty.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.4))
 		empty.add_theme_constant_override("shadow_offset_y", 1)
 		_inv.add_child(empty)
-	for i in ids.size():
-		var id: StringName = ids[i]
-		var d := _state.get_def(id)
+	for i in keys.size():
+		var key: StringName = keys[i]
+		var is_soil := String(key).begins_with(GameState.SOIL_PREFIX)
+		var nm := ""
+		var tint := Color.WHITE
+		if is_soil:
+			var sd := _state.get_soil(StringName(String(key).trim_prefix(GameState.SOIL_PREFIX)))
+			nm = ("흙: " + sd.display_name.split(" (")[0]) if sd else String(key)
+			tint = sd.tint if sd else tint
+		else:
+			var d := _state.get_def(key)
+			nm = d.display_name.split(" (")[0] if d else String(key)
+			tint = d.tint if d else tint
 		var chip := Button.new()
 		chip.focus_mode = Control.FOCUS_NONE
-		var nm := d.display_name if d else String(id)
-		chip.text = "%s ×%d" % [nm.split(" (")[0], int(_state.seeds[id])]
+		chip.text = "%s ×%d" % [nm, _state.count_of(key)]
 		if not _touch and i < 9:
 			chip.text = "%d  %s" % [i + 1, chip.text]
-		var sel := id == _state.selected
-		var tint := d.tint if d else Color.WHITE
-		chip.add_theme_stylebox_override("normal", _chip(tint, sel))
-		chip.add_theme_stylebox_override("hover", _chip(tint, true))
-		chip.add_theme_stylebox_override("pressed", _chip(tint, true))
-		chip.add_theme_color_override("font_color", Color(0.18, 0.2, 0.2))
-		chip.add_theme_color_override("font_hover_color", Color(0.18, 0.2, 0.2))
+		var sel := key == _state.selected
+		var light := tint.get_luminance() > 0.45
+		var fc := Color(0.18, 0.2, 0.2) if light else Color(1, 1, 1)
+		chip.add_theme_stylebox_override("normal", _chip(tint, sel, is_soil))
+		chip.add_theme_stylebox_override("hover", _chip(tint, true, is_soil))
+		chip.add_theme_stylebox_override("pressed", _chip(tint, true, is_soil))
+		chip.add_theme_color_override("font_color", fc)
+		chip.add_theme_color_override("font_hover_color", fc)
+		chip.add_theme_color_override("font_pressed_color", fc)
 		chip.add_theme_font_size_override("font_size", 15)
-		chip.pressed.connect(func(): _state.select(id))
+		chip.pressed.connect(func(): _state.select(key))
 		_inv.add_child(chip)
 	# 꽃 수확 수
 	var total := 0
@@ -178,10 +199,10 @@ func refresh_inventory() -> void:
 		_inv.add_child(fl)
 
 
-func _chip(tint: Color, selected: bool) -> StyleBoxFlat:
+func _chip(tint: Color, selected: bool, square := false) -> StyleBoxFlat:
 	var b := StyleBoxFlat.new()
 	b.bg_color = Color(tint.r, tint.g, tint.b, 0.92 if selected else 0.55)
-	b.set_corner_radius_all(12)
+	b.set_corner_radius_all(4 if square else 12)
 	b.content_margin_left = 12
 	b.content_margin_right = 12
 	b.content_margin_top = 6
