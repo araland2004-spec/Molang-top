@@ -58,6 +58,7 @@ func _build() -> void:
 		_model.add_child(eye)
 	# 이름표
 	var lb := Label3D.new()
+	lb.name = "NameTag"
 	lb.text = display_name
 	lb.font_size = 40
 	lb.pixel_size = 0.006
@@ -102,3 +103,10 @@ func action_minutes(_state) -> int:
 
 func interact(_state) -> String:
 	return ""   # main 이 대화로 처리해요
+
+
+## 이름표 보이기 (타이틀 화면에서는 메뉴와 겹치지 않게 숨겨요)
+func set_name_tag_visible(on: bool) -> void:
+	var lb := get_node_or_null("NameTag")
+	if lb:
+		lb.visible = on

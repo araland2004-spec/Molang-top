@@ -7,6 +7,7 @@ extends Node3D
 ##   Decor    (GridMap) 장식. y = 0 층에 놓으면 땅 위에 서요. 바위 기둥·큰 바위·나무·선인장은 막혀요.
 ##   PlayerSpawn (Marker3D) 시작 위치
 ##   Plots, SeedSpots (Node3D) 화단·종자 씬 인스턴스
+##   Props    (Node3D) 자유 배치 자연물 (scenes/props/*.tscn, NatureProp). 나무·큰 바위는 씬 안에 자기 충돌이 있어서 따로 만들 필요 없음
 ## 충돌은 실행할 때 GridMap 을 읽어서 자동으로 만들어요 → 에디터에서 칠하기만 하면 돼요.
 ## 언덕: 땅 블록을 위로 쌓으면 그 높이가 바닥이 돼요. 높이 차이 1칸은 Stairs_*_Straight 로 오르내려요.
 

@@ -111,7 +111,8 @@ func setup(state: GameState, clock: GameClock, player: Player, rig: CameraRig) -
 	_quest_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_quest_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_quest_panel.offset_right = -12
-	_quest_panel.offset_top = 52
+	# 폰 세로 화면에선 왼쪽 위 날짜·코인과 겹치지 않게 그 아래로 내려요
+	_quest_panel.offset_top = 96 if _touch else 52
 	_quest_panel.custom_minimum_size = Vector2(250, 0)
 	_quest_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_quest_panel.add_theme_stylebox_override("panel", _box(Color(0.1, 0.13, 0.12, 0.6), 12))

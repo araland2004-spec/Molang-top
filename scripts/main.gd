@@ -171,6 +171,7 @@ func _enter_title() -> void:
 	camera_rig.process_mode = Node.PROCESS_MODE_ALWAYS
 	camera_rig.global_position = Vector3(-1, 0.6, -2)
 	camera_rig.zoom_by(10.0)
+	get_tree().call_group("npc", "set_name_tag_visible", false)
 	set_pause("title", true)
 
 
@@ -185,6 +186,7 @@ func _enter_play() -> void:
 	camera_rig.target = player
 	camera_rig.global_position = player.global_position
 	camera_rig.zoom_by(-10.0)
+	get_tree().call_group("npc", "set_name_tag_visible", true)
 	_last_pos = player.global_position
 	hud.refresh_inventory()
 	hud.refresh_quest(quests)

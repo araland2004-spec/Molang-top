@@ -11,6 +11,11 @@
 [ext_resource type="Script" path="res://scripts/door.gd" id="9_ycbkb"]
 
 [ext_resource type="PackedScene" path="res://scenes/flower_plot.tscn" id="99_habitat"]
+[ext_resource type="PackedScene" path="res://scenes/props/prop_tree.tscn" id="99_prop_tree"]
+[ext_resource type="PackedScene" path="res://scenes/props/prop_boulder.tscn" id="99_prop_boulder"]
+[ext_resource type="PackedScene" path="res://scenes/props/prop_grass.tscn" id="99_prop_grass"]
+[ext_resource type="PackedScene" path="res://scenes/props/prop_flower.tscn" id="99_prop_flower"]
+[ext_resource type="PackedScene" path="res://scenes/props/prop_rock.tscn" id="99_prop_rock"]
 
 [sub_resource type="ArrayMesh" id="ArrayMesh_0r8nu"]
 resource_name = "Rock_DarkTan_04"
@@ -1417,3 +1422,23 @@ script = ExtResource("9_ycbkb")
 
 [node name="PlayerSpawn" type="Marker3D" parent="." unique_id=137256749]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.5, 0.2, 4.5)
+
+[node name="Props" type="Node3D" parent="."]
+
+[node name="Tree_0" parent="Props" instance=ExtResource("99_prop_tree")]
+transform = Transform3D(0.8253, 0, 0.5646, 0, 1.0000, 0, -0.5646, 0, 0.8253, -13.30, 0, 14.40)
+
+[node name="Boulder_0" parent="Props" instance=ExtResource("99_prop_boulder")]
+transform = Transform3D(-0.4039, 0, 0.6906, 0, 0.8000, 0, -0.6906, 0, -0.4039, -12.10, 0, 15.20)
+
+[node name="Grass_0" parent="Props" instance=ExtResource("99_prop_grass")]
+transform = Transform3D(0.9553, 0, 0.2955, 0, 1.0000, 0, -0.2955, 0, 0.9553, -12.80, 0, 13.60)
+
+[node name="Grass_1" parent="Props" instance=ExtResource("99_prop_grass")]
+transform = Transform3D(-0.3879, 0, 1.1356, 0, 1.2000, 0, -1.1356, 0, -0.3879, -11.50, 0, 14.30)
+
+[node name="Flower_0" parent="Props" instance=ExtResource("99_prop_flower")]
+transform = Transform3D(0.6216, 0, 0.7833, 0, 1.0000, 0, -0.7833, 0, 0.6216, -13.90, 0, 15.30)
+
+[node name="Rock_0" parent="Props" instance=ExtResource("99_prop_rock")]
+transform = Transform3D(-0.5883, 0, -0.6811, 0, 0.9000, 0, 0.6811, 0, -0.5883, -11.80, 0, 13.40)

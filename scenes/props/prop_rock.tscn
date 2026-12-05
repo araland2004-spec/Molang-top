@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/nature_prop.gd" id="1_prop"]
+
+[node name="RockProp" type="Node3D"]
+script = ExtResource("1_prop")
+item = "Rock_Gray_03"
+sink = 0.03
+cast_shadow = true
