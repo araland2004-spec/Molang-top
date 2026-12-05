@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="SeedData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/seed_data.gd" id="1_seed"]
+
+[resource]
+script = ExtResource("1_seed")
+id = &"basic_b"
+display_name = "기본 꽃 B (이름 미정)"
+description = "햇빛을 좋아하는 노란 꽃. [미정]"
+is_special = false
+seconds_to_sprout = 12.0
+seconds_to_bud = 14.0
+seconds_to_bloom = 16.0
+seeds_on_harvest = 2
+flowers_on_harvest = 1
+sprout_item = "Plant_Sprout_Lime_01"
+bud_item = "Plant_Rosette_Tan_02"
+bloom_item = "Flower_Round_Yellow_01"
+bloom_scale = 1.5
+tint = Color(0.957, 0.827, 0.369, 1)

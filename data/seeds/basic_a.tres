@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="SeedData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/seed_data.gd" id="1_seed"]
+
+[resource]
+script = ExtResource("1_seed")
+id = &"basic_a"
+display_name = "기본 꽃 A (이름 미정)"
+description = "척박한 모래에서도 싹을 틔우는 흰 꽃. [미정]"
+is_special = false
+seconds_to_sprout = 10.0
+seconds_to_bud = 12.0
+seconds_to_bloom = 14.0
+seeds_on_harvest = 2
+flowers_on_harvest = 1
+sprout_item = "Plant_Sprout_Green_01"
+bud_item = "Plant_Rosette_Tan_01"
+bloom_item = "Flower_Round_White_01"
+bloom_scale = 1.5
+tint = Color(0.949, 0.937, 0.902, 1)
