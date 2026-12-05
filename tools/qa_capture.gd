@@ -28,6 +28,9 @@ func _go() -> void:
 	for id in ["cat", "bunny", "king", "night", "gold", "sprout"]:
 		Save.boxmol()[id] = 1
 	Save.home()["avatar"] = "b:bunny"
+	if OS.get_environment("QA_FRESH") == "1":
+		Save.reset_all()
+		Save.d["onb"] = "done"
 	var mode = OS.get_environment("QA_MODE")
 	var Mol = load("res://scripts/ui/mol.gd")
 	Mol.day_override = 1 if mode.begins_with("day") else 0
@@ -59,7 +62,7 @@ func _go() -> void:
 		s._open_shop(); await wait(8); shot(mode + "_shop")
 		s.hud_blocks.erase(s.shop_panel); s.shop_panel.queue_free(); s.shop_panel = null
 		s.menus.open_dex("num"); await wait(8); shot(mode + "_dex")
-		s.menus.open_dex_detail(6, Save.dex()["6"]); await wait(8); shot(mode + "_dexdetail")
+		if Save.dex().has("6"): s.menus.open_dex_detail(6, Save.dex()["6"]); await wait(8); shot(mode + "_dexdetail")
 		s.menus.open_rank("daily"); await wait(8); shot(mode + "_rankdaily")
 		s.menus.open_dex("box"); await wait(8); shot(mode + "_dexbox")
 		s.menus.open_rank("week"); await wait(8); shot(mode + "_rank")

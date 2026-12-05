@@ -532,7 +532,8 @@ func open_dex(tab := "") -> void:
 		cell.add_child(rl)
 		grid.add_child(cell)
 	if next_t > 0:
-		v.add_child(_wrap("다음 목표: %s 만들기 · 젤리 +%d" % [GameCore.num_text(next_t), Save.dex_reward(next_t)], 20, Mol.AMBER))
+		var rwd := Save.dex_reward(next_t)
+		v.add_child(_wrap("다음 목표: %s 만들기%s" % [GameCore.num_text(next_t), (" · 젤리 +%d" % rwd) if rwd > 0 else ""], 20, Mol.AMBER))
 	if Save.shiny_on():
 		v.add_child(_wrap("반짝이 몰랑이: 합칠 때 가끔 금빛 테두리 몰랑이가 나와요. 반짝이가 끼어 합치면 네 배로 뛰어요!", 18, Mol.TEXT_DIM))
 	else:

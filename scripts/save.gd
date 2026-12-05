@@ -496,7 +496,7 @@ func mol_block(t: int) -> String:
 	if lv >= MOL_LV_MAX:
 		return "최고 레벨이에요"
 	if int(e.get("n", 0)) < mol_need(t, lv):
-		return "%s을(를) %d번 더 만들어야 해요" % [str(1 << t), mol_need(t, lv) - int(e.get("n", 0))]
+		return "%s 몰랑이를 %d번 더 만들면 돼요" % [str(1 << t), mol_need(t, lv) - int(e.get("n", 0))]
 	if int(d["jelly"]) < mol_cost(t, lv):
 		return "젤리가 모자라요"
 	return ""
