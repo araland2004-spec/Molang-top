@@ -204,7 +204,8 @@ func setup(state: GameState, clock: GameClock, player: Player, rig: CameraRig) -
 	_toast_panel = PanelContainer.new()
 	_toast_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_toast_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_toast_panel.offset_top = 60
+	# 폰 세로 화면에선 위쪽에 물뿌리개·코인·할 일 상자가 몰려 있어 겹치지 않게 그 아래로
+	_toast_panel.offset_top = 190 if _touch else 60
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_panel.add_theme_stylebox_override("panel", _box(Color(0.12, 0.14, 0.14, 0.72), 14))
 	_toast_panel.modulate.a = 0.0
