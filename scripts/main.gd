@@ -40,6 +40,15 @@ var _pause_reasons := {}
 var _walk_acc := 0.0
 var _last_pos := Vector3.ZERO
 var _taken_seeds: Array = []
+var ground_tools: GroundTools
+var interior: HomeInterior
+var panel: ListPanel
+var npc_lines := {}
+var indoors := false
+var _ground_pv := {}
+var _done_queue: Array = []
+const INTERIOR_POS := Vector3(400, 0, 400)
+const NPC_PATH := "res://data/npcs.json"
 
 
 func _ready() -> void:
@@ -74,13 +83,26 @@ func _ready() -> void:
 	verdance.setup(level.ground, level.decor)
 	for n in get_tree().get_nodes_in_group("flower_plot"):
 		n.call("setup", state)
-	for n in get_tree().get_nodes_in_group("soil_source"):
-		n.call("setup", state)
 	_build_ocean()
+	interior = HomeInterior.new()
+	interior.name = "HomeInterior"
+	add_child(interior)
+	interior.global_position = INTERIOR_POS
+	var nf := FileAccess.open(NPC_PATH, FileAccess.READ)
+	if nf:
+		var nd = JSON.parse_string(nf.get_as_text())
+		if typeof(nd) == TYPE_DICTIONARY:
+			npc_lines = nd
 
 	if lib.load_library():
 		_spawn_clouds()
 	_spawn_player()
+	ground_tools = GroundTools.new()
+	ground_tools.name = "GroundTools"
+	add_child(ground_tools)
+	ground_tools.setup(level, state, player)
+	ground_tools.plot_created.connect(func(plot): plot.connect("stage_changed", _on_plot_stage))
+	verdance.skip_cells = ground_tools.edits
 	hud = Hud.new()
 	hud.name = "Hud"
 	add_child(hud)
@@ -111,6 +133,10 @@ func _ready() -> void:
 	menus = Menus.new()
 	menus.name = "Menus"
 	add_child(menus)
+	panel = ListPanel.new()
+	panel.name = "ListPanel"
+	add_child(panel)
+	panel.closed.connect(func(): set_pause("panel", false))
 	menus.new_game_pressed.connect(_start_new_game)
 	menus.continue_pressed.connect(_continue_game)
 	menus.resume_pressed.connect(_resume_from_pause)
@@ -166,6 +192,7 @@ func _start_new_game() -> void:
 	if FileAccess.file_exists(SAVE_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 	quests.start_new()
+	state.coins = 30   # 처음 가진 돈 [임시값]
 	_enter_play()
 	dialogue.show_lines(quests.intro, "", func():
 		hud.toast("%s — 빛나는 것을 찾아보세요" % clock.date_text(), 4.0))
@@ -196,11 +223,20 @@ func _save_and_title() -> void:
 func _on_quest_completed(q: Dictionary) -> void:
 	Sfx.play("quest")
 	Fx.burst(self, player.global_position + Vector3(0, 1.2, 0), "sparkle", 1.6)
-	var lines: Array = q.get("on_complete", [])
-	dialogue.show_lines(lines, "%s — 완료" % q.get("title", ""), func():
+	_done_queue.append(q)
+	if not dialogue.is_open():
+		_show_next_done()
+
+
+## 여러 퀘스트가 한꺼번에 끝나도 하나씩 보여 줘요
+func _show_next_done() -> void:
+	if _done_queue.is_empty():
 		var nxt := quests.current()
 		if not nxt.is_empty():
-			hud.toast("새 할 일: %s" % nxt.get("title", ""), 3.5))
+			hud.toast("새 할 일: %s" % nxt.get("title", ""), 3.5)
+		return
+	var q: Dictionary = _done_queue.pop_front()
+	dialogue.show_lines(q.get("on_complete", []), "%s — 완료" % q.get("title", ""), _show_next_done)
 
 
 func _on_plot_stage(plot: Node, stage: int) -> void:
@@ -288,8 +324,20 @@ func _update_focus() -> void:
 			best_score = score
 			best = node
 	_focus = best
-	if best == null:
-		hud.set_prompt("", false)
+	# 도구·흙을 들고 있으면 앞 칸에 할 수 있는 일 (사람·종자·문 같은 대상이 우선)
+	_ground_pv = {}
+	if ground_tools and not indoors:
+		var pv := ground_tools.preview()
+		if not pv.is_empty() and (best == null or (best is FlowerPlot and pv.get("ok", false) and not bool(best.call("can_interact", state)))):
+			_ground_pv = pv
+			_focus = null
+			best = null
+		ground_tools.update_highlight(_ground_pv)
+	if not _ground_pv.is_empty() and bool(_ground_pv.get("ok", false)):
+		hud.set_prompt(String(_ground_pv["text"]), true)
+		hud.set_marker(Vector3(_ground_pv["cell"].x + 0.5, player.global_position.y, _ground_pv["cell"].y + 0.5))
+	elif best == null:
+		hud.set_prompt("", false)   # 못 하는 칸은 붉은 테두리만 (누르면 이유를 알려줘요)
 	else:
 		var prog := -1.0
 		if best is FlowerPlot and best.planted != null and best.stage != FlowerPlot.Stage.BLOOM and best.stage != FlowerPlot.Stage.EMPTY:
@@ -299,7 +347,21 @@ func _update_focus() -> void:
 
 
 func _on_interact() -> void:
-	if _sleeping or _focus == null or not is_instance_valid(_focus):
+	if _sleeping:
+		return
+	if (_focus == null or not is_instance_valid(_focus)) and not _ground_pv.is_empty():
+		_ground_action()
+		return
+	if _focus == null or not is_instance_valid(_focus):
+		return
+	if _focus is Npc:
+		_talk(_focus as Npc)
+		return
+	if _focus is Door:
+		_use_door(_focus as Door)
+		return
+	if _focus is Station:
+		_use_station(_focus as Station)
 		return
 	if not _focus.call("can_interact", state):
 		return
@@ -323,8 +385,6 @@ func _on_interact() -> void:
 		event = "seed_picked"
 		data["seed"] = String(target.get("seed_id"))
 		_taken_seeds.append(String(target.name))
-	elif target is SoilSource:
-		event = "soil_gathered"
 	elif target is WaterSource:
 		event = "water_refilled"
 	var act_kind := _anim_kind(event)
@@ -343,6 +403,153 @@ func _on_interact() -> void:
 			data["soil_match"] = bool(target.call("soil_matches"))
 		if event != "":
 			quests.report(event, data)
+
+
+# ---------------- 도구로 땅 · 마을 사람 · 문 · 집 안 ----------------
+
+func _ground_action() -> void:
+	var pv := _ground_pv
+	var res := ground_tools.act(pv)
+	var msg := String(res.get("msg", ""))
+	if not res.has("event"):
+		if msg != "":
+			hud.toast(msg)
+		Sfx.play("deny")
+		return
+	hud.toast(msg)
+	var k: Vector2i = pv["cell"]
+	var tpos := Vector3(k.x + 0.5, player.global_position.y, k.y + 0.5)
+	player.play_action("reach", tpos)
+	clock.advance_minutes(10)
+	if res["event"] == "dug":
+		Sfx.play("gather")
+	quests.report(String(res["event"]), res.get("data", {}))
+
+
+func _npc_text(id: String, key: String) -> Array:
+	var d: Dictionary = npc_lines.get(id, {})
+	return d.get(key, [])
+
+
+func _talk(npc: Npc) -> void:
+	player.play_action("reach", npc.global_position)
+	quests.report("talked", {"npc": npc.npc_id})
+	match npc.npc_id:
+		"elder":
+			if not state.tools.has("shovel"):
+				dialogue.show_lines(_npc_text("elder", "first"), npc.display_name, func():
+					state.give_tool("shovel")
+					state.give_tool("hoe")
+					state.selected = &"tool:hoe"
+					state.changed.emit()
+					Sfx.play("quest")
+					hud.toast("삽과 괭이를 받았어요 — 핫바 1·2 번", 4.0)
+					quests.report("got_tool", {"tool": "shovel"})
+					quests.report("got_tool", {"tool": "hoe"}))
+			else:
+				_talk_random(npc)
+		"shop":
+			dialogue.show_lines(_npc_text("shop", "greet"), npc.display_name, _open_store)
+		_:
+			_talk_random(npc)
+
+
+func _talk_random(npc: Npc) -> void:
+	var pool: Array = _npc_text(npc.npc_id, "chat")
+	if pool.is_empty():
+		pool = ["…"]
+	dialogue.show_lines([pool[randi() % pool.size()]], npc.display_name)
+
+
+func _open_panel(builder: Callable) -> void:
+	set_pause("panel", true)
+	panel.open(builder)
+
+
+func _open_store() -> void:
+	_open_panel(func():
+		var rows := []
+		for item in npc_lines.get("shop", {}).get("sells", []):
+			var id := String(item["seed"])
+			var price := int(item["price"])
+			var d := state.get_def(StringName(id))
+			rows.append({"text": "%s 종자" % (d.display_name.split(" (")[0] if d else id),
+				"sub": "%d 코인 · 가진 것 %d" % [price, int(state.seeds.get(StringName(id), 0))],
+				"button": "사기", "enabled": state.coins >= price,
+				"do": func():
+					if state.spend(price):
+						state.add_seeds(StringName(id), 1)
+						Sfx.play("pickup")
+						quests.report("bought", {"seed": id})})
+		return {"title": "상점", "sub": "가진 돈 %d 코인" % state.coins, "rows": rows})
+
+
+func _use_station(st: Station) -> void:
+	if st.kind == "craft":
+		_open_panel(func():
+			var rows := []
+			for r in state.recipes:
+				var needs: Dictionary = r.get("needs", {})
+				var parts := PackedStringArray()
+				for k in needs:
+					if k == "any":
+						parts.append("아무 꽃 %d" % int(needs[k]))
+					else:
+						var d := state.get_def(StringName(k))
+						parts.append("%s %d" % [d.display_name.split(" (")[0] if d else k, int(needs[k])])
+				var rr: Dictionary = r
+				rows.append({"text": "%s  (%d 코인)" % [r.get("name", ""), int(r.get("price", 0))],
+					"sub": "%s — %s" % [", ".join(parts), r.get("desc", "")],
+					"button": "만들기", "enabled": state.can_craft(r),
+					"do": func():
+						if state.craft(rr):
+							Sfx.play("bloom")
+							hud.toast("%s 을(를) 만들었어요" % rr.get("name", ""))
+							clock.advance_minutes(20)
+							quests.report("crafted", {"item": String(rr.get("id", ""))})})
+			return {"title": "조리대", "sub": "가진 꽃 %d송이" % state.total_flowers(), "rows": rows})
+	else:
+		_open_panel(func():
+			var rows := []
+			var total := 0
+			for pid in state.products:
+				var r := state.recipe(pid)
+				var n := int(state.products[pid])
+				total += n * int(r.get("price", 10))
+				rows.append({"text": "%s ×%d" % [r.get("name", pid), n], "sub": "개당 %d 코인" % int(r.get("price", 10))})
+			if total > 0:
+				rows.append({"text": "모두 진열하기", "sub": "마을 사람들이 사 가요 — %d 코인" % total, "button": "팔기", "enabled": true,
+					"do": func():
+						var earned := state.sell_all_products()
+						Sfx.play("harvest")
+						Fx.float_text(self, player.global_position + Vector3(0, 1.4, 0), "+%d 코인" % earned, Color(1, 0.9, 0.5))
+						hud.toast("손님들이 사 갔어요 — +%d 코인" % earned)
+						quests.report("sold", {})})
+			return {"title": "판매대", "sub": "가진 돈 %d 코인" % state.coins, "rows": rows, "empty": "팔 물건이 없어요 — 조리대에서 만들어요"})
+
+
+func _use_door(door: Door) -> void:
+	match door.door_id:
+		"home":
+			Sfx.play("click")
+			hud.sleep_transition(func():
+				indoors = true
+				player.global_position = interior.spawn_point()
+				player.velocity = Vector3.ZERO
+				camera_rig.global_position = player.global_position
+				quests.report("entered_home", {}))
+		"home_exit":
+			Sfx.play("click")
+			var outside := level.get_node_or_null("Doors/Door_home") as Node3D
+			hud.sleep_transition(func():
+				indoors = false
+				if outside:
+					var fwd := outside.global_transform.basis.z
+					player.global_position = outside.global_position + fwd * 0.9 + Vector3(0, 0.1, 0)
+				player.velocity = Vector3.ZERO
+				camera_rig.global_position = player.global_position)
+		_:
+			hud.toast("문이 잠겨 있어요")
 
 
 func _count_all(d: Dictionary) -> int:
@@ -442,9 +649,6 @@ func save_game() -> bool:
 	var plots := {}
 	for p in get_tree().get_nodes_in_group("flower_plot"):
 		plots[String(p.name)] = p.call("to_dict")
-	var sources := {}
-	for s2 in get_tree().get_nodes_in_group("soil_source"):
-		sources[String(s2.name)] = s2.call("to_dict")
 	var data := {
 		"version": SAVE_VERSION,
 		"saved_at": Time.get_datetime_string_from_system(),
@@ -453,9 +657,10 @@ func save_game() -> bool:
 		"quests": quests.to_dict(),
 		"player": [player.global_position.x, player.global_position.y, player.global_position.z],
 		"plots": plots,
-		"soil_sources": sources,
 		"taken_seeds": _taken_seeds,
 		"verdance": verdance.to_dict(),
+		"ground": ground_tools.to_dict(),
+		"indoors": indoors,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f == null:
@@ -480,15 +685,13 @@ func load_game() -> bool:
 		var spot := level.get_node_or_null("SeedSpots/" + String(nm))
 		if spot:
 			spot.free()
+	ground_tools.from_dict(data.get("ground", {}))
 	var plots: Dictionary = data.get("plots", {})
 	for p in get_tree().get_nodes_in_group("flower_plot"):
 		if plots.has(String(p.name)):
 			p.call("from_dict", plots[String(p.name)])
-	var sources: Dictionary = data.get("soil_sources", {})
-	for s2 in get_tree().get_nodes_in_group("soil_source"):
-		if sources.has(String(s2.name)):
-			s2.call("from_dict", sources[String(s2.name)])
 	verdance.from_dict(data.get("verdance", {}))
+	indoors = bool(data.get("indoors", false))
 	var pp: Array = data.get("player", [])
 	if pp.size() == 3:
 		player.global_position = Vector3(pp[0], pp[1], pp[2])
@@ -621,10 +824,10 @@ func _setup_environment() -> void:
 func _build_ocean() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(400, 400)
-	# 바다·호수: 하나로 이어진 출렁이는 수면 (Level.WATER_SHADER)
-	var mat := Level.make_water_material()
-	plane.subdivide_width = 160
-	plane.subdivide_depth = 160
+	# 맵 밖 바다: 셰이더 없이 물 블록과 비슷한 단색 (맵 안 물은 에셋 물 블록)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.56, 0.8, 0.84)
+	mat.roughness = 0.35
 	var mi := MeshInstance3D.new()
 	mi.name = "Ocean"
 	mi.mesh = plane

@@ -114,9 +114,15 @@ func _draw() -> void:
 	for n in get_tree().get_nodes_in_group("interactable"):
 		if n is WaterSource:
 			draw_arc(_world_px(n.global_position, g, to_px), cs * 0.4, 0, TAU, 20, Color(0.2, 0.45, 0.75), 2.0)
-		elif n is RestSpot:
+		elif n is Npc:
+			var c3 := _world_px(n.global_position, g, to_px)
+			draw_circle(c3, cs * 0.42, Color(1, 1, 1))
+			draw_circle(c3, cs * 0.32, (n as Npc).body_color)
+		elif n is Door and (n as Door).door_id == "home":
+			# 내 집 (지붕 모양)
 			var c2 := _world_px(n.global_position, g, to_px)
-			draw_colored_polygon(PackedVector2Array([c2 + Vector2(0, -cs * 0.5), c2 + Vector2(cs * 0.5, cs * 0.35), c2 + Vector2(-cs * 0.5, cs * 0.35)]), Color(0.55, 0.42, 0.3))
+			draw_colored_polygon(PackedVector2Array([c2 + Vector2(0, -cs * 0.8), c2 + Vector2(cs * 0.75, cs * 0.1), c2 + Vector2(-cs * 0.75, cs * 0.1)]), Color(0.8, 0.45, 0.3))
+			draw_rect(Rect2(c2 + Vector2(-cs * 0.5, cs * 0.1), Vector2(cs, cs * 0.6)), Color(0.95, 0.9, 0.8))
 	# 나
 	if _player:
 		var pc := _world_px(_player.global_position, g, to_px)

@@ -15,3 +15,7 @@ extends Resource
 @export var tint := Color(0.6, 0.5, 0.4)
 ## 수분이 마르는 속도 배율 (1 = 보통, 작을수록 촉촉하게 오래감)
 @export var drain_multiplier := 1.0
+## 초록 땅(식물을 키울 수 있는 땅)인가요? — 괭이로 갈아 밭으로 만들 수 있어요 (기획 2026-12-06)
+@export var plantable := false
+## 이 이름으로 시작하는 블록도 이 흙으로 봐요 (예: Block_Grass_Green → 줄무늬·물결 둘 다)
+@export var match_prefix := ""

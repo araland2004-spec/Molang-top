@@ -222,43 +222,40 @@ func _build_quests() -> void:
 	scroll.add_child(col)
 	if quests == null:
 		return
-	var q := quests.current()
-	if q.is_empty():
+	var act := quests.active()
+	if act.is_empty():
 		col.add_child(_label("지금은 할 일이 없어요", 18))
 		col.add_child(_label("다음 이야기는 준비 중이에요.", 14, INK_SOFT))
-	else:
+	var touch := DisplayServer.is_touchscreen_available()
+	for q in act:
 		var kind := "튜토리얼" if q.get("kind", "") == "tutorial" else "이야기"
 		col.add_child(_label(kind, 13, GREEN_INK))
 		col.add_child(_label(String(q.get("title", "")), 22))
-		var steps: Array = q.get("steps", [])
-		var touch := DisplayServer.is_touchscreen_available()
-		for i in steps.size():
-			var st: Dictionary = steps[i]
+		var hint_shown := false
+		for st in q.get("steps", []):
+			var ok := quests.step_done(st)
 			var row := HBoxContainer.new()
 			row.add_theme_constant_override("separation", 10)
 			var mark := ColorRect.new()
 			mark.custom_minimum_size = Vector2(16, 16)
 			mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			if i < quests.step:
-				mark.color = GREEN_INK
-			elif i == quests.step:
-				mark.color = Color(0.95, 0.7, 0.3)
-			else:
-				mark.color = Color(0.85, 0.82, 0.75)
+			mark.color = GREEN_INK if ok else Color(0.95, 0.7, 0.3)
 			row.add_child(mark)
 			var v := VBoxContainer.new()
 			v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(v)
 			var text := String(st.get("text", ""))
-			if i == quests.step and int(st.get("count", 1)) > 1:
-				text += "  (%d/%d)" % [quests.progress, int(st.get("count", 1))]
-			v.add_child(_label(text, 16, INK if i >= quests.step else INK_SOFT))
-			if i == quests.step:
+			if not ok and int(st.get("count", 1)) > 1:
+				text += "  (%d/%d)" % [quests.step_progress(st), int(st.get("count", 1))]
+			v.add_child(_label(text, 16, INK_SOFT if ok else INK))
+			if not ok and not hint_shown:
+				hint_shown = true
 				var hint := String(st.get("hint_touch", st.get("hint", ""))) if touch else String(st.get("hint", ""))
 				var hl := _label(hint, 13, INK_SOFT)
 				hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				v.add_child(hl)
 			col.add_child(row)
+		col.add_child(_label(" ", 6))
 	if not quests.completed.is_empty():
 		col.add_child(_label(" ", 6))
 		col.add_child(_label("마친 일", 15, INK_SOFT))
@@ -274,7 +271,8 @@ func _bag_items() -> Array:
 	if _bag_filter in ["all", "seed", "soil"]:
 		for key in _state.owned_keys():
 			var is_soil := String(key).begins_with(GameState.SOIL_PREFIX)
-			if _bag_filter == "all" or (_bag_filter == "soil") == is_soil:
+			var is_tool := String(key).begins_with(GameState.TOOL_PREFIX)
+			if _bag_filter == "all" or (not is_tool and (_bag_filter == "soil") == is_soil):
 				out.append(key)
 	if _bag_filter in ["all", "flower"]:
 		var ids: Array = _state.flowers.keys()
@@ -421,6 +419,14 @@ func _elem_name(el: StringName) -> String:
 
 
 func _info(key: StringName) -> Dictionary:
+	if String(key).begins_with(GameState.TOOL_PREFIX):
+		var tid := String(key).trim_prefix(GameState.TOOL_PREFIX)
+		var tn: String = GameState.TOOL_NAMES.get(tid, tid)
+		var use: String = {"shovel": "초록 흙을 퍼서 가방에 담아요. 퍼 담은 흙은 원하는 곳에 깔 수 있어요.",
+			"hoe": "초록 땅을 갈아 밭으로 만들어요. 밭에 종자를 심어요.",
+			"pickaxe": "광석을 캐요 (다른 지역에서)."}.get(tid, "")
+		return {"kind": "tool", "kind_text": "도구", "name": tn, "short": tn, "count": 1,
+			"tint": Color(0.62, 0.55, 0.48), "lines": [use]}
 	var k := String(key)
 	if k.begins_with("flower:"):
 		var id := StringName(k.trim_prefix("flower:"))

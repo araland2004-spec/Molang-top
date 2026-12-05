@@ -30,6 +30,7 @@ var values := {}       # Vector2i -> float
 var _original := {}    # Vector2i -> 원래 아이템 id
 var _blocked := {}     # 화단·흙 더미 등이 올라간 칸 (블록은 안 바꿔요)
 var decor: GridMap
+var skip_cells := {}   # 삽·흙으로 바꾼 칸 (GroundTools.edits) — 덮어쓰지 않아요
 var _sprouted := {}    # Vector2i -> true (우리가 심은 풀)
 
 
@@ -122,7 +123,7 @@ func _is_land(c: Vector2i) -> bool:
 
 
 func _apply_cell(c: Vector2i, lv: int, animate: bool, delay := 0.0) -> void:
-	if _blocked.has(c):
+	if _blocked.has(c) or skip_cells.has(c) or _has_plot(c):
 		return
 	var cell := _top(c)
 	if not _original.has(c):
@@ -181,6 +182,13 @@ func _sprout(c: Vector2i, lv: int) -> void:
 		return
 	decor.set_cell_item(dcell, id, [0, 10, 16, 22][(h / 7) % 4])
 	_sprouted[c] = true
+
+
+func _has_plot(c: Vector2i) -> bool:
+	for p in get_tree().get_nodes_in_group("flower_plot"):
+		if cell_of((p as Node3D).global_position) == c:
+			return true
+	return false
 
 
 func to_dict() -> Dictionary:

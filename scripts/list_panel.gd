@@ -1,0 +1,153 @@
+class_name ListPanel
+extends CanvasLayer
+## 간단한 목록 창 (상점에서 사기 · 조리대에서 만들기 · 판매대에서 팔기 공용).
+## open(title, sub, rows) — rows: [{"text", "sub", "button", "enabled", "do": Callable}]
+## 버튼을 누르면 do 를 부르고, refresh 가 있으면 목록을 다시 그려요.
+
+signal closed
+
+const PAPER := Color(0.97, 0.94, 0.86)
+const INK := Color(0.25, 0.22, 0.18)
+const INK_SOFT := Color(0.5, 0.46, 0.4)
+const GREEN := Color(0.42, 0.62, 0.4)
+
+var _root: Control
+var _box: VBoxContainer
+var _title: Label
+var _sub: Label
+var _rows: VBoxContainer
+var _builder: Callable
+
+
+func _ready() -> void:
+	layer = 9
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_root = Control.new()
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_root)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.35)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.pressed:
+			close())
+	_root.add_child(dim)
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = PAPER
+	sb.set_corner_radius_all(18)
+	sb.content_margin_left = 22
+	sb.content_margin_right = 22
+	sb.content_margin_top = 18
+	sb.content_margin_bottom = 18
+	panel.add_theme_stylebox_override("panel", sb)
+	_root.add_child(panel)
+	_box = VBoxContainer.new()
+	_box.add_theme_constant_override("separation", 10)
+	_box.custom_minimum_size = Vector2(380, 0)
+	panel.add_child(_box)
+	_title = _label("", 22, INK)
+	_box.add_child(_title)
+	_sub = _label("", 14, INK_SOFT)
+	_box.add_child(_sub)
+	_rows = VBoxContainer.new()
+	_rows.add_theme_constant_override("separation", 8)
+	_box.add_child(_rows)
+	var close_btn := _button("닫기 (Esc)", true)
+	close_btn.pressed.connect(close)
+	_box.add_child(close_btn)
+	_root.visible = false
+
+
+func is_open() -> bool:
+	return _root.visible
+
+
+## builder: () -> {"title", "sub", "rows"} — 버튼을 누를 때마다 다시 불러서 그려요
+func open(builder: Callable) -> void:
+	_builder = builder
+	_root.visible = true
+	_redraw()
+
+
+func close() -> void:
+	if not _root.visible:
+		return
+	_root.visible = false
+	closed.emit()
+
+
+func _redraw() -> void:
+	var data: Dictionary = _builder.call()
+	_title.text = String(data.get("title", ""))
+	_sub.text = String(data.get("sub", ""))
+	_sub.visible = _sub.text != ""
+	for c in _rows.get_children():
+		c.queue_free()
+	var rows: Array = data.get("rows", [])
+	if rows.is_empty():
+		_rows.add_child(_label(String(data.get("empty", "아무것도 없어요")), 15, INK_SOFT))
+	for r in rows:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 12)
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.add_child(_label(String(r.get("text", "")), 17, INK))
+		if String(r.get("sub", "")) != "":
+			var sl := _label(String(r["sub"]), 13, INK_SOFT)
+			sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			v.add_child(sl)
+		h.add_child(v)
+		if r.has("button"):
+			var b := _button(String(r["button"]), false)
+			b.custom_minimum_size = Vector2(110, 42)
+			b.disabled = not bool(r.get("enabled", true))
+			var cb: Callable = r.get("do", Callable())
+			b.pressed.connect(func():
+				Sfx.play("click")
+				if cb.is_valid():
+					cb.call()
+				_redraw())
+			h.add_child(b)
+		_rows.add_child(h)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _root.visible:
+		return
+	if event.is_action_pressed("pause_menu") or event.is_action_pressed("notebook") or event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		close()
+
+
+func _label(t: String, size: int, c: Color) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", c)
+	return l
+
+
+func _button(t: String, primary: bool) -> Button:
+	var b := Button.new()
+	b.text = t
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 44)
+	b.add_theme_font_size_override("font_size", 16)
+	var base := GREEN if primary else Color(0.88, 0.82, 0.7)
+	for s in ["normal", "hover", "pressed", "disabled"]:
+		var st := StyleBoxFlat.new()
+		st.set_corner_radius_all(12)
+		st.content_margin_left = 12
+		st.content_margin_right = 12
+		st.bg_color = base.lightened(0.1) if s == "hover" else (base.darkened(0.1) if s == "pressed" else (Color(0.85, 0.83, 0.8) if s == "disabled" else base))
+		b.add_theme_stylebox_override(s, st)
+	var fc := Color(1, 1, 1) if primary else INK
+	b.add_theme_color_override("font_color", fc)
+	b.add_theme_color_override("font_hover_color", fc)
+	b.add_theme_color_override("font_pressed_color", fc)
+	b.add_theme_color_override("font_disabled_color", INK_SOFT)
+	return b

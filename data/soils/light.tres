@@ -11,3 +11,5 @@ element = &"light"
 ground_item = "Block_Grass_Lime_Layered_01"
 tint = Color(0.910, 0.812, 0.416, 1)
 drain_multiplier = 1.1
+plantable = true
+match_prefix = "Block_Grass_Lime"

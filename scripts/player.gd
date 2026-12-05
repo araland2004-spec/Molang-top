@@ -33,6 +33,7 @@ var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 
 
 
 func _ready() -> void:
+	add_to_group("player")
 	var shape := CapsuleShape3D.new()
 	shape.radius = 0.3
 	shape.height = 1.3

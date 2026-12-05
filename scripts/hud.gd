@@ -36,6 +36,8 @@ var _marker_pos := Vector3.ZERO
 var _marker_on := false
 var _fade: ColorRect
 var _quest_panel: PanelContainer
+var _coin_panel: PanelContainer
+var _coins: Label
 var _quest_title: Label
 var _quest_step: Label
 var _quest_hint: Label
@@ -76,7 +78,15 @@ func setup(state: GameState, clock: GameClock, player: Player, rig: CameraRig) -
 	_water.add_theme_color_override("font_color", Color(0.92, 0.97, 1.0))
 	_water_panel.add_child(_water)
 	var water_row := HBoxContainer.new()
+	water_row.add_theme_constant_override("separation", 6)
 	water_row.add_child(_water_panel)
+	_coin_panel = PanelContainer.new()
+	_coin_panel.add_theme_stylebox_override("panel", _box(Color(0.42, 0.33, 0.12, 0.78), 10))
+	_coins = Label.new()
+	_coins.add_theme_font_size_override("font_size", 14)
+	_coins.add_theme_color_override("font_color", Color(1.0, 0.94, 0.7))
+	_coin_panel.add_child(_coins)
+	water_row.add_child(_coin_panel)
 	top.add_child(water_row)
 
 	# 오른쪽 위: 수첩
@@ -255,6 +265,7 @@ func _refresh_clock() -> void:
 func refresh_inventory() -> void:
 	_water.text = "물뿌리개 %d/%d" % [_state.water, _state.rules.watering_can_capacity]
 	_water_panel.add_theme_stylebox_override("panel", _box(Color(0.12, 0.3, 0.38, 0.75) if _state.water > 0 else Color(0.45, 0.2, 0.15, 0.8), 10))
+	_coins.text = "%d 코인" % _state.coins
 	for c in _hotbar.get_children():
 		c.queue_free()
 	var keys := _state.owned_keys()
@@ -270,7 +281,7 @@ func refresh_inventory() -> void:
 			var key: StringName = keys[i]
 			var info := item_info(key)
 			var sel := key == _state.selected
-			slot.text = "%s\n×%d" % [info["short"], _state.count_of(key)]
+			slot.text = String(info["short"]) if info.get("tool", false) else "%s\n×%d" % [info["short"], _state.count_of(key)]
 			var tint: Color = info["tint"]
 			var fc := Color(0.16, 0.18, 0.18) if tint.get_luminance() > 0.45 else Color(1, 1, 1)
 			slot.add_theme_stylebox_override("normal", _slot(tint, sel, info["soil"]))
@@ -307,6 +318,9 @@ func refresh_inventory() -> void:
 ## 아이템 표시 정보 (핫바·수첩 공용)
 func item_info(key: StringName) -> Dictionary:
 	var k := String(key)
+	if k.begins_with(GameState.TOOL_PREFIX):
+		var tn: String = GameState.TOOL_NAMES.get(k.trim_prefix(GameState.TOOL_PREFIX), k)
+		return {"name": tn, "short": tn, "tint": Color(0.62, 0.55, 0.48), "soil": true, "tool": true}
 	if k.begins_with(GameState.SOIL_PREFIX):
 		var sd := _state.get_soil(StringName(k.trim_prefix(GameState.SOIL_PREFIX)))
 		var nm := sd.display_name.split(" (")[0] if sd else k
@@ -353,8 +367,19 @@ func refresh_quest(q: QuestManager) -> void:
 	if cur.is_empty():
 		_quest_panel.visible = false
 		return
-	var st := q.current_step()
-	var key := "%s/%d" % [q.current_id, q.step]
+	# 단계는 순서 없이 끝나요 → 체크리스트로 보여 줘요
+	var steps: Array = cur.get("steps", [])
+	var done := 0
+	var lines := PackedStringArray()
+	for st in steps:
+		var ok := q.step_done(st)
+		if ok:
+			done += 1
+		var t := String(st.get("text", ""))
+		if int(st.get("count", 1)) > 1 and not ok:
+			t += " %d/%d" % [q.step_progress(st), int(st.get("count", 1))]
+		lines.append(("[v] " if ok else "[  ] ") + t)
+	var key := "%s/%d/%d" % [cur.get("id", ""), done, q.completed.size()]
 	if _last_quest_key != "" and key != _last_quest_key:
 		# 단계를 마쳤어요: 살짝 반짝
 		Sfx.play("step_done")
@@ -363,12 +388,11 @@ func refresh_quest(q: QuestManager) -> void:
 		tw.tween_property(_quest_panel, "modulate", Color(1, 1, 1), 0.8)
 	_last_quest_key = key
 	_quest_panel.visible = true
-	_quest_title.text = "%s · %s" % ["튜토리얼" if cur.get("kind", "") == "tutorial" else "이야기", cur.get("title", "")]
-	var text := String(st.get("text", ""))
-	if int(st.get("count", 1)) > 1:
-		text += "  %d/%d" % [q.progress, int(st.get("count", 1))]
-	_quest_step.text = text
-	var hint := String(st.get("hint_touch", st.get("hint", ""))) if _touch else String(st.get("hint", ""))
+	var more := q.active().size() - 1
+	_quest_title.text = "%s · %s%s" % ["튜토리얼" if cur.get("kind", "") == "tutorial" else "이야기", cur.get("title", ""), ("  (+%d)" % more) if more > 0 else ""]
+	_quest_step.text = "\n".join(lines)
+	var st2 := q.current_step()
+	var hint := String(st2.get("hint_touch", st2.get("hint", ""))) if _touch else String(st2.get("hint", ""))
 	_quest_hint.text = hint
 	_quest_hint.visible = hint != ""
 

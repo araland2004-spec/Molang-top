@@ -11,3 +11,5 @@ element = &"water"
 ground_item = "Block_Grass_Teal_Layered_01"
 tint = Color(0.373, 0.682, 0.620, 1)
 drain_multiplier = 0.5
+plantable = true
+match_prefix = "Block_Grass_Teal"

@@ -1,7 +1,10 @@
 class_name QuestManager
 extends Node
-## 퀘스트·튜토리얼 진행. 데이터는 data/quests/quests.json (글은 [제안] 임시 문장).
-## 게임 곳곳에서 report(event, data) 로 일이 일어났다고 알려주면, 지금 단계 조건과 맞으면 진행돼요.
+## 퀘스트 v2 — "해결하는 대로 완료" (2026-12-06 사용자 결정)
+## - 게임 곳곳에서 report(event, data) 로 일이 일어났다고 알려주면 **처음부터 쌓인 기록**(stats)에 더해요.
+## - 단계는 순서가 없어요. 기록이 조건을 넘으면 그 단계는 바로 끝 (퀘스트가 열리기 전에 한 일도 인정).
+## - 단계가 모두 끝나면 퀘스트 완료 → requires 로 이어진 다음 퀘스트들이 열려요. 여러 개가 동시에 열릴 수 있어요.
+## 데이터: data/quests/quests.json
 
 signal changed
 signal quest_completed(quest: Dictionary)
@@ -10,10 +13,8 @@ const PATH := "res://data/quests/quests.json"
 
 var intro: Array = []
 var quests := {}          # id -> Dictionary
-var order: Array = []     # 순서대로 id
-var current_id := ""
-var step := 0
-var progress := 0
+var order: Array = []     # 데이터 순서
+var stats := {}           # "event" / "event:값" -> 횟수 (게임 시작부터 누적)
 var completed: Array = []
 
 
@@ -34,61 +35,109 @@ func _ready() -> void:
 
 func start_new() -> void:
 	completed = []
-	current_id = order[0] if not order.is_empty() else ""
-	step = 0
-	progress = 0
+	stats = {}
 	changed.emit()
 
 
-func current() -> Dictionary:
-	return quests.get(current_id, {})
-
-
-func current_step() -> Dictionary:
-	var q := current()
-	var steps: Array = q.get("steps", [])
-	return steps[step] if step < steps.size() else {}
-
-
-func step_count() -> int:
-	return (current().get("steps", []) as Array).size()
-
-
+## 일이 일어났어요. data 의 글자 값마다 "event:값" 기록도 함께 올라가요.
+## 예) report("planted", {"seed": "special_a"}) → planted, planted:special_a
 func report(event: String, data := {}) -> void:
-	var st := current_step()
-	if st.is_empty() or st.get("event", "") != event:
-		return
-	if st.has("seed") and String(data.get("seed", "")) != String(st["seed"]):
-		return
-	if st.has("soil_match") and bool(st["soil_match"]) and not bool(data.get("soil_match", false)):
-		return
-	progress += 1
-	if progress >= int(st.get("count", 1)):
-		progress = 0
-		step += 1
-		if step >= step_count():
-			_complete()
-			return
+	_add(event)
+	for k in data:
+		var v = data[k]
+		if typeof(v) == TYPE_STRING or typeof(v) == TYPE_STRING_NAME:
+			if String(v) != "":
+				_add("%s:%s" % [event, v])
+		elif typeof(v) == TYPE_BOOL and v:
+			_add("%s:%s" % [event, k])
+	_check()
 	changed.emit()
 
 
-func _complete() -> void:
-	var q := current()
-	completed.append(current_id)
-	current_id = String(q.get("next", ""))
-	step = 0
-	progress = 0
-	changed.emit()
-	quest_completed.emit(q)
+func _add(key: String) -> void:
+	stats[key] = int(stats.get(key, 0)) + 1
+
+
+func count(key: String) -> int:
+	return int(stats.get(key, 0))
+
+
+# ---- 상태 ----
+
+func is_unlocked(id: String) -> bool:
+	var q: Dictionary = quests.get(id, {})
+	for r in q.get("requires", []):
+		if not completed.has(r):
+			return false
+	return true
+
+
+func active() -> Array:
+	var out := []
+	for id in order:
+		if not completed.has(id) and is_unlocked(id):
+			out.append(quests[id])
+	return out
+
+
+## 지금 화면에 보여 줄 퀘스트 (열린 것 중 맨 앞)
+func current() -> Dictionary:
+	var a := active()
+	return a[0] if not a.is_empty() else {}
+
+
+func step_key(st: Dictionary) -> String:
+	var ev := String(st.get("event", ""))
+	return "%s:%s" % [ev, st["key"]] if st.has("key") else ev
+
+
+func step_progress(st: Dictionary) -> int:
+	return mini(count(step_key(st)), int(st.get("count", 1)))
+
+
+func step_done(st: Dictionary) -> bool:
+	return count(step_key(st)) >= int(st.get("count", 1))
+
+
+## 열린 퀘스트에서 아직 안 끝난 첫 단계 (힌트용)
+func current_step() -> Dictionary:
+	for st in current().get("steps", []):
+		if not step_done(st):
+			return st
+	return {}
+
+
+func _check() -> void:
+	var again := true
+	while again:
+		again = false
+		for id in order:
+			if completed.has(id) or not is_unlocked(id):
+				continue
+			var q: Dictionary = quests[id]
+			var all := true
+			for st in q.get("steps", []):
+				if not step_done(st):
+					all = false
+					break
+			if all:
+				completed.append(id)
+				quest_completed.emit(q)
+				again = true
 
 
 func to_dict() -> Dictionary:
-	return {"current": current_id, "step": step, "progress": progress, "completed": completed.duplicate()}
+	return {"version": 2, "stats": stats.duplicate(), "completed": completed.duplicate()}
 
 
 func from_dict(d: Dictionary) -> void:
-	current_id = String(d.get("current", ""))
-	step = int(d.get("step", 0))
-	progress = int(d.get("progress", 0))
-	completed = d.get("completed", [])
+	stats = {}
+	var s: Dictionary = d.get("stats", {})
+	for k in s:
+		stats[String(k)] = int(s[k])
+	completed = []
+	for id in d.get("completed", []):
+		if quests.has(id):
+			completed.append(id)
+	_check()
 	changed.emit()

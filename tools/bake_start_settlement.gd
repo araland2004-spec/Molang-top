@@ -18,9 +18,9 @@ const OUT := "res://levels/start_settlement.tscn"
 const PALETTE := preload("res://assets/meshlib/nature_meshlib.tres")
 const PLOT := preload("res://scenes/flower_plot.tscn")
 const SPOT := preload("res://scenes/seed_spot.tscn")
-const SOIL_SRC := preload("res://scenes/soil_source.tscn")
 const WATER_SRC := preload("res://scenes/water_source.tscn")
-const REST := preload("res://scenes/rest_spot.tscn")
+const NPC_SCRIPT := preload("res://scripts/npc.gd")
+const DOOR_SCRIPT := preload("res://scripts/door.gd")
 const LEVEL_SCRIPT := preload("res://scripts/level.gd")
 
 const W := 66
@@ -30,12 +30,27 @@ const SEED := 5052
 const TOWN := Vector2i(33, 31)
 const RUINS := Vector2i(30, 13)
 const POND := Vector2i(21, 33)
-## 화단 자리 (마을 가운데 기준)
-const PLOT_OFFSETS := [
-	Vector2i(-1, -2), Vector2i(0, -2), Vector2i(2, -2), Vector2i(3, -2),
-	Vector2i(-1, -1), Vector2i(0, -1), Vector2i(2, -1), Vector2i(3, -1),
-	Vector2i(-1, 1), Vector2i(0, 1), Vector2i(0, 2), Vector2i(1, 2),
+## 마을 (기획 2026-12-06): 광장 둘레에 어르신 집·상점·이웃 집, 주인공 집은 동쪽 외곽
+## 집: [이름, 가운데 칸, 크기(가로, 세로), 문 방향, 벽 블록, 지붕 블록]
+const HOUSES := [
+	["elder", Vector2i(33, 23), Vector2i(5, 3), "S", "Block_Stone_Light_01", "Block_Dirt_Layered_02"],
+	["store", Vector2i(24, 31), Vector2i(3, 4), "E", "Block_Sand_Solid_01", "Block_Dirt_Solid_01"],
+	["neighbor", Vector2i(33, 39), Vector2i(4, 3), "N", "Block_Sand_Solid_01", "Block_Dirt_Layered_02"],
+	["home", Vector2i(47, 31), Vector2i(4, 4), "W", "Block_Sand_Solid_01", "Block_Dirt_Layered_01"],
 ]
+## 마을 사람 [id, 이름, 칸, 몸 색, 모자 색]
+const NPCS := [
+	["elder", "어르신", Vector2i(33, 27), Color(0.55, 0.5, 0.62), Color(0.85, 0.82, 0.74)],
+	["shop", "상점 주인", Vector2i(27, 31), Color(0.75, 0.52, 0.38), Color(0.95, 0.85, 0.5)],
+	["neighbor", "이웃", Vector2i(36, 36), Color(0.45, 0.62, 0.66), Color(0.9, 0.6, 0.55)],
+]
+## 주인공 집 둘레의 초록 땅 (키울 수 있는 땅)
+const HOME_GREEN := [
+	Vector2i(43, 34), Vector2i(44, 34), Vector2i(43, 35), Vector2i(44, 35),
+	Vector2i(47, 35), Vector2i(48, 35), Vector2i(49, 35), Vector2i(48, 36),
+	Vector2i(44, 28), Vector2i(44, 27),
+]
+const TOWN_FLAT := 17.0   # 마을은 평평하게
 
 const DIRT_TOP := ["Block_Dirt_Gravel_01", "Block_Dirt_Gravel_02", "Block_Dirt_Gravel_01", "Block_Dirt_Gravel_02", "Block_Dirt_Solid_01"]
 const DIRT_SIDE := ["Block_Dirt_Layered_01", "Block_Dirt_Layered_02"]
@@ -88,7 +103,7 @@ func _shape_island() -> void:
 			var d := Vector2((x - c.x) / (W * 0.44), (z - c.y) / (H * 0.45)).length()
 			d += n.get_noise_2d(x, z) * 0.28
 			var k := Vector2i(x, z)
-			if d < 1.0 or p.distance_to(Vector2(TOWN)) < 10.0 or p.distance_to(Vector2(RUINS)) < 7.0:
+			if d < 1.0 or p.distance_to(Vector2(TOWN) + Vector2(4, 0)) < TOWN_FLAT + 2.0 or p.distance_to(Vector2(RUINS)) < 7.0:
 				land[k] = true
 	# 연못
 	for z in H:
@@ -125,8 +140,8 @@ func _heights() -> void:
 			h = 1
 		if v > 0.38 and coast[k] > 5:
 			h = 2
-		var dt := Vector2(k).distance_to(Vector2(TOWN))
-		if dt < 8.5:
+		var dt := Vector2(k).distance_to(Vector2(TOWN) + Vector2(4, 0))
+		if dt < TOWN_FLAT:
 			h = 0
 		var dr := Vector2(k - RUINS)
 		if absi(dr.x) <= 4 and absi(dr.y) <= 3:
@@ -171,6 +186,20 @@ func _materials() -> void:
 		if Vector2(k).distance_to(Vector2(TOWN) + Vector2(0.8, -0.2)) < 5.2:
 			kind[k] = "plaza"
 			reserved[k] = true
+	for hs in HOUSES:
+		for k in _house_cells(hs):
+			reserved[k] = true
+			kind[k] = "plaza"
+		reserved[_door_front(hs)] = true
+	for k in HOME_GREEN:
+		kind[k] = "green"
+		reserved[k] = true
+	# 광장 → 집 길
+	for x in range(TOWN.x + 5, 45):
+		var kk := Vector2i(x, TOWN.y)
+		if land.has(kk) and not reserved.has(kk):
+			kind[kk] = "path"
+			reserved[kk] = true
 	var a := Vector2(TOWN)
 	var b := Vector2(RUINS) + Vector2(0, 3)
 	for s in 60:
@@ -292,7 +321,7 @@ func _build_scene() -> Node3D:
 	root.add_child(ground)
 	root.add_child(decor)
 	var holders := {}
-	for nm in ["Plots", "SeedSpots", "SoilSources", "WaterSources", "Rocks"]:
+	for nm in ["Plots", "SeedSpots", "WaterSources", "Rocks", "Npcs", "Doors"]:
 		var h := Node3D.new()
 		h.name = nm
 		root.add_child(h)
@@ -322,33 +351,31 @@ func _build_scene() -> Node3D:
 		var g := _g(k)
 		_put(decor, Vector3i(g.x, hgt[k], g.y), BRICK[rng.randi() % 3], true)
 
-	# 화단
-	for off in PLOT_OFFSETS:
-		var k: Vector2i = TOWN + off
-		var plot := PLOT.instantiate()
-		var g := _g(k)
-		plot.name = "Plot_%d_%d" % [g.x, g.y]
-		plot.position = _pos(k)
-		holders["Plots"].add_child(plot)
-		reserved[k] = true
-	spawn.position = _pos(TOWN) + Vector3(0, 0.2, 0)
+	# 집 (Decor 블록 — 막혀요) · 문 · 마을 사람
+	for hs in HOUSES:
+		_build_house(decor, hs, root)
+	for info in NPCS:
+		var npc := Node3D.new()
+		npc.set_script(NPC_SCRIPT)
+		npc.name = "Npc_%s" % info[0]
+		npc.set("npc_id", info[0])
+		npc.set("display_name", info[1])
+		npc.set("body_color", info[3])
+		npc.set("hat_color", info[4])
+		npc.position = _pos(info[2])
+		holders["Npcs"].add_child(npc)
+		reserved[info[2]] = true
+	var hf := _door_front(HOUSES[3])
+	spawn.position = _pos(hf + Vector2i(-1, 0)) + Vector3(0, 0.2, 0)   # 집 문 앞에서 시작
 
 	# 종자 (이름은 퀘스트·저장과 맞춰요)
-	_spot(holders["SeedSpots"], "Seed_start_basic_c", "basic_c", 2, _free_near(TOWN + Vector2i(6, -2)))
+	_spot(holders["SeedSpots"], "Seed_start_basic_c", "basic_c", 2, _free_near(Vector2i(41, 37)))
 	_spot(holders["SeedSpots"], "Seed_1_special_a", "special_a", 1, RUINS)
 	var nook: Vector2i = stairless_region[stairless_region.size() / 2] if not stairless_region.is_empty() else _free_near(Vector2i(55, 10))
 	_spot(holders["SeedSpots"], "Seed_0_special_a", "special_a", 1, nook)
 	_spot(holders["SeedSpots"], "Seed_2_basic_a", "basic_a", 3, _free_near(Vector2i(14, 24)))
 	_spot(holders["SeedSpots"], "Seed_3_basic_b", "basic_b", 2, _free_near(Vector2i(50, 30), 1))
 
-	# 흙 더미
-	for info in [["earth", Vector2i(22, 14), -1], ["water", POND + Vector2i(3, -2), 0], ["light", Vector2i(44, 18), 1], ["fire", Vector2i(46, 38), -1]]:
-		var src := SOIL_SRC.instantiate()
-		src.name = "Soil_%s" % info[0]
-		src.set("soil_id", StringName(info[0]))
-		var k := _free_near(info[1], info[2])
-		src.position = _pos(k)
-		holders["SoilSources"].add_child(src)
 	# 물 뜨는 곳: 연못가 · 남쪽 바닷가
 	var w0 := _free_shore(POND + Vector2i(3, 0))
 	var w1 := _free_shore(Vector2i(33, 48))
@@ -357,13 +384,10 @@ func _build_scene() -> Node3D:
 		ws.name = "Water_%d" % i
 		ws.position = _pos([w0, w1][i])
 		holders["WaterSources"].add_child(ws)
-	# 잠자리 (마을 서쪽)
-	var rest := REST.instantiate()
-	rest.name = "RestSpot"
-	rest.position = _pos(TOWN + Vector2i(-5, 0))
-	reserved[TOWN + Vector2i(-5, 0)] = true
-	root.add_child(rest)
-
+	# 종자는 돌무더기 사이에 숨어 있어요
+	for sp in holders["SeedSpots"].get_children():
+		if sp.name != "Seed_0_special_a" and sp.name != "Seed_1_special_a":
+			_cluster(holders["Rocks"], sp.position, 5, 0.7, 1.3, int(sp.position.y))
 	_scatter_rocks(holders["Rocks"])
 
 	for n in root.get_children():
@@ -371,6 +395,55 @@ func _build_scene() -> Node3D:
 		for child in n.get_children():
 			child.owner = root
 	return root
+
+
+func _house_cells(hs: Array) -> Array:
+	var c: Vector2i = hs[1]
+	var sz: Vector2i = hs[2]
+	var out := []
+	for dz in sz.y:
+		for dx in sz.x:
+			out.append(c + Vector2i(dx - sz.x / 2, dz - sz.y / 2))
+	return out
+
+
+func _door_dir(hs: Array) -> Vector2i:
+	return {"S": Vector2i(0, 1), "N": Vector2i(0, -1), "E": Vector2i(1, 0), "W": Vector2i(-1, 0)}[hs[3]]
+
+
+## 문 바로 앞 바깥 칸
+func _door_front(hs: Array) -> Vector2i:
+	var c: Vector2i = hs[1]
+	var sz: Vector2i = hs[2]
+	var d := _door_dir(hs)
+	var lo := c - sz / 2
+	var hi := lo + sz - Vector2i.ONE
+	match hs[3]:
+		"S":
+			return Vector2i(c.x, hi.y + 1)
+		"N":
+			return Vector2i(c.x, lo.y - 1)
+		"E":
+			return Vector2i(hi.x + 1, c.y)
+	return Vector2i(lo.x - 1, c.y)
+
+
+func _build_house(decor: GridMap, hs: Array, root: Node3D) -> void:
+	for k in _house_cells(hs):
+		var g := _g(k)
+		_put(decor, Vector3i(g.x, 0, g.y), hs[4], false)
+		_put(decor, Vector3i(g.x, 1, g.y), hs[4], false)
+		_put(decor, Vector3i(g.x, 2, g.y), hs[5], true)
+	var front := _door_front(hs)
+	var d := _door_dir(hs)
+	var door := Node3D.new()
+	door.set_script(DOOR_SCRIPT)
+	door.name = "Door_%s" % hs[0]
+	door.set("door_id", hs[0])
+	var fp := _pos(front)
+	door.position = fp - Vector3(d.x, 0, d.y) * 0.5
+	door.rotation.y = atan2(-d.x, -d.y) + PI
+	root.get_node("Doors").add_child(door)
 
 
 func _block_for(k: Vector2i, top: bool) -> String:

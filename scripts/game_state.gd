@@ -10,6 +10,11 @@ const SEED_DIR := "res://data/seeds"
 const SOIL_DIR := "res://data/soils"
 const RULES_PATH := "res://data/rules/care_rules.tres"
 const SOIL_PREFIX := "soil:"
+const TOOL_PREFIX := "tool:"
+const RECIPES_PATH := "res://data/recipes.json"
+## 도구 표시 이름 (삽·괭이는 마을 어르신이, 곡괭이는 다른 지역을 열면)
+const TOOL_NAMES := {"shovel": "삽", "hoe": "괭이", "pickaxe": "곡괭이"}
+const TOOL_ORDER := ["shovel", "hoe", "pickaxe"]
 
 var seeds := {}        # 종자 id -> 개수
 var soils := {}        # 흙 id -> 개수
@@ -18,6 +23,10 @@ var discovered := {}   # 종자·흙 id -> true (도감)
 var bloomed := {}      # 종자 id -> true (한 번이라도 피움)
 var water := 0         # 물뿌리개에 남은 횟수
 var selected: StringName = &""
+var tools := {}        # 도구 id -> true
+var coins := 0         # 재화
+var products := {}     # 만든 음식·음료 id -> 개수
+var recipes: Array = []   # data/recipes.json
 var seed_defs := {}    # id -> SeedData
 var soil_defs := {}    # id -> SoilData
 var rules: CareRules
@@ -30,6 +39,11 @@ func _ready() -> void:
 	if rules == null:
 		rules = CareRules.new()
 	water = rules.watering_can_capacity
+	var f := FileAccess.open(RECIPES_PATH, FileAccess.READ)
+	if f:
+		var data = JSON.parse_string(f.get_as_text())
+		if typeof(data) == TYPE_DICTIONARY:
+			recipes = data.get("recipes", [])
 
 
 func _load_defs(path: String, into: Dictionary) -> void:
@@ -61,7 +75,17 @@ func soil_for_item(item_name: String) -> SoilData:
 	for id in soil_defs:
 		if (soil_defs[id] as SoilData).ground_item == item_name:
 			return soil_defs[id]
+	for id in soil_defs:
+		var sd := soil_defs[id] as SoilData
+		if sd.match_prefix != "" and item_name.begins_with(sd.match_prefix):
+			return sd
 	return soil_defs.get(&"barren")
+
+
+## 초록 땅(키울 수 있는 땅) 블록인가요?
+func is_plantable_item(item_name: String) -> bool:
+	var sd := soil_for_item(item_name)
+	return sd != null and sd.plantable and (sd.ground_item == item_name or item_name.begins_with(sd.match_prefix))
 
 
 # ---- 고른 아이템 ----
@@ -75,12 +99,27 @@ func selected_soil_id() -> StringName:
 
 
 func selected_seed_id() -> StringName:
-	return &"" if selected_is_soil() else selected
+	return selected if seed_defs.has(selected) else &""
+
+
+func selected_tool() -> String:
+	var k := String(selected)
+	return k.trim_prefix(TOOL_PREFIX) if k.begins_with(TOOL_PREFIX) else ""
+
+
+func give_tool(id: String) -> void:
+	tools[id] = true
+	if selected == &"":
+		selected = StringName(TOOL_PREFIX + id)
+	changed.emit()
 
 
 ## 인벤토리 줄 순서: 종자들 → 흙들. 원소는 고르기용 키 (종자 id 또는 soil:흙id)
 func owned_keys() -> Array:
 	var keys: Array = []
+	for t in TOOL_ORDER:
+		if tools.has(t):
+			keys.append(StringName(TOOL_PREFIX + t))
 	var s: Array = seeds.keys()
 	s.sort()
 	for id in s:
@@ -96,6 +135,8 @@ func owned_keys() -> Array:
 
 func count_of(key: StringName) -> int:
 	var k := String(key)
+	if k.begins_with(TOOL_PREFIX):
+		return 1 if tools.has(k.trim_prefix(TOOL_PREFIX)) else 0
 	if k.begins_with(SOIL_PREFIX):
 		return int(soils.get(StringName(k.trim_prefix(SOIL_PREFIX)), 0))
 	return int(seeds.get(key, 0))
@@ -185,6 +226,84 @@ func refill_water() -> void:
 	changed.emit()
 
 
+# ---- 만들기 · 팔기 ----
+
+func recipe(id: String) -> Dictionary:
+	for r in recipes:
+		if r.get("id", "") == id:
+			return r
+	return {}
+
+
+func total_flowers() -> int:
+	var n := 0
+	for k in flowers:
+		n += int(flowers[k])
+	return n
+
+
+## 만들 수 있나요? needs: {"any": 2} 또는 {"basic_a": 1, ...}
+func can_craft(r: Dictionary) -> bool:
+	var needs: Dictionary = r.get("needs", {})
+	var any_need := int(needs.get("any", 0))
+	var pool := total_flowers()
+	for k in needs:
+		if k == "any":
+			continue
+		var have := int(flowers.get(StringName(k), 0))
+		if have < int(needs[k]):
+			return false
+		pool -= int(needs[k])
+	return pool >= any_need
+
+
+func craft(r: Dictionary) -> bool:
+	if not can_craft(r):
+		return false
+	var needs: Dictionary = r.get("needs", {})
+	for k in needs:
+		if k != "any":
+			_take_flowers(StringName(k), int(needs[k]))
+	var left := int(needs.get("any", 0))
+	var ks := flowers.keys()
+	ks.sort()
+	for k in ks:
+		if left <= 0:
+			break
+		var take := mini(left, int(flowers[k]))
+		_take_flowers(k, take)
+		left -= take
+	var pid := String(r.get("id", ""))
+	products[pid] = int(products.get(pid, 0)) + int(r.get("makes", 1))
+	changed.emit()
+	return true
+
+
+func _take_flowers(id: StringName, n: int) -> void:
+	flowers[id] = int(flowers.get(id, 0)) - n
+	if int(flowers[id]) <= 0:
+		flowers.erase(id)
+
+
+## 판매대에 올린 걸 모두 팔아요 → 번 돈
+func sell_all_products() -> int:
+	var earned := 0
+	for pid in products:
+		earned += int(recipe(pid).get("price", 10)) * int(products[pid])
+	products.clear()
+	coins += earned
+	changed.emit()
+	return earned
+
+
+func spend(n: int) -> bool:
+	if coins < n:
+		return false
+	coins -= n
+	changed.emit()
+	return true
+
+
 # ---- 저장 구조 ----
 
 func to_dict() -> Dictionary:
@@ -197,6 +316,9 @@ func to_dict() -> Dictionary:
 		"bloomed": bloomed.keys(),
 		"water": water,
 		"selected": String(selected),
+		"tools": tools.keys(),
+		"coins": coins,
+		"products": products.duplicate(),
 	}
 
 
@@ -212,6 +334,14 @@ func from_dict(d: Dictionary) -> void:
 		bloomed[StringName(k)] = true
 	water = int(d.get("water", rules.watering_can_capacity if rules else 6))
 	selected = StringName(d.get("selected", ""))
+	tools = {}
+	for t in d.get("tools", []):
+		tools[String(t)] = true
+	coins = int(d.get("coins", 0))
+	products = {}
+	var pr: Dictionary = d.get("products", {})
+	for k in pr:
+		products[String(k)] = int(pr[k])
 	changed.emit()
 
 
