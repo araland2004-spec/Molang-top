@@ -824,7 +824,7 @@ func _on_tap(pos: Vector2) -> void:
 		return
 	best.poke()
 	Save.buzz(10)
-	synth_tone(700 + best.t * 30, 980 + best.t * 30, 0.08, 0.06)
+	sfx_tone("mol_poke", 700 + best.t * 30, 980 + best.t * 30, 0.08, 0.06)
 	var nm := GameCore.num_text(best.t)
 	if not best.look.is_empty():
 		_toast("%s · %s · %d마리" % [best.look["n"], Save.RARITY[int(best.look["r"])], best.made])
@@ -922,6 +922,11 @@ func synth_tone(f0: float, f1: float, dur: float, vol: float) -> void:
 	if synth:
 		synth.muted = bool(Save.d.get("muted", false))
 		synth.tone(f0, f1, dur, vol)
+
+
+## 기획서 ID 효과음: assets/audio/sfx/<id> 파일이 있으면 그 소리, 없으면 지금 합성음 (Snd 참고)
+func sfx_tone(id: String, f0: float, f1: float, dur: float, vol: float) -> void:
+	Snd.sfx(id, func(): synth_tone(f0, f1, dur, vol))
 
 
 func _paint_hud() -> void:
@@ -1821,7 +1826,7 @@ func open_stage_popup(cur: int, goal := "") -> void:
 					b.add_theme_stylebox_override(st, base.get_theme_stylebox(st))
 				base.free()
 			stage_pick[k] = on
-			synth_tone(660 if on else 520, 880 if on else 400, 0.05, 0.06))
+			sfx_tone("ui_toggle", 660 if on else 520, 880 if on else 400, 0.05, 0.06))
 		row.add_child(b)
 	# 입장 횟수
 	var free_now := int(Save.d.get("prog", 0)) < 5

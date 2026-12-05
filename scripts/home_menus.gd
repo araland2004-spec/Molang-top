@@ -127,6 +127,8 @@ func _sheet(title: String, width := 640) -> VBoxContainer:
 	ui.add_child(dim)
 	main.hud_blocks.append(dim)
 	sheet = dim
+	if main.empty_hint:
+		main.empty_hint.visible = false   # 섬 빈 안내 글이 어두운 막 위로 떠서 창 뒤에 비치던 것 (닫으면 refresh_ui 가 다시 켬)
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", Mol.card(40))
 	p.set_anchors_preset(Control.PRESET_CENTER)
@@ -275,7 +277,7 @@ func say(lines: Array, done: Callable) -> void:
 		var tw := tl.create_tween()
 		tw.tween_property(tl, "visible_ratio", 1.0, tl.text.length() * 0.035)
 		state["tw"] = tw
-		main.synth_tone(620 + state["i"] * 40, 760 + state["i"] * 40, 0.06, 0.05)
+		main.sfx_tone("ui_tap", 620 + state["i"] * 40, 760 + state["i"] * 40, 0.06, 0.05)
 	ov.gui_input.connect(func(e: InputEvent):
 		# 터치·마우스가 둘 다 들어와서 마우스 버튼만 받아요 (한 번 누를 때 두 줄 넘어가던 것)
 		var tap: bool = e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT
@@ -408,7 +410,7 @@ func open_quests() -> void:
 				if Save.quest_ready():
 					var got := Save.quest_claim()
 					close_sheet()
-					main.synth_tone(660, 1320, 0.12, 0.12)
+					main.sfx_tone("ui_reward", 660, 1320, 0.12, 0.12)
 					Save.buzz(30)
 					_after_claim(got)
 				else:
@@ -669,6 +671,10 @@ func open_dex_detail(t: int, e: Dictionary) -> void:
 		ub.pressed.connect(func():
 			if Save.mol_lvup(t):
 				Save.buzz(40)
+				if lv == 0:
+					main.sfx_tone("jg_awaken", 520, 1560, 0.32, 0.1)     # 각성 징글 (파일이 생기면 그 소리)
+				else:
+					main.sfx_tone("ui_reward", 660, 1320, 0.12, 0.12)
 				main._toast("%s %s! %s" % [num_name(t), "각성" if lv == 0 else "Lv.%d" % (lv + 1), Save.mol_abil_text(t, lv + 1)])
 				main.refresh_ui()
 				open_dex_detail(t, Save.dex().get(str(t), e)))
@@ -1224,7 +1230,7 @@ func open_box(n: int) -> void:
 	if not is_instance_valid(gd):
 		return
 	gd.open = true
-	main.synth_tone(660, 1320, 0.14, 0.12)
+	main.sfx_tone("jg_box_open", 660, 1320, 0.14, 0.12)
 	Save.buzz(30)
 	await get_tree().create_timer(0.35).timeout
 	if not is_instance_valid(v):
