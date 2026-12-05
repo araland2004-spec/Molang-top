@@ -933,9 +933,9 @@ function clearMeshes() {
 // 새 판: 규칙에서 판을 만들고 화면을 다시 짓기
 function newGame(state = 'play', net = null) {
   const seed = net ? net.seed : SEED ? SEED + (state === 'play' ? V.round++ : 0) : 0;
-  G = sim.newGame({ seed, state, fast: FAST, people: [net ? net.mySlot : 0], auto: AUTO });
+  G = sim.newGame({ seed, state, fast: net ? !!net.fast : FAST, people: [net ? net.mySlot : 0], auto: AUTO }); // 온라인은 방장의 ?fast 를 따름
   clearMeshes();
-  Object.assign(V, { meId: net ? net.mySlot : 0, myBattle: null, toasts: [], feed: [], spectate: 0, snapCam: true, lastTick: 99, net, netT: 0 });
+  Object.assign(V, { meId: net ? net.mySlot : 0, myBattle: null, toasts: [], feed: [], spectate: 0, snapCam: true, lastTick: 99, net, netT: 0, netActs: [], netInT: 0, netIn: '' });
   V.me = G.players.find(p => p.id === V.meId);
   if (net) netAssignSlots(net);
   buildWorld(G.world);
@@ -946,7 +946,7 @@ function newGame(state = 'play', net = null) {
 }
 function startGame() {
   // 온라인: 방장이면 서버에 시작 요청 (모두 같은 시드로 시작), 아니면 기다림. 연결 안 됐으면 혼자(봇과)
-  if (NET.url && NET.status === 'room') { if (netIsHost()) netSend({ t: 'start' }); else toast('방장이 시작하면 같이 들어가요', '#1c7ed6', 1.6); return; }
+  if (NET.url && NET.status === 'room') { if (netIsHost()) netSend({ t: 'start', fast: FAST }); else toast('방장이 시작하면 같이 들어가요', '#1c7ed6', 1.6); return; }
   newGame('play');
 }
 // 키보드·조이스틱 → 규칙 입력 (한 프레임에 한 번)
@@ -954,10 +954,11 @@ const KEY_ACTS = { KeyF: 'chal', KeyH: 'heal', KeyJ: 'bite', Space: 'bite', KeyK
 function feedInput() {
   const me = V.me; if (!me || me.ai || !me.alive) return;
   const j = joyWorld(); sim.setMove(me.id, j.x, j.y);
-  for (const k of pressed) if (KEY_ACTS[k]) sim.act(me.id, KEY_ACTS[k]);
-  if (pressed.has('Space') || pressed.has('Enter')) sim.act(me.id, 'skip');
+  for (const k of pressed) if (KEY_ACTS[k]) act(KEY_ACTS[k]);
+  if (pressed.has('Space') || pressed.has('Enter')) act('skip');
 }
-const act = name => { if (V.me) sim.act(V.me.id, name); };
+// 내 입력 → 규칙 (온라인이면 서버로도 보냄: 2-2)
+const act = name => { if (!V.me) return; sim.act(V.me.id, name); if (V.net && V.netActs.length < 16) V.netActs.push(name); };
 // 화면 쪽 시간 (토스트·이펙트·초읽기 소리·내 배틀 바뀜)
 function viewTick(dt) {
   for (let i = V.toasts.length - 1; i >= 0; i--) { const t = V.toasts[i]; t.age += dt; if (t.age > t.life) V.toasts.splice(i, 1); }
@@ -995,7 +996,7 @@ function netConnect() {
   if (!NET.url) return;
   let ws; try { ws = new WebSocket(NET.url); } catch (e) { NET.status = 'fail'; return; }
   NET.ws = ws; NET.status = 'connecting';
-  ws.onopen = () => { NET.status = 'open'; netSend({ t: 'hello', name: NET.name, room: NET.room }); };
+  ws.onopen = () => { NET.status = 'open'; netSend({ t: 'hello', name: NET.name, room: NET.room, auto: AUTO }); };
   ws.onerror = () => { if (NET.status === 'connecting') NET.status = 'fail'; };
   ws.onclose = () => {
     NET.status = NET.status === 'connecting' || NET.status === 'fail' ? 'fail' : NET.status === 'full' ? 'full' : 'closed'; NET.ws = null;
@@ -1013,7 +1014,7 @@ function netOnMessage(m) {
   else if (m.t === 'start') {
     const me = m.humans.find(h => h.id === NET.id); if (!me) return;
     // 모두 같은 시드 → 같은 섬·센터·최종 지점·출발 위치
-    newGame('play', { seed: m.seed, round: m.round, humans: m.humans, mySlot: me.slot });
+    newGame('play', { seed: m.seed, round: m.round, fast: !!m.fast, humans: m.humans, mySlot: me.slot });
     toast(`온라인 시작! 사람 ${m.humans.length}명 + 봇 ${N_PLAYERS - m.humans.length}명`, '#1c7ed6', 2.6);
   }
   else if (m.t === 'snap') {
@@ -1029,6 +1030,12 @@ function netOnMessage(m) {
     if (!G || !V.net) return;
     const p = G.players.find(q => q.id === m.slot);
     if (p && p.remote) { p.remote = false; p.goal = null; p.think = 0; feed(`${p.name} 나감 · 봇이 이어받아요`, '#ced4da'); }
+  }
+  else if (m.t === 'sv') {
+    // 2-2: 서버가 돌리는 판의 요약. 아직 화면은 내 규칙으로 그리고, 서버 판과 얼마나 어긋나는지만 잼 (2-3 에서 스냅샷으로 대체)
+    NET.sv = m;
+    const me = V.net && V.me && m.h.find(h => h[0] === V.me.id);
+    if (me) NET.drift = Math.round(Math.hypot(me[1] - V.me.x, me[2] - V.me.z) * 10) / 10;
   }
   else if (m.t === 'pong') { NET.ping = Math.round(performance.now() - m.c); }
 }
@@ -1063,7 +1070,15 @@ function netApply(p, dt) {
   }
   if (!L.alive && p.alive) sim.eliminate(p, L.cause || '탈락', G.players.filter(q => q.alive).length);
 }
+// 2-2: 서버 sim 에 내 입력 보내기 — 누른 게 있으면 바로, 이동은 바뀌었을 때(최대 30Hz) + 0.5초마다 한 번
+function netSendInput(dt) {
+  const me = V.me; V.netInT -= dt;
+  const x = me.ai ? 0 : Math.round(me.input.x * 100) / 100, z = me.ai ? 0 : Math.round(me.input.z * 100) / 100, k = x + ',' + z;
+  if (!V.netActs.length && (V.netInT > 0.47 || (k === V.netIn && V.netInT > 0))) return;
+  netSend({ t: 'in', x, z, a: V.netActs }); V.netActs = []; V.netIn = k; V.netInT = 0.5;
+}
 function netSendState(dt) {
+  netSendInput(dt);
   V.netT -= dt; if (V.netT > 0) return; V.netT = 0.1;
   const me = humanP();
   netSend({ t: 'st', x: me.x, z: me.z, yaw: me.yaw, alive: me.alive, cause: me.cause, center: me.center ? me.center.id : null, battle: !!me.battle });
@@ -1176,7 +1191,7 @@ function syncScene(dt) {
   else if (V.myBattle && me.alive) {
     // 두 펫이 다 보이게: 펫 사이 거리에 맞춰 카메라를 당기고 밂 (세로 화면은 가로 폭이 좁아 배틀장이 잘렸음)
     const b = V.myBattle, pts = [b.teams[0].pet, b.teams[1].pet];
-    if (b.humanRole === 'trainer') pts.push(b.teams[b.mySide].tpos); // 내가 트레이너면 나도 화면 안에
+    if (b.teams[b.mySide].trainer) pts.push(b.teams[b.mySide].tpos); // 우리 편 트레이너(나 또는 짝)도 화면 안에 (전엔 내가 펫이면 짝 트레이너가 가로 화면 구석에서 잘렸음)
     const x0 = Math.min(...pts.map(p => p.x)), x1 = Math.max(...pts.map(p => p.x)), y0 = Math.min(...pts.map(p => p.y)), y1 = Math.max(...pts.map(p => p.y));
     const mid = bW(b, (x0 + x1) / 2, (y0 + y1) / 2);
     const k = W < H ? 0.81 : 0.77, hTan = Math.tan(camera.fov * Math.PI / 360) * camera.aspect * (W < H ? 1 : 0.6);
@@ -1301,7 +1316,9 @@ function drawPlayHUD() {
   const tw = Math.min(W - 130 * U, 250 * U), th = 50 * U, tx = W / 2 - tw / 2, ty = 10 * U;
   panel(tx, ty, tw, th, 16 * U, urgent ? 'rgba(255,230,230,0.95)' : 'rgba(255,250,243,0.92)');
   txt(G.timeLeft <= 0 ? '마감! 도전 판정 중…' : `${last ? '최종 마감' : '센터 마감'}까지 ${fmtT(G.timeLeft)}`, W / 2, ty + 17 * U, 16 * U, urgent ? '#e03131' : '#3a2e2a', 'center', 900);
-  txt(`생존 ${aliveN}/${N_PLAYERS} · 센터 ${cs.length}개 (자리 ${cs.length * CAP})` + (V.net ? ` · 핑 ${NET.ping}ms` : ''), W / 2, ty + 36 * U, 11 * U, '#7a6a60', 'center', 800);
+  txt(`생존 ${aliveN}/${N_PLAYERS} · 센터 ${cs.length}개 (자리 ${cs.length * CAP})` + '', W / 2, ty + 36 * U, 11 * U, '#7a6a60', 'center', 800);
+  // 온라인: 핑 + 서버 판과 내 위치 차이(2-2 확인용) — 타이머 칸에 넣으면 세로 화면에서 넘쳐서 칸 아래 따로
+  if (V.net) txtO(`온라인 · 핑 ${NET.ping}ms` + (NET.drift != null ? ` · 서버와 ${NET.drift}m` : ''), W / 2, ty + th + 5 * U, 10 * U, '#1971c2', '#fff');
   // 오른쪽: 미니맵
   const ms = 100 * U; drawMinimap(W - ms - 12 * U, 72 * U, ms);
   // 왼쪽: 내 상태
@@ -1319,7 +1336,9 @@ function drawPlayHUD() {
   // 피드
   V.feed.forEach((f, i) => { const a = clamp(1 - (f.age - 6) / 2, 0, 1); if (a <= 0) return; ctx.globalAlpha = a; ctx.font = `800 ${11 * U}px ${FONT}`; const w = ctx.measureText(f.t).width + 16 * U, y = 172 * U + i * 24 * U; panel(10 * U, y, w, 20 * U, 10 * U, 'rgba(40,34,40,0.72)', 'rgba(0,0,0,0)'); txt(f.t, 18 * U, y + 10 * U, 11 * U, f.col, 'left', 800); ctx.globalAlpha = 1; });
   // 토스트
-  V.toasts.forEach((t, i) => { const a = clamp(Math.min(t.age * 5, (t.life - t.age) * 3), 0, 1); ctx.globalAlpha = a; txtO(t.t, W / 2, H * 0.27 + i * 34 * U, 18 * U, t.col, '#fff'); ctx.globalAlpha = 1; });
+  // 세로 화면은 토스트가 왼쪽 피드(최대 5줄)와 겹쳐서 피드 아래로 내림
+  const toastY = W < H * 1.1 ? Math.max(H * 0.27, 172 * U + 5 * 24 * U + 24 * U) : H * 0.27;
+  V.toasts.forEach((t, i) => { const a = clamp(Math.min(t.age * 5, (t.life - t.age) * 3), 0, 1); ctx.globalAlpha = a; txtO(t.t, W / 2, toastY + i * 34 * U, 18 * U, t.col, '#fff'); ctx.globalAlpha = 1; });
   if (!me.alive) { drawDeadHUD(); return; }
   if (AUTO) return;
   // 조작
