@@ -27,7 +27,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _ending:
 		return
-	_acc += delta * 60.0 / maxf(rules.seconds_per_game_hour, 0.1)
+	_acc += delta * 60.0 / maxf(rules.seconds_per_game_hour * Settings.day_length, 0.1)
 	if _acc >= 1.0:
 		var m := int(_acc)
 		_acc -= m
@@ -59,7 +59,7 @@ func request_sleep() -> void:
 ## 다음 날 아침으로. 잠든 동안 흐른 실제 초를 돌려줘요 (화단 성장 계산용)
 func start_next_day() -> float:
 	var until_morning := (24 * 60 + rules.day_start_hour * 60) - minutes
-	var skipped := maxf(0.0, until_morning) / 60.0 * rules.seconds_per_game_hour
+	var skipped := maxf(0.0, until_morning) / 60.0 * rules.seconds_per_game_hour * Settings.day_length
 	day_index += 1
 	if day_index >= days_per_year():
 		day_index = 0

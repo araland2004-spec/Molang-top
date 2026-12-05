@@ -562,3 +562,31 @@ func to_dict() -> Dictionary:
 		"pest": has_pest,
 		"bloom_age": bloom_age,
 	}
+
+
+## 저장한 상태로 되돌리기 (흙 블록도 바로 바꿔요, 애니메이션 없이)
+func from_dict(d: Dictionary) -> void:
+	if _state == null:
+		return
+	var sid := StringName(d.get("soil", "barren"))
+	var sd := _state.get_soil(sid)
+	if sd and sd != soil:
+		var g := _ground()
+		var id := PALETTE.find_item_by_name(sd.ground_item)
+		if g and id >= 0:
+			var cell := _ground_cell()
+			g.set_cell_item(cell, id, maxi(g.get_cell_item_orientation(cell), 0))
+		soil = sd
+	_set_weed(bool(d.get("weed", false)))
+	_set_pest(bool(d.get("pest", false)))
+	var seed_id := StringName(d.get("seed", ""))
+	planted = _state.get_def(seed_id) if seed_id != &"" else null
+	var st := int(d.get("stage", Stage.EMPTY))
+	if planted == null:
+		st = Stage.EMPTY
+	_set_stage(st)
+	_timer = float(d.get("timer", 0.0))
+	moisture = float(d.get("moisture", 0.0))
+	bloom_age = float(d.get("bloom_age", 0.0))
+	if has_pest:
+		pest_time = 0.0

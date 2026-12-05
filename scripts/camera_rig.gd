@@ -12,6 +12,8 @@ extends Node3D
 @export var fov := 34.0
 
 var target: Node3D
+## 타이틀 화면에서 섬을 천천히 돌며 보여주기
+var orbit := false
 var yaw := 0.0
 var camera: Camera3D
 
@@ -92,6 +94,8 @@ func _process(delta: float) -> void:
 	if target:
 		var goal := target.global_position + Vector3(0, 0.6, 0)
 		global_position = global_position.lerp(goal, 1.0 - exp(-follow_speed * delta))
+	if orbit:
+		_target_yaw += delta * 0.08
 	yaw = lerp_angle(yaw, _target_yaw, 1.0 - exp(-8.0 * delta))
 	distance = lerpf(distance, _target_distance, 1.0 - exp(-8.0 * delta))
 	_apply()

@@ -82,3 +82,12 @@ func interact(state: GameState) -> String:
 
 func action_minutes(_state: GameState, cal: CalendarRules) -> int:
 	return cal.minutes_gather
+
+
+func to_dict() -> Dictionary:
+	return {"left": _left, "regrow": _regrow}
+
+
+func from_dict(d: Dictionary) -> void:
+	_left = int(d.get("left", charges))
+	_regrow = float(d.get("regrow", 0.0))

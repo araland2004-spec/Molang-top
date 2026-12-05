@@ -6,10 +6,11 @@ extends CanvasLayer
 ## - 게임패드: View(Back) 열고 닫기, LB / RB 탭 이동, B 닫기
 ## - 섬(랜드 맵) 탭은 지역이 2곳 이상 생기면 추가 예정.
 
-const TABS := ["가방", "마을", "달력", "도감"]
+const TABS := ["할 일", "가방", "마을", "달력", "도감"]
 const PAPER := Color(0.97, 0.94, 0.86)
 const INK := Color(0.27, 0.24, 0.2)
 const INK_SOFT := Color(0.45, 0.41, 0.35)
+const GREEN_INK := Color(0.36, 0.5, 0.42)
 
 var _state: GameState
 var _clock: GameClock
@@ -22,6 +23,7 @@ var _content: Control
 var _bag_filter := "all"
 var _bag_detail_key: StringName = &""
 var _cal_season := -1
+var quests: QuestManager
 
 
 func setup(state: GameState, clock: GameClock, level: Level, player: Node3D, hud: Hud) -> void:
@@ -112,16 +114,28 @@ func toggle(tab := -1) -> void:
 		open_book(tab)
 
 
+func _pause(on: bool) -> void:
+	var main := get_tree().get_first_node_in_group("main")
+	if main:
+		main.call("set_pause", "notebook", on)
+	else:
+		get_tree().paused = on
+
+
+signal opened(tab: int)
+
+
 func open_book(tab := -1) -> void:
 	visible = true
-	get_tree().paused = true
+	_pause(true)
 	_cal_season = -1
 	_show_tab(_tab if tab < 0 else tab)
+	opened.emit(_tab)
 
 
 func close_book() -> void:
 	visible = false
-	get_tree().paused = false
+	_pause(false)
 
 
 func _input(event: InputEvent) -> void:
@@ -157,12 +171,14 @@ func _show_tab(i: int) -> void:
 		c.queue_free()
 	match i:
 		0:
-			_build_bag()
+			_build_quests()
 		1:
-			_build_village()
+			_build_bag()
 		2:
-			_build_calendar()
+			_build_village()
 		3:
+			_build_calendar()
+		4:
 			_build_dex()
 
 
@@ -193,6 +209,62 @@ func _label(text: String, size := 15, color := INK) -> Label:
 func _fill(c: Control) -> void:
 	c.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_content.add_child(c)
+
+
+# ======================= 할 일 (퀘스트) =======================
+
+func _build_quests() -> void:
+	var scroll := ScrollContainer.new()
+	_fill(scroll)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 10)
+	scroll.add_child(col)
+	if quests == null:
+		return
+	var q := quests.current()
+	if q.is_empty():
+		col.add_child(_label("지금은 할 일이 없어요", 18))
+		col.add_child(_label("다음 이야기는 준비 중이에요.", 14, INK_SOFT))
+	else:
+		var kind := "튜토리얼" if q.get("kind", "") == "tutorial" else "이야기"
+		col.add_child(_label(kind, 13, GREEN_INK))
+		col.add_child(_label(String(q.get("title", "")), 22))
+		var steps: Array = q.get("steps", [])
+		var touch := DisplayServer.is_touchscreen_available()
+		for i in steps.size():
+			var st: Dictionary = steps[i]
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 10)
+			var mark := ColorRect.new()
+			mark.custom_minimum_size = Vector2(16, 16)
+			mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			if i < quests.step:
+				mark.color = GREEN_INK
+			elif i == quests.step:
+				mark.color = Color(0.95, 0.7, 0.3)
+			else:
+				mark.color = Color(0.85, 0.82, 0.75)
+			row.add_child(mark)
+			var v := VBoxContainer.new()
+			v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(v)
+			var text := String(st.get("text", ""))
+			if i == quests.step and int(st.get("count", 1)) > 1:
+				text += "  (%d/%d)" % [quests.progress, int(st.get("count", 1))]
+			v.add_child(_label(text, 16, INK if i >= quests.step else INK_SOFT))
+			if i == quests.step:
+				var hint := String(st.get("hint_touch", st.get("hint", ""))) if touch else String(st.get("hint", ""))
+				var hl := _label(hint, 13, INK_SOFT)
+				hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				v.add_child(hl)
+			col.add_child(row)
+	if not quests.completed.is_empty():
+		col.add_child(_label(" ", 6))
+		col.add_child(_label("마친 일", 15, INK_SOFT))
+		for id in quests.completed:
+			var dq: Dictionary = quests.quests.get(id, {})
+			col.add_child(_label("·  " + String(dq.get("title", id)), 14, INK_SOFT))
 
 
 # ======================= 가방 =======================
@@ -242,7 +314,7 @@ func _build_bag() -> void:
 		var key: String = f[0]
 		b.pressed.connect(func():
 			_bag_filter = key
-			_show_tab(0))
+			_show_tab(1))
 		filters.add_child(b)
 	var water := _label("   물뿌리개 %d/%d" % [_state.water, _state.rules.watering_can_capacity], 14, INK_SOFT)
 	filters.add_child(water)
@@ -289,7 +361,7 @@ func _build_bag() -> void:
 		var k: StringName = key
 		b.pressed.connect(func():
 			_bag_detail_key = k
-			_show_tab(0))
+			_show_tab(1))
 		grid.add_child(b)
 
 	# 오른쪽: 자세히
@@ -329,7 +401,7 @@ func _build_bag() -> void:
 		var dk := _bag_detail_key
 		hold.pressed.connect(func():
 			_state.select(dk)
-			_show_tab(0))
+			_show_tab(1))
 		dv.add_child(hold)
 
 
@@ -465,7 +537,7 @@ func _build_calendar() -> void:
 		var si := i
 		b.pressed.connect(func():
 			_cal_season = si
-			_show_tab(2))
+			_show_tab(3))
 		head.add_child(b)
 
 	var grid := GridContainer.new()

@@ -32,6 +32,10 @@ var _marker: Control
 var _marker_pos := Vector3.ZERO
 var _marker_on := false
 var _fade: ColorRect
+var _quest_panel: PanelContainer
+var _quest_title: Label
+var _quest_step: Label
+var _quest_hint: Label
 var _touch := false
 
 
@@ -43,9 +47,6 @@ func setup(state: GameState, clock: GameClock, player: Player, rig: CameraRig) -
 	add_to_group("hud")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_touch = DisplayServer.is_touchscreen_available()
-	# 폰에서는 글자·버튼이 너무 작아서 UI 전체를 키워요 (3D 화면은 그대로)
-	if _touch:
-		get_window().content_scale_factor = 1.6
 
 	var joystick := TouchJoystick.new()
 	joystick.player = player
@@ -91,6 +92,37 @@ func setup(state: GameState, clock: GameClock, player: Player, rig: CameraRig) -
 	nb.add_theme_color_override("font_hover_color", Color(0.3, 0.27, 0.22))
 	nb.pressed.connect(func(): notebook_pressed.emit())
 	root.add_child(nb)
+
+	# 오른쪽 위 아래: 지금 할 일
+	_quest_panel = PanelContainer.new()
+	_quest_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_quest_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_quest_panel.offset_right = -12
+	_quest_panel.offset_top = 52
+	_quest_panel.custom_minimum_size = Vector2(250, 0)
+	_quest_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_quest_panel.add_theme_stylebox_override("panel", _box(Color(0.1, 0.13, 0.12, 0.6), 12))
+	_quest_panel.visible = false
+	root.add_child(_quest_panel)
+	var qv := VBoxContainer.new()
+	qv.add_theme_constant_override("separation", 2)
+	_quest_panel.add_child(qv)
+	_quest_title = Label.new()
+	_quest_title.add_theme_font_size_override("font_size", 12)
+	_quest_title.add_theme_color_override("font_color", Color(0.75, 0.9, 0.78))
+	qv.add_child(_quest_title)
+	_quest_step = Label.new()
+	_quest_step.add_theme_font_size_override("font_size", 15)
+	_quest_step.add_theme_color_override("font_color", Color(1, 1, 1))
+	_quest_step.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_quest_step.custom_minimum_size = Vector2(240, 0)
+	qv.add_child(_quest_step)
+	_quest_hint = Label.new()
+	_quest_hint.add_theme_font_size_override("font_size", 12)
+	_quest_hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.78))
+	_quest_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_quest_hint.custom_minimum_size = Vector2(240, 0)
+	qv.add_child(_quest_hint)
 
 	# 아래 가운데: 핫바
 	_hotbar = HBoxContainer.new()
@@ -282,6 +314,30 @@ func set_prompt(text: String, enabled: bool) -> void:
 		var key := "" if _touch else ("[Space] " if enabled else "")
 		_prompt.text = key + text
 		_prompt.add_theme_color_override("font_color", Color(1, 1, 1) if enabled else Color(1, 1, 1, 0.65))
+
+
+## 지금 할 일 표시 (퀘스트가 바뀔 때마다)
+func refresh_quest(q: QuestManager) -> void:
+	var cur := q.current()
+	if cur.is_empty():
+		_quest_panel.visible = false
+		return
+	var st := q.current_step()
+	_quest_panel.visible = true
+	_quest_title.text = "%s · %s" % ["튜토리얼" if cur.get("kind", "") == "tutorial" else "이야기", cur.get("title", "")]
+	var text := String(st.get("text", ""))
+	if int(st.get("count", 1)) > 1:
+		text += "  %d/%d" % [q.progress, int(st.get("count", 1))]
+	_quest_step.text = text
+	var hint := String(st.get("hint_touch", st.get("hint", ""))) if _touch else String(st.get("hint", ""))
+	_quest_hint.text = hint
+	_quest_hint.visible = hint != ""
+
+
+func set_hud_visible(on: bool) -> void:
+	for c in get_children():
+		if c is Control:
+			(c as Control).visible = on
 
 
 func set_marker(world_pos: Vector3) -> void:

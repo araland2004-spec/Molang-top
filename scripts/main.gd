@@ -4,12 +4,17 @@ extends Node3D
 ## - 탐험해서 종자·흙을 줍고 → 화단에 심고 돌보고 → 꽃이 피면 수확 (로드맵 Phase 2)
 ## - 달력·시간: 하루는 오전 6시~새벽 2시, 행동마다 시간이 들고, 밤엔 어두워져요. 잠들면 다음 날.
 ## - 수첩(Tab): 가방·마을·달력·도감. 열려 있으면 시간이 멈춰요.
+## - 타이틀(새로 하기·이어하기·설정) → 이야기 시작 → 튜토리얼·이야기 퀘스트 (data/quests/quests.json)
+## - 저장: 잠들 때 자동 저장, 일시정지(Esc) 메뉴에서 저장하고 타이틀로. user://save_slot1.json
 ## - 구름: 하늘 높이 떠서 그림자만 지나가요.
 
 const LEVEL_SCENE := "res://levels/start_settlement.tscn"
 const WORLD_SCALE := 2.13
 const CLOUDS := ["Cloud_Small_01", "Cloud_Medium_01", "Cloud_Large_01"]
 const INTERACT_RANGE := 1.5
+const SAVE_PATH := "user://save_slot1.json"
+const SAVE_VERSION := 1
+const PLOT_EVENTS := {"plant": "planted", "water": "watered", "weed": "weeded", "pest": "pest_removed", "harvest": "harvested", "soil": "soil_changed"}
 
 var lib := NatureLibrary.new()
 var rng := RandomNumberGenerator.new()
@@ -26,10 +31,21 @@ var camera_rig: CameraRig
 var hud: Hud
 var _clouds: Array[Node3D] = []
 var _focus: Node3D
+var quests: QuestManager
+var dialogue: DialogueBox
+var menus: Menus
+var mode := "title"
+var _pause_reasons := {}
+var _walk_acc := 0.0
+var _last_pos := Vector3.ZERO
+var _taken_seeds: Array = []
 
 
 func _ready() -> void:
+	add_to_group("main")
 	rng.seed = 20261205
+	Settings.load_settings()
+	Settings.apply(get_window())
 	_setup_input()
 	_setup_environment()
 	state = GameState.new()
@@ -71,7 +87,116 @@ func _ready() -> void:
 	notebook.setup(state, clock, level, player, hud)
 	_apply_daylight()
 	clock.minute_changed.connect(func(_m): _apply_daylight())
-	hud.toast("%s — 척박한 땅… 어딘가에 종자와 흙이 있을지도 몰라요" % clock.date_text(), 4.0)
+
+	quests = QuestManager.new()
+	quests.name = "Quests"
+	add_child(quests)
+	notebook.quests = quests
+	notebook.opened.connect(func(tab): quests.report("notebook_opened", {"tab": tab}))
+	quests.changed.connect(func(): hud.refresh_quest(quests))
+	quests.quest_completed.connect(_on_quest_completed)
+	for plot in get_tree().get_nodes_in_group("flower_plot"):
+		plot.connect("stage_changed", _on_plot_stage)
+	dialogue = DialogueBox.new()
+	dialogue.name = "Dialogue"
+	add_child(dialogue)
+	menus = Menus.new()
+	menus.name = "Menus"
+	add_child(menus)
+	menus.new_game_pressed.connect(_start_new_game)
+	menus.continue_pressed.connect(_continue_game)
+	menus.resume_pressed.connect(_resume_from_pause)
+	menus.save_and_title_pressed.connect(_save_and_title)
+	_enter_title()
+
+
+# ---------------- 일시정지 (여러 이유를 겹쳐서 관리) ----------------
+
+func set_pause(reason: String, on: bool) -> void:
+	if on:
+		_pause_reasons[reason] = true
+	else:
+		_pause_reasons.erase(reason)
+	get_tree().paused = not _pause_reasons.is_empty()
+
+
+# ---------------- 타이틀 · 시작 ----------------
+
+func _enter_title() -> void:
+	mode = "title"
+	menus.has_save = FileAccess.file_exists(SAVE_PATH)
+	menus.show_title()
+	hud.set_hud_visible(false)
+	player.visible = false
+	player.process_mode = Node.PROCESS_MODE_DISABLED
+	camera_rig.target = null
+	camera_rig.orbit = true
+	camera_rig.process_mode = Node.PROCESS_MODE_ALWAYS
+	camera_rig.global_position = Vector3(-1, 0.6, -2)
+	camera_rig.zoom_by(10.0)
+	set_pause("title", true)
+
+
+func _enter_play() -> void:
+	mode = "play"
+	menus.hide_all()
+	hud.set_hud_visible(true)
+	player.visible = true
+	player.process_mode = Node.PROCESS_MODE_INHERIT
+	camera_rig.orbit = false
+	camera_rig.process_mode = Node.PROCESS_MODE_INHERIT
+	camera_rig.target = player
+	camera_rig.global_position = player.global_position
+	camera_rig.zoom_by(-10.0)
+	_last_pos = player.global_position
+	hud.refresh_inventory()
+	hud.refresh_quest(quests)
+	set_pause("title", false)
+
+
+func _start_new_game() -> void:
+	if FileAccess.file_exists(SAVE_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+	quests.start_new()
+	_enter_play()
+	dialogue.show_lines(quests.intro, "", func():
+		hud.toast("%s — 빛나는 것을 찾아보세요" % clock.date_text(), 4.0))
+
+
+func _continue_game() -> void:
+	if not load_game():
+		hud.toast("저장된 진행을 불러오지 못했어요")
+		quests.start_new()
+	_enter_play()
+	hud.toast("이어서 — %s %s" % [clock.date_text(), clock.time_text()], 3.5)
+
+
+func _resume_from_pause() -> void:
+	menus.hide_all()
+	set_pause("menu", false)
+
+
+func _save_and_title() -> void:
+	save_game()
+	_pause_reasons.clear()
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
+# ---------------- 퀘스트 ----------------
+
+func _on_quest_completed(q: Dictionary) -> void:
+	var lines: Array = q.get("on_complete", [])
+	dialogue.show_lines(lines, "%s — 완료" % q.get("title", ""), func():
+		var nxt := quests.current()
+		if not nxt.is_empty():
+			hud.toast("새 할 일: %s" % nxt.get("title", ""), 3.5))
+
+
+func _on_plot_stage(plot: Node, stage: int) -> void:
+	if stage == FlowerPlot.Stage.BLOOM:
+		var sd: SeedData = plot.get("planted")
+		quests.report("bloomed", {"seed": String(sd.id) if sd else ""})
 
 
 func _exit_tree() -> void:
@@ -83,11 +208,26 @@ func _process(delta: float) -> void:
 		cloud.position.x += delta * 0.8
 		if cloud.position.x > 45.0:
 			cloud.position.x -= 90.0
+	if mode != "play":
+		return
+	var pp := player.global_position
+	var step := Vector2(pp.x - _last_pos.x, pp.z - _last_pos.z).length()
+	_last_pos = pp
+	if step < 2.0:
+		_walk_acc += step
+		while _walk_acc >= 1.0:
+			_walk_acc -= 1.0
+			quests.report("walked")
 	_update_focus()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _sleeping:
+	if _sleeping or mode != "play":
+		return
+	if event.is_action_pressed("pause_menu"):
+		menus.show_pause()
+		set_pause("menu", true)
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("notebook"):
 		notebook.toggle()
@@ -142,10 +282,34 @@ func _on_interact() -> void:
 	var mins := 0
 	if _focus.has_method("action_minutes"):
 		mins = _focus.call("action_minutes", state, clock.rules)
-	var msg: String = _focus.call("interact", state)
+	# 퀘스트에 알릴 일 (행동하기 전에 무엇을 하는지 알아둬요)
+	var event := ""
+	var data := {}
+	var target := _focus
+	if target is FlowerPlot:
+		var act: String = target.call("_action", state)
+		event = PLOT_EVENTS.get(act, "")
+		if act == "plant":
+			data["seed"] = String(state.selected_seed_id())
+		elif act == "harvest":
+			var pd: SeedData = target.get("planted")
+			data["seed"] = String(pd.id) if pd else ""
+	elif target is SeedSpot:
+		event = "seed_picked"
+		data["seed"] = String(target.get("seed_id"))
+		_taken_seeds.append(String(target.name))
+	elif target is SoilSource:
+		event = "soil_gathered"
+	elif target is WaterSource:
+		event = "water_refilled"
+	var msg: String = target.call("interact", state)
 	if msg != "":
 		hud.toast(msg)
 		clock.advance_minutes(mins)
+		if event == "planted":
+			data["soil_match"] = float(target.call("growth_multiplier")) > 1.05
+		if event != "":
+			quests.report(event, data)
 
 
 # ---------------- 하루 · 잠 ----------------
@@ -176,6 +340,67 @@ func _wake_up() -> void:
 	if clock.day_of_season() == 1 and clock.day_index > 0:
 		msg = "%s — %s이 왔어요" % [clock.date_text(), clock.season_name()]
 	hud.toast(msg, 3.5)
+	save_game()
+	quests.report("slept")
+
+
+# ---------------- 저장 · 불러오기 ----------------
+
+func save_game() -> bool:
+	var plots := {}
+	for p in get_tree().get_nodes_in_group("flower_plot"):
+		plots[String(p.name)] = p.call("to_dict")
+	var sources := {}
+	for s2 in get_tree().get_nodes_in_group("soil_source"):
+		sources[String(s2.name)] = s2.call("to_dict")
+	var data := {
+		"version": SAVE_VERSION,
+		"saved_at": Time.get_datetime_string_from_system(),
+		"state": state.to_dict(),
+		"clock": clock.to_dict(),
+		"quests": quests.to_dict(),
+		"player": [player.global_position.x, player.global_position.y, player.global_position.z],
+		"plots": plots,
+		"soil_sources": sources,
+		"taken_seeds": _taken_seeds,
+	}
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f == null:
+		push_warning("저장 실패: " + SAVE_PATH)
+		return false
+	f.store_string(JSON.stringify(data, "  "))
+	return true
+
+
+func load_game() -> bool:
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if f == null:
+		return false
+	var data = JSON.parse_string(f.get_as_text())
+	if typeof(data) != TYPE_DICTIONARY:
+		return false
+	state.from_dict(data.get("state", {}))
+	clock.from_dict(data.get("clock", {}))
+	quests.from_dict(data.get("quests", {}))
+	_taken_seeds = data.get("taken_seeds", [])
+	for nm in _taken_seeds:
+		var spot := level.get_node_or_null("SeedSpots/" + String(nm))
+		if spot:
+			spot.free()
+	var plots: Dictionary = data.get("plots", {})
+	for p in get_tree().get_nodes_in_group("flower_plot"):
+		if plots.has(String(p.name)):
+			p.call("from_dict", plots[String(p.name)])
+	var sources: Dictionary = data.get("soil_sources", {})
+	for s2 in get_tree().get_nodes_in_group("soil_source"):
+		if sources.has(String(s2.name)):
+			s2.call("from_dict", sources[String(s2.name)])
+	var pp: Array = data.get("player", [])
+	if pp.size() == 3:
+		player.global_position = Vector3(pp[0], pp[1], pp[2])
+	_apply_daylight()
+	hud.refresh_inventory()
+	return true
 
 
 ## 시간에 따라 빛·하늘·안개 바꾸기
@@ -211,6 +436,7 @@ func _setup_input() -> void:
 	_add_keys("notebook", [KEY_TAB, KEY_I])
 	_add_keys("next_seed", [KEY_R])
 	_add_keys("prev_seed", [])
+	_add_keys("pause_menu", [KEY_ESCAPE, KEY_P])
 	_add_axis("move_left", JOY_AXIS_LEFT_X, -1.0)
 	_add_axis("move_right", JOY_AXIS_LEFT_X, 1.0)
 	_add_axis("move_forward", JOY_AXIS_LEFT_Y, -1.0)
@@ -219,6 +445,7 @@ func _setup_input() -> void:
 	_add_button("notebook", JOY_BUTTON_BACK)
 	_add_button("next_seed", JOY_BUTTON_DPAD_RIGHT)
 	_add_button("prev_seed", JOY_BUTTON_DPAD_LEFT)
+	_add_button("pause_menu", JOY_BUTTON_START)
 
 
 func _add_keys(action: String, keys: Array) -> void:
