@@ -279,6 +279,15 @@ func start_daily() -> bool:
 	return true
 
 
+## 판 도중 점수를 바로 남겨 둬요 (보상은 끝날 때만). 판 중간에 앱·탭을 닫으면 finish_daily 가 불리지 않아
+## 오늘 기록이 0점으로 남고 다시 들어갈 수도 없었어요. 저장은 Save 가 30초마다·창을 떠날 때 해요.
+func note_daily(score: int) -> void:
+	var d := dst()
+	if str(d.get("day", "")) == Save.kst_day() and score > int(d.get("score", 0)):
+		d["score"] = score
+		d["best"] = maxi(int(d.get("best", 0)), score)
+
+
 ## 판이 끝나면: 점수 기록 + 보상(젤리 · 7일 연속마다 보석 30). 받은 것 설명을 돌려줘요
 func finish_daily(score: int) -> String:
 	var d := dst()
