@@ -629,7 +629,7 @@ func _build_ocean() -> void:
 	mi.name = "Ocean"
 	mi.mesh = plane
 	mi.material_override = mat
-	mi.position.y = -1.08   # 물 칸(y=-2) 윗면 높이 근처 — 땅 블록 아래로는 가려져요
+	mi.position.y = -0.36   # 물 블록 수면(-1/3) 바로 아래 — 맵 밖 바다도 같은 높이로 보여요
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 

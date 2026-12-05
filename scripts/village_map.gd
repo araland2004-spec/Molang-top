@@ -65,7 +65,7 @@ func _draw() -> void:
 			top[key] = nm
 			mn = Vector2i(mini(mn.x, c.x), mini(mn.y, c.z))
 			mx = Vector2i(maxi(mx.x, c.x), maxi(mx.y, c.z))
-		elif c.y == -2 and (nm in Level.WATER_ITEMS or nm.begins_with("Block_Water")):
+		elif c.y == -2 and nm.begins_with("Block_Water"):
 			water[key] = true
 	# 땅 주변 2칸까지
 	mn -= Vector2i(2, 2)

@@ -108,6 +108,9 @@ func _build_library(src: Node3D, assets: Dictionary) -> bool:
 		var center := box.get_center()
 		# 바닥면 → 칸 바닥(-0.5), 가로 가운데 → 칸 가운데
 		var offset := Vector3(-center.x, -box.position.y, -center.z) * _scale + Vector3(0, -CELL * 0.5, 0)
+		# 물 블록(에셋 이름은 Block_Ice_*)은 땅보다 1/3 낮게 → 땅과 같은 층(y=-1)에 칠하면 수면이 살짝 내려가요
+		if String(asset_name).begins_with("Block_Ice_"):
+			offset.y -= CELL / 3.0
 		lib.set_item_mesh_transform(id, Transform3D(Basis.from_scale(Vector3.ONE * _scale), offset))
 		var png: String = PREVIEW_DIR + "/" + String(asset_name) + ".png"
 		if ResourceLoader.exists(png):

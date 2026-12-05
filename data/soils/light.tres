@@ -8,6 +8,6 @@ id = &"light"
 display_name = "반짝이 모래 (이름 미정)"
 description = "작은 결정이 섞여 희미하게 빛나는 모래."
 element = &"light"
-ground_item = "Block_Ore_Yellow_Crystals_01"
+ground_item = "Block_Grass_Lime_Layered_01"
 tint = Color(0.910, 0.812, 0.416, 1)
 drain_multiplier = 1.1

@@ -14,8 +14,9 @@ const BLOCKING_PREFIXES := ["Rock_Boulder", "Rock_Pillar", "Tree_", "Cactus_Sagu
 ## 물 블록. 에셋 이름이 뒤바뀌어 있어요:
 ##   Block_Ice_Blue_Solid_01 / Block_Ice_Cyan_Solid_01 → 실제로는 반투명 "물" (M_Water_Atlas)
 ##   Block_Water_* → 실제로는 불투명한 "얼음"처럼 보여요 (물 자리에 쓰지 마세요)
-const WATER_ITEMS := ["Block_Ice_Blue_Solid_01", "Block_Ice_Cyan_Solid_01"]
-const NOT_WALKABLE := ["Block_Water", "Block_Lava", "Block_Ice_Blue_Solid", "Block_Ice_Cyan_Solid"]
+##   물 블록은 땅과 같은 층(y = -1)에 칠해요. 메시가 1/3 아래로 내려가 있어서 수면이 땅보다 살짝 낮아요.
+const WATER_ITEMS := ["Block_Ice_Blue_Solid_01", "Block_Ice_Blue_Striped_01", "Block_Ice_Cyan_Solid_01", "Block_Ice_Cyan_Striped_01"]
+const NOT_WALKABLE := ["Block_Water", "Block_Lava", "Block_Ice_"]
 const WATER_SHADER := """
 shader_type spatial;
 render_mode blend_mix, cull_back, unshaded, depth_draw_opaque;

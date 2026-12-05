@@ -8,6 +8,6 @@ id = &"fire"
 display_name = "따뜻한 재 흙 (이름 미정)"
 description = "햇볕에 데워진 듯 늘 미지근한 검은 재 흙."
 element = &"fire"
-ground_item = "Block_Coal_Nodules_01"
+ground_item = "Block_Dirt_Layered_02"
 tint = Color(0.3, 0.28, 0.3, 1)
 drain_multiplier = 1.3
