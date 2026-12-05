@@ -448,7 +448,7 @@ func _build_sky() -> void:
 	back.add_child(cloud_layer)
 	_make_clouds(cloud_layer)
 	cloud_layer.visible = false     # 구름이 버튼·아이콘 뒤에 겹쳐 보여서 빼요
-	_build_island2d(back)
+	# 섬은 다시 3D (픽셀 블록 섬 + 돌아다니는 3D 몰랑이). HD 섬 그림(_build_island2d)은 안 써요
 	var front := CanvasLayer.new()
 	front.layer = 1
 	add_child(front)
@@ -842,7 +842,7 @@ func refresh_ui() -> void:
 	for c in hud_groups:
 		c.visible = true
 	if empty_hint:
-		empty_hint.visible = false      # HD 섬 그림에 몰랑이들이 이미 있어서 안내 글은 숨겨요
+		empty_hint.visible = Save.dex_count() <= 1
 	_paint_hud()
 	_apply_page()
 

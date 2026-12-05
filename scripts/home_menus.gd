@@ -961,7 +961,11 @@ func open_settings() -> void:
 	var mu: Button = main._px_btn("음악 · %s" % (Bgm.NAMES[Bgm.cur] if Bgm.is_on() else "꺼짐"), main.C_CREAM, 22)
 	mu.pressed.connect(open_music)
 	v.add_child(mu)
-	# 도트 화면: 섬이 HD 그림으로 바뀌어서 설정에서 뺐어요
+	v.add_child(Mol.toggle_row("도트 화면 (섬)", bool(Save.d.get("pixel_art", true)), func():
+		Save.d["pixel_art"] = not bool(Save.d.get("pixel_art", true))
+		Save.save()
+		main.apply_pixel_art()
+		open_settings()))
 	var rb: Button = main._px_btn("처음부터 새로 하기", main.C_CREAM, 22)
 	rb.add_theme_color_override("font_color", Mol.ALERT)
 	rb.pressed.connect(_ask_reset)
