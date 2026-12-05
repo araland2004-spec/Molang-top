@@ -1800,7 +1800,7 @@ func end_game(reason := "") -> void:
 func top_tier() -> int:
 	var top := 0
 	for b: Blob in blobs:
-		if not b.row:
+		if not b.row and not b.rock:      # 돌덩이(속은 32 크기)는 숫자가 아니라서 빼요
 			top = maxi(top, b.t)
 	return top
 
