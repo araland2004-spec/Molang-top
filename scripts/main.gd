@@ -850,7 +850,7 @@ func _paint_farm() -> void:
 	if not is_instance_valid(farm_btn):
 		return
 	var rate := Save.farm_rate()
-	farm_btn.visible = rate > 0 and page_tab == ""
+	farm_btn.visible = rate > 0 and page_tab == "" and Save.farm_pending() > 0
 	if rate <= 0:
 		return
 	if not Save.d.has("farm_t"):
@@ -895,8 +895,8 @@ func _dock_style(b: Button, on: bool) -> void:
 func page_rect() -> Rect2:
 	var top := 300.0
 	var bottom := ui_root.size.y - 200.0
-	if dock_btns.has("home") and is_instance_valid(dock_btns["home"]):
-		var d: Control = dock_btns["home"]
+	if dock_btns.has("dex") and is_instance_valid(dock_btns["dex"]):
+		var d: Control = dock_btns["dex"]
 		bottom = d.global_position.y - ui_root.global_position.y - 18
 	return Rect2(16, top, ui_root.size.x - 32, maxf(400, bottom - top))
 
@@ -1000,8 +1000,8 @@ func _build_hud() -> void:
 	var tls := Mol.bevel(Mol.sb(Color(1, 1, 1, 0.94), Color(0, 0, 0, 0), 36, Vector2(10, 6)), Color(0.55, 0.45, 0.35, 0.35), Color.WHITE)
 	for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
 		tl.add_theme_stylebox_override(k, tls)
-	tl.position = Vector2(48, 80)
-	tl.size = Vector2(380, 108)
+	tl.position = Vector2(26, 52)
+	tl.size = Vector2(500, 112)
 	tl.pressed.connect(func(): menus.open_profile())
 	Mol.press(tl, "icon")
 	ui_root.add_child(tl)
@@ -1013,8 +1013,8 @@ func _build_hud() -> void:
 	ph.position = Vector2(10, 10)
 	tl.add_child(ph)
 	var avp := Panel.new()
-	avp.custom_minimum_size = Vector2(88, 88)
-	avp.add_theme_stylebox_override("panel", Mol.sb(Color(1, 1, 1, 0.6) if day else Color(0.094, 0.231, 0.231, 0.75), Mol.DAY_LINE if day else Color(0.494, 0.941, 0.784, 0.3), 24, Vector2.ZERO))
+	avp.custom_minimum_size = Vector2(92, 92)
+	avp.add_theme_stylebox_override("panel", Mol.sb(Color("#2A5A60"), Color("#FFF5E5"), 30, Vector2.ZERO, 4))
 	avp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ph.add_child(avp)
 	avatar_icon = MolIcon.new()
@@ -1026,20 +1026,28 @@ func _build_hud() -> void:
 	pv.add_theme_constant_override("separation", 0)
 	pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ph.add_child(pv)
-	name_label = Mol.lbl(str(Save.home().get("name", "몰랑이네")), 34, txt, "b")
+	name_label = Mol.lbl(str(Save.home().get("name", "몰랑이네")), 34, Mol.CREAM_TEXT, "b")
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pv.add_child(name_label)
-	dex_label = Mol.lbl("", 20, sub, "r")
+	dex_label = Mol.lbl("", 21, Color(Mol.CREAM_TEXT, 0.75), "m")
 	dex_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pv.add_child(dex_label)
 	# 위 오른쪽: 설정
-	var gear := Mol.square_icon("settings", true)
+	var gear := Button.new()
+	gear.focus_mode = Control.FOCUS_NONE
+	var gsb := Mol.bevel(Mol.sb(Color("#1E4A50"), Color(0, 0, 0, 0), 24, Vector2(12, 12)), Color("#0C2428"), Color(0.494, 0.941, 0.784, 0.45))
+	for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
+		gear.add_theme_stylebox_override(k, gsb)
+	gear.icon = load("res://assets/ui/hd/ic_gear.png")
+	gear.expand_icon = true
+	gear.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	Mol.press(gear, "icon")
 	gear.anchor_left = 1.0
 	gear.anchor_right = 1.0
-	gear.offset_left = -48 - 96
-	gear.offset_right = -48
-	gear.offset_top = 92
-	gear.offset_bottom = 92 + 96
+	gear.offset_left = -32 - 90
+	gear.offset_right = -32
+	gear.offset_top = 62
+	gear.offset_bottom = 62 + 90
 	gear.pressed.connect(func(): menus.open_settings())
 	ui_root.add_child(gear)
 	hud_groups.append(gear)
@@ -1051,10 +1059,10 @@ func _build_hud() -> void:
 	var cur_row := HBoxContainer.new()
 	cur_row.add_theme_constant_override("separation", 10)
 	cur_row.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	cur_row.offset_left = 48
-	cur_row.offset_right = -48
-	cur_row.offset_top = 204
-	cur_row.offset_bottom = 204 + 72
+	cur_row.offset_left = 36
+	cur_row.offset_right = -36
+	cur_row.offset_top = 182
+	cur_row.offset_bottom = 182 + 72
 	ui_root.add_child(cur_row)
 	hud_groups.append(cur_row)
 	var mk_chip := func(icon: Texture2D, text: String, cb: Callable, num := true) -> Button:
@@ -1076,15 +1084,16 @@ func _build_hud() -> void:
 		if num:
 			# 시안: 재화 칩 오른쪽 + 동그라미
 			c.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			c.custom_minimum_size.x = 172
+			c.custom_minimum_size.x = 196
 			var pl := TextureRect.new()
-			pl.texture = Mol.art_up("res://assets/ui/pack/ib_plus.png", 0.9)
-			pl.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+			pl.texture = load("res://assets/ui/hd/ic_plus.png")
+			pl.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			pl.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			pl.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-			pl.offset_left = -46
-			pl.offset_right = -6
-			pl.offset_top = -20
-			pl.offset_bottom = 20
+			pl.offset_left = -50
+			pl.offset_right = -18
+			pl.offset_top = -16
+			pl.offset_bottom = 16
 			pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			c.add_child(pl)
 		cur_row.add_child(c)
@@ -1099,7 +1108,7 @@ func _build_hud() -> void:
 	var fc: Button = mk_chip.call(Mol.icon("friend", true), "", func(): menus.open_friends(), false)
 	var sc2: Button = mk_chip.call(Mol.icon("share", true), "", share_game, false)
 	for c in [fc, sc2]:
-		c.custom_minimum_size = Vector2(76, 68)
+		c.custom_minimum_size = Vector2(92, 68)
 		c.expand_icon = false
 		c.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		c.add_theme_constant_override("icon_max_width", 40)
@@ -1108,11 +1117,8 @@ func _build_hud() -> void:
 	farm_btn = Mol.btn("", "glow", 22)
 	farm_btn.icon = _jelly_icon()
 	farm_btn.add_theme_constant_override("icon_max_width", 34)
-	farm_btn.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	farm_btn.offset_left = -200
-	farm_btn.offset_right = 200
-	farm_btn.offset_top = 905
-	farm_btn.offset_bottom = 905 + 72
+	farm_btn.custom_minimum_size = Vector2(380, 66)
+	farm_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	farm_btn.pressed.connect(func():
 		var n := Save.farm_collect()
 		if n > 0:
@@ -1122,19 +1128,18 @@ func _build_hud() -> void:
 			_toast("아직 모인 젤리가 없어요 · 시간당 %d개" % Save.farm_rate())
 		hud_t = 0
 		_paint_farm())
-	ui_root.add_child(farm_btn)
-	hud_blocks.append(farm_btn)
+	hud_blocks.append(farm_btn)     # 아래 묶음 맨 위(오늘의 판 위)에 붙여요
 
 	# 타이틀 로고 (시안 리소스)
 	var logo := TextureRect.new()
-	logo.texture = load("res://assets/ui/art/logo.png")
+	logo.texture = load("res://assets/ui/hd/logo.png")
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	logo.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	logo.offset_left = -130
-	logo.offset_right = 130
-	logo.offset_top = 286
-	logo.offset_bottom = 286 + 196
+	logo.offset_left = -140
+	logo.offset_right = 140
+	logo.offset_top = 290
+	logo.offset_bottom = 290 + 138
 	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_root.add_child(logo)
 	hud_groups.append(logo)
@@ -1156,12 +1161,12 @@ func _build_hud() -> void:
 	# 아래 묶음
 	var bot := VBoxContainer.new()
 	bot.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bot.offset_left = 56
-	bot.offset_right = -56
-	bot.offset_bottom = -96
-	bot.offset_top = -96 - 620
+	bot.offset_left = 18
+	bot.offset_right = -18
+	bot.offset_bottom = -40
+	bot.offset_top = -40 - 620
 	bot.alignment = BoxContainer.ALIGNMENT_END
-	bot.add_theme_constant_override("separation", 10)
+	bot.add_theme_constant_override("separation", 22)
 	bot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_root.add_child(bot)
 	hud_bot = bot
@@ -1171,10 +1176,13 @@ func _build_hud() -> void:
 	var cur := mini(int(Save.d.get("prog", 0)), n_st - 1)
 	var amber := Mol.DAY_PRIMARY_TEXT if day else Mol.AMBER
 	var mint := Mol.DAY_LINE if day else Mol.MINT
+	bot.add_child(farm_btn)
 	# 오늘의 판 띠
 	daily_btn = Button.new()
 	daily_btn.focus_mode = Control.FOCUS_NONE
-	Mol.skin(daily_btn, "cream")
+	var dsb := Mol.bevel(Mol.sb(Color("#DCCBF7"), Color(0, 0, 0, 0), 30, Vector2(20, 12)), Color("#B39BDF"), Color.WHITE)
+	for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
+		daily_btn.add_theme_stylebox_override(k, dsb)
 	daily_btn.custom_minimum_size.y = 104
 	Mol.press(daily_btn, "primary")
 	daily_btn.pressed.connect(open_daily_or_rank)
@@ -1182,19 +1190,27 @@ func _build_hud() -> void:
 	bot.add_child(daily_btn)
 	var dv := VBoxContainer.new()
 	dv.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dv.offset_left = 24
+	dv.offset_left = 118
 	dv.offset_right = -16
 	dv.alignment = BoxContainer.ALIGNMENT_CENTER
 	dv.add_theme_constant_override("separation", 0)
 	dv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	daily_btn.add_child(dv)
-	var dcap := Mol.lbl("DAILY · 하루 한 번", Mol.T_CAPTION, Color("#8a63e0"), "num_m")
-	dcap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dv.add_child(dcap)
-	daily_title = Mol.lbl("", 28, Color("#6a3fc8"), "b")
+	var cal := TextureRect.new()
+	cal.texture = load("res://assets/ui/hd/ic_calendar.png")
+	cal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	cal.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	cal.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	cal.offset_left = 26
+	cal.offset_right = 26 + 70
+	cal.offset_top = -35
+	cal.offset_bottom = 35
+	cal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	daily_btn.add_child(cal)
+	daily_title = Mol.lbl("", 30, Color("#2E2440"), "b")
 	daily_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dv.add_child(daily_title)
-	daily_sub = Mol.lbl("", 19, Color("#6a5a7a"), "r")
+	daily_sub = Mol.lbl("", 21, Color("#4A3D60"), "m")
 	daily_sub.clip_text = true
 	daily_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	daily_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1215,16 +1231,14 @@ func _build_hud() -> void:
 	# 스테이지 · 무한 모드
 	var crow := HBoxContainer.new()
 	crow_node = crow
-	crow.add_theme_constant_override("separation", 12)
+	crow.add_theme_constant_override("separation", 24)
 	bot.add_child(crow)
-	var sc_btn := _play_card(day, Mol.ORANGE_TEXT, Mol.ORANGE, "STAGE", "모두 깼어요" if st_done else "스테이지 %d" % (cur + 1), "아이템을 모두 열었어요" if st_done else "%d/%d · 아이템 열기" % [cur + 1, n_st], "▶ 다시 하기" if st_done else "▶ 플레이")
+	var sc_btn := _big_play("gold", "flag", "스테이지\n플레이", Color("#4A2A08"))
 	sc_btn.pressed.connect(func(): open_stage_popup(cur, ""))
 	crow.add_child(sc_btn)
 	var run: Dictionary = Save.d.get("run", {})
 	var going: bool = run.get("blobs", []).size() > 0 and not run.get("over", false)
-	var en_btn := _play_card(day, Mol.MINT_TEXT, Mol.MINT,
-		"BEST %s" % _comma(int(Save.d.get("best", 0))), "무한 모드",
-		("하던 판 · %s점" % _comma(int(run.get("score", 0)))) if going else "주간 리그 기록", "보상 %d판 남음" % Save.endless_paid_left())
+	var en_btn := _big_play("mint", "infinity", "무한 모드", Color("#0F3A33"))
 	en_btn.pressed.connect(func(): _go_game("endless"))
 	crow.add_child(en_btn)
 	Mol.pop_in(sc_btn, 0.02)
@@ -1247,13 +1261,14 @@ func _build_hud() -> void:
 	dock.add_theme_constant_override("separation", 12)
 	bot.add_child(dock)
 	dock.add_theme_constant_override("separation", 6)
-	for d in [["home", "홈"], ["book", "도감"], ["rank", "랭킹"], ["shop", "상점"], ["list", "퀘스트"]]:
+	dock.add_theme_constant_override("separation", 14)
+	for d in [["book", "도감"], ["rank", "랭킹"], ["shop", "상점"], ["list", "퀘스트"]]:
 		# 시작 리소스의 독 카드 그림 (글자 포함)
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
 		# 시안 독: HD 크림 판 + HD 선 아이콘 + 이름 (지금 탭은 금빛)
 		_dock_style(b, false)
-		b.custom_minimum_size = Vector2(0, 120)
+		b.custom_minimum_size = Vector2(0, 116)
 		dock_btns[{"home": "home", "book": "dex", "rank": "rank", "shop": "shop", "list": "quests"}[d[0]]] = b
 		var dkv := VBoxContainer.new()
 		dkv.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1316,9 +1331,9 @@ func _layout_hud() -> void:
 	var vs := get_viewport().get_visible_rect().size
 	var wide := vs.x > HUD_COL_W + 112 + 260 and vs.x > vs.y * 1.1
 	hud_bot.anchor_left = 1.0 if wide else 0.0
-	hud_bot.offset_left = (-56 - HUD_COL_W) if wide else 56.0
+	hud_bot.offset_left = (-18 - HUD_COL_W) if wide else 18.0
 	hud_bot.anchor_right = 1.0
-	hud_bot.offset_right = -56
+	hud_bot.offset_right = -18
 	apply_pixel_art()
 
 
@@ -1388,6 +1403,37 @@ func _comma(n: int) -> String:
 			out += ","
 		out += s[i]
 	return out
+
+
+## 피그마 홈: 큰 젤리 버튼 (왼쪽 아이콘 + 굵은 글자)
+func _big_play(kind: String, ic: String, text: String, fg: Color) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	Mol.skin(b, kind, Vector2(20, 14))
+	b.custom_minimum_size = Vector2(0, 132)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.set_anchors_preset(Control.PRESET_FULL_RECT)
+	h.offset_bottom = -6
+	h.add_theme_constant_override("separation", 14)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(h)
+	var t := TextureRect.new()
+	t.texture = load("res://assets/ui/hd/ic_%s.png" % ic)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.custom_minimum_size = Vector2(62, 62)
+	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(t)
+	var l := Mol.lbl(text, 32, fg, "b")
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(l)
+	Mol.press(b, "primary")
+	hud_blocks.append(b)
+	return b
 
 
 func _play_card(day: bool, col: Color, bg: Color, cap: String, title: String, line1: String, line2: String) -> Button:

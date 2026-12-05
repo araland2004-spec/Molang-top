@@ -51,12 +51,15 @@ func _go() -> void:
 	if Save.dex().has("3"):
 		Save.dex()["3"]["lv"] = 2
 	Save.d["farm_t"] = Time.get_unix_time_from_system() - 3600 * 3
+	var qbak = Save.d.get("quest", 0)
+	Save.d["quest"] = 99      # 홈 캡처: 퀘스트 말풍선이 가리지 않게
 	var s = load("res://scenes/main.tscn").instantiate()
 	if not mode.begins_with("day"): s.debug_hour = 21.0
 	else: s.debug_hour = 12.0
 	root.add_child(s)
 	await wait(40)
 	shot(mode + "_home")
+	Save.d["quest"] = qbak
 	if mode == "day" or mode == "night":
 		s.open_stage_popup(mini(int(Save.d["prog"]), 9), ""); await wait(8); shot(mode + "_stage"); s._close_stage_popup()
 		s._open_shop(); await wait(8); shot(mode + "_shop")
