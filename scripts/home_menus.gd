@@ -431,6 +431,7 @@ class DexCell extends Control:
 	var t := 1
 	var got := false
 	var shiny := false
+	var card := true          # false: 바깥 카드는 칸(PanelContainer)이 그려요 (피그마 04)
 	var font: Font
 	func _el(c: Vector2, rx: float, ry: float) -> PackedVector2Array:
 		var p := PackedVector2Array()
@@ -443,8 +444,8 @@ class DexCell extends Control:
 		var rr := minf(size.x, size.y) * 0.36
 		if got:
 			# 시안 도감 칸: 크림 카드 위 젤리 몰랑이 (꼭지·속살·광택)
-			var card := Mol.panel_tex("blush" if shiny else "cream")
-			draw_style_box(card, Rect2(Vector2(4, 2), size - Vector2(8, 10)))
+			if card:
+				draw_style_box(Mol.panel_tex("blush" if shiny else "cream"), Rect2(Vector2(4, 2), size - Vector2(8, 10)))
 			# HD 몰랑이 그림
 			var tx: Texture2D = hd(t)
 			var sz := minf(size.x, size.y) * 0.86
@@ -460,9 +461,10 @@ class DexCell extends Control:
 			draw_string(font, np, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#2a2533"))
 		else:
 			# 시안: 회색 카드 + 몰랑이 그림자 + ?
-			var gcard := Mol.panel_tex("cream")
-			gcard.modulate_color = Color(0.62, 0.66, 0.68, 0.75)
-			draw_style_box(gcard, Rect2(Vector2(4, 2), size - Vector2(8, 10)))
+			if card:
+				var gcard := Mol.panel_tex("cream")
+				gcard.modulate_color = Color(0.62, 0.66, 0.68, 0.75)
+				draw_style_box(gcard, Rect2(Vector2(4, 2), size - Vector2(8, 10)))
 			var sz2 := minf(size.x, size.y) * 0.8
 			draw_texture_rect(hd(1), Rect2(c - Vector2(sz2, sz2) / 2, Vector2(sz2, sz2)), false, Color(0.22, 0.27, 0.3, 0.45))
 			var fs2 := int(rr * 0.7)
@@ -471,62 +473,130 @@ class DexCell extends Control:
 
 
 var dex_tab := "num"
+var dex_filter := "all"
+const DEX_FILTERS := [["all", "전체"], ["n", "일반"], ["r", "희귀"], ["s", "특별"]]
+
+
+static func rarity_name(t: int) -> String:
+	return ["일반", "일반", "희귀", "특별"][rarity(t) - 1]
+
+
+func _dex_pass(t: int) -> bool:
+	match dex_filter:
+		"n": return rarity(t) <= 2
+		"r": return rarity(t) == 3
+		"s": return rarity(t) == 4
+	return true
+
+
+## 피그마 04 머리: 크림 네모 안 책 아이콘 · 「몰랑이 도감」 · 오른쪽 수집률 n/m + 막대
+func _dex_head(title: String, got: int, total: int) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	var ib := PanelContainer.new()
+	ib.add_theme_stylebox_override("panel", Mol.sb(Mol.CREAM, Color(0, 0, 0, 0), 18, Vector2(10, 10)))
+	ib.custom_minimum_size = Vector2(72, 72)
+	h.add_child(ib)
+	var ic := TextureRect.new()
+	ic.texture = load("res://assets/ui/hd/ic_book.png")
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ib.add_child(ic)
+	var tl := Mol.lbl(title, 32, Mol.CREAM, "b")
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(tl)
+	var rc := VBoxContainer.new()
+	rc.alignment = BoxContainer.ALIGNMENT_CENTER
+	rc.add_theme_constant_override("separation", 6)
+	rc.custom_minimum_size.x = 250
+	h.add_child(rc)
+	var rh := HBoxContainer.new()
+	rc.add_child(rh)
+	var a := Mol.lbl("수집률", 22, Mol.CREAM, "b")
+	a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rh.add_child(a)
+	rh.add_child(Mol.lbl("%d/%d" % [got, total], 24, Mol.CREAM, "num"))
+	rc.add_child(Mol.bar("mint", float(got) / maxf(1, total), 26))
+	return h
+
+
+## 피그마 04 칸: 크림 카드 안에 몰랑이 · 이름 · ◇ 희귀도 (반짝이는 분홍 카드, 미발견은 회색)
+func _dex_tile(t: int, e: Dictionary, font: Font) -> Control:
+	var got := int(e.get("n", 0)) > 0
+	var shiny := int(e.get("s", 0)) > 0
+	var p := PanelContainer.new()
+	var st := Mol.panel_tex("blush" if (got and shiny) else "cream", Vector2(6, 8))
+	if not got:
+		st.modulate_color = Color(0.7, 0.75, 0.78, 0.85)
+	p.add_theme_stylebox_override("panel", st)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var cell := VBoxContainer.new()
+	cell.add_theme_constant_override("separation", 0)
+	cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(cell)
+	var dc := DexCell.new()
+	dc.t = t
+	dc.got = got
+	dc.shiny = shiny
+	dc.card = false
+	dc.font = font
+	dc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dc.custom_minimum_size = Vector2(120, 112)
+	cell.add_child(dc)
+	var l := Mol.lbl(num_name(t) if got else "미발견", 21, Mol.CREAM_TEXT if got else Color("#4a5a62"), "b")
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.clip_text = true
+	cell.add_child(l)
+	var lvn := Save.mol_lv(t)
+	var can := got and Save.mol_block(t) == ""
+	var sub := ""
+	if got:
+		sub = "각성 가능!" if can and lvn == 0 else ("Lv.%d ▲" % lvn if can else ("Lv.%d" % lvn if lvn > 0 else "◇".repeat(rarity(t))))
+	elif Save.dex_reward(t) > 0:
+		sub = "젤리 +%d" % Save.dex_reward(t)
+	var rl := Mol.lbl(sub, Mol.T_MICRO, ([Color("#8A9AA6"), Color("#2F9C7C"), Color("#8a63e0"), Color("#C98A12")][rarity(t) - 1] if not can else Color("#C2386E")) if got else Color("#4a5a62"), "b" if can else "m")
+	rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cell.add_child(rl)
+	if got:
+		var ee: Dictionary = e
+		p.mouse_filter = Control.MOUSE_FILTER_STOP
+		p.gui_input.connect(func(ev: InputEvent):
+			if (ev is InputEventMouseButton or ev is InputEventScreenTouch) and not ev.pressed:
+				open_dex_detail(t, ee))
+	return p
 
 
 func open_dex(tab := "") -> void:
 	if tab != "":
 		dex_tab = tab
 	var v := _page("몰랑이 도감", "dex", "art:collection")
-	v.add_child(Mol.tabs([["num", "숫자 몰랑이 %d" % Save.dex_count()], ["box", "상자 몰랑이 %d" % Save.boxmol_count()]], dex_tab, func(k: String): open_dex(k)))
+	v.add_child(Mol.tabs([["num", "숫자 몰랑이"], ["box", "상자 몰랑이"]], dex_tab, func(k: String): open_dex(k)))
 	if dex_tab == "box":
+		v.add_child(_dex_head("상자 몰랑이", Save.boxmol_count(), Save.BOX_MOLS.size()))
 		_box_dex(v)
 		_close_btn(v)
 		return
 	var total := Save.DEX_TO - Save.DEX_FROM + 1
-	var sh := 0
-	for k in Save.dex():
-		if int(Save.dex()[k].get("s", 0)) > 0:
-			sh += 1
-	v.add_child(_wrap("모은 몰랑이 %d/%d · 반짝이 %d · 처음 만든 숫자는 섬에 놀러 와요" % [Save.dex_count(), total, sh], 20))
-	v.add_child(Mol.bar("mint", float(Save.dex_count()) / maxf(1, total), 36))
+	v.add_child(_dex_head("몰랑이 도감", Save.dex_count(), total))
+	var fr := Mol.tabs(DEX_FILTERS, dex_filter, func(k: String):
+		dex_filter = k
+		open_dex("num"))
+	for b in fr.get_children():
+		b.custom_minimum_size.y = 60
+	v.add_child(fr)
 	var grid := GridContainer.new()
 	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
 	v.add_child(grid)
 	var font := load("res://assets/fonts/Poppins-Light.ttf") as Font
 	var next_t := -1
 	for t in range(Save.DEX_FROM, Save.DEX_TO + 1):
 		var e: Dictionary = Save.dex().get(str(t), {})
-		var got := int(e.get("n", 0)) > 0
-		if not got and next_t < 0:
+		if int(e.get("n", 0)) <= 0 and next_t < 0:
 			next_t = t
-		var cell := VBoxContainer.new()
-		cell.custom_minimum_size = Vector2(140, 0)
-		cell.add_theme_constant_override("separation", 0)
-		var dc := DexCell.new()
-		dc.t = t
-		dc.got = got
-		dc.shiny = int(e.get("s", 0)) > 0
-		dc.font = font
-		dc.custom_minimum_size = Vector2(130, 108)
-		if got:
-			var tt := t
-			var ee: Dictionary = e
-			dc.gui_input.connect(func(ev: InputEvent):
-				if (ev is InputEventMouseButton or ev is InputEventScreenTouch) and not ev.pressed:
-					open_dex_detail(tt, ee))
-		cell.add_child(dc)
-		var sub := num_name(t) if got else "미발견"
-		var l := Mol.lbl(sub, 20, Mol.CREAM if got else Color(Mol.CREAM, 0.45), "b")
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		cell.add_child(l)
-		var lvn := Save.mol_lv(t)
-		var can := got and Save.mol_block(t) == ""
-		var rl := Mol.lbl(("각성 가능!" if can and lvn == 0 else ("Lv.%d ▲" % lvn if can else ("Lv.%d" % lvn if lvn > 0 else "◆".repeat(rarity(t))))) if got else ("젤리 +%d" % Save.dex_reward(t) if Save.dex_reward(t) > 0 else ""), 15, [Color("#B9C7D6"), Color("#8FE3C6"), Color("#C9A2FF"), Color("#FFD36A")][rarity(t) - 1] if got else Color(Mol.CREAM, 0.4), "m")
-		rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		cell.add_child(rl)
-		grid.add_child(cell)
+		if _dex_pass(t):
+			grid.add_child(_dex_tile(t, e, font))
 	if next_t > 0:
 		var rwd := Save.dex_reward(next_t)
 		v.add_child(_wrap("다음 목표: %s 만들기%s" % [GameCore.num_text(next_t), (" · 젤리 +%d" % rwd) if rwd > 0 else ""], 20, Mol.AMBER))
@@ -661,45 +731,89 @@ func _tier_badge(t: int) -> Control:
 	return box
 
 
+## 피그마 03 랭킹 머리: 방패 + 「브론즈 리그 / 상위 6명 승급」 · 오른쪽 「남은 시간 / 2일 10시간」
+func _league_head(z: Vector2i) -> Control:
+	var L = Save.league
+	var t: int = L.tier()
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 14)
+	var sh := TextureRect.new()
+	sh.texture = Mol.art("tier_%d" % t, 68)
+	sh.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	sh.custom_minimum_size = Vector2(68, 68)
+	head.add_child(sh)
+	var lc := VBoxContainer.new()
+	lc.add_theme_constant_override("separation", -2)
+	lc.alignment = BoxContainer.ALIGNMENT_CENTER
+	lc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(lc)
+	lc.add_child(Mol.lbl("%s 리그" % L.TIERS[t], 30, Color(L.TIER_COL[t]).lerp(Mol.CREAM, 0.35), "b"))
+	lc.add_child(Mol.lbl(("상위 %d명 승급" % z.x if z.x > 0 else "맨 위 리그") + (" · 하위 %d명 강등" % z.y if z.y > 0 else ""), Mol.T_CAPTION, Mol.TEXT_SUB, "m"))
+	var rc := VBoxContainer.new()
+	rc.add_theme_constant_override("separation", -2)
+	rc.alignment = BoxContainer.ALIGNMENT_CENTER
+	head.add_child(rc)
+	var a := Mol.lbl("남은 시간", Mol.T_CAPTION, Mol.TEXT_SUB, "m")
+	a.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	rc.add_child(a)
+	var b := Mol.lbl(L.left_text(L.week_left_sec()), 24, Mol.CREAM, "b")
+	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	rc.add_child(b)
+	return head
+
+
 func _week_view(v: VBoxContainer) -> void:
 	var L = Save.league
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 12)
-	v.add_child(head)
-	head.add_child(_tier_badge(L.tier()))
-	var lt := Mol.lbl("남은 시간 " + L.left_text(L.week_left_sec()), 20, Mol.TEXT_SUB, "m")
-	lt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lt.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	head.add_child(lt)
 	var rows: Array = L.board
 	var z: Vector2i = L.zones(rows.size())
-	var mr: int = L.my_rank()
-	v.add_child(_wrap("무한 모드 이번 주 최고 점수로 겨뤄요 · 내 기록 %s%s\n%s" % [GameCore.score_text(L.my_best()), (" · %d등" % mr) if (mr > 0 and L.my_best() > 0) else "",
-		("위 %d명 승급" % z.x if z.x > 0 else "맨 위 리그") + (" · 아래 %d명 강등" % z.y if z.y > 0 else "")], 19))
+	v.add_child(_league_head(z))
 	if rows.size() >= 3:
 		v.add_child(_podium(rows))
-	var list := _scroll(v, 380 if rows.size() >= 3 else 640)
+	var list := _rank_list(v)
 	for i in rows.size():
 		if i < 3 and rows.size() >= 3:
 			continue
 		var r: Dictionary = rows[i]
 		var zone := "up" if i < z.x else ("down" if (z.y > 0 and i >= rows.size() - z.y) else "")
-		list.add_child(_rank_row(i + 1, str(r["name"]), int(r["score"]), bool(r["me"]), zone))
+		list.add_child(_rank_row(i + 1, str(r["name"]), int(r["score"]), bool(r["me"]), zone, str(r.get("avatar", ""))))
 	v.add_child(_best_footer(L.my_best()))
-	var go: Button = main._px_btn("무한 모드로 기록 올리기", main.C_YELLOW, 24)
-	go.pressed.connect(func():
+	v.add_child(_cta("무한 모드로 기록 올리기", "ic_infinity", func():
 		close_sheet()
-		main._go_game("endless"))
-	v.add_child(go)
+		main._go_game("endless")))
 
 
-## 시안 랭킹: 1~3등 시상대 (가운데 1등이 제일 높게)
+## 피그마 큰 주 버튼 (금색 젤리 · 왼쪽 선 아이콘 · 오른쪽 ›)
+func _cta(text: String, ic: String, cb: Callable, kind := "primary") -> Button:
+	var b := Mol.btn(text + "  ›", kind, 30)
+	b.custom_minimum_size.y = 104
+	if ic != "":
+		b.icon = load("res://assets/ui/hd/%s.png" % ic)
+		b.expand_icon = false
+		b.add_theme_constant_override("icon_max_width", 48)
+		b.add_theme_constant_override("h_separation", 14)
+		b.add_theme_color_override("icon_normal_color", Mol.ORANGE_TEXT if kind == "primary" else Mol.MINT_TEXT)
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.pressed.connect(cb)
+	return b
+
+
+## 피그마 순위표: 크림 판 하나에 줄을 쌓아요 (내 줄만 민트 알약)
+func _rank_list(v: VBoxContainer) -> VBoxContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Mol.panel_tex("cream", Vector2(14, 12)))
+	v.add_child(p)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 2)
+	p.add_child(box)
+	return box
+
+
+## 피그마 랭킹: 1~3등 시상대 — 돌 받침 위 몰랑이, 받침 앞 메달, 아래 이름 · ▲점수
 func _podium(rows: Array) -> Control:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
-	var cols := [Color("#DCE3EA"), Color("#FFD36A"), Color("#EDB48C")]
-	var unders := [Color("#9FAAB6"), Color("#D9A23A"), Color("#B97A52")]
-	var heights := [128, 156, 112]
+	var rims := [Color("#DCE3EA"), Color("#FFD36A"), Color("#EDB48C")]
+	var heights := [96, 124, 84]
 	var avs := ["t:4", "t:6", "t:3"]
 	for k in 3:
 		var idx: int = [1, 0, 2][k]
@@ -709,7 +823,7 @@ func _podium(rows: Array) -> Control:
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		col.add_theme_constant_override("separation", 0)
 		var ic := MolIcon.new()
-		var s := 196 if idx == 0 else 164
+		var s := 176 if idx == 0 else 148
 		ic.custom_minimum_size = Vector2(s, s)
 		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		ic.show_num = false
@@ -719,44 +833,51 @@ func _podium(rows: Array) -> Control:
 		ic.set_who(av if av != "" else avs[k])
 		col.add_child(ic)
 		var ped := PanelContainer.new()
-		var st := Mol.bevel(Mol.sb(cols[k], Color(0, 0, 0, 0), 22, Vector2(8, 8)), unders[k], Color(1, 1, 1, 0.8))
+		var st := Mol.sb(Color("#2A5560") if idx == 0 else Color("#244C56"), Color(0, 0, 0, 0), 20, Vector2(8, 6))
+		st.border_color = rims[k]
+		st.border_width_top = 6
+		st.shadow_color = Color(0.02, 0.08, 0.09, 0.55)
+		st.shadow_size = 1
+		st.shadow_offset = Vector2(0, 8)
 		ped.add_theme_stylebox_override("panel", st)
 		ped.custom_minimum_size.y = heights[k]
 		col.add_child(ped)
-		var pv := VBoxContainer.new()
-		pv.alignment = BoxContainer.ALIGNMENT_CENTER
-		pv.add_theme_constant_override("separation", 0)
-		ped.add_child(pv)
 		var md := TextureRect.new()
 		md.texture = Mol.art("medal_%d" % (idx + 1), 64)
 		md.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-		pv.add_child(md)
-		var nm := Mol.lbl(str(r["name"]) + (" (나)" if bool(r.get("me", false)) else ""), 21, Mol.CREAM_TEXT, "b")
+		md.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ped.add_child(md)
+		var nm := Mol.lbl(str(r["name"]) + (" (나)" if bool(r.get("me", false)) else ""), 22, Mol.CREAM, "b")
 		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		nm.clip_text = true
 		nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		pv.add_child(nm)
-		var sc := Mol.lbl(GameCore.score_text(int(r["score"])) if int(r["score"]) > 0 else "-", 20, Color(Mol.CREAM_TEXT, 0.8), "num")
+		col.add_child(nm)
+		var sc := Mol.lbl(("▲ " + GameCore.score_text(int(r["score"]))) if int(r["score"]) > 0 else "-", 20, Mol.MINT, "num")
 		sc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		pv.add_child(sc)
+		col.add_child(sc)
 		h.add_child(col)
 	return h
 
 
-## 시안 랭킹 아래: 내 최고 기록 · 이번 주 최고 기록
+## 피그마 랭킹 아래: 크림 띠 한 줄 「내 최고 기록 182,304 · 이번 주 119,810」
 func _best_footer(week_best: int) -> Control:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Mol.panel_tex("cream", Vector2(26, 16)))
+	p.add_theme_stylebox_override("panel", Mol.panel_tex("cream", Vector2(28, 14)))
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 16)
+	h.add_theme_constant_override("separation", 12)
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	p.add_child(h)
-	for it in [["내 최고 기록", int(Save.d.get("best", 0))], ["이번 주 최고", week_best]]:
-		var c := VBoxContainer.new()
-		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		c.add_theme_constant_override("separation", 0)
-		c.add_child(Mol.lbl(str(it[0]), 18, Color(Mol.CREAM_TEXT, 0.7), "m"))
-		c.add_child(Mol.lbl(GameCore.score_text(int(it[1])) if int(it[1]) > 0 else "-", 28, Mol.CREAM_TEXT, "num"))
-		h.add_child(c)
+	var items := [["내 최고 기록", int(Save.d.get("best", 0))], ["이번 주", week_best]]
+	for i in items.size():
+		var it: Array = items[i]
+		if i > 0:
+			var gap := Control.new()
+			gap.custom_minimum_size.x = 28
+			h.add_child(gap)
+		var a := Mol.lbl(str(it[0]), 22, Color(Mol.CREAM_TEXT, 0.75), "m")
+		a.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(a)
+		h.add_child(Mol.lbl(GameCore.score_text(int(it[1])) if int(it[1]) > 0 else "-", 28, Mol.CREAM_TEXT, "num"))
 	return p
 
 
@@ -776,18 +897,17 @@ func _daily_view(v: VBoxContainer) -> void:
 	bv.add_child(Mol.lbl(("오늘 기록 %s" % GameCore.score_text(L.today_score())) if L.played_today() else "아직 안 했어요 · 하루 한 번만 기록돼요", 20, Mol.TEXT_SUB, "m"))
 	if stk > 0:
 		bv.add_child(Mol.lbl("%d일 연속 · 7일마다 보석 30" % stk, 18, Mol.MINT, "m"))
-	var list := _scroll(v, 560)
+	var list := _rank_list(v)
 	var rows: Array = L.daily_board
 	if rows.is_empty():
 		list.add_child(_wrap("아직 아무도 안 했어요. 첫 번째가 되어 봐요!", 20))
 	for i in rows.size():
 		var r: Dictionary = rows[i]
 		list.add_child(_rank_row(i + 1, str(r["name"]), int(r["score"]), bool(r["me"]), ""))
-	var go: Button = main._px_btn("오늘의 판 도전" if not L.played_today() else "내일 또 만나요", main.C_YELLOW, 24)
-	go.disabled = L.played_today()
-	go.pressed.connect(func():
+	var go := _cta("오늘의 판 도전하기" if not L.played_today() else "내일 또 만나요", "ic_calendar", func():
 		close_sheet()
 		main._go_game("daily"))
+	go.disabled = L.played_today()
 	v.add_child(go)
 
 
@@ -797,7 +917,7 @@ func _friend_view(v: VBoxContainer) -> void:
 		v.add_child(_wrap("친구 랭킹은 랭킹 서버를 연결하면 열려요. 그때 친구 코드나 초대 링크로 친구를 추가할 수 있어요.", 20))
 		return
 	v.add_child(_wrap("친구끼리 이번 주 무한 모드 최고 점수 · 남은 시간 " + L.left_text(L.week_left_sec()), 19))
-	var list := _scroll(v, 600)
+	var list := _rank_list(v)
 	var rows: Array = L.friend_board
 	for i in rows.size():
 		var r: Dictionary = rows[i]
@@ -818,44 +938,48 @@ func _friend_view(v: VBoxContainer) -> void:
 
 
 func _rank_row(n: int, nm: String, sc: int, me: bool, zone: String, av := "") -> Control:
+	# 피그마 03: 크림 판 안의 한 줄 — 순위 · 작은 몰랑이 · 이름 · 점수. 내 줄만 민트 알약
 	var p := PanelContainer.new()
-	var bg := Mol.CREAM
-	var ln := Color(0, 0, 0, 0)
-	if zone == "up":
-		bg = Color("#E3FFF3")
-	elif zone == "down":
-		bg = Color("#FFE8E4")
-	if me:
-		bg = Mol.MINT
-		ln = Color.WHITE
-	p.add_theme_stylebox_override("panel", Mol.sb(bg, ln, 18, Vector2(18, 8), 2 if me else 1))
+	var st := Mol.sb(Mol.MINT if me else Color(0, 0, 0, 0), Color.WHITE if me else Color(0, 0, 0, 0), 18, Vector2(10, 4), 2)
+	if not me:
+		st.border_color = Color(Mol.CREAM_UNDER, 0.45)
+		st.border_width_bottom = 1
+		st.corner_radius_bottom_left = 0
+		st.corner_radius_bottom_right = 0
+	p.add_theme_stylebox_override("panel", st)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", 12)
 	p.add_child(row)
-	var nl := Mol.lbl(str(n), 24, Color(Mol.CREAM_TEXT, 0.7), "num")
-	nl.custom_minimum_size.x = 54
-	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if n <= 3:
 		var md := TextureRect.new()
-		md.texture = Mol.art("medal_%d" % n, 54)
-		md.custom_minimum_size = Vector2(54, 40)
+		md.texture = Mol.art("medal_%d" % n, 48)
+		md.custom_minimum_size = Vector2(54, 52)
 		md.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 		row.add_child(md)
 	else:
+		var nl := Mol.lbl(str(n), 24, Color(Mol.CREAM_TEXT, 0.75), "num")
+		nl.custom_minimum_size = Vector2(54, 52)
+		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		row.add_child(nl)
-	if av != "":
-		var ic := MolIcon.new()
-		ic.custom_minimum_size = Vector2(48, 48)
-		ic.show_num = false
-		ic.set_who(av)
-		row.add_child(ic)
-	var name_l := Mol.lbl(nm + ("  (나)" if me else ""), 22, Mol.CREAM_TEXT, "b" if me else "m")
+	var ic := MolIcon.new()
+	ic.custom_minimum_size = Vector2(46, 46)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ic.show_num = false
+	if me:
+		av = Save.avatar()
+	ic.set_who(av if av != "" else "t:%d" % (2 + absi(nm.hash()) % 9))
+	row.add_child(ic)
+	var name_l := Mol.lbl(nm + (" (나)" if me else ""), 22, Mol.CREAM_TEXT, "b" if me else "m")
 	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_l.clip_text = true
+	name_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	row.add_child(name_l)
 	var arrow := "▲ " if zone == "up" else ("▼ " if zone == "down" else "")
-	var sl := Mol.lbl(arrow + (GameCore.score_text(sc) if sc > 0 else "-"), 22, Color("#178a66") if zone == "up" else (Color("#c8402f") if zone == "down" else Mol.CREAM_TEXT), "num")
-	row.add_child(sl)
+	var col := Mol.CREAM_TEXT
+	if not me:
+		col = Color("#178a66") if zone == "up" else (Color("#c8402f") if zone == "down" else Mol.CREAM_TEXT)
+	row.add_child(Mol.lbl(arrow + (GameCore.score_text(sc) if sc > 0 else "-"), 22, col, "num"))
 	return p
 
 
