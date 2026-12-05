@@ -1983,6 +1983,18 @@ func draw_blob(b: Blob) -> void:
 		b.tri_ok = not Geometry2D.triangulate_polygon(poly).is_empty()
 	if not b.tri_ok:
 		draw_circle(Vector2(b.cx, b.cy), b.r * b.s, col)
+	elif not b.rock and not b.wild and not b.over:
+		# HD 젤리 껍질 (assets/ui/hd/skin_tN.png): 말랑하게 찌그러지는 모양 그대로 그림을 입혀요
+		draw_colored_polygon(poly, col)
+		var R0 := b.r * b.s
+		var c0 := Vector2(b.cx, b.cy)
+		var uv := PackedVector2Array()
+		uv.resize(pts.size())
+		for i in pts.size():
+			var dd := (pts[i] - c0) / R0
+			uv[i] = Vector2(0.5 + dd.x * 0.5, 0.6 + dd.y * 0.44)
+		var mod := Color(1, 1, 1, 1) if not b.sleep else Color(0.62, 0.66, 0.7, 1)
+		draw_polygon(poly, PackedColorArray([mod]), uv, skin_tex(b.t))
 	else:
 		draw_colored_polygon(poly, col)
 		if not b.rock:
@@ -1998,10 +2010,12 @@ func draw_blob(b: Blob) -> void:
 	if b.shiny:
 		draw_polyline(loop, Color("#ffd84a"), 6.0, true)
 		draw_polyline(loop, Color(1, 1, 1, 0.5 + 0.5 * sin(clock * 6.0 + b.id)), 2.0, true)
-	else:
+	elif b.rock or b.wild or b.over or not b.tri_ok:
 		draw_polyline(loop, EDGE, 2.6, true)
+	else:
+		draw_polyline(loop, Color(col.darkened(0.45), 0.85), 2.2, true)     # HD 젤리: 몸 색으로 은은한 테두리
 	var R := b.r * b.s
-	if not b.rock:
+	if not b.rock and (b.wild or b.over or not b.tri_ok):
 		_gloss(Vector2(b.cx, b.cy), R)
 	if b.shiny:
 		# 반짝임 두 개 (돌아가며 빛나요)
@@ -2025,7 +2039,17 @@ func draw_blob(b: Blob) -> void:
 		_text_center("×2", Vector2(b.cx, b.cy), maxf(10, R * 0.42), INK, num_font)
 		return
 	var size := minf(R * 0.85, 13 + R * 0.1)
-	_text_center(num_text(b.t), Vector2(b.cx, b.cy + size * 0.05), size, INK, num_font, blob_angle(b))
+	_text_center(num_text(b.t), Vector2(b.cx, b.cy + size * 0.05), size, INK, num_font, blob_angle(b), true)
+
+
+var _skins := {}
+
+
+func skin_tex(t: int) -> Texture2D:
+	var k := clampi(t, 1, 14)
+	if not _skins.has(k):
+		_skins[k] = load("res://assets/ui/hd/skin_t%d.png" % k)
+	return _skins[k]
 
 
 ## 젤리 하이라이트 (왼쪽 위 흰 빛 + 작은 점)
@@ -2056,7 +2080,7 @@ func blob_angle(b: Blob) -> float:
 	return atan2(ss, cc)
 
 
-func _text_center(s: String, at: Vector2, size: float, col: Color, font: Font, rot := 0.0) -> void:
+func _text_center(s: String, at: Vector2, size: float, col: Color, font: Font, rot := 0.0, halo := false) -> void:
 	if font == null:
 		return
 	# 판은 통째로 확대돼서 글자가 흐려지니, 실제 화면 크기로 그리고 줄여서 찍음 (모양은 예전 그대로)
@@ -2066,6 +2090,9 @@ func _text_center(s: String, at: Vector2, size: float, col: Color, font: Font, r
 	var asc := font.get_ascent(fs)
 	var desc := font.get_descent(fs)
 	draw_set_transform(_cur_off + at, rot, Vector2.ONE / S)
+	if halo:
+		# 진한 글자는 흰 테두리로 (HD 젤리의 반짝이 위에서도 잘 보이게)
+		draw_string_outline(font, Vector2(-sz.x / 2, (asc - desc) / 2), s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, maxi(3, fs / 7), Color(1, 1, 1, 0.75))
 	draw_string(font, Vector2(-sz.x / 2, (asc - desc) / 2), s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 	draw_set_transform(_cur_off)
 
