@@ -133,6 +133,7 @@ func _ready() -> void:
 ## main.gd 가 시작할 때 불러요 (규칙·흙 정보 연결)
 func setup(state: GameState) -> void:
 	_state = state
+	_build_frame()
 	var g := _ground()
 	if g and soil == null:
 		var item := g.get_cell_item(_ground_cell())
@@ -403,6 +404,30 @@ func _apply_item(mi: MeshInstance3D, id: int, mul: float) -> void:
 	var s := PALETTE.get_item_mesh_transform(id).basis.x.length()
 	mi.scale = Vector3.ONE * s * mul
 	mi.position.y = 0.0
+
+
+## 화단 테두리: 바닥과 구분되게 낮은 돌 테두리 (바닥 블록 색이 비슷해도 화단이 보여요)
+func _build_frame() -> void:
+	if has_node("Frame"):
+		return
+	var frame := Node3D.new()
+	frame.name = "Frame"
+	add_child(frame)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.72, 0.69, 0.64)
+	mat.roughness = 0.95
+	var t := 0.08
+	var hgt := 0.09
+	for i in 4:
+		var box := BoxMesh.new()
+		var horiz := i < 2
+		box.size = Vector3(1.0 if horiz else t, hgt, t if horiz else 1.0 - 2 * t)
+		var mi := MeshInstance3D.new()
+		mi.mesh = box
+		mi.material_override = mat
+		var off := 0.5 - t * 0.5
+		mi.position = Vector3(0, hgt * 0.5, -off if i == 0 else off) if horiz else Vector3(-off if i == 2 else off, hgt * 0.5, 0)
+		frame.add_child(mi)
 
 
 # ---- 흙 바꾸기 (블록이 톡 올라왔다가 또잉) ----

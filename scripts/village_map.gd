@@ -34,6 +34,8 @@ static func color_for(item_name: String) -> Color:
 		return Color(0.72, 0.84, 0.52)
 	if item_name.contains("Dirt_Layered"):
 		return Color(0.78, 0.7, 0.52)
+	if item_name.begins_with("Stairs_"):
+		return Color(0.7, 0.6, 0.5)
 	if item_name.contains("StoneBrick"):
 		return Color(0.68, 0.67, 0.64)
 	if item_name.contains("Stone_Light"):
@@ -57,12 +59,14 @@ func _draw() -> void:
 	var mn := Vector2i(1 << 20, 1 << 20)
 	var mx := Vector2i(-(1 << 20), -(1 << 20))
 	var top := {}
+	var top_h := {}
 	var water := {}
 	for c in cells:
 		var key := Vector2i(c.x, c.z)
 		var nm := g.mesh_library.get_item_name(g.get_cell_item(c))
-		if c.y == -1:
+		if c.y >= -1 and c.y >= int(top_h.get(key, -99)):
 			top[key] = nm
+			top_h[key] = c.y
 			mn = Vector2i(mini(mn.x, c.x), mini(mn.y, c.z))
 			mx = Vector2i(maxi(mx.x, c.x), maxi(mx.y, c.z))
 		elif c.y == -2 and nm.begins_with("Block_Water"):
@@ -81,7 +85,9 @@ func _draw() -> void:
 	for key in water:
 		draw_rect(Rect2(to_px.call(key.x, key.y), Vector2(cs, cs)), Color(0.55, 0.78, 0.86))
 	for key in top:
-		draw_rect(Rect2(to_px.call(key.x, key.y), Vector2(cs, cs) + Vector2(0.5, 0.5)), color_for(top[key]))
+		# 높은 칸일수록 살짝 밝게 → 언덕이 보여요
+		var col := color_for(top[key]).lightened(0.12 * maxi(0, int(top_h[key]) + 1))
+		draw_rect(Rect2(to_px.call(key.x, key.y), Vector2(cs, cs) + Vector2(0.5, 0.5)), col)
 	# 막는 장식
 	var d := _level.decor
 	for c in d.get_used_cells():

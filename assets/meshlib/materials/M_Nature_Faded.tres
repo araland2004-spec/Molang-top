@@ -1,0 +1,12 @@
+[gd_resource type="ShaderMaterial" load_steps=3 format=3]
+
+[ext_resource type="Shader" path="res://assets/meshlib/materials/nature_faded.gdshader" id="1_sh"]
+[ext_resource type="Texture2D" path="res://assets/nature/Nature_Assets_Low_poly_texture.png" id="2_tx"]
+
+[resource]
+resource_name = "M_Nature_Faded"
+shader = ExtResource("1_sh")
+shader_parameter/albedo_tex = ExtResource("2_tx")
+shader_parameter/fade = 0.32
+shader_parameter/lift = 0.03
+shader_parameter/dust = Vector3(0.86, 0.82, 0.76)

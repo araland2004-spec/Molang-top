@@ -40,7 +40,8 @@ func _ready() -> void:
 	col.shape = shape
 	col.position.y = 0.65
 	add_child(col)
-	floor_snap_length = 0.3
+	floor_snap_length = 0.5
+	floor_max_angle = deg_to_rad(50.0)  # 계단 경사(45°) 오르기
 	collision_layer = 8
 	collision_mask = 1 | 2 | 4   # 나무·바위 + 물가 벽 + 바닥
 	_build_model()

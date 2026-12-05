@@ -17,6 +17,8 @@ const MAX_BONUS := 0.6         # 가장 푸른 칸: 성장 +60%
 ## 이 이름으로 시작하는 땅만 바뀌어요 (옛 벽돌 구조물은 그대로)
 const CONVERTIBLE := ["Block_Sand", "Block_Dirt", "Block_Grass", "Block_Stone_Light"]
 ## 푸르러진 칸에 가끔 돋아나는 풀·꽃 (단계별)
+## 사용자 결정(2026-12-06): 바닥에는 풀을 두지 않아요 → 꺼둠. 땅 블록 색만 바뀌어요.
+const SPROUTS_ENABLED := false
 const SPROUTS := {
 	1: ["Grass_Blade_Lime_01", "Plant_Sprout_Lime_01"],
 	2: ["Grass_Blade_Green_02", "Grass_Tuft_Lime_02", "Plant_Sprout_Green_01"],
@@ -41,6 +43,14 @@ func setup(g: GridMap, d: GridMap = null) -> void:
 	for grp in ["flower_plot", "soil_source", "water_source", "rest_spot"]:
 		for n in get_tree().get_nodes_in_group(grp):
 			_blocked[cell_of((n as Node3D).global_position)] = true
+
+
+## 그 칸의 맨 위 땅 블록
+func _top(c: Vector2i) -> Vector3i:
+	for y in range(6, -3, -1):
+		if ground.get_cell_item(Vector3i(c.x, y, c.y)) >= 0:
+			return Vector3i(c.x, y, c.y)
+	return Vector3i(c.x, -1, c.y)
 
 
 func cell_of(pos: Vector3) -> Vector2i:
@@ -99,7 +109,7 @@ func add_harvest(pos: Vector3, amount := 1.0) -> int:
 func _is_land(c: Vector2i) -> bool:
 	if ground == null:
 		return false
-	var it := ground.get_cell_item(Vector3i(c.x, -1, c.y))
+	var it := ground.get_cell_item(_top(c))
 	if it < 0:
 		return false
 	if _original.has(c):
@@ -114,7 +124,7 @@ func _is_land(c: Vector2i) -> bool:
 func _apply_cell(c: Vector2i, lv: int, animate: bool, delay := 0.0) -> void:
 	if _blocked.has(c):
 		return
-	var cell := Vector3i(c.x, -1, c.y)
+	var cell := _top(c)
 	if not _original.has(c):
 		_original[c] = ground.get_cell_item(cell)
 	var id: int = _original[c]
@@ -153,9 +163,11 @@ func _apply_cell(c: Vector2i, lv: int, animate: bool, delay := 0.0) -> void:
 
 ## 칸마다 정해진 확률로 풀·꽃이 돋아요 (칸 좌표로 정해서 불러와도 같은 자리)
 func _sprout(c: Vector2i, lv: int) -> void:
+	if not SPROUTS_ENABLED:
+		return
 	if decor == null or not SPROUTS.has(lv):
 		return
-	var dcell := Vector3i(c.x, 0, c.y)
+	var dcell := _top(c) + Vector3i(0, 1, 0)
 	if decor.get_cell_item(dcell) >= 0 and not _sprouted.has(c):
 		return  # 원래 장식이 있던 칸은 그대로
 	# 칸 좌표로 정한 값이라 다시 불러와도 같은 자리에 같은 풀이 나요.

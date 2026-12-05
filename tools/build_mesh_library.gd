@@ -162,7 +162,12 @@ func _append(out: ArrayMesh, mi: MeshInstance3D, xf: Transform3D, asset_name: St
 			arrays[Mesh.ARRAY_TANGENT] = tangents
 		var mat: Material = mi.get_active_material(i)
 		out.add_surface_from_arrays(mesh.surface_get_primitive_type(i), arrays)
-		out.surface_set_material(out.get_surface_count() - 1, _fixed_material(mat, asset_name))
+		var fixed := _fixed_material(mat, asset_name)
+		# 흙·모래 계열은 바랜 색 재질 (docs/블록_카탈로그.md)
+		for fp in ["Block_Dirt_", "Block_Sand_", "Stairs_Dirt_", "Stairs_Sand_"]:
+			if String(asset_name).begins_with(fp):
+				fixed = load(MAT_DIR + "/M_Nature_Faded.tres")
+		out.surface_set_material(out.get_surface_count() - 1, fixed)
 
 
 ## nature_library.gd 의 _fix_materials 와 같은 보정 (금속·반사 끔, 발광은 유지).
