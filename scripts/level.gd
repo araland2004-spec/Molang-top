@@ -162,7 +162,9 @@ func build_colliders() -> void:
 		props.add_child(col)
 
 
-## 자유 배치한 돌 중 큰 돌(block_radius 메타)은 막혀요
+## 예전 방식 호환: `Rocks` 노드(메시 복사 + block_radius 메타)의 큰 돌은 막혀요.
+## 시작 거주지는 2026-12-06 에 `Props` 의 자연물 씬으로 옮겨서 지금은 `Rocks` 가 없어요
+## (bake_start_settlement.gd 로 다시 구우면 `Rocks` 가 다시 생겨요).
 func _rock_colliders(props: StaticBody3D) -> void:
 	var rocks := get_node_or_null("Rocks")
 	if rocks == null:
