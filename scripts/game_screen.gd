@@ -185,6 +185,7 @@ func _build_ui() -> void:
 	add_child(top)
 	# 시안: 점수는 딥틸 알약 카드 (크림 글자)
 	var sp := PanelContainer.new()
+	sp.name = "ScorePill"
 	var ssb := Mol.bevel(Mol.sb(Color("#12363C"), Color(0, 0, 0, 0), 30, Vector2(26, 6)), Color(0.04, 0.12, 0.14, 0.6), Color(0.494, 0.941, 0.784, 0.5))
 	sp.add_theme_stylebox_override("panel", ssb)
 	sp.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -213,19 +214,26 @@ func _build_ui() -> void:
 	var hb := Mol.square_icon("home", true)
 	hb.pressed.connect(go_home)
 	top.add_child(hb)
-	var mb := Mol.square_icon("list", true)
+	var mb := Mol.square_icon("pause", true)
 	mb.pressed.connect(func():
 		persist()
 		show_menu())
 	top.add_child(mb)
+	# 시안 배치: 왼쪽 일시정지·홈·소리, 오른쪽 점수
+	top.move_child(mb, 0)
+	top.move_child(hb, 1)
+	top.move_child(mute_btn, 2)
+	top.move_child(sp, top.get_child_count() - 1)
 	restart_btn = Mol.btn("새 판", "sec", 24)     # 단계 목록 안에서 씀
 	restart_btn.pressed.connect(_on_restart)
 	# 한 줄 정보: 「45단계 · 고비 ‑‑ 던지기 31 남음」
 	var info := HBoxContainer.new()
 	info.name = "Info"
 	info.add_theme_constant_override("separation", 16)
+	info.alignment = BoxContainer.ALIGNMENT_CENTER
 	add_child(info)
-	stage_lbl = Mol.lbl("", 30, Color("#3E6A72"), "m")
+	stage_lbl = Mol.lbl("", 26, Mol.CREAM, "b")
+	stage_lbl.add_theme_stylebox_override("normal", Mol.bevel(Mol.sb(Color("#12363C"), Color(0, 0, 0, 0), 999, Vector2(26, 6)), Color(0.04, 0.12, 0.14, 0.5), Color(0.494, 0.941, 0.784, 0.6)))
 	info.add_child(stage_lbl)
 	var dl := Mol.DashLine.new(Color(0.07, 0.21, 0.24, 0.35))
 	dl.custom_minimum_size = Vector2(56, 4)
