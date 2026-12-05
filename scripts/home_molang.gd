@@ -31,6 +31,7 @@ static var _sh_mat: StandardMaterial3D
 
 
 var body_mat: StandardMaterial3D
+var rare := -1          # 상자 몰랑이 희귀도 (0 보통 · 1 희귀 · 2 전설), 숫자 몰랑이는 -1
 
 
 func setup(w: String, is_shiny: bool, count: int, walk: Array, fy: float) -> void:
@@ -68,10 +69,23 @@ func _build() -> void:
 	mesh.mesh = sm
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col
-	m.roughness = 0.45
-	m.rim_enabled = true          # 젤리처럼 테두리가 살짝 밝게
-	m.rim = 0.35
-	m.rim_tint = 0.6
+	if look.is_empty():
+		# 숫자 몰랑이: 평범한 단색 (광택·반사 없이) [사용자 결정 2026-12-06]
+		m.roughness = 1.0
+		m.metallic_specular = 0.0
+	else:
+		# 상자 몰랑이: 희귀도가 높을수록 화려한 오팔 재질 (빛 테두리 색이 천천히 돌아요 · _process)
+		rare = int(look.get("r", 0))
+		m.roughness = [0.4, 0.25, 0.15][rare]
+		m.rim_enabled = true
+		m.rim = [0.5, 0.8, 1.0][rare]
+		m.rim_tint = [0.5, 0.15, 0.0][rare]
+		if rare >= 1:
+			m.clearcoat_enabled = true
+			m.clearcoat = 0.6 + 0.4 * (rare - 1)
+			m.clearcoat_roughness = 0.2
+			m.emission_enabled = true
+			m.emission_energy_multiplier = 0.12 + 0.13 * (rare - 1)
 	if shiny:
 		m.emission_enabled = true
 		m.emission = Color("#ffd84a")
@@ -260,6 +274,10 @@ func _process(dt: float) -> void:
 		shadow.scale = Vector3(k, 1, k * 0.9)
 	if look.get("col", "") == "rainbow" and body_mat:
 		body_mat.albedo_color = Color.from_hsv(fmod(clock * 0.2, 1.0), 0.45, 1.0)
+	if rare >= 1 and body_mat and not shiny and look.get("id", "") != "ghost":
+		# 오팔: 빛나는 색이 무지갯빛으로 천천히 돌아요 (전설은 더 빠르고 진하게) · 재질 값 하나만 바꿔서 가벼움
+		var hue := fmod(clock * (0.08 if rare == 1 else 0.16) + position.x * 0.3, 1.0)
+		body_mat.emission = Color.from_hsv(hue, 0.55 if rare == 1 else 0.8, 1.0)
 	if hop_t >= 0.0:
 		hop_t += dt / 0.38
 		var k := minf(hop_t, 1.0)

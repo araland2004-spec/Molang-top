@@ -17,15 +17,21 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if font == null:
 		font = load("res://assets/fonts/Poppins-Light.ttf")
-	set_process(_look().get("col", "") == "rainbow")
+	set_process(_animated())
 
 
 func set_who(w: String, sh := false, sil := false) -> void:
 	who = w
 	shiny = sh
 	silhouette = sil
-	set_process(_look().get("col", "") == "rainbow")
+	set_process(_animated())
 	queue_redraw()
+
+
+## 무지개 몰랑이·희귀 이상 상자 몰랑이(오팔 빛)만 움직여요
+func _animated() -> bool:
+	var lk := _look()
+	return lk.get("col", "") == "rainbow" or int(lk.get("r", 0)) >= 1
 
 
 func _process(dt: float) -> void:
@@ -56,33 +62,27 @@ func _star(c: Vector2, r: float) -> PackedVector2Array:
 	return pts
 
 
-static var _hd := {}
-
 
 func _draw() -> void:
-	# 숫자 몰랑이: HD 투명 그림 (assets/ui/hd/mol_tN.png) + 배에 숫자
+	# 숫자 몰랑이는 평범한 단색 (광택 없이) · 상자 몰랑이만 특별한 재질 [사용자 결정 2026-12-06]
 	if who.begins_with("t:") and not silhouette:
 		var tn := who.substr(2).to_int()
-		var path := "res://assets/ui/hd/mol_t%d.png" % clampi(tn, 1, 14)
-		if not _hd.has(path):
-			_hd[path] = load(path)
-		var tx: Texture2D = _hd[path]
-		if tx:
-			var s := minf(size.x, size.y)
-			var r := Rect2((size - Vector2(s, s)) / 2, Vector2(s, s))
-			if shiny:
-				draw_circle(size / 2 + Vector2(0, s * 0.08), s * 0.46, Color(1, 0.86, 0.35, 0.35))
-			draw_texture_rect(tx, r, false)
-			if shiny:
-				draw_colored_polygon(_star(r.position + Vector2(s * 0.78, s * 0.2), s * 0.09), Color("#ffe27a"))
-			if show_num:
-				var txt := GameCore.num_text(tn)
-				var fs := int(s * (0.3 if txt.length() <= 2 else (0.24 if txt.length() <= 3 else 0.18)))
-				var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-				var p := r.position + Vector2(s / 2 - w / 2, s * 0.8)
-				draw_string_outline(font, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, maxi(4, fs / 6), Color(1, 1, 1, 0.9))
-				draw_string(font, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#2a2533"))
-			return
+		var s := minf(size.x, size.y)
+		var R0 := s * 0.4
+		var c0 := size / 2 + Vector2(0, s * 0.06)
+		if shiny:
+			draw_circle(c0, R0 * 1.12, Color(1, 0.86, 0.35, 0.4))
+		draw_plain(self, c0, R0, GameCore.tier_color(tn))
+		if shiny:
+			draw_colored_polygon(_star(c0 + Vector2(R0 * 0.75, -R0 * 0.7), s * 0.09), Color("#ffe27a"))
+		if show_num:
+			var txt := GameCore.num_text(tn)
+			var fs := int(s * (0.26 if txt.length() <= 2 else (0.2 if txt.length() <= 3 else 0.16)))
+			var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			var p := c0 + Vector2(-w / 2, R0 * 0.7)
+			draw_string_outline(font, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, maxi(4, fs / 6), Color(1, 1, 1, 0.9))
+			draw_string(font, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#2a2533"))
+		return
 	var lk := _look()
 	var R := minf(size.x, size.y) * 0.34
 	var c := size / 2 + Vector2(0, R * 0.18)
@@ -132,12 +132,27 @@ func _draw() -> void:
 	draw_colored_polygon(body, col)
 	if not silhouette and lk.get("id", "") == "ghost":
 		draw_colored_polygon(_ellipse(c + Vector2(0, R * 0.2), R * 0.95, R * 0.6), Color(0.8, 0.9, 1.0, 0.35))
-	if not silhouette and lk.get("id", "") != "ghost":
+	var num_mol := who.begins_with("t:")
+	if not silhouette and not num_mol and lk.get("id", "") != "ghost":
 		draw_colored_polygon(_ellipse(c + Vector2(0, -R * 0.1), R * 0.8, R * 0.66), col.lightened(0.16))
 	var bl := body.duplicate()
 	bl.append(body[0])
 	draw_polyline(bl, edge, 2.4, true)
-	if not silhouette:
+	var rare := int(lk.get("r", 0)) if not num_mol else -1
+	if not silhouette and rare >= 1:
+		# 오팔 빛 테두리: 몸 둘레를 무지갯빛이 천천히 돌아요 (전설은 더 굵고 진하게 + 반짝)
+		var cols := PackedColorArray()
+		var ring := _ellipse(c, R * 0.9, R * 0.77, 28)
+		ring.append(ring[0])
+		for i in ring.size():
+			cols.append(Color.from_hsv(fmod(float(i) / 28.0 + _clock * (0.12 if rare == 1 else 0.25), 1.0), 0.5 if rare == 1 else 0.75, 1.0, 0.45 if rare == 1 else 0.7))
+		draw_polyline_colors(ring, cols, R * (0.1 if rare == 1 else 0.15), true)
+		if rare >= 2:
+			for k in 2:
+				var a := _clock * 1.3 + k * PI
+				var tw := 0.5 + 0.5 * sin(_clock * 5.0 + k * 2.0)
+				draw_colored_polygon(_star(c + Vector2(cos(a) * R * 1.05, sin(a) * R * 0.92), R * (0.08 + 0.06 * tw)), Color(1, 1, 0.9, 0.6 + 0.4 * tw))
+	if not silhouette and not num_mol:
 		draw_colored_polygon(_ellipse(c + Vector2(-R * 0.4, -R * 0.42), R * 0.22, R * 0.12), Color(1, 1, 1, 0.6))
 		draw_circle(c + Vector2(-R * 0.1, -R * 0.62), R * 0.05, Color(1, 1, 1, 0.5))
 	if silhouette:
@@ -196,4 +211,34 @@ func _draw() -> void:
 		var txt := GameCore.num_text(who.substr(2).to_int())
 		var fs2 := int(R * (0.42 if txt.length() <= 3 else 0.3))
 		var w2 := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2).x
+		draw_string_outline(font, c + Vector2(-w2 / 2, R * 0.58), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, maxi(4, fs2 / 6), Color(1, 1, 1, 0.9))
 		draw_string(font, c + Vector2(-w2 / 2, R * 0.58), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, Color("#2a2533"))
+
+
+## 평범한 단색 몰랑이 (꼭지 + 몸 + 눈·볼, 광택 없음): 도감 칸처럼 다른 곳에서도 같은 모양으로 그릴 때
+static func draw_plain(ci: CanvasItem, c: Vector2, R: float, col: Color, face := true) -> void:
+	var edge := Color(0.16, 0.14, 0.2, 0.9) if face else Color(0, 0, 0, 0)
+	var wd := maxf(2.0, R * 0.04)
+	var tp := PackedVector2Array()
+	var bd := PackedVector2Array()
+	for i in 28:
+		var a := TAU * i / 28.0
+		tp.append(c + Vector2(R * 0.1 + cos(a) * R * 0.17, -R * 0.92 + sin(a) * R * 0.21))
+		bd.append(c + Vector2(cos(a) * R, sin(a) * R * 0.86))
+	ci.draw_colored_polygon(tp, col)
+	if face:
+		var tl := tp.duplicate(); tl.append(tp[0])
+		ci.draw_polyline(tl, edge, wd, true)
+	ci.draw_colored_polygon(bd, col)
+	if not face:
+		return
+	var bl := bd.duplicate(); bl.append(bd[0])
+	ci.draw_polyline(bl, edge, wd * 1.2, true)
+	ci.draw_circle(c + Vector2(-R * 0.32, -R * 0.3), R * 0.09, Color("#2a2533"))
+	ci.draw_circle(c + Vector2(R * 0.32, -R * 0.3), R * 0.09, Color("#2a2533"))
+	for sx in [-1, 1]:
+		var ck := PackedVector2Array()
+		for i in 16:
+			var a := TAU * i / 16.0
+			ck.append(c + Vector2(sx * R * 0.55 + cos(a) * R * 0.12, -R * 0.12 + sin(a) * R * 0.07))
+		ci.draw_colored_polygon(ck, Color("#f7a7b8"))
