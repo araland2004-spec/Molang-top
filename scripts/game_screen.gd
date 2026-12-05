@@ -43,6 +43,9 @@ var card_big: Label
 var card_note: Label
 var card_reward: Label
 var card_main: Button
+var card_home: Button
+var card_cap: Label
+var pause_card: Control
 var card_menu: Button
 var card_act := "retry"
 var menu: Control
@@ -218,7 +221,7 @@ func _build_ui() -> void:
 	var mb := Mol.square_icon("pause", true)
 	mb.pressed.connect(func():
 		persist()
-		show_menu())
+		show_pause())
 	top.add_child(mb)
 	# 시안 배치: 왼쪽 일시정지·홈·소리, 오른쪽 점수
 	top.move_child(mb, 0)
@@ -336,15 +339,7 @@ func _build_ui() -> void:
 	var cv := VBoxContainer.new()
 	cv.add_theme_constant_override("separation", 18)
 	cp.add_child(cv)
-	# 결과창 위 몰랑이 (시안 보상 창처럼)
-	var rc := TextureRect.new()
-	rc.texture = load("res://assets/ui/hd/chr_sun.png")
-	rc.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	rc.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	rc.custom_minimum_size = Vector2(0, 120)
-	rc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cv.add_child(rc)
-	(func(): Mol.bob(rc, 6.0, 1.4)).call_deferred()
+	# 피그마 10 결과 창: 작은 머리글 · 흰 제목 · 별 · 크림 점수 판 · 금/민트/크림 큰 버튼
 	var hl := HBoxContainer.new()
 	hl.alignment = BoxContainer.ALIGNMENT_CENTER
 	hl.add_theme_constant_override("separation", 14)
@@ -352,45 +347,82 @@ func _build_ui() -> void:
 	var g1 := Mol.GradLine.new(Color(0.494, 0.941, 0.784, 0.4))
 	g1.custom_minimum_size.x = 100
 	hl.add_child(g1)
-	card_head = Mol.lbl("", 26, Mol.MINT, "num_m")
+	card_head = Mol.lbl("", 24, Mol.MINT, "num_m")
 	hl.add_child(card_head)
 	var g2 := Mol.GradLine.new(Color(0.494, 0.941, 0.784, 0.4))
 	g2.custom_minimum_size.x = 100
 	hl.add_child(g2)
-	card_title = Mol.lbl("", 44, Mol.TEXT, "b")
-	card_stars = Mol.lbl("", 56, Mol.STAR, "b")
-	card_big = Mol.lbl("", 104, Mol.TEXT, "num")
-	card_note = Mol.lbl("", 26, Mol.TEXT_SUB, "r")
-	for l in [card_title, card_stars, card_big, card_note]:
+	card_title = Mol.lbl("", 46, Mol.CREAM, "b")
+	card_stars = Mol.lbl("", 64, Mol.STAR, "b")
+	for l in [card_title, card_stars]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.x = 520
 		cv.add_child(l)
-	var dsh := Mol.DashLine.new()
-	cv.add_child(dsh)
+	var scp := PanelContainer.new()
+	scp.add_theme_stylebox_override("panel", Mol.panel_tex("cream", Vector2(24, 22)))
+	cv.add_child(scp)
+	var scv := VBoxContainer.new()
+	scv.add_theme_constant_override("separation", 0)
+	scp.add_child(scv)
+	card_cap = Mol.lbl("최종 점수", 26, Color(Mol.CREAM_TEXT, 0.75), "b")
+	card_big = Mol.lbl("", 100, Color("#24363C"), "num")
+	for l in [card_cap, card_big]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		scv.add_child(l)
+	card_note = Mol.lbl("", 24, Mol.TEXT_SUB, "r")
+	card_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	card_note.custom_minimum_size.x = 520
+	cv.add_child(card_note)
 	card_chips = HBoxContainer.new()
 	card_chips.alignment = BoxContainer.ALIGNMENT_CENTER
 	card_chips.add_theme_constant_override("separation", 14)
 	cv.add_child(card_chips)
 	card_reward = Mol.lbl("", 30, Mol.JELLY, "num")   # 칩 안 글자
-	card_main = Mol.btn("다시 하기", "primary", 32)
-	card_main.custom_minimum_size.y = 104
+	card_main = Mol.jbtn("다시 하기", "gold", 32, 100)
 	card_main.pressed.connect(_on_card_main)
 	cv.add_child(card_main)
-	card_retry = Mol.btn("다시 하기", "sec", 30)
-	card_retry.custom_minimum_size.y = 100
+	card_retry = Mol.jbtn("다시 플레이", "mint", 30, 96)
 	card_retry.pressed.connect(_restart_same)
 	cv.add_child(card_retry)
+	card_home = Mol.jbtn("홈으로 돌아가기", "cream", 30, 96)
+	card_home.pressed.connect(go_home)
+	cv.add_child(card_home)
 	card_links = HBoxContainer.new()
 	card_links.alignment = BoxContainer.ALIGNMENT_CENTER
 	cv.add_child(card_links)
-	card_menu = Mol.btn("단계 목록", "ghost", 26)
+	card_menu = Mol.btn("단계 목록", "ghost", 24)
 	card_menu.pressed.connect(show_menu)
 	card_links.add_child(card_menu)
-	card_links.add_child(Mol.lbl("·", 26, Mol.TEXT_DIM))
-	var ch := Mol.btn("홈으로", "ghost", 26)
-	ch.pressed.connect(go_home)
-	card_links.add_child(ch)
+
+	# 피그마 14 일시정지 창: 흰 제목 · 금 「계속하기」 · 민트 「다시 하기」 · 크림 「홈으로 돌아가기」
+	pause_card = _overlay(Color(0.01, 0.04, 0.05, 0.6))
+	var pp := PanelContainer.new()
+	pp.add_theme_stylebox_override("panel", Mol.card(48))
+	pp.custom_minimum_size = Vector2(604, 0)
+	pp.set_anchors_preset(Control.PRESET_CENTER)
+	pp.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	pp.grow_vertical = Control.GROW_DIRECTION_BOTH
+	pause_card.add_child(pp)
+	var pv := VBoxContainer.new()
+	pv.add_theme_constant_override("separation", 24)
+	pp.add_child(pv)
+	pv.add_child(Mol.title_lbl("일시정지", 46))
+	var pc := Mol.jbtn("계속하기", "gold", 32, 100)
+	pc.pressed.connect(func(): pause_card.visible = false)
+	pv.add_child(pc)
+	var pr := Mol.jbtn("다시 하기", "mint", 30, 96)
+	pr.name = "Retry"
+	pr.pressed.connect(func():
+		pause_card.visible = false
+		_restart_same())
+	pv.add_child(pr)
+	var ph := Mol.jbtn("홈으로 돌아가기", "cream", 30, 96)
+	ph.pressed.connect(func():
+		pause_card.visible = false
+		go_home())
+	pv.add_child(ph)
 
 	# 단계 목록 (스테이지 지도)
 	menu = _overlay(Color(0.02, 0.07, 0.08, 1.0))
@@ -680,6 +712,7 @@ func _close_overlays() -> void:
 	card.visible = false
 	menu.visible = false
 	guide.visible = false
+	pause_card.visible = false
 
 
 func _on_restart() -> void:
@@ -888,7 +921,7 @@ func _process(delta: float) -> void:
 	var want := deg_to_rad(core.tilt_now * 0.4)
 	if absf(board_area.rotation - want) > 0.0005:
 		board_area.rotation = lerpf(board_area.rotation, want, minf(1.0, dt * 8.0))
-	if not card.visible and not menu.visible and not guide.visible:
+	if not card.visible and not menu.visible and not guide.visible and not pause_card.visible:
 		acc += dt
 		# 밀린 시간 따라잡기: 계산이 무거울 땐(숫자가 많을 때) 한 프레임에 한 번만.
 		# 예전엔 최대 3번 → 느린 기기에서 한 프레임이 3배로 길어지고 또 밀려서 점점 뚝뚝 끊겼어요.
@@ -902,7 +935,7 @@ func _process(delta: float) -> void:
 			steps += 1
 		if steps >= cap:
 			acc = 0
-	if card.visible or menu.visible or guide.visible:
+	if card.visible or menu.visible or guide.visible or pause_card.visible:
 		core.queue_redraw()
 	if core.tilt_t > 0:
 		_paint_items()
@@ -1104,6 +1137,8 @@ func _show_card(title: String, big: String, note: String, reward: String, main: 
 		card_chips.add_child(chip)
 	card_chips.visible = reward != ""
 	card_main.text = main
+	card_cap.text = "최종 점수" if big == GameCore.score_text(core.score) else "가장 큰 숫자"
+	card_home.visible = main != "홈으로"
 	card_retry.visible = main != "다시 하기" and core.mode != "daily"     # card_act 는 이 함수가 끝난 뒤에 정해져서(앞 판 값) 여기서 보면 안 돼요
 	card_menu.visible = true
 	card_links.visible = core.mode != "daily"      # 오늘의 판은 「홈으로」 하나만
@@ -1143,6 +1178,14 @@ func _flush_clear() -> bool:
 		_stage_clear()
 		return true
 	return false
+
+
+## 일시정지 (피그마 14). 오늘의 판은 하루 한 번이라 「다시 하기」를 숨겨요
+func show_pause() -> void:
+	if card.visible or guide.visible or (core and core.over):
+		return
+	pause_card.get_child(0).get_child(0).get_node("Retry").visible = core.mode != "daily"
+	pause_card.visible = true
 
 
 ## 스테이지 목록 화면은 없앴어요 → 홈으로 돌아가서 「스테이지 입장」 팝업을 열어요

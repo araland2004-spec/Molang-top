@@ -1511,21 +1511,11 @@ func _open_shop() -> void:
 	list.sort_custom(func(x, y): return int(x["at"]) < int(y["at"]))
 	if shop_tab == "rec":
 		v.add_child(_shop_banner())
-		var grid := GridContainer.new()
-		grid.columns = 3
-		grid.add_theme_constant_override("h_separation", 12)
-		grid.add_theme_constant_override("v_separation", 12)
-		v.add_child(grid)
 		for it in list.slice(0, 3):
-			grid.add_child(_shop_tile(it, prog))
+			v.add_child(_shop_tile(it, prog))
 	elif shop_tab == "item":
-		var grid2 := GridContainer.new()
-		grid2.columns = 3
-		grid2.add_theme_constant_override("h_separation", 12)
-		grid2.add_theme_constant_override("v_separation", 12)
-		v.add_child(grid2)
 		for it in list:
-			grid2.add_child(_shop_tile(it, prog))
+			v.add_child(_shop_tile(it, prog))
 		var tip := Mol.lbl("무한 모드에선 아이템마다 하루 한 번 무료, 그다음엔 가방에 산 만큼 더 써요.", 19, Color(Mol.CREAM, 0.75), "r")
 		tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(tip)
@@ -1625,42 +1615,51 @@ func _shop_banner() -> Control:
 	return p
 
 
-## 아이템 타일 (크림 카드: 큰 그림 · 이름 · 가방 · 가격 알약)
+## 아이템 줄 (피그마 06): 크림 카드 — 왼쪽 그림 · 이름 + 설명 · 오른쪽 가격 버튼
 func _shop_tile(it: Dictionary, prog: int) -> Control:
 	var open: bool = prog >= int(it["at"]) - 1
 	var p := PanelContainer.new()
-	var st := Mol.panel_tex("cream", Vector2(10, 14))
+	var st := Mol.panel_tex("cream", Vector2(22, 16))
 	if not open:
 		st.modulate_color = Color(0.85, 0.82, 0.78)
 	p.add_theme_stylebox_override("panel", st)
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var c := VBoxContainer.new()
-	c.alignment = BoxContainer.ALIGNMENT_CENTER
-	c.add_theme_constant_override("separation", 4)
-	p.add_child(c)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 18)
+	p.add_child(h)
 	var k := str(it["k"])
+	var ib := PanelContainer.new()
+	ib.add_theme_stylebox_override("panel", Mol.sb(Color("#F3E4CC"), Color(0, 0, 0, 0), 24, Vector2(6, 6)))
+	ib.custom_minimum_size = Vector2(112, 112)
+	ib.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(ib)
 	var ic := TextureRect.new()
 	var art: String = SHOP_ART.get(k, "")
 	if art != "":
-		ic.texture = Mol.art(art, 88)
+		ic.texture = Mol.art(art, 96)
 	else:
 		ic.texture = Mol.icon(SHOP_LINE.get(k, "shop"), true)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	ic.custom_minimum_size = Vector2(88, 88)
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	ic.modulate.a = 1.0 if open else 0.35
-	c.add_child(ic)
-	var nl := Mol.lbl(str(it["n"]), 24, Mol.CREAM_TEXT, "b")
-	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	c.add_child(nl)
-	var sub := Mol.lbl("가방 %d개" % Save.bag_count(k) if open else "%d단계에 열림" % (int(it["at"]) - 1), 17, Color(Mol.CREAM_TEXT, 0.65), "m")
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	c.add_child(sub)
+	ib.add_child(ic)
+	var c := VBoxContainer.new()
+	c.alignment = BoxContainer.ALIGNMENT_CENTER
+	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	c.add_theme_constant_override("separation", 4)
+	h.add_child(c)
+	c.add_child(Mol.lbl(str(it["n"]), 32, Mol.CREAM_TEXT, "b"))
+	var dl := Mol.lbl(str(it.get("d", "")), 19, Color(Mol.CREAM_TEXT, 0.75), "m")
+	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	c.add_child(dl)
+	c.add_child(Mol.lbl("가방 %d개" % Save.bag_count(k) if open else "%d단계에 열림" % (int(it["at"]) - 1), 17, Color("#b06a10") if open else Color(Mol.CREAM_TEXT, 0.55), "m"))
 	if open:
-		var b := Mol.btn(_comma(int(it["p"])), "primary", 20)
+		var b := Mol.jbtn(_comma(int(it["p"])), "gold", 22, 72)
 		b.icon = _jelly_icon()
-		b.add_theme_constant_override("icon_max_width", 26)
-		b.custom_minimum_size = Vector2(0, 64)
+		b.add_theme_constant_override("icon_max_width", 28)
+		b.size_flags_horizontal = Control.SIZE_SHRINK_END
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.custom_minimum_size.x = 150
 		b.disabled = int(Save.d["jelly"]) < int(it["p"])
 		var item: Dictionary = it
 		b.pressed.connect(func():
@@ -1672,11 +1671,7 @@ func _shop_tile(it: Dictionary, prog: int) -> Control:
 			_toast(str(item["n"]) + " 1개를 가방에 넣었어요")
 			hud_t = 0
 			_open_shop())
-		c.add_child(b)
-	else:
-		var lk := Control.new()
-		lk.custom_minimum_size.y = 64
-		c.add_child(lk)
+		h.add_child(b)
 	return p
 
 

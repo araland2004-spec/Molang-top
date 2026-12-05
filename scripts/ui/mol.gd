@@ -232,6 +232,32 @@ static func close_btn(sz := 76) -> Button:
 	return x
 
 
+## 피그마 큰 젤리 버튼 (설정·일시정지·결과 창): gold 주 버튼 · mint 두 번째 · cream 나가기
+static func jbtn(text: String, kind := "gold", size := 30, h := 96) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_override("font", font("b"))
+	b.add_theme_font_size_override("font_size", size)
+	var fg: Color = {"gold": ORANGE_TEXT, "mint": MINT_TEXT}.get(kind, CREAM_TEXT)
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(c, fg)
+	b.add_theme_color_override("font_disabled_color", Color(fg, 0.4))
+	skin(b, kind)
+	b.custom_minimum_size.y = h
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	press(b, "soft")
+	return b
+
+
+## 피그마 창 제목 (가운데 흰 굵은 글씨)
+static func title_lbl(text: String, size := 40) -> Label:
+	var l := lbl(text, size, CREAM, "b")
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return l
+
+
 ## 진행바 (시작 리소스 bars: gold / mint / opal). 0~1
 static func bar(kind: String, frac: float, h := 40) -> TextureProgressBar:
 	var b := TextureProgressBar.new()

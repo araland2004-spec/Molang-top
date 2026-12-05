@@ -137,7 +137,8 @@ func _sheet(title: String, width := 640) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	p.add_child(v)
-	v.add_child(main._label(title, 32, main.C_INK, false))
+	if title != "":
+		v.add_child(Mol.title_lbl(title, 36))     # 피그마 창 제목: 가운데 흰 굵은 글씨
 	p.scale = Vector2.ONE * 0.94
 	p.modulate.a = 0.0
 	(func():
@@ -359,6 +360,11 @@ func _after_claim(q: Dictionary) -> void:
 	say(lines, func(): quest_intro(Save.quest_idx()))
 
 
+## 퀘스트 종류별 선 아이콘 (피그마 07)
+const QUEST_ICON := {"prog": "ic_flag", "endless": "ic_infinity", "box": "ic_shop", "daily": "ic_calendar",
+	"dex": "ic_book", "awake": "ic_star", "lvsum": "ic_star", "farm": "ic_heart"}
+
+
 func open_quests() -> void:
 	var v := _page("퀘스트", "quests", "art:quests")
 	var gh := HBoxContainer.new()
@@ -380,29 +386,53 @@ func open_quests() -> void:
 			break
 		if done and i < idx - 2:
 			continue
+		# 피그마 07: 크림 카드 — 왼쪽 선 아이콘 · 제목 · 진행 막대 + 오른쪽 상태 글자
 		var p := PanelContainer.new()
-		var qsb := Mol.panel_tex("cream", Vector2(24, 16))
+		var qsb := Mol.panel_tex("cream", Vector2(26, 20))
 		if not cur:
-			qsb.modulate_color = Color(1, 1, 1, 0.6)
+			qsb.modulate_color = Color(1, 1, 1, 0.72)
 		p.add_theme_stylebox_override("panel", qsb)
 		v.add_child(p)
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 12)
+		row.add_theme_constant_override("separation", 18)
 		p.add_child(row)
+		var qi := TextureRect.new()
+		qi.texture = load("res://assets/ui/hd/%s.png" % QUEST_ICON.get(str(q["kind"]), "ic_quest"))
+		qi.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		qi.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		qi.custom_minimum_size = Vector2(76, 76)
+		qi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		qi.modulate.a = 1.0 if not done else 0.55
+		row.add_child(qi)
 		var col := VBoxContainer.new()
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.alignment = BoxContainer.ALIGNMENT_CENTER
+		col.add_theme_constant_override("separation", 8)
 		row.add_child(col)
-		col.add_child(Mol.lbl(("✓ " if done else "") + str(q["t"]), 22, Mol.CREAM_TEXT if cur else Color(Mol.CREAM_TEXT, 0.55), "b" if cur else "m"))
+		var tl := Mol.lbl(str(q["t"]), 26, Mol.CREAM_TEXT if not done else Color(Mol.CREAM_TEXT, 0.6), "b")
+		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(tl)
 		var rw := "보석 %d" % int(q.get("gem", 0))
-		if cur:
-			col.add_child(Mol.lbl("%d / %d · 보상 %s" % [mini(Save.quest_val(q), int(q["need"])), int(q["need"]), rw], 18, Color("#b06a10"), "m"))
-			col.add_child(Mol.bar("mint", float(Save.quest_val(q)) / maxf(1, int(q["need"])), 30))
-		elif not done:
-			col.add_child(Mol.lbl("다음 퀘스트 · 보상 %s" % rw, 18, Color(Mol.CREAM_TEXT, 0.5), "r"))
+		var need := maxi(1, int(q["need"]))
+		var val := need if done else (mini(Save.quest_val(q), need) if cur else 0)
+		var bh := HBoxContainer.new()
+		bh.add_theme_constant_override("separation", 14)
+		col.add_child(bh)
+		var qb := Mol.bar("mint", float(val) / need, 26)
+		qb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bh.add_child(qb)
+		var stt := "완료" if done else ("%d / %d" % [val, need] if cur else "다음")
+		var sl := Mol.lbl(stt, 20, Color(Mol.CREAM_TEXT, 0.75), "b")
+		sl.custom_minimum_size.x = 96
+		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		bh.add_child(sl)
+		if not done:
+			col.add_child(Mol.lbl(("보상 " if cur else "다음 퀘스트 · 보상 ") + rw, 18, Color("#b06a10") if cur else Color(Mol.CREAM_TEXT, 0.5), "m"))
 		if cur:
 			var ready := Save.quest_ready()
-			var b := Mol.btn("받기" if ready else "하러 가기", "primary" if ready else "sec", 22)
-			b.custom_minimum_size = Vector2(150, 64)
+			var b := Mol.jbtn("받기" if ready else "하러 가기", "gold" if ready else "mint", 22, 72)
+			b.size_flags_horizontal = Control.SIZE_SHRINK_END
+			b.custom_minimum_size = Vector2(160, 72)
 			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			b.pressed.connect(func():
 				if Save.quest_ready():
@@ -607,68 +637,107 @@ func open_dex(tab := "") -> void:
 	_close_btn(v)
 
 
-## 도감 상세 (시안 05_collection 오른쪽): 큰 몰랑이 + 실제 기록
+## 도감 상세 (피그마 05): 제목 탭 「몰랑이 도감」 · 닫기 X · 큰 몰랑이 · 크림 정보 판(희귀도 알약 · 이름 · 칸 3개 · 발견 조건 · 각성 진행) · 금색 「몰랑이 감상하기」
 func open_dex_detail(t: int, e: Dictionary) -> void:
-	var v := _sheet(num_name(t) + " · " + GameCore.num_text(t), 600)
-	var stage := PanelContainer.new()
-	var ssb := Mol.sb(Color("#BFE6F2"), Color(0, 0, 0, 0), 28, Vector2(10, 10))
-	stage.add_theme_stylebox_override("panel", ssb)
-	stage.custom_minimum_size.y = 280
-	v.add_child(stage)
+	var v := _sheet("", 640)
+	v.add_theme_constant_override("separation", 14)
+	var p: Control = v.get_parent()
+	var shiny := int(e.get("s", 0)) > 0
+	var rcol: Color = [Color("#8A9AA6"), Color("#2F9C7C"), Color("#8a63e0"), Color("#C98A12")][rarity(t) - 1]
+	# 위 제목 탭 + 닫기 X (판 가장자리에 걸쳐요)
+	var tab := PanelContainer.new()
+	tab.add_theme_stylebox_override("panel", Mol.bevel(Mol.sb(Color("#0E2C31"), Color(0, 0, 0, 0), 999, Vector2(44, 10)), Color(0.02, 0.08, 0.09, 0.6), Color(0.494, 0.941, 0.784, 0.7)))
+	tab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tab.add_child(Mol.lbl("몰랑이 도감", 32, Mol.CREAM, "b"))
+	sheet.add_child(tab)
+	var x := Mol.close_btn(72)
+	x.pressed.connect(func(): open_dex("num"))
+	sheet.add_child(x)
+	(func():
+		await main.get_tree().process_frame
+		if not is_instance_valid(p):
+			return
+		var r := p.get_global_rect()
+		tab.global_position = Vector2(r.position.x + (r.size.x - tab.size.x) / 2, r.position.y - tab.size.y * 0.5)
+		x.global_position = Vector2(r.end.x - 64, r.position.y - 12)).call_deferred()
+	# 큰 몰랑이 (반짝이면 반짝이)
 	var big := MolIcon.new()
-	big.custom_minimum_size = Vector2(240, 240)
+	big.custom_minimum_size = Vector2(300, 280)
 	big.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	big.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	big.set_who("t:%d" % t, int(e.get("s", 0)) > 0)
-	stage.add_child(big)
+	big.set_who("t:%d" % t, shiny)
+	v.add_child(big)
 	(func(): Mol.bob(big, 8.0, 1.8)).call_deferred()
+	# 크림 정보 판
 	var info := PanelContainer.new()
-	info.add_theme_stylebox_override("panel", Mol.panel_tex("cream", Vector2(26, 20)))
+	info.add_theme_stylebox_override("panel", Mol.panel_tex("cream", Vector2(26, 22)))
 	v.add_child(info)
 	var iv := VBoxContainer.new()
-	iv.add_theme_constant_override("separation", 6)
+	iv.add_theme_constant_override("separation", 12)
 	info.add_child(iv)
-	var rar := "반짝이도 만났어요" if int(e.get("s", 0)) > 0 else "기본 몰랑이"
-	iv.add_child(Mol.lbl(rar, 20, Color("#8a63e0") if int(e.get("s", 0)) > 0 else Color(Mol.CREAM_TEXT, 0.7), "b"))
-	for row in [["만든 횟수", "%d번" % int(e.get("n", 0))], ["반짝이", "%d번" % int(e.get("s", 0))], ["발견 조건", "%s 만들기" % GameCore.num_text(t)]]:
-		var h := HBoxContainer.new()
-		var a := Mol.lbl(str(row[0]), 22, Color(Mol.CREAM_TEXT, 0.7), "m")
-		a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		h.add_child(a)
-		h.add_child(Mol.lbl(str(row[1]), 22, Mol.CREAM_TEXT, "b"))
-		iv.add_child(h)
-	# 각성 · 레벨
+	var nh := HBoxContainer.new()
+	nh.add_theme_constant_override("separation", 16)
+	iv.add_child(nh)
+	var chip := PanelContainer.new()
+	chip.add_theme_stylebox_override("panel", Mol.sb(Color(rcol, 0.22), Color(rcol, 0.7), 999, Vector2(16, 4), 2))
+	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	chip.add_child(Mol.lbl("◆ " + rarity_name(t), 20, rcol.darkened(0.15), "b"))
+	nh.add_child(chip)
+	nh.add_child(Mol.lbl(num_name(t), 38, Mol.CREAM_TEXT, "b"))
+	var desc := Mol.lbl(("반짝이 %s도 만났어요! 금빛 테두리로 반짝여요." if shiny else "%s 몰랑이를 만들면 도감에 등록돼요.") % GameCore.num_text(t), 21, Color(Mol.CREAM_TEXT, 0.8), "m")
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	iv.add_child(desc)
+	# 칸 3개
 	var lv := Save.mol_lv(t)
-	var lp := PanelContainer.new()
-	var lsb := Mol.sb(Color("#0E2C31"), Color(0.494, 0.941, 0.784, 0.4), 24, Vector2(22, 16), 2)
-	lp.add_theme_stylebox_override("panel", lsb)
-	v.add_child(lp)
-	var lv_v := VBoxContainer.new()
-	lv_v.add_theme_constant_override("separation", 8)
-	lp.add_child(lv_v)
-	var lh := HBoxContainer.new()
-	var lt := Mol.lbl("각성 전" if lv == 0 else "Lv.%d / %d" % [lv, Save.MOL_LV_MAX], 28, Mol.MINT if lv > 0 else Color(Mol.CREAM, 0.7), "b")
-	lt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lh.add_child(lt)
+	var boxes := HBoxContainer.new()
+	boxes.add_theme_constant_override("separation", 10)
+	iv.add_child(boxes)
+	for kv in [["만든 횟수", "%d번" % int(e.get("n", 0))], ["반짝이", "%d번" % int(e.get("s", 0))], ["레벨", "각성 전" if lv == 0 else "Lv.%d" % lv]]:
+		var bx := PanelContainer.new()
+		bx.add_theme_stylebox_override("panel", Mol.sb(Color("#F3E7D3"), Color(0, 0, 0, 0), 18, Vector2(8, 10)))
+		bx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		boxes.add_child(bx)
+		var bv := VBoxContainer.new()
+		bv.add_theme_constant_override("separation", 2)
+		bx.add_child(bv)
+		for j in 2:
+			var bl := Mol.lbl(str(kv[j]), 19 if j == 0 else 22, Color(Mol.CREAM_TEXT, 0.7) if j == 0 else Mol.CREAM_TEXT, "m" if j == 0 else "b")
+			bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			bv.add_child(bl)
+	# 발견 조건
+	iv.add_child(_detail_sec("발견 조건", "%s 합체 달성" % GameCore.num_text(t)))
+	# 각성 진행 (수집 진행 자리)
+	var sec := PanelContainer.new()
+	sec.add_theme_stylebox_override("panel", Mol.sb(Color("#F8EEDF"), Color(0.82, 0.74, 0.6, 0.5), 20, Vector2(20, 14), 2))
+	iv.add_child(sec)
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 8)
+	sec.add_child(sv)
+	var sh := HBoxContainer.new()
+	sv.add_child(sh)
+	var st := Mol.lbl("각성 진행", 24, Mol.CREAM_TEXT, "b")
+	st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sh.add_child(st)
 	if lv > 0:
-		lh.add_child(Mol.lbl("시간당 젤리 +%d" % (lv * (2 + t)), 20, Color("#FFC171"), "m"))
-	lv_v.add_child(lh)
-	lv_v.add_child(Mol.lbl(("지금: " + Save.mol_abil_text(t, lv)) if lv > 0 else "각성하면 능력이 생겨요", 22, Mol.CREAM, "m"))
-	if lv < Save.MOL_LV_MAX:
-		lv_v.add_child(Mol.lbl(("다음 레벨: " if lv > 0 else "각성하면: ") + Save.mol_abil_text(t, lv + 1), 20, Color(Mol.CREAM, 0.75), "r"))
-		var need := Save.mol_need(t, lv)
-		var nh := HBoxContainer.new()
-		var na := Mol.lbl("%s 만든 횟수" % GameCore.num_text(t), 19, Color(Mol.CREAM, 0.7), "m")
-		na.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nh.add_child(na)
-		nh.add_child(Mol.lbl("%d / %d" % [mini(int(e.get("n", 0)), need), need], 19, Mol.CREAM, "b"))
-		lv_v.add_child(nh)
-		lv_v.add_child(Mol.bar("mint", float(int(e.get("n", 0))) / need, 30))
+		sh.add_child(Mol.lbl("시간당 젤리 +%d" % (lv * (2 + t)), 19, Color("#b06a10"), "b"))
+	var ab := Mol.lbl(("지금: " + Save.mol_abil_text(t, lv)) if lv > 0 else "각성하면 능력이 생겨요", 20, Color(Mol.CREAM_TEXT, 0.85), "m")
+	ab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sv.add_child(ab)
 	var why := Save.mol_block(t)
 	if lv < Save.MOL_LV_MAX:
-		var ub := Mol.btn(("각성하기" if lv == 0 else "레벨 업") + " · 젤리 " + main._comma(Save.mol_cost(t, lv)), "primary", 26)
+		var need := Save.mol_need(t, lv)
+		var nx := Mol.lbl(("다음 레벨: " if lv > 0 else "각성하면: ") + Save.mol_abil_text(t, lv + 1), 18, Color(Mol.CREAM_TEXT, 0.65), "r")
+		nx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sv.add_child(nx)
+		var ph := HBoxContainer.new()
+		ph.add_theme_constant_override("separation", 14)
+		sv.add_child(ph)
+		ph.add_child(Mol.lbl("만든 횟수  %d / %d" % [mini(int(e.get("n", 0)), need), need], 19, Mol.CREAM_TEXT, "b"))
+		var pb := Mol.bar("mint", float(int(e.get("n", 0))) / need, 26)
+		pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ph.add_child(pb)
+		var ub := Mol.jbtn(("각성하기" if lv == 0 else "레벨 업") + " · 젤리 " + main._comma(Save.mol_cost(t, lv)), "mint", 22, 72)
 		ub.icon = main._jelly_icon()
-		ub.add_theme_constant_override("icon_max_width", 32)
+		ub.add_theme_constant_override("icon_max_width", 30)
 		ub.disabled = why != ""
 		ub.pressed.connect(func():
 			if Save.mol_lvup(t):
@@ -676,14 +745,78 @@ func open_dex_detail(t: int, e: Dictionary) -> void:
 				main._toast("%s %s! %s" % [num_name(t), "각성" if lv == 0 else "Lv.%d" % (lv + 1), Save.mol_abil_text(t, lv + 1)])
 				main.refresh_ui()
 				open_dex_detail(t, Save.dex().get(str(t), e)))
-		v.add_child(ub)
+		sv.add_child(ub)
 		if why != "":
-			var wl := Mol.lbl(why, 19, Color(Mol.CREAM, 0.65), "r")
+			var wl := Mol.lbl(why, 18, Color(Mol.CREAM_TEXT, 0.6), "r")
 			wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			v.add_child(wl)
-	var back: Button = main._px_btn("도감으로", main.C_CREAM, 22)
-	back.pressed.connect(func(): open_dex("num"))
-	v.add_child(back)
+			sv.add_child(wl)
+	else:
+		sv.add_child(Mol.lbl("최고 레벨이에요!", 20, Color("#2F9C7C"), "b"))
+	# 금색 「몰랑이 감상하기」 (피그마 15)
+	var look := Mol.jbtn("▶  몰랑이 감상하기", "gold", 30, 100)
+	look.pressed.connect(func(): open_mol_view(t, e))
+	v.add_child(look)
+
+
+func _detail_sec(title: String, body: String) -> Control:
+	var sec := PanelContainer.new()
+	sec.add_theme_stylebox_override("panel", Mol.sb(Color("#F8EEDF"), Color(0.82, 0.74, 0.6, 0.5), 20, Vector2(20, 12), 2))
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 4)
+	sec.add_child(sv)
+	sv.add_child(Mol.lbl(title, 24, Mol.CREAM_TEXT, "b"))
+	sv.add_child(Mol.lbl(body, 20, Color(Mol.CREAM_TEXT, 0.85), "m"))
+	return sec
+
+
+## 몰랑이 감상 (피그마 15): 어두운 화면 가득 큰 몰랑이 · 이름 · 「희귀도 · 레벨」 · 민트 「도감으로 돌아가기」
+func open_mol_view(t: int, e: Dictionary) -> void:
+	close_sheet()
+	var bg := ColorRect.new()
+	bg.color = Color("#0F2A30")
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.offset_left = -2000
+	bg.offset_right = 2000
+	bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	ui.add_child(bg)
+	main.hud_blocks.append(bg)
+	sheet = bg
+	var back := func(): open_dex_detail(t, Save.dex().get(str(t), e))
+	var col := VBoxContainer.new()
+	col.set_anchors_preset(Control.PRESET_CENTER)
+	col.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	col.grow_vertical = Control.GROW_DIRECTION_BOTH
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override("separation", 22)
+	col.custom_minimum_size.x = minf(560, ui.get_viewport_rect().size.x - 64)
+	bg.add_child(col)
+	var big := MolIcon.new()
+	big.custom_minimum_size = Vector2(520, 460)
+	big.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	big.set_who("t:%d" % t, int(e.get("s", 0)) > 0)
+	col.add_child(big)
+	(func(): Mol.bob(big, 12.0, 2.2)).call_deferred()
+	col.add_child(Mol.title_lbl(num_name(t), 56))
+	var lv := Save.mol_lv(t)
+	var sub := Mol.lbl("%s · %s%s" % [GameCore.num_text(t), rarity_name(t), (" · Lv.%d" % lv) if lv > 0 else ""], 28, Mol.MINT, "b")
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(sub)
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 60
+	col.add_child(gap)
+	var bb := Mol.jbtn("도감으로 돌아가기", "mint", 30, 100)
+	bb.pressed.connect(back)
+	col.add_child(bb)
+	var x := Mol.close_btn(72)
+	x.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	x.offset_left = -112
+	x.offset_top = 48
+	x.offset_right = -40
+	x.offset_bottom = 120
+	x.pressed.connect(back)
+	bg.add_child(x)
+	bg.modulate.a = 0.0
+	bg.create_tween().tween_property(bg, "modulate:a", 1.0, 0.2)
 
 
 # ───────────────────────── 랭킹 ─────────────────────────
@@ -1059,50 +1192,105 @@ func open_music() -> void:
 	v.add_child(back)
 
 
+## 피그마 08 설정 줄: 크림 판 안 — 왼쪽 이름 · 오른쪽 민트 토글 (줄 전체를 눌러요)
+func _set_row(text: String, on: bool, cb: Callable) -> Control:
+	var b := Button.new()
+	b.flat = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size.y = 76
+	var e := StyleBoxEmpty.new()
+	for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
+		b.add_theme_stylebox_override(k, e)
+	var l := Mol.lbl(text, 26, Mol.CREAM_TEXT, "b")
+	l.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	l.offset_top = -18
+	l.offset_bottom = 18
+	b.add_child(l)
+	var tg := TextureRect.new()
+	tg.texture = load("res://assets/ui/hd/toggle_%s.png" % ("on" if on else "off"))
+	tg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tg.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	tg.offset_left = -92
+	tg.offset_right = 0
+	tg.offset_top = -24
+	tg.offset_bottom = 24
+	tg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(tg)
+	b.pressed.connect(cb)
+	return b
+
+
 func open_settings() -> void:
 	var v := _sheet("설정", 600)
-	v.add_child(_wrap("깬 단계 %d/%d · 도감 %d/%d · 플레이 %d분" % [int(Save.d["prog"]), Save.data.get("stages", []).size(), Save.dex_count(), Save.DEX_TO - Save.DEX_FROM + 1, int(float(Save.d["play_sec"]) / 60)], 21))
-	var nb: Button = main._px_btn("이름 바꾸기 (%s)" % Save.home()["name"], main.C_CREAM, 22)
+	v.add_theme_constant_override("separation", 18)
+	v.add_child(_wrap("깬 단계 %d/%d · 도감 %d/%d · 플레이 %d분" % [int(Save.d["prog"]), Save.data.get("stages", []).size(), Save.dex_count(), Save.DEX_TO - Save.DEX_FROM + 1, int(float(Save.d["play_sec"]) / 60)], 20))
+	# 크림 판: 켜기/끄기 줄
+	var cp := PanelContainer.new()
+	cp.add_theme_stylebox_override("panel", Mol.panel_tex("cream", Vector2(30, 14)))
+	v.add_child(cp)
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 0)
+	cp.add_child(cv)
+	cv.add_child(_set_row("배경음", Bgm.is_on(), func():
+		Bgm.toggle()
+		open_settings()))
+	cv.add_child(_set_row("효과음", not bool(Save.d.get("muted", false)), func():
+		Save.d["muted"] = not bool(Save.d.get("muted", false))
+		Save.save()
+		open_settings()))
+	cv.add_child(_set_row("진동", bool(Save.d.get("vibe", true)), func():
+		Save.d["vibe"] = not bool(Save.d.get("vibe", true))
+		Save.save()
+		Save.buzz(20)
+		open_settings()))
+	cv.add_child(_set_row("도트 화면 (섬)", bool(Save.d.get("pixel_art", true)), func():
+		Save.d["pixel_art"] = not bool(Save.d.get("pixel_art", true))
+		Save.save()
+		main.apply_pixel_art()
+		open_settings()))
+	# 음악 · 이름: 크림 판 안 알약 버튼 두 개
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	cv.add_child(row)
+	var mu := Mol.jbtn("음악 · %s" % (Bgm.NAMES[Bgm.cur] if Bgm.is_on() else "꺼짐"), "teal", 20, 68)
+	mu.add_theme_color_override("font_color", Mol.CREAM)
+	mu.clip_text = true
+	mu.pressed.connect(open_music)
+	row.add_child(mu)
+	var nb := Mol.jbtn("이름 · %s" % Save.home()["name"], "teal", 20, 68)
+	nb.add_theme_color_override("font_color", Mol.CREAM)
+	nb.clip_text = true
 	nb.pressed.connect(func():
 		ask_name("내 이름 (랭킹에 보여요)", str(Save.home()["name"]), func(nm: String):
 			Save.home()["name"] = nm.left(10)
 			Save.save()
 			main.refresh_names()
 			open_settings()))
-	v.add_child(nb)
-	v.add_child(Mol.toggle_row("효과음", not bool(Save.d.get("muted", false)), func():
-		Save.d["muted"] = not bool(Save.d.get("muted", false))
-		Save.save()
-		open_settings()))
-	v.add_child(Mol.toggle_row("진동", bool(Save.d.get("vibe", true)), func():
-		Save.d["vibe"] = not bool(Save.d.get("vibe", true))
-		Save.save()
-		Save.buzz(20)
-		open_settings()))
-	v.add_child(Mol.toggle_row("배경 음악", Bgm.is_on(), func():
-		Bgm.toggle()
-		open_settings()))
-	var mu: Button = main._px_btn("음악 · %s" % (Bgm.NAMES[Bgm.cur] if Bgm.is_on() else "꺼짐"), main.C_CREAM, 22)
-	mu.pressed.connect(open_music)
-	v.add_child(mu)
-	v.add_child(Mol.toggle_row("도트 화면 (섬)", bool(Save.d.get("pixel_art", true)), func():
-		Save.d["pixel_art"] = not bool(Save.d.get("pixel_art", true))
-		Save.save()
-		main.apply_pixel_art()
-		open_settings()))
-	var rb: Button = main._px_btn("처음부터 새로 하기", main.C_CREAM, 22)
+	row.add_child(nb)
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 10
+	cv.add_child(gap)
+	# 아래: 처음부터 · 빌드 번호 (작게) → 금색 「닫기」
+	var links := HBoxContainer.new()
+	links.alignment = BoxContainer.ALIGNMENT_CENTER
+	links.add_theme_constant_override("separation", 6)
+	v.add_child(links)
+	var rb := Mol.btn("처음부터 새로 하기", "ghost", 20)
 	rb.add_theme_color_override("font_color", Mol.ALERT)
 	rb.pressed.connect(_ask_reset)
-	v.add_child(rb)
-	var ver: Button = main._px_btn("몰랑탑 베타 · 빌드 " + preload("res://scripts/build_id.gd").ID, main.C_CREAM, 18)
-	ver.flat = true
+	links.add_child(rb)
+	links.add_child(Mol.lbl("·", 20, Mol.TEXT_DIM))
+	var ver := Mol.btn("베타 · 빌드 " + preload("res://scripts/build_id.gd").ID, "ghost", 18)
 	ver.pressed.connect(func():
 		dev_taps += 1
 		if dev_taps >= 7:
 			dev_taps = 0
 			open_dev())
-	v.add_child(ver)
-	_close_btn(v)
+	links.add_child(ver)
+	var close := Mol.jbtn("닫기", "gold", 32, 100)
+	close.pressed.connect(close_sheet)
+	v.add_child(close)
 
 
 func _ask_reset() -> void:
