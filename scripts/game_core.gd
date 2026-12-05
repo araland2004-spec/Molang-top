@@ -1983,7 +1983,7 @@ func draw_blob(b: Blob) -> void:
 		b.tri_ok = not Geometry2D.triangulate_polygon(poly).is_empty()
 	if not b.tri_ok:
 		draw_circle(Vector2(b.cx, b.cy), b.r * b.s, col)
-	elif not b.rock and not b.wild and not b.over:
+	elif skin == "jelly" and not b.rock and not b.wild and not b.over:
 		# HD 젤리 껍질 (assets/ui/hd/skin_tN.png): 말랑하게 찌그러지는 모양 그대로 그림을 입혀요
 		draw_colored_polygon(poly, col)
 		var R0 := b.r * b.s
@@ -1997,7 +1997,7 @@ func draw_blob(b: Blob) -> void:
 		draw_polygon(poly, PackedColorArray([mod]), uv, skin_tex(b.t))
 	else:
 		draw_colored_polygon(poly, col)
-		if not b.rock:
+		if not b.rock and skin != "basic":
 			# 젤리 속살: 가운데가 밝고 가장자리가 짙게 (시안의 광택 젤리)
 			var cc := Vector2(b.cx, b.cy - b.r * b.s * 0.12)
 			var inner := PackedVector2Array()
@@ -2010,12 +2010,12 @@ func draw_blob(b: Blob) -> void:
 	if b.shiny:
 		draw_polyline(loop, Color("#ffd84a"), 6.0, true)
 		draw_polyline(loop, Color(1, 1, 1, 0.5 + 0.5 * sin(clock * 6.0 + b.id)), 2.0, true)
-	elif b.rock or b.wild or b.over or not b.tri_ok:
+	elif skin == "basic" or b.rock or b.wild or b.over or not b.tri_ok:
 		draw_polyline(loop, EDGE, 2.6, true)
 	else:
 		draw_polyline(loop, Color(col.darkened(0.45), 0.85), 2.2, true)     # HD 젤리: 몸 색으로 은은한 테두리
 	var R := b.r * b.s
-	if not b.rock and (b.wild or b.over or not b.tri_ok):
+	if skin != "basic" and not b.rock and (b.wild or b.over or not b.tri_ok):
 		_gloss(Vector2(b.cx, b.cy), R)
 	if b.shiny:
 		# 반짝임 두 개 (돌아가며 빛나요)
@@ -2039,10 +2039,12 @@ func draw_blob(b: Blob) -> void:
 		_text_center("×2", Vector2(b.cx, b.cy), maxf(10, R * 0.42), INK, num_font)
 		return
 	var size := minf(R * 0.85, 13 + R * 0.1)
-	_text_center(num_text(b.t), Vector2(b.cx, b.cy + size * 0.05), size, INK, num_font, blob_angle(b), true)
+	_text_center(num_text(b.t), Vector2(b.cx, b.cy + size * 0.05), size, INK, num_font, blob_angle(b), skin != "basic")
 
 
 var _skins := {}
+## 판 몰랑이 모양: "basic" 단색 (기본) · "jelly" HD 광택 젤리 (상점 스킨을 산 뒤 고르면)
+var skin := "basic"
 
 
 func skin_tex(t: int) -> Texture2D:

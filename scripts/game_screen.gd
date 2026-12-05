@@ -91,6 +91,7 @@ func _ready() -> void:
 	core.best = int(Save.d["best"])
 	core.prog = int(Save.d["prog"])
 	Save.check_shiny_unlock()
+	core.skin = Save.skin_on()
 	core.shiny_p = (Save.SHINY_P + Save.mol_bonus("shiny") / 100.0) if Save.shiny_on() else 0.0     # 반짝이는 고비를 넘은 뒤부터 (+ 몰랑이 능력)
 	core.made.connect(_on_made)
 	_build_ui()

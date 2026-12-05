@@ -577,6 +577,31 @@ func farm_collect_silent() -> void:
 		d["jelly"] = int(d["jelly"]) + n
 
 
+# ───────────────────────── 판 스킨 (보석으로 사요) ─────────────────────────
+const SKINS := {"jelly": {"n": "말랑 젤리 스킨", "gem": 300, "d": "판 위 몰랑이가 반짝반짝 광택 젤리로 바뀌어요"}}
+
+
+func skin_owned(k: String) -> bool:
+	return k == "basic" or d.get("skins", []).has(k)
+
+
+func skin_on() -> String:
+	var k := str(d.get("skin", "basic"))
+	return k if skin_owned(k) else "basic"
+
+
+func skin_buy(k: String) -> bool:
+	if skin_owned(k) or gem() < int(SKINS[k]["gem"]):
+		return false
+	d["gem"] = gem() - int(SKINS[k]["gem"])
+	var arr: Array = d.get("skins", [])
+	arr.append(k)
+	d["skins"] = arr
+	d["skin"] = k
+	save()
+	return true
+
+
 # ───────────────────────── 상자 몰랑이 ─────────────────────────
 ## 상점에서 젤리로 상자를 사서 열면 나오는 몰랑이 (숫자 몰랑이와 따로 모아요). 모양은 코드로 그려요(에셋 없음).
 ## r: 0 보통 · 1 희귀 · 2 전설. col 몸 색 · ear 귀(cat·bunny·bear·none) · hat 머리(crown·leaf·flower·ribbon·horn·santa·star·none) · pat 무늬(spots·stripe·stars·none)

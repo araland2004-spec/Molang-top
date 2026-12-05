@@ -1483,6 +1483,7 @@ func _open_shop() -> void:
 		tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(tip)
 	else:
+		v.add_child(_skin_card("jelly"))
 		_shop_paid(v)
 		if not Save.monet.available():
 			v.add_child(Mol.lbl("이 기기에선 결제를 쓸 수 없어요 (앱에서 열려요)", 20, Color(Mol.CREAM, 0.7), "r"))
@@ -1491,6 +1492,51 @@ func _open_shop() -> void:
 var shop_tab := "rec"
 const SHOP_ART := {"shake": "it_bolt", "hammer": "it_hammer", "x2": "it_star", "undo": "", "tilt": ""}
 const SHOP_LINE := {"shake": "item_shake", "undo": "item_undo", "hammer": "item_hammer", "tilt": "tilt_right", "x2": "item_x2star"}
+
+
+## 판 스킨 카드: 보석으로 사고, 산 뒤엔 켜고 끄기
+func _skin_card(k: String) -> Control:
+	var sk: Dictionary = Save.SKINS[k]
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Mol.panel_tex("blush", Vector2(22, 18)))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	p.add_child(h)
+	var pic := MolIcon.new()
+	pic.custom_minimum_size = Vector2(120, 120)
+	pic.set_who("t:5")
+	h.add_child(pic)
+	var c := VBoxContainer.new()
+	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	c.alignment = BoxContainer.ALIGNMENT_CENTER
+	c.add_theme_constant_override("separation", 6)
+	h.add_child(c)
+	c.add_child(Mol.lbl(str(sk["n"]), 28, Color("#C2386E"), "b"))
+	var dl := Mol.lbl(str(sk["d"]), 18, Color("#7a4a5a"), "m")
+	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	c.add_child(dl)
+	var b: Button
+	if not Save.skin_owned(k):
+		b = Mol.btn("보석 %d" % int(sk["gem"]), "primary", 22)
+		b.icon = gem_icon()
+		b.add_theme_constant_override("icon_max_width", 28)
+		b.disabled = Save.gem() < int(sk["gem"])
+		b.pressed.connect(func():
+			if Save.skin_buy(k):
+				_toast(str(sk["n"]) + "을(를) 샀어요! 다음 판부터 바뀌어요")
+				hud_t = 0
+				_open_shop())
+	else:
+		var on := Save.skin_on() == k
+		b = Mol.btn("사용 중 · 끄기" if on else "사용하기", "sec" if on else "glow", 22)
+		b.pressed.connect(func():
+			Save.d["skin"] = "basic" if on else k
+			Save.save()
+			_toast("기본 몰랑이로 바꿨어요" if on else str(sk["n"]) + " 사용!")
+			_open_shop())
+	b.custom_minimum_size.y = 72
+	c.add_child(b)
+	return p
 
 
 ## 추천 배너: 몰랑이 상자 (분홍 젤리 카드 + 캐릭터)
