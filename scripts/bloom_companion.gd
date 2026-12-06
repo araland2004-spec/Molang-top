@@ -8,6 +8,7 @@ extends Node3D
 ## - 바닥 높이(언덕·계단·집 안)를 따라가고, 물 위·벽 너머로는 가지 않아요.
 ## - 곧장 갈 수 없을 때(나무·물가·높은 언덕에 막힘)는 레벨의 걷는 칸으로 **다른 길을 찾아** 돌아와요
 ##   (2026-12-07). 멀어져도 걸어서 갈 수 있는 길이면 뛰어오고, 길이 없거나(집 안·잠) 너무 멀 때만 순간 이동.
+##   찾은 길은 칸 가운데를 꺾어 잇지 않고, 곧장 걸어갈 수 있는 먼 점끼리 이어 부드럽게 따라와요.
 var data: CreatureData
 var target: Node3D
 var body: Node3D
@@ -17,6 +18,7 @@ const TRAIL_STEP := 0.25        # 발자국 간격 (m)
 const TRAIL_MAX := 80
 const FLOOR_MASK := 4           # level.gd floor_body / 집 안 바닥
 const BLOCK_MASK := 1 | 2       # 나무·바위 + 물가·빈 칸 벽
+const BODY_HALF := 0.2          # 길을 부드럽게 할 때 비워 둘 몸 반폭 (m)
 
 var _trail: Array[Vector3] = []   # 오래된 것이 앞
 var _still_t := 0.0
@@ -220,11 +222,43 @@ func _find_path(to: Vector3) -> bool:
 		total += pts[i].distance_to(pts[i + 1])
 	if total > _p("path_search_distance", 24.0) * 1.5:
 		return false   # 너무 멀리 돌아가야 하면 순간 이동이 나아요
+	var raw: Array[Vector3] = []
 	for i in range(1, pts.size()):
-		_path.append(pts[i])
-	_path.append(to)   # 마지막 칸 가운데에서 플레이어 쪽으로
+		raw.append(pts[i])
+	raw.append(to)   # 마지막 칸 가운데에서 플레이어 쪽으로
+	_path = _smooth_path(global_position, raw)
 	_trail = [to]
 	return true
+
+
+## 칸 가운데를 잇는 꺾인 길을 부드럽게: 지금 자리(또는 마지막으로 고른 점)에서 곧장 걸어갈 수 있는
+## 가장 먼 점까지 건너뛰어요(보이는 칸끼리 잇기). 몸 폭만큼 양옆도 막히지 않아야 건너뜀 (2026-12-07)
+func _smooth_path(from: Vector3, pts: Array[Vector3]) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	var anchor := from
+	var i := 0
+	while i < pts.size():
+		var best := i
+		for j in range(i + 1, pts.size()):
+			if _can_walk_wide(anchor, pts[j]):
+				best = j
+			else:
+				break   # 처음 막힌 곳에서 멈춤 (길이 꺾이는 곳)
+		out.append(pts[best])
+		anchor = pts[best]
+		i = best + 1
+	return out
+
+
+## _can_walk + 몸 폭(BODY_HALF) 만큼 왼쪽·오른쪽 선도 막는 물체가 없어야 함
+func _can_walk_wide(a: Vector3, b: Vector3) -> bool:
+	if not _can_walk(a, b):
+		return false
+	var d := Vector3(b.x - a.x, 0, b.z - a.z)
+	if d.length() < 0.01:
+		return true
+	var side := Vector3(-d.z, 0, d.x).normalized() * BODY_HALF
+	return not _blocked(a + side, b + side) and not _blocked(a - side, b - side)
 
 
 ## 지금 길을 따라가는 중인지(테스트·디버그용)
