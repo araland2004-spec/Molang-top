@@ -1,4 +1,4 @@
-// 센터 로얄 — 온라인 멀티 서버 (1단계: 방 · 대기실 · 시작 신호 · 위치 중계 / 2-2: 방마다 규칙 sim 30Hz + 입력 받기)
+// 센터 로얄 — 온라인 멀티 서버 (1단계: 방 · 대기실 · 시작 신호 · 위치 중계 / 2-2: 방마다 규칙 sim 30Hz + 입력 받기 / 2-3: 판 스냅샷 15Hz)
 // 실행: node server/server.js   (PORT=8787 기본, 의존성 없음)
 // 브라우저: http://<이 PC 주소>:8787/?online   (같은 와이파이의 폰도 이 주소로)
 //
@@ -8,8 +8,10 @@
 //  - 각자 보낸 내 위치를 10Hz 스냅샷으로 방 전체에 중계, 핑 응답
 //  - (2-2) 판이 시작되면 방마다 index.html 의 규칙 코드(rules-loader)로 판 전체를 30Hz 로 돌림
 //    사람 자리는 클라이언트가 보낸 입력('in': 이동 벡터 + acts)으로, 나머지는 봇. 나간 사람 자리는 봇이 이어받음
-//    지금은 서버 판의 요약('sv', 2Hz)만 보냄 — 클라 화면은 아직 자기 규칙으로 그림 (2-3 에서 스냅샷으로 바꿈)
-// 아직 안 하는 일 (README 로드맵 하위 항목): 서버 판 스냅샷으로 그리기(2-3), 서버 이벤트 전달(2-4), 지연 보정
+//  - (2-3) 서버 판 전체 스냅샷('ss', 15Hz · 판이 끝나면 1Hz)을 방 전체에 보냄 → 클라는 자기 규칙을 멈추고 이걸로 그림
+//    (정원·마감 탈락·붕괴·자기장·봇·도전 배틀 모두 서버 판 하나. 사람끼리 도전 배틀에 같이 끌려감)
+//  - (2-4 첫 조각) 규칙 이벤트(토스트·소리·피드·배틀 글자)를 받을 자리에만 'ev' 로 보냄
+// 아직 안 하는 일 (README 로드맵 하위 항목): 판 끝·다음 판 흐름 정리(2-4 나머지), 지연 보정(4단계)
 'use strict';
 const http = require('http');
 const fs = require('fs');
@@ -20,7 +22,7 @@ const { loadRules } = require('./rules-loader');
 const PORT = +process.env.PORT || 8787;
 const MAX = 16;
 const SNAP_HZ = 10;
-const SIM_HZ = 30, SIM_DT = 1 / SIM_HZ, SV_HZ = 2;
+const SIM_HZ = 30, SIM_DT = 1 / SIM_HZ, SS_HZ = 15;
 const RULES = loadRules(); // index.html 을 고치면 서버를 다시 켜야 반영돼요
 const ACTS = new Set(['chal', 'heal', 'bite', 'dash', 'special', 'cmd_attack', 'cmd_dodge', 'cmd_special', 'item_heal', 'item_snack', 'item_shell', 'item_orb', 'skip']);
 const ROOT = path.join(__dirname, '..');
@@ -43,7 +45,7 @@ function cleanName(s) { s = String(s || '').replace(/[\u0000-\u001f<>]/g, '').tr
 
 function startRound(r, o = {}) {
   r.state = 'play'; r.round++;
-  r.seed = (Math.random() * 0x7fffffff) >>> 0 || 1;
+  r.seed = (o.seed >>> 0) || (Math.random() * 0x7fffffff) >>> 0 || 1; // 방장 주소에 ?seed 가 있으면 그 시드 (테스트·재현용)
   r.fast = !!o.fast; r.result = null; // 방장의 ?fast 를 모두에게 (전엔 각자 자기 주소 옵션을 써서 마감 시간이 사람마다 달랐음)
   // 사람 자리: 0~15 중 무작위로 (봇 자리와 섞이게)
   const slots = [...Array(MAX).keys()];
@@ -58,8 +60,9 @@ function startSim(r) {
   const sim = RULES.create();
   const G = sim.newGame({ seed: r.seed, fast: r.fast, people: r.clients.map(c => c.slot) });
   for (const c of r.clients) { const p = G.players[c.slot]; p.name = c.name; if (c.auto) p.ai = true; }
-  r.sim = sim; r.simLast = Date.now(); r.simAcc = 0; r.svT = 0; r.endAt = 0;
-  r.evN = {}; sim.on(type => { r.evN[type] = (r.evN[type] || 0) + 1; }); // 2-4 에서 자리별로 보낼 이벤트 (지금은 개수만)
+  r.sim = sim; r.simLast = Date.now(); r.simAcc = 0; r.ssT = 0; r.endAt = 0;
+  r.evN = {}; r.evq = [];
+  sim.on((type, d) => { r.evN[type] = (r.evN[type] || 0) + 1; r.evq.push([type, d]); }); // 2-4: 틱마다 자리별로 나눠 보냄
 }
 function botTakeover(r, c) {
   const p = r.sim && c.slot >= 0 && r.sim.G.players[c.slot]; if (!p) return;
@@ -70,17 +73,30 @@ function simTick(r) {
   r.simAcc = Math.min(0.25, r.simAcc + (now - r.simLast) / 1000); r.simLast = now; // 서버가 잠깐 멈춰도 한꺼번에 몰아 돌리지 않게
   const G = r.sim.G;
   while (r.simAcc >= SIM_DT) { r.simAcc -= SIM_DT; r.sim.update(SIM_DT); }
+  if (r.evq.length) flushEvents(r);
   if (G.state === 'end' && !r.endAt) { r.endAt = now; r.result = { winners: G.result.winners.map(p => p.id), t: Math.round(G.t) }; }
-  r.svT -= 1 / SIM_HZ;
-  if (r.svT <= 0) { r.svT = 1 / SV_HZ; bcast(r, svMsg(r)); }
+  r.ssT -= 1 / SIM_HZ;
+  if (r.ssT <= 0) { r.ssT = G.state === 'end' ? 1 : 1 / SS_HZ; bcast(r, ssMsg(r)); }
 }
-// 서버 판 요약 (2-3 에서 전체 스냅샷으로 바뀜). h: 사람 자리 [자리, x, z, 살아있음, 센터]
-function svMsg(r) {
-  const G = r.sim.G, rd = v => Math.round(v * 100) / 100;
-  return { t: 'sv', st: G.state, tl: rd(Math.max(0, G.timeLeft)), ph: G.phase, alive: G.players.filter(p => p.alive).length, gt: rd(G.t),
-    h: r.clients.filter(c => c.inRound).map(c => { const p = G.players[c.slot]; return [c.slot, rd(p.x), rd(p.z), p.alive ? 1 : 0, p.center ? p.center.id : -1]; }),
-    win: r.result ? r.result.winners : null };
+// 2-4 (첫 조각): 규칙 이벤트를 받을 사람에게만 — 토스트는 그 자리, 소리는 들을 자리들, 피드는 모두, 배틀 글자·이펙트는 그 배틀에 있는 사람
+// 배틀·펫 참조는 id(배틀 id · 편)로 바꿔 보냄. 'end' 는 클라가 스냅샷으로 앎
+function flushEvents(r) {
+  const out = new Map(r.clients.filter(c => c.inRound).map(c => [c.slot, []]));
+  const to = (slots, e) => { for (const s of slots) { const l = out.get(s); if (l && l.length < 60) l.push(e); } };
+  const all = [...out.keys()], inB = b => b.parts.map(p => p.id);
+  for (const [type, d] of r.evq) {
+    if (type === 'toast') to([d.pid], ['toast', d.t, d.col, d.life]);
+    else if (type === 'sfx') to(d.pids, ['sfx', d.name]);
+    else if (type === 'feed') to(all, ['feed', d.t, d.col]);
+    else if (type === 'btext') to(inB(d.b), ['btext', d.b.id, Math.round(d.x), Math.round(d.y), d.t, d.col, d.size, d.life, d.jitter]);
+    else if (type === 'bfx') to(inB(d.b), ['bfx', d.b.id, Math.round(d.x), Math.round(d.y), d.n, d.col, d.spd, d.life, d.r]);
+    else if (type === 'silly') to(inB(d.b), ['silly', d.b.id, d.f.side, d.kind]);
+  }
+  r.evq = [];
+  for (const c of r.clients) { const l = c.inRound && out.get(c.slot); if (l && l.length) send(c, { t: 'ev', round: r.round, e: l }); }
 }
+// 2-3: 판 전체 스냅샷 (형식은 index.html 규칙 코드의 snapshot() — 클라가 applySnapshot() 으로 그대로 채움)
+function ssMsg(r) { return { t: 'ss', round: r.round, s: r.sim.snapshot() }; }
 
 function onMessage(c, raw) {
   let m; try { m = JSON.parse(raw); } catch (e) { return; }
@@ -97,7 +113,7 @@ function onMessage(c, raw) {
     return;
   }
   if (!r) return;
-  if (m.t === 'start') { if (r.host === c) startRound(r, { fast: !!m.fast }); return; }
+  if (m.t === 'start') { if (r.host === c) startRound(r, { fast: !!m.fast, seed: typeof m.seed === 'number' ? m.seed : 0 }); return; }
   if (m.t === 'lobby') { if (r.host === c) { r.state = 'lobby'; r.sim = null; for (const k of r.clients) { k.inRound = false; k.slot = -1; } bcast(r, lobbyMsg(r)); } return; }
   if (m.t === 'st') {
     if (!c.inRound) return;
@@ -129,7 +145,7 @@ function onClose(c) {
 // 30Hz 규칙 sim
 setInterval(() => { for (const r of rooms.values()) if (r.sim) { try { simTick(r); } catch (e) { console.error('sim 오류', r.name, e); r.sim = null; } } }, 1000 / SIM_HZ);
 
-// 10Hz 스냅샷 (1단계 위치 중계 — 2-3 에서 서버 판 스냅샷으로 대체)
+// 10Hz 위치 중계 (1단계). 2-3 부터 클라는 첫 서버 스냅샷('ss')을 받기 전까지만 이걸 씀 (받으면 'st' 를 안 보냄)
 setInterval(() => {
   for (const r of rooms.values()) {
     if (r.state !== 'play') continue;
