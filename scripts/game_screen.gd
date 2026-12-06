@@ -697,7 +697,8 @@ func start_stage(i: int) -> void:
 	_paint_info()
 	var st: Dictionary = core.stages[i]
 	var tips: Array = Save.d.get("tips_seen", [])
-	if st.get("tip") and not tips.has(i):
+	# 저장(JSON)을 다시 읽으면 숫자가 3.0 처럼 실수라 tips.has(3) 이 못 찾아요 → 정수로 비교
+	if st.get("tip") and not tips.any(func(v): return int(v) == i):
 		# 단계 안내문은 그 단계를 처음 할 때만
 		hint_lbl.text = str(st["tip"]).replace("<br>", "\n")
 		hint_lbl.visible = true
