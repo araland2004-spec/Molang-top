@@ -22,6 +22,7 @@ var _tab_buttons: Array[Button] = []
 var _content: Control
 var _bag_filter := "all"
 var _bag_detail_key: StringName = &""
+var _pad := false   # 마지막 입력이 게임패드였는지 (안내 글자를 맞춰요)
 var _cal_season := -1
 var quests: QuestManager
 
@@ -153,7 +154,14 @@ func _input(event: InputEvent) -> void:
 		elif k == KEY_E:
 			_show_tab((_tab + 1) % TABS.size())
 			get_viewport().set_input_as_handled()
-	elif event is InputEventJoypadButton and event.pressed:
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		_pad = true
+	elif event is InputEventKey or event is InputEventMouseButton:
+		_pad = false
+	if _tab == 1 and _bag_input(event):
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventJoypadButton and event.pressed:
 		var jb := (event as InputEventJoypadButton).button_index
 		if jb == JOY_BUTTON_LEFT_SHOULDER:
 			_show_tab((_tab + TABS.size() - 1) % TABS.size())
@@ -161,6 +169,76 @@ func _input(event: InputEvent) -> void:
 			_show_tab((_tab + 1) % TABS.size())
 		elif jb == JOY_BUTTON_B:
 			close_book()
+
+
+## 가방 탭 키보드·게임패드 조작: 방향키/십자키 고르기 · Enter/A 손에 들기 · Z·C / X·Y 핫바 앞·뒤로. 처리했으면 true
+func _bag_input(event: InputEvent) -> bool:
+	var step := 0
+	var act := ""
+	if event is InputEventKey and event.pressed:
+		match (event as InputEventKey).physical_keycode:
+			KEY_LEFT:
+				step = -1
+			KEY_RIGHT:
+				step = 1
+			KEY_UP:
+				step = -_bag_columns()
+			KEY_DOWN:
+				step = _bag_columns()
+			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+				act = "hold"
+			KEY_Z:
+				act = "earlier"
+			KEY_C:
+				act = "later"
+	elif event is InputEventJoypadButton and event.pressed:
+		match (event as InputEventJoypadButton).button_index:
+			JOY_BUTTON_DPAD_LEFT:
+				step = -1
+			JOY_BUTTON_DPAD_RIGHT:
+				step = 1
+			JOY_BUTTON_DPAD_UP:
+				step = -_bag_columns()
+			JOY_BUTTON_DPAD_DOWN:
+				step = _bag_columns()
+			JOY_BUTTON_A:
+				act = "hold"
+			JOY_BUTTON_X:
+				act = "earlier"
+			JOY_BUTTON_Y:
+				act = "later"
+	if step != 0:
+		var items := _bag_items()
+		if not items.is_empty():
+			var i := items.find(_bag_detail_key)
+			_bag_detail_key = items[clampi(i + step, 0, items.size() - 1)] if i >= 0 else items[0]
+			_show_tab(1)
+		return true
+	match act:
+		"hold":
+			if _bag_detail_key != &"" and not String(_bag_detail_key).begins_with("flower:"):
+				_state.select(_bag_detail_key)
+				_show_tab(1)
+			return true
+		"earlier", "later":
+			_move_detail(-1 if act == "earlier" else 1)
+			return true
+	return false
+
+
+func _bag_columns() -> int:
+	return 4 if _narrow() else 5
+
+
+## 고른 아이템을 핫바에서 앞(-1)·뒤(+1)로
+func _move_detail(dir: int) -> void:
+	if _bag_detail_key == &"" or String(_bag_detail_key).begins_with("flower:"):
+		return
+	if _state.move_in_hotbar(_bag_detail_key, dir):
+		Sfx.play("click")
+		if _hud:
+			_hud.refresh_inventory()
+	_show_tab(1)
 
 
 func _show_tab(i: int) -> void:
@@ -276,7 +354,7 @@ func _bag_items() -> Array:
 				out.append(key)
 	if _bag_filter in ["all", "flower"]:
 		var ids: Array = _state.flowers.keys()
-		ids.sort()
+		ids.sort_custom(GameState.name_less)
 		for id in ids:
 			if int(_state.flowers[id]) > 0:
 				out.append(StringName("flower:" + String(id)))
@@ -321,7 +399,7 @@ func _build_bag() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left.add_child(scroll)
 	var grid := GridContainer.new()
-	grid.columns = 4 if _narrow() else 5
+	grid.columns = _bag_columns()
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
 	scroll.add_child(grid)
@@ -401,6 +479,35 @@ func _build_bag() -> void:
 			_state.select(dk)
 			_show_tab(1))
 		dv.add_child(hold)
+		# 핫바 칸 순서 바꾸기
+		var keys := _state.owned_keys()
+		var pos := keys.find(dk)
+		var slot_text := "핫바 %d번 칸" % (pos + 1) if pos >= 0 and pos < Hud.SLOTS else "핫바 밖 (%d번째)" % (pos + 1)
+		var mv := HBoxContainer.new()
+		mv.add_theme_constant_override("separation", 6)
+		dv.add_child(mv)
+		var b_prev := Button.new()
+		b_prev.text = "< 앞으로"
+		var b_next := Button.new()
+		b_next.text = "뒤로 >"
+		for bb in [b_prev, b_next]:
+			bb.focus_mode = Control.FOCUS_NONE
+			bb.add_theme_font_size_override("font_size", 14)
+			_style_button(bb, Color(0.9, 0.86, 0.76), false)
+		b_prev.disabled = pos <= 0
+		b_next.disabled = pos < 0 or pos >= keys.size() - 1
+		b_prev.pressed.connect(func(): _move_detail(-1))
+		b_next.pressed.connect(func(): _move_detail(1))
+		mv.add_child(b_prev)
+		var sl := _label(slot_text, 14, INK)
+		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		mv.add_child(sl)
+		mv.add_child(b_next)
+	if not DisplayServer.is_touchscreen_available():
+		var hint := _label("십자키 고르기 · A 손에 들기 · X/Y 핫바 앞·뒤로" if _pad else "방향키 고르기 · Enter 손에 들기 · Z/C 핫바 앞·뒤로", 12, INK_SOFT)
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dv.add_child(hint)
 
 
 func _elem_name(el: StringName) -> String:
@@ -639,7 +746,7 @@ func _build_dex() -> void:
 	col.add_child(_label("개화 기록  %d / %d" % [_state.bloomed.size(), _state.seed_defs.size()], 18))
 	col.add_child(_label("종자 발견 %d / %d" % [seeds_found, _state.seed_defs.size()], 13, INK_SOFT))
 	var ids: Array = _state.seed_defs.keys()
-	ids.sort()
+	ids.sort_custom(GameState.name_less)
 	for id in ids:
 		var d: SeedData = _state.seed_defs[id]
 		if _state.discovered.has(id):
@@ -660,7 +767,7 @@ func _build_dex() -> void:
 			soils_found += 1
 	col.add_child(_label("흙  %d / %d" % [soils_found, _state.soil_defs.size()], 18))
 	var sids: Array = _state.soil_defs.keys()
-	sids.sort()
+	sids.sort_custom(GameState.name_less)
 	for id in sids:
 		var sd: SoilData = _state.soil_defs[id]
 		var known: bool = id == &"barren" or _state.discovered.has(StringName(GameState.SOIL_PREFIX + String(id)))

@@ -27,6 +27,9 @@ var selected: StringName = &""
 var tools := {}        # 도구 id -> true
 var coins := 0         # 재화
 var products := {}     # 만든 음식·음료 id -> 개수
+## 플레이어가 정한 핫바(가방 줄) 순서 — 고르기용 키 목록. 여기 없는 것은 기본 순서(도구 → 종자 → 흙)로 뒤에 붙어요.
+## 다 써서 없어진 것도 자리를 기억해서, 다시 얻으면 같은 칸으로 돌아와요.
+var hotbar_order: Array = []
 var recipes: Array = []   # data/recipes.json
 var seed_defs := {}    # id -> SeedData
 var soil_defs := {}    # id -> SoilData
@@ -115,19 +118,62 @@ func give_tool(id: String) -> void:
 	changed.emit()
 
 
-## 인벤토리 줄 순서: 종자들 → 흙들. 원소는 고르기용 키 (종자 id 또는 soil:흙id)
+## 인벤토리 줄(핫바) 순서. 원소는 고르기용 키 (종자 id, soil:흙id, tool:도구id).
+## 플레이어가 가방에서 정한 순서(hotbar_order)가 먼저, 나머지는 기본 순서로.
 func owned_keys() -> Array:
+	var base := _default_keys()
+	var keys: Array = []
+	for k in hotbar_order:
+		if base.has(k):
+			keys.append(k)
+	for k in base:
+		if not keys.has(k):
+			keys.append(k)
+	return keys
+
+
+## 핫바에서 key 를 앞(-1)·뒤(+1)로 한 칸 옮겨요. 옮겼으면 true
+func move_in_hotbar(key: StringName, dir: int) -> bool:
+	var base := _default_keys()
+	if dir == 0 or not base.has(key):
+		return false
+	# 기억한 순서(지금 없는 것 포함) + 새로 생긴 것
+	var full: Array = hotbar_order.duplicate()
+	for k in base:
+		if not full.has(k):
+			full.append(k)
+	var i := full.find(key)
+	var j := i + signi(dir)
+	while j >= 0 and j < full.size() and not base.has(full[j]):
+		j += signi(dir)   # 지금 없는 칸은 건너뛰어요 (그 자리는 기억)
+	if j < 0 or j >= full.size():
+		return false
+	full[i] = full[j]
+	full[j] = key
+	hotbar_order = full
+	changed.emit()
+	return true
+
+
+## 이름(StringName) 목록을 글자 순으로 정렬할 때 쓰는 비교 함수.
+## StringName 배열의 sort() 는 글자 순이 아니라 실행마다 달라질 수 있는 내부 순서라서 이걸 써요.
+static func name_less(a, b) -> bool:
+	return String(a) < String(b)
+
+
+## 기본 순서: 도구 → 종자 → 흙
+func _default_keys() -> Array:
 	var keys: Array = []
 	for t in TOOL_ORDER:
 		if tools.has(t):
 			keys.append(StringName(TOOL_PREFIX + t))
 	var s: Array = seeds.keys()
-	s.sort()
+	s.sort_custom(name_less)
 	for id in s:
 		if int(seeds[id]) > 0:
 			keys.append(id)
 	var so: Array = soils.keys()
-	so.sort()
+	so.sort_custom(name_less)
 	for id in so:
 		if int(soils[id]) > 0:
 			keys.append(StringName(SOIL_PREFIX + String(id)))
@@ -284,7 +330,7 @@ func craft(r: Dictionary) -> bool:
 			_take_flowers(StringName(k), int(needs[k]))
 	var left := int(needs.get("any", 0))
 	var ks := flowers.keys()
-	ks.sort()
+	ks.sort_custom(name_less)
 	for k in ks:
 		if left <= 0:
 			break
@@ -338,6 +384,7 @@ func to_dict() -> Dictionary:
 		"tools": tools.keys(),
 		"coins": coins,
 		"products": products.duplicate(),
+		"hotbar_order": hotbar_order.map(func(k): return String(k)),
 	}
 
 
@@ -361,6 +408,9 @@ func from_dict(d: Dictionary) -> void:
 		tools[String(t)] = true
 	coins = int(d.get("coins", 0))
 	products = {}
+	hotbar_order = []
+	for k in d.get("hotbar_order", []):
+		hotbar_order.append(StringName(k))
 	var pr: Dictionary = d.get("products", {})
 	for k in pr:
 		products[String(k)] = int(pr[k])
