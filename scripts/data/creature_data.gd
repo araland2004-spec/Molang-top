@@ -24,8 +24,10 @@ extends Resource
 @export_range(0.5, 20.0, 0.5) var idle_delay := 2.5
 ## 멈춰 있을 때 돌아다니는 반경 (플레이어 둘레, m)
 @export_range(0.5, 4.0, 0.1) var wander_radius := 1.6
-## 이만큼(m) 넘게 떨어지면(문·잠·벽 너머) 플레이어 뒤로 순간 이동
+## 이만큼(m) 넘게 떨어지면 길을 찾아 뛰어와요 (길이 없으면 플레이어 뒤로 순간 이동)
 @export_range(3.0, 30.0, 0.5) var teleport_distance := 9.0
+## 이만큼(m) 넘게 떨어지면(집 안·잠·먼 곳) 길을 찾지 않고 바로 순간 이동. 돌아가는 길이 이것의 1.5배보다 길어도 순간 이동
+@export_range(5.0, 60.0, 1.0) var path_search_distance := 24.0
 ## 걸을 때 콩콩 뛰는 높이 (m)
 @export_range(0.0, 0.4, 0.01) var hop_height := 0.09
 

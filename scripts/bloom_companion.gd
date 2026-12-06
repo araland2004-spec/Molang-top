@@ -6,7 +6,8 @@ extends Node3D
 ## - 플레이어가 **지나온 길(발자국)** 을 그대로 따라와서 나무·벽 모서리를 가로지르지 않아요.
 ## - 플레이어가 잠깐 멈추면 근처를 콩콩 돌아다니고, 서면 플레이어 쪽을 봐요.
 ## - 바닥 높이(언덕·계단·집 안)를 따라가고, 물 위·벽 너머로는 가지 않아요.
-## - 너무 멀어지면(문·잠) 플레이어 뒤로 순간 이동.
+## - 곧장 갈 수 없을 때(나무·물가·높은 언덕에 막힘)는 레벨의 걷는 칸으로 **다른 길을 찾아** 돌아와요
+##   (2026-12-07). 멀어져도 걸어서 갈 수 있는 길이면 뛰어오고, 길이 없거나(집 안·잠) 너무 멀 때만 순간 이동.
 var data: CreatureData
 var target: Node3D
 var body: Node3D
@@ -26,6 +27,9 @@ var _moving := false
 var _heading := 0.0
 var _hop_t := 0.0
 var _rng := RandomNumberGenerator.new()
+var _path: Array[Vector3] = []    # 길 찾기로 얻은 점들 (비면 발자국을 따라감)
+var _repath_t := 0.0
+var _level_ref: Node = null
 
 
 func setup(player: Node3D) -> void:
@@ -77,10 +81,15 @@ func _physics_process(delta: float) -> void:
 	var tpos := target.global_position
 	var follow := _p("follow_distance", 1.3)
 
-	# 너무 멀면 플레이어 뒤로
-	if global_position.distance_to(tpos) > _p("teleport_distance", 9.0):
-		_snap_behind(tpos, follow)
-		return
+	_repath_t -= delta
+	# 너무 멀면: 걸어서 갈 길이 있으면 길을 따라 뛰어오고, 없으면 플레이어 뒤로 순간 이동
+	var far := global_position.distance_to(tpos)
+	if far > _p("teleport_distance", 9.0):
+		if _path.is_empty():
+			_repath_t = 0.0
+		if far > _p("path_search_distance", 24.0) or (_path.is_empty() and not _find_path(tpos)):
+			_snap_behind(tpos, follow)
+			return
 
 	# 발자국 기록
 	if _trail.is_empty() or _trail[_trail.size() - 1].distance_to(tpos) >= TRAIL_STEP:
@@ -102,14 +111,36 @@ func _physics_process(delta: float) -> void:
 		_trail.pop_front()
 	# 플레이어가 되돌아와 옆을 지나가면 지난 길을 끝까지 돌지 않고 가까운 발자국으로 건너뛰어요
 	for k in range(_trail.size() - 1, 0, -1):
-		if global_position.distance_to(_trail[k]) < 0.7 and not _blocked(global_position, _trail[k]):
+		if global_position.distance_to(_trail[k]) < 0.7 and _can_walk(global_position, _trail[k]):
 			for _j in k:
 				_trail.pop_front()
 			break
 	var near_player := global_position.distance_to(tpos) < follow * 0.9 and not _blocked(global_position, tpos)
-	if _trail.size() > 1 and _path_len_from(0) > follow and not near_player:
+	# 0) 찾은 길이 있으면 그 길부터
+	while not _path.is_empty() and _flat_dist(global_position, _path[0]) < 0.2:
+		_path.pop_front()
+	if not _path.is_empty() and near_player:
+		_path.clear()
+	if not _path.is_empty():
+		goal = _path[0]
+		go = true
+		_has_wander = false
+	elif _trail.size() > 1 and _path_len_from(0) > follow and not near_player:
 		goal = _trail[0]
 		go = true
+		# 발자국까지 곧장 못 가면(돌아다닌 뒤·순간 이동 뒤 등) 길을 찾아요
+		if _flat_dist(global_position, goal) > 0.45 and not _can_walk(global_position, goal) and _find_path(tpos):
+			goal = _path[0]
+	elif _flat_dist(global_position, tpos) > follow * 1.6 and not near_player:
+		# 발자국이 없는데 멀리 떨어져 있으면 플레이어에게 — 막혀 있으면(벽·물 너머) 길을 찾아서
+		if _can_walk(global_position, tpos):
+			goal = tpos
+			go = true
+			_has_wander = false
+		elif _find_path(tpos):
+			goal = _path[0]
+			go = true
+			_has_wander = false
 	elif _still_t > _p("idle_delay", 2.5):
 		# 2) 멈춰 있으면 근처 돌아다니기
 		if not _has_wander:
@@ -129,7 +160,7 @@ func _physics_process(delta: float) -> void:
 	var flat_to := Vector3(goal.x - global_position.x, 0, goal.z - global_position.z)
 	if go and flat_to.length() > 0.001:
 		var dist_player := global_position.distance_to(tpos)
-		var speed := _p("move_speed", 4.2) * (1.0 if _has_wander else clampf(dist_player / maxf(follow, 0.1) * 0.8, 0.8, 2.0))
+		var speed := _p("move_speed", 4.2) * (1.0 if _has_wander else clampf(dist_player / maxf(follow, 0.1) * 0.8, 0.8, 2.2 if not _path.is_empty() else 2.0))
 		if _has_wander:
 			speed *= 0.45
 		var step := minf(speed * delta, flat_to.length())
@@ -170,6 +201,65 @@ func _process(delta: float) -> void:
 		body.scale = body.scale.lerp(Vector3.ONE, 1.0 - exp(-10.0 * delta))
 
 
+## 길 찾기: 레벨의 걷는 칸으로 플레이어(to)까지. 찾으면 발자국은 플레이어 자리부터 다시 (0.5초에 한 번만)
+func _find_path(to: Vector3) -> bool:
+	if _repath_t > 0.0:
+		return not _path.is_empty()
+	_repath_t = 0.5
+	if _level_ref == null:
+		var m := get_tree().get_first_node_in_group("main") if is_inside_tree() else null
+		_level_ref = m.get("level") if m else null
+	if _level_ref == null or not _level_ref.has_method("nav_path"):
+		return false
+	var pts: PackedVector3Array = _level_ref.call("nav_path", global_position, to)
+	_path.clear()
+	if pts.size() < 2:
+		return false
+	var total := 0.0
+	for i in pts.size() - 1:
+		total += pts[i].distance_to(pts[i + 1])
+	if total > _p("path_search_distance", 24.0) * 1.5:
+		return false   # 너무 멀리 돌아가야 하면 순간 이동이 나아요
+	for i in range(1, pts.size()):
+		_path.append(pts[i])
+	_path.append(to)   # 마지막 칸 가운데에서 플레이어 쪽으로
+	_trail = [to]
+	return true
+
+
+## 지금 길을 따라가는 중인지(테스트·디버그용)
+func is_pathing() -> bool:
+	return not _path.is_empty()
+
+
+func _flat_dist(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+## a → b 를 곧장 걸어갈 수 있는지: 막는 물체가 없고, 바닥이 이어지고, 1칸 넘게 올라가는 곳이 없음
+func _can_walk(a: Vector3, b: Vector3) -> bool:
+	if _blocked(a, b):
+		return false
+	var top := maxf(a.y, b.y) + 1.2
+	var n := maxi(1, ceili(_flat_dist(a, b) / 0.3))
+	var prev := a.y
+	for i in range(1, n + 1):
+		var p := a.lerp(b, float(i) / n)
+		var fy = _floor_y_from(Vector3(p.x, top, p.z), top - a.y + 3.0)
+		if fy == null or float(fy) - prev > 0.45:
+			return false
+		prev = fy
+	return true
+
+
+func _floor_y_from(p: Vector3, depth: float):
+	var space := get_world_3d().direct_space_state if is_inside_tree() else null
+	if space == null:
+		return null
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p, p + Vector3(0, -depth, 0), FLOOR_MASK))
+	return null if hit.is_empty() else hit.position.y
+
+
 ## i 번째 발자국부터 플레이어까지의 길이
 func _path_len_from(i: int) -> float:
 	var total := 0.0
@@ -188,6 +278,7 @@ func _snap_behind(tpos: Vector3, follow: float) -> void:
 		spot = tpos
 	global_position = spot
 	_trail = [tpos]
+	_path.clear()
 	_has_wander = false
 	_still_t = 0.0
 

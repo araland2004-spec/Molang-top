@@ -222,6 +222,117 @@ func _add_box(body: StaticBody3D, x0: int, x1: int, z: int) -> void:
 	body.add_child(col)
 
 
+# ---------------- 길 찾기 (생명체 동행용, 2026-12-07) ----------------
+# build_colliders 가 만든 걷는 칸(walkable_heights)과 계단으로 칸 단위 그래프를 만들어요.
+# 같은 높이 이웃끼리 이어지고, 계단은 낮은 쪽·높은 쪽으로만 드나들고, 높은 곳에서 낮은 곳으로는
+# 뛰어내릴 수 있어요(한 방향). 나무·큰 바위·집 같은 막는 물체(충돌 층 1)가 있는 칸은 빼요.
+# 레벨을 고치면 실행할 때 다시 만들어지니 따로 굽지 않아요.
+
+var _nav: AStar3D
+var _nav_ids := {}      # Vector2i -> 점 번호
+var _stair_up := {}     # Vector2i -> 올라가는 방향 (Vector2i)
+const NAV_SNAP := 1.5   # 이만큼(m) 안에 걷는 칸이 없으면 길 없음 (집 안 등)
+
+
+## 칸 k 의 한쪽 면(d 방향)으로 드나들 때의 높이. 계단 옆면은 못 드나듦(-999)
+func _side_height(k: Vector2i, d: Vector2i) -> int:
+	var h: int = walkable_heights[k]
+	if not _stair_up.has(k):
+		return h
+	var up: Vector2i = _stair_up[k]
+	if d == up:
+		return h + 1
+	if d == -up:
+		return h
+	return -999
+
+
+func _nav_build() -> void:
+	_nav = AStar3D.new()
+	_nav_ids.clear()
+	_stair_up.clear()
+	var ml := ground.mesh_library
+	for k in walkable_heights:
+		var cell := Vector3i(k.x, top_y(k.x, k.y), k.y)
+		var nm := ml.get_item_name(ground.get_cell_item(cell))
+		if nm.begins_with("Stairs_"):
+			var basis := ground.get_basis_with_orthogonal_index(ground.get_cell_item_orientation(cell))
+			var up := basis * stair_up_local(ml, ground.get_cell_item(cell))
+			_stair_up[k] = Vector2i(roundi(up.x), roundi(up.z))
+	var space := get_world_3d().direct_space_state
+	var probe := SphereShape3D.new()
+	probe.radius = 0.28
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = probe
+	q.collision_mask = 1
+	var next_id := 0
+	for k in walkable_heights:
+		var p := _nav_point_pos(k)
+		q.transform = Transform3D(Basis(), p + Vector3(0, 0.5, 0))
+		if space and not space.intersect_shape(q, 1).is_empty():
+			continue   # 나무·바위·집이 있는 칸
+		_nav.add_point(next_id, p)
+		_nav_ids[k] = next_id
+		next_id += 1
+	var dirs := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	for k in _nav_ids:
+		for d in dirs:
+			var n: Vector2i = k + d
+			if not _nav_ids.has(n):
+				continue
+			var ha := _side_height(k, d)
+			var hb := _side_height(n, -d)
+			if ha == -999 or hb == -999:
+				continue
+			if ha >= hb:   # 같은 높이 또는 뛰어내리기 (올라가는 쪽은 반대편에서 이어 줌)
+				_nav.connect_points(_nav_ids[k], _nav_ids[n], false)
+		# 대각선: 평지끼리, 옆 두 칸도 같은 높이로 비어 있을 때만 (모서리 가로지르기 방지)
+		if _stair_up.has(k):
+			continue
+		var h: int = walkable_heights[k]
+		for dg in [Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]:
+			var n: Vector2i = k + dg
+			var s1 := Vector2i(k.x + dg.x, k.y)
+			var s2 := Vector2i(k.x, k.y + dg.y)
+			var ok := true
+			for c in [n, s1, s2]:
+				if not _nav_ids.has(c) or _stair_up.has(c) or walkable_heights[c] != h:
+					ok = false
+					break
+			if ok:
+				_nav.connect_points(_nav_ids[k], _nav_ids[n], false)
+
+
+func _nav_point_pos(k: Vector2i) -> Vector3:
+	var p := ground.to_global(ground.map_to_local(Vector3i(k.x, 0, k.y)))
+	var h := float(walkable_heights[k]) + (0.5 if _stair_up.has(k) else 0.0)
+	return Vector3(p.x, h, p.z)
+
+
+func _nav_cell_of(p: Vector3) -> int:
+	var m := ground.local_to_map(ground.to_local(p))
+	var k := Vector2i(m.x, m.z)
+	if _nav_ids.has(k):
+		return _nav_ids[k]
+	var id := _nav.get_closest_point(p)
+	if id < 0 or _nav.get_point_position(id).distance_to(p) > NAV_SNAP:
+		return -1
+	return id
+
+
+## from → to 걸어서 가는 길 (칸 가운데 점들, 바닥 높이). 길이 없으면 빈 배열
+func nav_path(from: Vector3, to: Vector3) -> PackedVector3Array:
+	if walkable_heights.is_empty():
+		return PackedVector3Array()
+	if _nav == null:
+		_nav_build()
+	var a := _nav_cell_of(from)
+	var b := _nav_cell_of(to)
+	if a < 0 or b < 0:
+		return PackedVector3Array()
+	return _nav.get_point_path(a, b)
+
+
 func _is_walkable(item_name: String) -> bool:
 	if item_name == "":
 		return false
