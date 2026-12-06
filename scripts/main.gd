@@ -135,6 +135,8 @@ func _greet() -> void:
 		_toast(fm)
 	if menus.run_onboarding():
 		return
+	if preload("res://scripts/ui/offline_popup.gd").try_show(self, menus):     # 오프라인 보상 창 (F2-2, 스위치 offline_popup)
+		return
 	if menus.show_shiny_news():
 		return
 	if menus.show_league_result():

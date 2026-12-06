@@ -138,6 +138,11 @@ func _collect() -> void:
 			main._toast("아직 모인 젤리가 없어요 · 시간당 %s개" % _n(Save.farm_rate()))
 		refresh()
 		return
+	give_fx(n)
+
+
+## 받은 젤리 연출(소리·진동·토스트·날아가는 알). 오프라인 보상 창(offline_popup.gd)도 이걸 불러요
+func give_fx(n: int) -> void:
 	_busy = true
 	if main and main.has_method("sfx_tone"):
 		main.sfx_tone("ui_reward", 660, 1320, 0.12, 0.12)
