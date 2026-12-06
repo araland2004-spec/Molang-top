@@ -77,6 +77,7 @@ func _go() -> void:
 		s.menus.open_quests(); await wait(8); shot(mode + "_quests")
 		s.menus.open_settings(); await wait(8); shot(mode + "_settings")
 		s.menus.open_music(); await wait(8); shot(mode + "_music")
+		s.open_daily_popup(); await wait(8); shot(mode + "_daily")
 		s.menus._ask_reset(); await wait(8); shot(mode + "_reset")
 		s.menus.open_dev(); await wait(8); shot(mode + "_dev")
 		s.menus.open_rank("friends"); await wait(8); shot(mode + "_rankfriends")

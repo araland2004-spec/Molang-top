@@ -572,7 +572,46 @@ func open_daily_or_rank() -> void:
 	if Save.league.played_today():
 		menus.open_rank("daily")
 	else:
-		_go_game("daily")
+		open_daily_popup()
+
+
+## 피그마 11 「오늘의 판」: 청록 판 + 분홍 챌린지 카드(몰랑이 · 규칙 이름 · 설명) + 금색 「도전하기 ▶」
+func open_daily_popup() -> void:
+	var v: VBoxContainer = menus._sheet("오늘의 판", 672)
+	var rule: Dictionary = Save.league.rule()
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", Mol.tex9("panel_pink", 56, 56, 56, 66, Vector2(30, 34)))
+	v.add_child(card)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	card.add_child(h)
+	var pic := TextureRect.new()
+	pic.texture = load("res://assets/ui/hd/chr_peach.png")
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.custom_minimum_size = Vector2(260, 230)
+	h.add_child(pic)
+	(func(): Mol.bob(pic, 5.0, 1.6)).call_deferred()
+	var c := VBoxContainer.new()
+	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	c.alignment = BoxContainer.ALIGNMENT_CENTER
+	c.add_theme_constant_override("separation", 16)
+	h.add_child(c)
+	var t1 := Mol.lbl(str(rule.get("n", "오늘의 판")), 40, Color("#4A2A33"), "b")
+	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t1.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	c.add_child(t1)
+	var t2 := Mol.lbl(str(rule.get("d", "")), 24, Color("#4A2A33"), "b")
+	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	c.add_child(t2)
+	var go := _px_btn("도전하기  ▶", C_YELLOW, 34)
+	go.set_meta("wide", true)
+	go.custom_minimum_size.y = 116
+	go.pressed.connect(func():
+		menus.close_sheet()
+		_go_game("daily"))
+	v.add_child(go)
 
 
 # ───────────────────────── 매 프레임 ─────────────────────────
@@ -844,9 +883,7 @@ func _apply_page() -> void:
 
 
 func _dock_style(b: Button, on: bool) -> void:
-	var st := Mol.panel_tex("cream", Vector2(4, 10))
-	if on:
-		st.modulate_color = Color(1.0, 0.86, 0.52)
+	var st: StyleBoxTexture = Mol.tex9("nav_gold", 52, 52, 52, 60, Vector2(4, 10)) if on else Mol.panel_tex("cream", Vector2(4, 10))      # 고른 탭: 피그마 금색 칸
 	for k in ["normal", "hover", "focus", "pressed", "hover_pressed", "disabled"]:
 		b.add_theme_stylebox_override(k, st)
 

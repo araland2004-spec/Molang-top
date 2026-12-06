@@ -324,17 +324,36 @@ static func panel(day := false, radius := 28) -> StyleBoxFlat:
 	return sb(DAY_PANEL if day else PANEL, DAY_PANEL_LINE if day else PANEL_LINE, radius)
 
 
-## 피그마 16~47 팝업 판: 납작한 청록 + 밝은 테두리 + 아래 짙은 턱
-static func popup(pad := Vector2(40, 36)) -> StyleBoxFlat:
-	var st := sb(Color("#235A5F"), Color("#5E9C9B"), 44, pad, 2)
-	st.shadow_color = Color("#123A3F")
-	st.shadow_size = 1
-	st.shadow_offset = Vector2(0, 10)
-	return st
+## 피그마 리소스 라이브러리(02 · 03 Missing screen resources)에서 가져온 판·칸 그림을 9칸으로 늘려 써요
+static func tex9(name: String, ml: int, mt: int, mr: int, mb: int, pad := Vector2(22, 16)) -> StyleBoxTexture:
+	var key := "t9_" + name
+	if not _tx.has(key):
+		_tx[key] = load("res://assets/ui/hd/%s.png" % name)
+	var s := StyleBoxTexture.new()
+	s.texture = _tx[key]
+	s.texture_margin_left = ml
+	s.texture_margin_top = mt
+	s.texture_margin_right = mr
+	s.texture_margin_bottom = mb
+	s.content_margin_left = pad.x
+	s.content_margin_right = pad.x
+	s.content_margin_top = pad.y
+	s.content_margin_bottom = pad.y
+	return s
 
 
-static func card(radius := 40) -> StyleBox:
-	return panel_tex("ocean", Vector2(40, 36))
+## 팝업 판: 피그마 「일시정지 패널」 그림 (청록 유리 판 + 아래 턱)
+static func popup(pad := Vector2(44, 40)) -> StyleBoxTexture:
+	var s := tex9("panel_teal", 70, 70, 70, 96, pad)
+	s.content_margin_bottom = pad.y + 22
+	return s
+
+
+## 페이지 판 (도감·랭킹·상점·퀘스트): 같은 청록 유리 판
+static func card(_radius := 40) -> StyleBox:
+	var s := tex9("panel_teal", 70, 70, 70, 96, Vector2(40, 36))
+	s.content_margin_bottom = 58
+	return s
 
 
 static func chip(day := false) -> StyleBoxFlat:

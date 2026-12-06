@@ -535,11 +535,11 @@ class DexCell extends Control:
 				var gcard := Mol.panel_tex("cream")
 				gcard.modulate_color = Color(0.62, 0.66, 0.68, 0.75)
 				draw_style_box(gcard, Rect2(Vector2(4, 2), size - Vector2(8, 10)))
-			var sz2 := minf(size.x, size.y) * 0.8
-			MolIcon.draw_plain(self, c + Vector2(0, sz2 * 0.06), sz2 * 0.34, Color(0.22, 0.27, 0.3, 0.45), false)
-			var fs2 := int(rr * 0.7)
-			var w2 := font.get_string_size("?", HORIZONTAL_ALIGNMENT_CENTER, -1, fs2).x
-			draw_string(font, c + Vector2(-w2 / 2, fs2 * 0.45), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, Color(1, 1, 1, 0.8))
+			# 피그마 리소스 c10: 회색 몰랑이 그림자 + ?
+			var ut := MolIcon._hd_tex("dex_unknown")
+			var uw := size.x * 0.92
+			var uh := uw * ut.get_height() / ut.get_width()
+			draw_texture_rect(ut, Rect2(Vector2((size.x - uw) / 2, (size.y - uh) / 2 + 4), Vector2(uw, uh)), false)
 
 
 var dex_tab := "num"
@@ -595,9 +595,9 @@ func _dex_tile(t: int, e: Dictionary, font: Font) -> Control:
 	var got := int(e.get("n", 0)) > 0
 	var shiny := int(e.get("s", 0)) > 0
 	var p := PanelContainer.new()
-	var st := Mol.panel_tex("blush" if (got and shiny) else "cream", Vector2(6, 8))
-	if not got:
-		st.modulate_color = Color(0.7, 0.75, 0.78, 0.85)
+	# 피그마 리소스: 크림 칸(꼬물이) · 회색 칸(미발견) · 반짝이는 분홍 판
+	var st: StyleBoxTexture = Mol.panel_tex("blush", Vector2(6, 8)) if (got and shiny) else Mol.tex9("tile_cream" if got else "tile_gray", 46, 46, 46, 60, Vector2(6, 8))
+	st.content_margin_bottom = 16
 	p.add_theme_stylebox_override("panel", st)
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var cell := VBoxContainer.new()
