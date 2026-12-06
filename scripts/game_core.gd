@@ -84,6 +84,7 @@ var max_tier := 0
 var busy := 0.0
 var over := false
 var gauge := [0.0, 0.0]
+var warn_on := false     # 양쪽 반원이 다 많이 눌렸을 때 경고음 한 번 (pl_warning, 파일이 있을 때만)
 var press := [0.0, 0.0]
 var combo_t := 0.0
 var combo := 0
@@ -1729,7 +1730,7 @@ func new_game() -> void:
 				var o := make_blob(t, p.x, p.y, 0, 0, 1)
 				o.sleep = true
 				blobs.append(o)
-	gauge = [0.0, 0.0]; press = [0.0, 0.0]; combo = 0; combo_t = 0; busy = 0; sel = null
+	gauge = [0.0, 0.0]; press = [0.0, 0.0]; warn_on = false; combo = 0; combo_t = 0; busy = 0; sel = null
 	score_changed.emit(0)
 	info_changed.emit()
 	items_changed.emit()
@@ -1939,6 +1940,13 @@ func sim_step(dt: float) -> void:
 			var amt := minf(1, press[i] / PRESS_FULL)
 			press[i] = 0.0
 			gauge[i] = minf(1, gauge[i] + dt * 0.75 * amt) if (amt > 0.02 and shake_safe <= 0) else maxf(0, gauge[i] - dt * 0.55)
+	if not over:
+		var gmin := minf(gauge[0], gauge[1])
+		if not warn_on and gmin >= 0.6:
+			warn_on = true
+			sfx("pl_warning")
+		elif warn_on and gmin < 0.4:
+			warn_on = false
 	if not over and shake_safe <= 0 and gauge[0] >= 1 and gauge[1] >= 1:
 		end_game()
 	if not over:
