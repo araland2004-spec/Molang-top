@@ -76,6 +76,8 @@ func _go() -> void:
 		s.menus.open_rank("week"); await wait(8); shot(mode + "_rank")
 		s.menus.open_profile(); await wait(8); shot(mode + "_profile")
 		s.menus.open_quests(); await wait(8); shot(mode + "_quests")
+		s.menus.quest_tab = "ach"; s.menus.open_quests(); await wait(8); shot(mode + "_questach")
+		s.menus.quest_tab = "day"
 		s.menus.open_settings(); await wait(8); shot(mode + "_settings")
 		s.menus.close_sheet()
 		Save.d["jelly"] = 2400

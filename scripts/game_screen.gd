@@ -43,6 +43,7 @@ var card_big: Label
 var card_note: Label
 var card_reward: Label
 var card_main: Button
+var card_star_row: HBoxContainer
 var card_home: Button
 var card_cap: Label
 var pause_card: Control
@@ -327,98 +328,98 @@ func _build_ui() -> void:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		mvb.add_child(l)
 
-	# 결과 카드 (반지름 24, 위 테두리 민트 하이라이트, 점선 구분선, 주 버튼만 발광)
-	card = _overlay(Color(0.01, 0.04, 0.05, 0.72))
+	# 피그마 10 결과 창: r_panel · 흰 제목 · 별 3개(r_star) · 크림 점수 카드(r_score) · 금/민트/크림 버튼
+	card = _overlay(Color(0.06, 0.16, 0.2, 0.55))
 	var cp := PanelContainer.new()
-	cp.add_theme_stylebox_override("panel", Mol.card(48))
-	cp.custom_minimum_size = Vector2(604, 0)
+	cp.add_theme_stylebox_override("panel", Mol.fig_sb("r_panel", 64, Vector2(42, 44)))
+	cp.custom_minimum_size = Vector2(648, 0)
 	cp.set_anchors_preset(Control.PRESET_CENTER)
 	cp.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	cp.grow_vertical = Control.GROW_DIRECTION_BOTH
 	card.add_child(cp)
 	var cv := VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 18)
+	cv.add_theme_constant_override("separation", 22)
 	cp.add_child(cv)
-	# 피그마 10 결과 창: 작은 머리글 · 흰 제목 · 별 · 크림 점수 판 · 금/민트/크림 큰 버튼
-	var hl := HBoxContainer.new()
-	hl.alignment = BoxContainer.ALIGNMENT_CENTER
-	hl.add_theme_constant_override("separation", 14)
-	cv.add_child(hl)
-	var g1 := Mol.GradLine.new(Color(0.494, 0.941, 0.784, 0.4))
-	g1.custom_minimum_size.x = 100
-	hl.add_child(g1)
-	card_head = Mol.lbl("", 24, Mol.MINT, "num_m")
-	hl.add_child(card_head)
-	var g2 := Mol.GradLine.new(Color(0.494, 0.941, 0.784, 0.4))
-	g2.custom_minimum_size.x = 100
-	hl.add_child(g2)
-	card_title = Mol.lbl("", 46, Mol.CREAM, "b")
-	card_stars = Mol.lbl("", 64, Mol.STAR, "b")
-	for l in [card_title, card_stars]:
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size.x = 520
-		cv.add_child(l)
+	card_head = Mol.lbl("", 22, Color(1, 1, 1, 0.6), "num_m")
+	card_head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cv.add_child(card_head)
+	card_title = Mol.lbl("", 48, Color(1, 1, 1), "b")
+	card_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	card_title.custom_minimum_size.x = 540
+	cv.add_child(card_title)
+	card_stars = Mol.lbl("", 10, Color(0, 0, 0, 0))      # 개수만 담아요 (그림은 star_row)
+	card_star_row = HBoxContainer.new()
+	card_star_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	card_star_row.add_theme_constant_override("separation", 10)
+	for i in 3:
+		card_star_row.add_child(Mol.fig_img("r_star", Vector2(86, 86)))
+	cv.add_child(card_star_row)
 	var scp := PanelContainer.new()
-	scp.add_theme_stylebox_override("panel", Mol.panel_tex("cream", Vector2(24, 22)))
+	scp.add_theme_stylebox_override("panel", Mol.fig_sb("r_score", 40, Vector2(24, 26), 48))
 	cv.add_child(scp)
 	var scv := VBoxContainer.new()
 	scv.add_theme_constant_override("separation", 0)
 	scp.add_child(scv)
-	card_cap = Mol.lbl("최종 점수", 26, Color(Mol.CREAM_TEXT, 0.75), "b")
-	card_big = Mol.lbl("", 100, Color("#24363C"), "num")
+	card_cap = Mol.lbl("최종 점수", 30, Color("#5B5148"), "b")
+	card_big = Mol.lbl("", 104, Color("#22343A"), "num")
 	for l in [card_cap, card_big]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		scv.add_child(l)
-	card_note = Mol.lbl("", 24, Mol.TEXT_SUB, "r")
+	card_note = Mol.lbl("", 22, Color(1, 1, 1, 0.75), "r")
 	card_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	card_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	card_note.custom_minimum_size.x = 520
+	card_note.custom_minimum_size.x = 540
 	cv.add_child(card_note)
 	card_chips = HBoxContainer.new()
 	card_chips.alignment = BoxContainer.ALIGNMENT_CENTER
 	card_chips.add_theme_constant_override("separation", 14)
 	cv.add_child(card_chips)
 	card_reward = Mol.lbl("", 30, Mol.JELLY, "num")   # 칩 안 글자
-	card_main = Mol.jbtn("다시 하기", "gold", 32, 100)
+	card_main = Mol.fig_btn("다시 하기", "r_gold", 32, 110)
 	card_main.pressed.connect(_on_card_main)
 	cv.add_child(card_main)
-	card_retry = Mol.jbtn("다시 플레이", "mint", 30, 96)
+	card_retry = Mol.fig_btn("다시 플레이", "r_mint", 32, 110)
 	card_retry.pressed.connect(_restart_same)
 	cv.add_child(card_retry)
-	card_home = Mol.jbtn("홈으로 돌아가기", "cream", 30, 96)
+	card_home = Mol.fig_btn("홈으로 돌아가기", "r_cream", 32, 110)
 	card_home.pressed.connect(go_home)
 	cv.add_child(card_home)
 	card_links = HBoxContainer.new()
 	card_links.alignment = BoxContainer.ALIGNMENT_CENTER
 	cv.add_child(card_links)
-	card_menu = Mol.btn("단계 목록", "ghost", 24)
+	card_menu = Mol.btn("단계 목록", "ghost", 22)
+	card_menu.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
 	card_menu.pressed.connect(show_menu)
 	card_links.add_child(card_menu)
 
-	# 피그마 14 일시정지 창: 흰 제목 · 금 「계속하기」 · 민트 「다시 하기」 · 크림 「홈으로 돌아가기」
-	pause_card = _overlay(Color(0.01, 0.04, 0.05, 0.6))
+	# 피그마 14 일시정지 창: p_panel · 흰 제목 · 금 「계속하기」 · 민트 「결과 보기」 · 크림 「홈으로 돌아가기」
+	pause_card = _overlay(Color(0.06, 0.16, 0.2, 0.55))
 	var pp := PanelContainer.new()
-	pp.add_theme_stylebox_override("panel", Mol.card(48))
-	pp.custom_minimum_size = Vector2(604, 0)
+	pp.add_theme_stylebox_override("panel", Mol.fig_sb("p_panel", 64, Vector2(56, 52)))
+	pp.custom_minimum_size = Vector2(636, 0)
 	pp.set_anchors_preset(Control.PRESET_CENTER)
 	pp.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	pp.grow_vertical = Control.GROW_DIRECTION_BOTH
 	pause_card.add_child(pp)
 	var pv := VBoxContainer.new()
-	pv.add_theme_constant_override("separation", 24)
+	pv.add_theme_constant_override("separation", 18)
 	pp.add_child(pv)
-	pv.add_child(Mol.title_lbl("일시정지", 46))
-	var pc := Mol.jbtn("계속하기", "gold", 32, 100)
+	pv.add_child(Mol.title_lbl("일시정지", 50))
+	var pgap := Control.new()
+	pgap.custom_minimum_size.y = 8
+	pv.add_child(pgap)
+	var pc := Mol.fig_btn("계속하기", "r_gold", 32, 114)
 	pc.pressed.connect(func(): pause_card.visible = false)
 	pv.add_child(pc)
-	var pr := Mol.jbtn("다시 하기", "mint", 30, 96)
-	pr.name = "Retry"
+	var pr := Mol.fig_btn("결과 보기", "r_mint", 32, 114)
 	pr.pressed.connect(func():
+		# 지금 판을 여기서 끝내고 결과 창을 보여 줘요
 		pause_card.visible = false
-		_restart_same())
+		if core and not core.over:
+			core.end_game("여기서 그만했어요"))
 	pv.add_child(pr)
-	var ph := Mol.jbtn("홈으로 돌아가기", "cream", 30, 96)
+	var ph := Mol.fig_btn("홈으로 돌아가기", "r_cream", 32, 114)
 	ph.pressed.connect(func():
 		pause_card.visible = false
 		go_home())
@@ -1126,7 +1127,11 @@ func _show_card(title: String, big: String, note: String, reward: String, main: 
 	card_title.text = title
 	card_big.text = big
 	card_note.text = note
-	card_stars.visible = card_stars.text != ""
+	card_stars.visible = false
+	card_star_row.visible = card_stars.text != ""
+	var got := card_stars.text.count("★")
+	for i in card_star_row.get_child_count():
+		(card_star_row.get_child(i) as CanvasItem).modulate = Color(1, 1, 1) if i < got else Color(0.55, 0.6, 0.62, 0.55)
 	for c in card_chips.get_children():
 		c.queue_free()
 	if reward != "":
@@ -1184,7 +1189,6 @@ func _flush_clear() -> bool:
 func show_pause() -> void:
 	if card.visible or guide.visible or (core and core.over):
 		return
-	pause_card.get_child(0).get_child(0).get_node("Retry").visible = core.mode != "daily"
 	pause_card.visible = true
 
 

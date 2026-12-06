@@ -181,6 +181,7 @@ func _build_world() -> void:
 	add_child(cam)
 	cam.make_current()
 	_setup_pixel_art()
+	apply_gfx()
 	land_root = Node3D.new()
 	add_child(land_root)
 	mol_root = Node3D.new()
@@ -1291,11 +1292,12 @@ func _build_hud() -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		match d[0]:
 			"home": b.pressed.connect(func(): menus.close_sheet())
-			"book": b.pressed.connect(func(): menus.open_dex())
-			"rank": b.pressed.connect(func(): menus.open_rank())
-			"shop": b.pressed.connect(_open_shop)
+			# 지금 열린 탭을 한 번 더 누르면 홈으로 (피그마 페이지엔 닫기 X 가 없어요)
+			"book": b.pressed.connect(func(): menus.close_sheet() if menus.page_tab == "dex" else menus.open_dex())
+			"rank": b.pressed.connect(func(): menus.close_sheet() if menus.page_tab == "rank" else menus.open_rank())
+			"shop": b.pressed.connect(func(): menus.close_sheet() if menus.page_tab == "shop" else _open_shop())
 			"list":
-				b.pressed.connect(func(): menus.open_quests())
+				b.pressed.connect(func(): menus.close_sheet() if menus.page_tab == "quests" else menus.open_quests())
 				var dot := Panel.new()
 				dot.add_theme_stylebox_override("panel", Mol.sb(Mol.ALERT, Color(0, 0, 0, 0), 999, Vector2.ZERO))
 				dot.size = Vector2(20, 20)
@@ -1499,34 +1501,113 @@ func _jelly_gain(a: int, b: int) -> void:
 	tw.chain().tween_callback(f.queue_free)
 
 
+## 상점 (피그마 06): 화면 가득 딥틸 판 · 아이콘+「상점」· 닫기 X · 젤리/보석 칩 · 탭(아이템 · 꾸미기 · 패키지)
 func _open_shop() -> void:
-	var v: VBoxContainer = menus._page("상점", "shop", "art:shop")
+	if shop_tab == "rec":
+		shop_tab = "item"
+	var v: VBoxContainer = menus._page("상점", "shop", "art:shop", "s_panel", true)
 	shop_panel = menus.sheet
-	# 시안 05_shop: 탭 (추천 · 아이템 · 패키지) → 배너 → 타일
-	v.add_child(Mol.tabs([["rec", "추천"], ["item", "아이템"], ["pay", "패키지"]], shop_tab, func(k: String):
+	v.add_theme_constant_override("separation", 22)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 14)
+	v.add_child(head)
+	head.add_child(Mol.fig_img("s_icshop", Vector2(64, 64)))
+	var tl := Mol.lbl("상점", 48, Color(1, 1, 1), "b")
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(tl)
+	var x := Mol.fig_x(76)
+	x.pressed.connect(menus.close_sheet)
+	head.add_child(x)
+	# 젤리(분홍) · 보석(파랑) 칩
+	var chips := HBoxContainer.new()
+	chips.add_theme_constant_override("separation", 14)
+	v.add_child(chips)
+	for c in [["s_gemp", int(Save.d["jelly"])], ["s_gemb", Save.gem()]]:
+		var cp := PanelContainer.new()
+		cp.add_theme_stylebox_override("panel", Mol.fig_sb("s_chip", 44, Vector2(10, 4)))
+		cp.custom_minimum_size = Vector2(270, 95)
+		chips.add_child(cp)
+		var ch := HBoxContainer.new()
+		ch.add_theme_constant_override("separation", 8)
+		cp.add_child(ch)
+		ch.add_child(Mol.fig_img(str(c[0]), Vector2(72, 72)))
+		var nl := Mol.lbl(_comma(int(c[1])), 34, Color("#2B2622"), "b")
+		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		ch.add_child(nl)
+	v.add_child(Mol.fig_tabs([["item", "아이템"], ["deco", "꾸미기"], ["pay", "패키지"]], shop_tab, "s_tabon", "s_taboff", 90, func(k: String):
 		shop_tab = k
-		_open_shop()))
+		_open_shop(), 30))
 	var prog := int(Save.d.get("prog", 0))
 	var list: Array = Save.data.get("shop", []).duplicate()
-	list.sort_custom(func(x, y): return int(x["at"]) < int(y["at"]))
-	if shop_tab == "rec":
-		v.add_child(_shop_banner())
-		for it in list.slice(0, 3):
-			v.add_child(_shop_tile(it, prog))
-	elif shop_tab == "item":
+	list.sort_custom(func(x1, y1): return int(x1["at"]) < int(y1["at"]))
+	if shop_tab == "item":
 		for it in list:
 			v.add_child(_shop_tile(it, prog))
-		var tip := Mol.lbl("무한 모드에선 아이템마다 하루 한 번 무료, 그다음엔 가방에 산 만큼 더 써요.", 19, Color(Mol.CREAM, 0.75), "r")
-		tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		v.add_child(tip)
+		_shop_deco(v)
+	elif shop_tab == "deco":
+		_shop_deco(v)
 	else:
+		v.add_child(_shop_banner())
 		v.add_child(_skin_card("jelly"))
 		_shop_paid(v)
 		if not Save.monet.available():
-			v.add_child(Mol.lbl("이 기기에선 결제를 쓸 수 없어요 (앱에서 열려요)", 20, Color(Mol.CREAM, 0.7), "r"))
+			var nl2 := Mol.lbl("이 기기에선 결제를 쓸 수 없어요 (앱에서 열려요)", 20, Color(1, 1, 1, 0.7), "r")
+			nl2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			v.add_child(nl2)
 
 
-var shop_tab := "rec"
+## 섬 꾸미기 (피그마 06 아래): 풍차 · 벚나무 · 분수. 아직 섬에 놓는 기능이 없어서 누르면 「준비 중」
+const SHOP_DECO := [["s_decor0", "풍차", 100], ["s_decor1", "벚나무", 120], ["s_decor2", "분수", 150]]
+
+
+func _shop_deco(v: VBoxContainer) -> void:
+	var t := Mol.title_lbl("섬 꾸미기", 40)
+	t.custom_minimum_size.y = 90
+	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	v.add_child(row)
+	for d in SHOP_DECO:
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		var st := Mol.fig_sb("s_decorcard", 40, Vector2(16, 16), 48)
+		for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
+			b.add_theme_stylebox_override(k, st)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size.y = 337
+		var c := VBoxContainer.new()
+		c.set_anchors_preset(Control.PRESET_FULL_RECT)
+		c.offset_left = 16
+		c.offset_right = -16
+		c.offset_top = 30
+		c.offset_bottom = -26
+		c.add_theme_constant_override("separation", 10)
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(c)
+		var img := Mol.fig_img(str(d[0]), Vector2(0, 190))
+		c.add_child(img)
+		var sp := Control.new()
+		sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.add_child(sp)
+		var pr := HBoxContainer.new()
+		pr.add_theme_constant_override("separation", 6)
+		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.add_child(pr)
+		pr.add_child(Mol.fig_img("s_gemsm", Vector2(48, 62)))
+		var pl := Mol.lbl(str(d[2]), 32, Color("#2B2622"), "b")
+		pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pr.add_child(pl)
+		var nm: String = d[1]
+		b.pressed.connect(func(): _toast("섬 꾸미기(%s)는 준비 중이에요! 곧 섬에 놓을 수 있어요" % nm))
+		Mol.press(b, "soft")
+		row.add_child(b)
+
+
+var shop_tab := "item"
 const SHOP_ART := {"shake": "it_bolt", "hammer": "it_hammer", "x2": "it_star", "undo": "", "tilt": ""}
 const SHOP_LINE := {"shake": "item_shake", "undo": "item_undo", "hammer": "item_hammer", "tilt": "tilt_right", "x2": "item_x2star"}
 
@@ -1615,55 +1696,76 @@ func _shop_banner() -> Control:
 	return p
 
 
-## 아이템 줄 (피그마 06): 크림 카드 — 왼쪽 그림 · 이름 + 설명 · 오른쪽 가격 버튼
+## 아이템 카드 (피그마 06): s_itemcard · 왼쪽 그림 · 이름 + 설명 · 오른쪽 젤리 가격. 카드를 누르면 1개 사서 가방에
+const SHOP_FIG := {"shake": "s_item0", "hammer": "s_item1", "x2": "s_item2"}
+
+
 func _shop_tile(it: Dictionary, prog: int) -> Control:
 	var open: bool = prog >= int(it["at"]) - 1
-	var p := PanelContainer.new()
-	var st := Mol.panel_tex("cream", Vector2(22, 16))
-	if not open:
-		st.modulate_color = Color(0.85, 0.82, 0.78)
-	p.add_theme_stylebox_override("panel", st)
-	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 18)
-	p.add_child(h)
 	var k := str(it["k"])
-	var ib := PanelContainer.new()
-	ib.add_theme_stylebox_override("panel", Mol.sb(Color("#F3E4CC"), Color(0, 0, 0, 0), 24, Vector2(6, 6)))
-	ib.custom_minimum_size = Vector2(112, 112)
-	ib.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(ib)
-	var ic := TextureRect.new()
-	var art: String = SHOP_ART.get(k, "")
-	if art != "":
-		ic.texture = Mol.art(art, 96)
+	var price := int(it["p"])
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	var st := Mol.fig_sb("s_itemcard", 40, Vector2(20, 20), 48)
+	if not open:
+		st.modulate_color = Color(0.86, 0.84, 0.8)
+	for kk in ["normal", "hover", "focus", "pressed", "hover_pressed", "disabled"]:
+		b.add_theme_stylebox_override(kk, st)
+	b.custom_minimum_size.y = 162
+	var h := HBoxContainer.new()
+	h.set_anchors_preset(Control.PRESET_FULL_RECT)
+	h.offset_left = 20
+	h.offset_right = -24
+	h.offset_top = 14
+	h.offset_bottom = -20
+	h.add_theme_constant_override("separation", 22)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(h)
+	var ic: Control
+	if SHOP_FIG.has(k):
+		ic = Mol.fig_img(SHOP_FIG[k], Vector2(119, 114))
 	else:
-		ic.texture = Mol.icon(SHOP_LINE.get(k, "shop"), true)
-		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	ic.modulate.a = 1.0 if open else 0.35
-	ib.add_child(ic)
+		var sq := PanelContainer.new()
+		sq.add_theme_stylebox_override("panel", Mol.sb(Color("#F6E9D6"), Color(0, 0, 0, 0), 26, Vector2(14, 14)))
+		sq.custom_minimum_size = Vector2(119, 114)
+		sq.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var tr := TextureRect.new()
+		tr.texture = Mol.icon(SHOP_LINE.get(k, "shop"), true)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sq.add_child(tr)
+		ic = sq
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ic.modulate.a = 1.0 if open else 0.4
+	h.add_child(ic)
 	var c := VBoxContainer.new()
 	c.alignment = BoxContainer.ALIGNMENT_CENTER
 	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	c.add_theme_constant_override("separation", 4)
+	c.add_theme_constant_override("separation", 2)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(c)
-	c.add_child(Mol.lbl(str(it["n"]), 32, Mol.CREAM_TEXT, "b"))
-	var dl := Mol.lbl(str(it.get("d", "")), 19, Color(Mol.CREAM_TEXT, 0.75), "m")
-	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	c.add_child(Mol.lbl(str(it["n"]), 36, Color("#2B2622"), "b"))
+	var dl := Mol.lbl(str(it.get("d", "")) if open else "%d단계를 깨면 열려요" % (int(it["at"]) - 1), 21, Color("#5B5148"), "m")
+	dl.clip_text = true
+	dl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	c.add_child(dl)
-	c.add_child(Mol.lbl("가방 %d개" % Save.bag_count(k) if open else "%d단계에 열림" % (int(it["at"]) - 1), 17, Color("#b06a10") if open else Color(Mol.CREAM_TEXT, 0.55), "m"))
 	if open:
-		var b := Mol.jbtn(_comma(int(it["p"])), "gold", 22, 72)
-		b.icon = _jelly_icon()
-		b.add_theme_constant_override("icon_max_width", 28)
-		b.size_flags_horizontal = Control.SIZE_SHRINK_END
-		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		b.custom_minimum_size.x = 150
-		b.disabled = int(Save.d["jelly"]) < int(it["p"])
+		c.add_child(Mol.lbl("가방 %d개" % Save.bag_count(k), 18, Color("#B06A10"), "b"))
+		var pr := HBoxContainer.new()
+		pr.add_theme_constant_override("separation", 6)
+		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(pr)
+		var gi := Mol.fig_img("s_gemp", Vector2(48, 48))
+		gi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		pr.add_child(gi)
+		var pl := Mol.lbl(_comma(price), 32, Color("#2B2622") if int(Save.d["jelly"]) >= price else Color("#B0503F"), "b")
+		pl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		pr.add_child(pl)
 		var item: Dictionary = it
 		b.pressed.connect(func():
 			if int(Save.d["jelly"]) < int(item["p"]):
+				_toast("젤리가 모자라요")
 				return
 			Save.d["jelly"] = int(Save.d["jelly"]) - int(item["p"])
 			Save.d["bag"][item["k"]] = Save.bag_count(str(item["k"])) + 1
@@ -1671,8 +1773,10 @@ func _shop_tile(it: Dictionary, prog: int) -> Control:
 			_toast(str(item["n"]) + " 1개를 가방에 넣었어요")
 			hud_t = 0
 			_open_shop())
-		h.add_child(b)
-	return p
+	else:
+		b.disabled = true
+	Mol.press(b, "soft")
+	return b
 
 
 func _shop_paid(v: VBoxContainer) -> void:
@@ -1953,6 +2057,14 @@ func _setup_pixel_art() -> void:
 	pixel_fx.position = Vector3(0, 0, -1)
 	cam.add_child(pixel_fx)
 	apply_pixel_art()
+
+
+## 그래픽 품질 (설정 · 피그마 08): 낮음 0 · 보통 1 · 높음 2 → 3D 섬 해상도 · 계단 현상 줄이기
+func apply_gfx() -> void:
+	var q := int(Save.d.get("gfx", 1))
+	var vp := get_viewport()
+	vp.scaling_3d_scale = 0.7 if q <= 0 else 1.0
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(q, 0, 2)]     # 보통 = 지금까지와 같음
 
 
 func apply_pixel_art() -> void:

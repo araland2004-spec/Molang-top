@@ -250,6 +250,132 @@ static func jbtn(text: String, kind := "gold", size := 30, h := 96) -> Button:
 	return b
 
 
+## ── 피그마 원본 그림 (assets/ui/fig, 피그마 「Modern Jelly UI」 2배 내보내기)
+static func fig(name: String) -> Texture2D:
+	var key := "fig_" + name
+	if not _tx.has(key):
+		_tx[key] = load("res://assets/ui/fig/%s.png" % name)
+	return _tx[key]
+
+
+## 피그마 판·카드·버튼 그림을 9칸으로 늘려 쓰기 (m: 모서리 두께, pad: 안쪽 여백)
+static func fig_sb(name: String, m := 40, pad := Vector2(28, 20), mb := -1) -> StyleBoxTexture:
+	var s := StyleBoxTexture.new()
+	s.texture = fig(name)
+	s.texture_margin_left = m
+	s.texture_margin_right = m
+	s.texture_margin_top = m
+	s.texture_margin_bottom = m if mb < 0 else mb
+	s.content_margin_left = pad.x
+	s.content_margin_right = pad.x
+	s.content_margin_top = pad.y
+	s.content_margin_bottom = pad.y
+	return s
+
+
+## 피그마 그림 버튼 (r_gold · r_mint · r_cream · set_gold · v_mint · d_gold …). 누르면 살짝 어두워져요
+static func fig_btn(text: String, name: String, size := 30, h := 110, fg := Color(-1, 0, 0)) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_override("font", font("b"))
+	b.add_theme_font_size_override("font_size", size)
+	if fg.r < 0:
+		fg = Color("#3A2A12") if name.contains("gold") else (Color("#123C36") if name.contains("mint") else Color("#3B2E26"))
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(c, fg)
+	b.add_theme_color_override("font_disabled_color", Color(fg, 0.4))
+	var st := fig_sb(name, 50, Vector2(30, 8), 56)
+	for k in ["normal", "hover", "focus"]:
+		b.add_theme_stylebox_override(k, st)
+	var pr := fig_sb(name, 50, Vector2(30, 8), 56)
+	pr.modulate_color = Color(0.88, 0.88, 0.88)
+	b.add_theme_stylebox_override("pressed", pr)
+	b.add_theme_stylebox_override("hover_pressed", pr)
+	var ds := fig_sb(name, 50, Vector2(30, 8), 56)
+	ds.modulate_color = Color(1, 1, 1, 0.5)
+	b.add_theme_stylebox_override("disabled", ds)
+	b.custom_minimum_size.y = h
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	press(b, "soft")
+	return b
+
+
+## 피그마 닫기 X: 딥틸 동그라미 + 흰 ×
+static func fig_x(sz := 70) -> Button:
+	var x := Button.new()
+	x.focus_mode = Control.FOCUS_NONE
+	var st := StyleBoxTexture.new()
+	st.texture = fig("v_x")
+	for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
+		x.add_theme_stylebox_override(k, st)
+	# 피그마처럼 흰 「×」 글자 (✕ 는 글꼴에 없어 깨져요, × 는 있어요)
+	x.text = "×"
+	x.add_theme_font_override("font", font("m"))
+	x.add_theme_font_size_override("font_size", int(sz * 0.62))
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		x.add_theme_color_override(c, Color(1, 1, 1))
+	x.custom_minimum_size = Vector2(sz, sz)
+	x.size = Vector2(sz, sz)
+	press(x, "icon")
+	return x
+
+
+## 피그마 그림 한 장 (크기 고정)
+static func fig_img(name: String, sz: Vector2) -> TextureRect:
+	var r := TextureRect.new()
+	r.texture = fig(name)
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	r.custom_minimum_size = sz
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
+
+
+## 피그마 진행 막대 (q_track 위 q_fill)
+static func fig_bar(frac: float, h := 18) -> TextureProgressBar:
+	var b := TextureProgressBar.new()
+	b.texture_under = fig("q_track")
+	b.texture_progress = fig("q_fill")
+	b.nine_patch_stretch = true
+	b.stretch_margin_left = 9
+	b.stretch_margin_right = 9
+	b.stretch_margin_top = 4
+	b.stretch_margin_bottom = 4
+	b.max_value = 1000
+	b.value = clampf(frac, 0, 1) * 1000
+	b.custom_minimum_size = Vector2(0, h)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return b
+
+
+## 피그마 탭 줄 (on/off 그림 두 장)
+static func fig_tabs(items: Array, selected: String, on_img: String, off_img: String, h: int, cb: Callable, fs := 26) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	for it in items:
+		var key: String = it[0]
+		var on := key == selected
+		var b := Button.new()
+		b.text = str(it[1])
+		b.focus_mode = Control.FOCUS_NONE
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size.y = h
+		b.add_theme_font_override("font", font("b"))
+		b.add_theme_font_size_override("font_size", fs)
+		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+			b.add_theme_color_override(c, Color(1, 1, 1))
+		var st := fig_sb(on_img if on else off_img, int(h * 0.45), Vector2(12, 4))
+		for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
+			b.add_theme_stylebox_override(k, st)
+		b.pressed.connect(func(): cb.call(key))
+		press(b, "soft")
+		row.add_child(b)
+	return row
+
+
 ## 피그마 창 제목 (가운데 흰 굵은 글씨)
 static func title_lbl(text: String, size := 40) -> Label:
 	var l := lbl(text, size, CREAM, "b")
