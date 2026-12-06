@@ -726,8 +726,8 @@ func _make_clouds(parent: Control) -> void:
 
 
 func _drift_clouds(dt: float) -> void:
-	if clouds.is_empty():
-		return
+	if clouds.is_empty() or not (clouds[0][0] as Control).is_visible_in_tree():
+		return      # 구름 층을 숨겨 둔 동안엔 움직이지 않아요 (매 프레임 헛일)
 	var vs := get_viewport().get_visible_rect().size
 	var night: float = _sky_now()["night"]
 	var col := Color(1, 1, 1, 0.8).lerp(Color(0.3, 0.36, 0.55, 0.16), night)
@@ -1666,7 +1666,7 @@ func _shop_tile(it: Dictionary, prog: int) -> Control:
 	var nl := Mol.lbl(str(it["n"]), 24, Mol.CREAM_TEXT, "b")
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	c.add_child(nl)
-	var sub := Mol.lbl("가방 %d개" % Save.bag_count(k) if open else "%d단계에 열림" % (int(it["at"]) - 1), 17, Color(Mol.CREAM_TEXT, 0.65), "m")
+	var sub := Mol.lbl("가방 %d개" % Save.bag_count(k) if open else "%d단계에 열림" % (int(it["at"]) - 1), Mol.T_CAPTION, Color(Mol.CREAM_TEXT, 0.65), "m")      # 17 → 18 (가이드 가장 작은 글씨)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	c.add_child(sub)
 	if open:

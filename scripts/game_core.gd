@@ -212,6 +212,7 @@ class Blob:
 	var launch := false
 	var launch_up := false
 	var shot := 0
+	var land_snd := false    # 던진 뒤 처음 닿을 때 pl_land 한 번 (파일이 있을 때만)
 	var wild := false
 	var rock := false
 	var sleep := false
@@ -1160,6 +1161,9 @@ func substep(h: float) -> void:
 		if b.launch_up and b.touch:
 			ms *= 0.92
 		b.hit = false
+		if b.land_snd and b.touch and not b.row and b.age > 0.1:
+			b.land_snd = false
+			sfx("pl_land")
 		var mx_out := mx * ms
 		var my1 := my * ms
 		var my_out := my1 * (CONTACT - 0.015 - 0.06 * maxf(0, (42 - b.r) / 25.0)) if (b.touch and my < 0) else my1
@@ -1640,7 +1644,7 @@ func shoot(q: Blob, p: float) -> String:
 	for i in q.n:
 		avx[i] = vx; avy[i] = vy
 	q.vx = avx; q.vy = avy
-	q.row = false; q.af = 1; q.launch = true; q.launch_up = vy < 0
+	q.row = false; q.af = 1; q.launch = true; q.launch_up = vy < 0; q.land_snd = true
 	if vy < 0:
 		var dir := signf(vx) if absf(vx) > sp * 0.12 else (-1.0 if q.cx < W / 2 else 1.0)
 		q.lane = true; q.lane_t = 0; q.lane_v = dir * (22 + p * 75)
