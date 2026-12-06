@@ -1817,6 +1817,8 @@ func restore(d: Dictionary) -> void:
 
 
 func end_game(reason := "") -> void:
+	if over:
+		return      # 이미 끝난 판: 끝 신호(보상)를 두 번 보내지 않아요
 	over = true
 	sel = null; pull = 0
 	buzz.emit(60)
