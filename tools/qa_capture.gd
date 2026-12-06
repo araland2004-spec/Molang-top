@@ -64,7 +64,8 @@ func _go() -> void:
 		s.open_stage_popup(mini(int(Save.d["prog"]), 9), ""); await wait(8); shot(mode + "_stage"); s._close_stage_popup()
 		s._open_shop(); await wait(8); shot(mode + "_shop")
 		s.shop_tab = "item"; s._open_shop(); await wait(8); shot(mode + "_shopitem")
-		s.shop_tab = "pay"; s._open_shop(); await wait(8); shot(mode + "_shoppay")
+		s.shop_tab = "pack"; s._open_shop(); await wait(8); shot(mode + "_shoppay")
+		s.shop_tab = "cur"; s._open_shop(); await wait(8); shot(mode + "_shopcur")
 		s.shop_tab = "rec"
 		s.menus.open_friends(); await wait(8); shot(mode + "_friends")
 		s.menus.close_sheet()

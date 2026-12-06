@@ -66,6 +66,23 @@ func _page(title: String, tab: String, icon: String) -> VBoxContainer:
 	if bot:
 		ui.move_child(root, bot.get_index())
 	sheet = root
+	if tab == "shop":      # 상점은 큰 판이 없어서, 뒤의 섬이 비치지 않게 배경 그림을 한 장 깔아요
+		var bgp := TextureRect.new()
+		bgp.texture = load("res://assets/ui/kit/cp_bg.jpg")
+		bgp.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		bgp.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		bgp.set_anchors_preset(Control.PRESET_FULL_RECT)
+		bgp.mouse_filter = Control.MOUSE_FILTER_STOP
+		# 위 프로필·재화 줄보다 밑에 깔아요 (그 줄은 계속 보이고 눌려요)
+		var first: Control = main.hud_groups[0] if not main.hud_groups.is_empty() else null
+		if is_instance_valid(first) and first.get_parent() == ui:
+			ui.add_child(bgp)
+			ui.move_child(bgp, first.get_index())
+			root.tree_exited.connect(func():
+				if is_instance_valid(bgp):
+					bgp.queue_free())
+		else:
+			root.add_child(bgp)
 	var r: Rect2 = main.page_rect()
 	var p := PanelContainer.new()
 	# 시안별 판: 도감 = 크림(Spring Cream Garden) · 상점 = 크림 핑크(Candy Pop) · 랭킹·퀘스트 = 민트(Sky Mint Jelly)
@@ -76,6 +93,11 @@ func _page(title: String, tab: String, icon: String) -> VBoxContainer:
 	st.content_margin_right = 26
 	st.content_margin_bottom = 34
 	p.add_theme_stylebox_override("panel", st)
+	if tab == "shop":      # 상점 새 시안: 큰 판 없이 배경 위에 바로 (차양·탭·칸은 main._open_shop 이 그려요)
+		var none := StyleBoxEmpty.new()
+		none.content_margin_left = 8
+		none.content_margin_right = 8
+		p.add_theme_stylebox_override("panel", none)
 	p.position = r.position
 	p.size = r.size
 	p.custom_minimum_size = r.size
@@ -115,7 +137,8 @@ func _page(title: String, tab: String, icon: String) -> VBoxContainer:
 	rh.add_child(ic)
 	rh.add_child(Mol.lbl(title, 34, Color(str(rcol[2])) if not rcol.is_empty() else Mol.CREAM, "b"))
 	root.add_child(rb)
-	if pk != "":
+	rb.visible = tab != "shop"
+	if pk != "" and tab != "shop":
 		_ink_later(v)
 	(func():
 		rb.position = Vector2(r.position.x + (r.size.x - rb.size.x) / 2, r.position.y - rb.size.y * 0.45)).call_deferred()

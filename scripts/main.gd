@@ -878,9 +878,10 @@ func _apply_page() -> void:
 		if k == "home":
 			b.visible = not home
 		var on: bool = (k == page_tab) or (k == "home" and home)
-		b.pivot_offset = b.size / 2
+		var lift: bool = on and page_tab == "shop"      # 시안: 누른 탭이 위로 올라와요
+		b.pivot_offset = Vector2(b.size.x / 2, b.size.y) if lift else b.size / 2
 		var tw := b.create_tween()
-		tw.tween_property(b, "scale", Vector2.ONE * (1.06 if on else 1.0), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(b, "scale", Vector2.ONE * (1.16 if lift else (1.06 if on else 1.0)), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		_dock_style(b, on)
 
 
@@ -951,6 +952,8 @@ func _dock_style(b: Button, on: bool) -> void:
 	var st: StyleBoxTexture
 	if page_tab == "":
 		st = Mol.tw("nav_on" if on else "glass", Vector2(4, 10))      # 홈: 남색 유리 칸
+	elif page_tab == "shop":
+		st = Mol.tex9("kit:pop_nav_on" if on else "kit:pop_nav", 38, 38, 38, 46, Vector2(4, 10))      # 상점: 흰 칸 · 누른 탭은 금빛으로 솟아요
 	elif on and page_tab == "dex":
 		st = Mol.tex9("kit:cg_nav_on", 38, 38, 38, 46, Vector2(4, 10))      # 도감: 초록 칸
 	else:
@@ -1599,37 +1602,246 @@ func _jelly_gain(a: int, b: int) -> void:
 	tw.chain().tween_callback(f.queue_free)
 
 
+## 상점 (시안 Candy Pop Accent Mix): 차양 간판 → 탭 4개(추천 · 패키지 · 아이템 · 재화) → 빈 칸 틀.
+## 지금은 틀만 있어요 — 상품·가격은 기획이 정해지면 채워요. (예전 상점 코드 _shop_row · _skin_card · _shop_paid 는 아래에 그대로 남겨 뒀어요)
+const SHOP_TABS := [["rec", "추천", "star"], ["pack", "패키지", "gift"], ["item", "아이템", "bag"], ["cur", "재화", "gem"]]
+const POP_INK := Color("#4A3A5A")
+const POP_CHIP := {"lav": ["#A27DEA", "#6F52CF"], "coral": ["#FF7088", "#D8405F"], "blue": ["#55AEF2", "#2E7FC9"], "green": ["#5DB57D", "#2C7550"]}
+
+
 func _open_shop() -> void:
+	if not ["rec", "pack", "item", "cur"].has(shop_tab):
+		shop_tab = "rec"
 	var v: VBoxContainer = menus._page("상점", "shop", "art:shop")
 	shop_panel = menus.sheet
-	# 시안 05_shop: 탭 (추천 · 아이템 · 패키지) → 배너 → 타일
-	v.add_child(Mol.tabs([["rec", "추천"], ["item", "아이템"], ["pay", "패키지"]], shop_tab, func(k: String):
-		shop_tab = k
-		_open_shop()))
-	# 피그마 38~40: 탭 아래 금색 재화 줄 → 가운데 정렬 내용 · 아이템은 크림 줄(이름 — 젤리 값)
-	var cur_l := Mol.lbl("젤리 %s     보석 %s" % [_comma(int(Save.d["jelly"])), _comma(Save.gem())], 24, Mol.AMBER, "b")
-	cur_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(cur_l)
-	var prog := int(Save.d.get("prog", 0))
-	var list: Array = Save.data.get("shop", []).duplicate()
-	list.sort_custom(func(x, y): return int(x["at"]) < int(y["at"]))
-	if shop_tab == "rec":
-		v.add_child(_shop_banner())
-		var ih := Mol.lbl("아이템", 28, Mol.CREAM, "b")
-		ih.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(ih)
-		for it in list.slice(0, 3):
-			v.add_child(_shop_row(it, prog, false))
-	elif shop_tab == "item":
-		for it in list:
-			v.add_child(_shop_row(it, prog, true))
-		var tip := Mol.lbl("무한 모드에서는 아이템마다 하루 한 번 무료예요.\n그다음엔 가방에 있는 만큼 쓸 수 있어요.", 20, Mol.TEXT, "m")
-		tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		v.add_child(tip)
+	v.add_theme_constant_override("separation", 20)
+	v.add_child(_pop_header())
+	v.add_child(_pop_tabs())
+	match shop_tab:
+		"pack":
+			var tone := ["lav", "coral", "green"]
+			for i in 3:
+				v.add_child(_pop_banner("패키지 %d" % (i + 1), tone[i]))
+		"item":
+			v.add_child(_pop_grid("아이템", "green", 9, 3, "아이템 이름", "가격"))
+		"cur":
+			v.add_child(_pop_grid("젤리", "coral", 3, 3, "젤리 --", "가격"))
+			v.add_child(_pop_grid("보석", "blue", 3, 3, "보석 --", "가격"))
+		_:
+			v.add_child(_pop_banner("추천 패키지", "lav"))
+			v.add_child(_pop_grid("인기 상품", "coral", 3, 3, "상품 이름", "가격"))
+			v.add_child(_pop_grid("일일 특가", "blue", 4, 4, "", "보석 --", "남은 시간 --:--:--"))
+
+
+func _pop_pic(path: String, w: float) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = load(path)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.custom_minimum_size = Vector2(w, w)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return t
+
+
+## 차양 + 「상점」 간판 + 위에 앉은 몰랑이 셋
+func _pop_header() -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(0, 196)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for m in [["chr_peach", -206.0, 10.0, 118.0], ["chr_leaf", 92.0, 14.0, 114.0], ["chr_sun", -74.0, -14.0, 148.0]]:
+		var mp := _pop_pic("res://assets/ui/hd/%s.png" % m[0], m[3])
+		mp.anchor_left = 0.5
+		mp.anchor_right = 0.5
+		mp.offset_left = m[1]
+		mp.offset_right = m[1] + m[3]
+		mp.offset_top = m[2]
+		mp.offset_bottom = m[2] + m[3]
+		c.add_child(mp)
+	var aw := TextureRect.new()
+	aw.texture = load("res://assets/ui/kit/pop_awning.png")
+	aw.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	aw.stretch_mode = TextureRect.STRETCH_SCALE
+	aw.anchor_right = 1.0
+	aw.offset_top = 92
+	aw.offset_bottom = 196
+	aw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.add_child(aw)
+	var sign := TextureRect.new()
+	sign.texture = load("res://assets/ui/kit/pop_sign.png")
+	sign.anchor_left = 0.5
+	sign.anchor_right = 0.5
+	sign.offset_left = -160
+	sign.offset_right = 160
+	sign.offset_top = 78
+	sign.offset_bottom = 182
+	sign.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.add_child(sign)
+	var sh := HBoxContainer.new()
+	sh.alignment = BoxContainer.ALIGNMENT_CENTER
+	sh.add_theme_constant_override("separation", 12)
+	sh.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sh.offset_bottom = -8
+	sign.add_child(sh)
+	sh.add_child(_pop_pic("res://assets/ui/kit/pop_ic_shop_on.png", 52))
+	sh.add_child(Mol.lbl("상점", 48, Color("#8A4B2A"), "b"))
+	return c
+
+
+func _pop_tabs() -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	for d in SHOP_TABS:
+		var on: bool = d[0] == shop_tab
+		var b := Button.new()
+		b.set_meta("snd", "ui_tab")
+		b.focus_mode = Control.FOCUS_NONE
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 84)
+		var st := Mol.tex9("kit:cp_tab_on" if on else "kit:cp_tab", 36, 34, 36, 42, Vector2(6, 6))
+		for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
+			b.add_theme_stylebox_override(k, st)
+		var bh := HBoxContainer.new()
+		bh.alignment = BoxContainer.ALIGNMENT_CENTER
+		bh.add_theme_constant_override("separation", 6)
+		bh.set_anchors_preset(Control.PRESET_FULL_RECT)
+		bh.offset_bottom = -7
+		bh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(bh)
+		bh.add_child(_pop_pic("res://assets/ui/kit/pop_ic_%s%s.png" % [d[2], "_on" if on else ""], 30))
+		bh.add_child(Mol.lbl(d[1], 25, Color.WHITE if on else POP_INK, "b"))
+		Mol.press(b, "icon")
+		var key: String = d[0]
+		b.pressed.connect(func():
+			shop_tab = key
+			_open_shop())
+		h.add_child(b)
+	return h
+
+
+func _pop_chip(text: String, tone: String) -> Control:
+	var col: Array = POP_CHIP[tone]
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", Mol.bevel(Mol.sb(Color(str(col[0])), Color(1, 1, 1, 0.9), 999, Vector2(22, 5), 2), Color(str(col[1])), Color(1, 1, 1, 0.5)))
+	pc.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	pc.add_child(Mol.lbl(text, 23, Color.WHITE, "b"))
+	return pc
+
+
+## 빈 자리 (점선 칸 대신 옅은 칸)
+func _pop_slot(min_size: Vector2, line := Color("#E2C9A0")) -> Panel:
+	var s := Panel.new()
+	var sb := Mol.sb(Color(1, 1, 1, 0.6), line, 16, Vector2.ZERO, 2)
+	s.add_theme_stylebox_override("panel", sb)
+	s.custom_minimum_size = min_size
+	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return s
+
+
+func _pop_price(text: String, blue := false) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 58)
+	b.add_theme_font_override("font", Mol.lbl("", 22, POP_INK, "b").get_theme_font("font"))
+	b.add_theme_font_size_override("font_size", 22)
+	var st: StyleBox = Mol.tex9("kit:cp_price", 34, 30, 34, 36, Vector2(8, 2))
+	var ink := Color("#5A3A08")
+	if blue:
+		st = Mol.sb(Color("#E3F3FF"), Color("#BFE0FA"), 999, Vector2(8, 4), 2)
+		ink = Color("#1F5F99")
 	else:
-		_skin_card(v, "jelly")
-		_shop_paid(v)
+		(st as StyleBoxTexture).content_margin_bottom = 8
+	for k in ["normal", "hover", "focus", "pressed", "hover_pressed", "disabled"]:
+		b.add_theme_stylebox_override(k, st)
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(k, ink)
+	Mol.press(b, "soft")
+	b.pressed.connect(func(): toast("준비 중이에요"))
+	return b
+
+
+## 큰 패키지 칸: 이름·설명·구성 4칸 + 그림 자리·가격
+func _pop_banner(title: String, tone: String) -> Control:
+	var tex: String = {"lav": "kit:cp_card_lav", "coral": "kit:cp_card_pink", "green": "kit:pop_card_green"}[tone]
+	var ink: Color = {"lav": Color("#5B3FA6"), "coral": Color("#B5304F"), "green": Color("#2F6F4C")}[tone]
+	var line: Color = {"lav": Color("#C9B4EE"), "coral": Color("#F0B4C0"), "green": Color("#A9D6B5")}[tone]
+	var p := PanelContainer.new()
+	var st := Mol.tex9(tex, 44, 44, 44, 52, Vector2(20, 16))
+	st.content_margin_bottom = 26
+	p.add_theme_stylebox_override("panel", st)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	p.add_child(v)
+	v.add_child(_pop_chip(title, tone))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 16)
+	v.add_child(h)
+	var l := VBoxContainer.new()
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.add_theme_constant_override("separation", 6)
+	h.add_child(l)
+	l.add_child(Mol.lbl("패키지 이름 자리", 28, ink, "b"))
+	l.add_child(Mol.lbl("설명 자리", 21, POP_INK, "m"))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	l.add_child(row)
+	for i in 4:
+		var s := _pop_slot(Vector2(0, 64), line)
+		s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(s)
+	var r := VBoxContainer.new()
+	r.custom_minimum_size = Vector2(200, 0)
+	r.add_theme_constant_override("separation", 10)
+	h.add_child(r)
+	var pic := _pop_slot(Vector2(0, 86), line)
+	pic.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	r.add_child(pic)
+	var pl := Mol.lbl("그림 자리", 20, ink, "b")
+	pl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	pic.add_child(pl)
+	r.add_child(_pop_price("가격"))
+	return p
+
+
+## 작은 상품 칸 묶음: 머리 딱지 + n칸 (cols 줄)
+func _pop_grid(title: String, tone: String, n: int, cols: int, label: String, price: String, right := "") -> Control:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Mol.tex9("kit:pop_sec", 44, 44, 44, 44, Vector2(14, 14)))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	p.add_child(v)
+	var head := HBoxContainer.new()
+	v.add_child(head)
+	head.add_child(_pop_chip(title, tone))
+	if right != "":
+		var rl := Mol.lbl(right, 20, Color("#2E6FA8"), "b")
+		rl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		head.add_child(rl)
+	var g := GridContainer.new()
+	g.columns = cols
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 10)
+	v.add_child(g)
+	for i in n:
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var cst := Mol.tex9("kit:pop_card", 34, 34, 34, 38, Vector2(10, 10))
+		cst.content_margin_bottom = 14
+		card.add_theme_stylebox_override("panel", cst)
+		var cv := VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 6)
+		card.add_child(cv)
+		cv.add_child(_pop_slot(Vector2(0, 92 if cols < 4 else 74)))
+		if label != "":
+			var nl := Mol.lbl(label, 21, POP_INK, "b")
+			nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			cv.add_child(nl)
+		cv.add_child(_pop_price(price, price.begins_with("보석")))
+		g.add_child(card)
+	return p
 
 
 ## 피그마 39 아이템 줄: 「흔들기 · 가방 2개 ——— 젤리 150」 (누르면 1개 삼)
