@@ -522,7 +522,7 @@ class DexCell extends Control:
 			MolIcon.draw_hd(self, bc, sz, t, font)
 			if t < 7 or t > 10:      # 피그마 04: 칸 오른쪽 위 하트 (128~1024 그림엔 하트가 들어 있어요)
 				var hs := size.x * 0.17
-				draw_texture_rect(load("res://assets/ui/hd/ic_heart.png"), Rect2(Vector2(size.x - hs - 6, 2), Vector2(hs, hs)), false)
+				draw_texture_rect(MolIcon._hd_tex("ic_heart"), Rect2(Vector2(size.x - hs - 6, 2), Vector2(hs, hs)), false)
 		else:
 			# 시안: 회색 카드 + 몰랑이 그림자 + ?
 			if card:
