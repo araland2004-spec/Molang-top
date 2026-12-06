@@ -839,9 +839,17 @@ func _build_dex() -> void:
 		else:
 			col.add_child(_dex_row("???", "아직 발견하지 못한 흙", Color(0.8, 0.78, 0.72), false))
 	col.add_child(_label(" ", 6))
-	var found := _state.creatures.has(&"mossling")
-	col.add_child(_label("공생 생명체  %d / 1" % (1 if found else 0), 18))
-	col.add_child(_dex_row("이끼방울 (가칭)" if found else "???", "청록 꽃과 물기를 머금은 흙의 공생에서 태어난 작은 생명체." if found else "물기를 머금은 환경에서 특수한 꽃을 피워 보자.", Color(0.37, 0.78, 0.75), found))
+	var cids: Array = _state.creature_defs.keys()
+	cids.sort_custom(GameState.name_less)
+	var met := 0
+	for cid in cids:
+		if _state.creatures.has(cid):
+			met += 1
+	col.add_child(_label("공생 생명체  %d / %d" % [met, cids.size()], 18))
+	for cid in cids:
+		var cd: CreatureData = _state.creature_defs[cid]
+		var found := _state.creatures.has(cid)
+		col.add_child(_dex_row(cd.display_name if found else "???", cd.description if found else cd.dex_hint, cd.tint, found))
 
 
 func _dex_row(title: String, desc: String, tint: Color, strong: bool) -> Control:

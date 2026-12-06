@@ -8,6 +8,7 @@ signal changed
 
 const SEED_DIR := "res://data/seeds"
 const SOIL_DIR := "res://data/soils"
+const CREATURE_DIR := "res://data/creatures"
 const RULES_PATH := "res://data/rules/care_rules.tres"
 const SOIL_PREFIX := "soil:"
 const TOOL_PREFIX := "tool:"
@@ -35,6 +36,7 @@ var year_log := {}
 var recipes: Array = []   # data/recipes.json
 var seed_defs := {}    # id -> SeedData
 var soil_defs := {}    # id -> SoilData
+var creature_defs := {}   # id -> CreatureData
 var rules: CareRules
 ## 월드(생태계) 성장 단계 — 규칙은 data/rules/eco_stages.tres, 지금 단계 번호(0 = 황무지)는 저장돼요. 내려가지 않아요
 var eco_rules: EcoRules
@@ -44,6 +46,7 @@ var eco_stage := 0
 func _ready() -> void:
 	_load_defs(SEED_DIR, seed_defs)
 	_load_defs(SOIL_DIR, soil_defs)
+	_load_defs(CREATURE_DIR, creature_defs)
 	rules = load(RULES_PATH) as CareRules
 	if rules == null:
 		rules = CareRules.new()
@@ -72,6 +75,17 @@ func _load_defs(path: String, into: Dictionary) -> void:
 		var id: StringName = res.get("id") if res else &""
 		if id != &"":
 			into[id] = res
+
+
+## 이 꽃이 피었을 때 태어날 생명체 (아직 안 만난 것만). 없으면 null
+func creature_born_from(seed_id: StringName, soil_matches: bool) -> CreatureData:
+	var ids: Array = creature_defs.keys()
+	ids.sort_custom(name_less)
+	for cid in ids:
+		var c: CreatureData = creature_defs[cid]
+		if c.birth_seed == seed_id and (soil_matches or not c.needs_preferred_soil) and not creatures.has(cid):
+			return c
+	return null
 
 
 func get_def(id: StringName) -> SeedData:

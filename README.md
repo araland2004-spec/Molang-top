@@ -82,6 +82,7 @@
 - `scripts/scatter_area.gd` + `scenes/scatter_area.tscn` 흩뿌리기 구역 (@tool, 인스펙터 「흩뿌리기 굽기」) · `scripts/data/scatter_data.gd`·`scatter_rule.gd` 규칙 리소스 (`data/scatter/*.tres`) · `tools/bake_scatter.gd` 명령줄로 굽기
 - `scripts/input_hints.gd` 키 안내를 입력 장치(키보드·게임패드·터치)에 맞춤 — 데이터 글의 `{interact}`·`{notebook}`·`{pause}` 를 버튼 이름으로
 - `scripts/data/eco_rules.gd`·`eco_stage.gd` 월드 성장 단계 (`data/rules/eco_stages.tres`), 지금 단계는 `GameState.eco_stage`
+- `scripts/data/creature_data.gd` 공생 생명체 데이터 (`data/creatures/*.tres`) · `scripts/bloom_companion.gd` 따라다니는 생명체(임시 모습)
 - `scripts/nature_library.gd` GLB 에서 에셋을 이름으로 꺼내는 창고 (지금은 구름에만 사용)
 - `assets/meshlib/nature_meshlib.tres` GridMap 용 에셋 팔레트(MeshLibrary) 328종, 블록 1칸 = 1m. 아이콘 `assets/meshlib/previews/`, 머티리얼(금속 끈 사본) `assets/meshlib/materials/`
 - `tools/build_mesh_library.gd` 팔레트를 다시 만드는 도구 · `tools/bake_start_settlement.gd` 시작 거주지 초안 도구 · `tools/decor_to_props.gd`(+`_editor`) Decor 장식 → Props 자연물 옮기기 · `tools/make_web_bundle.py` 폰 테스트 페이지용 번들
@@ -172,6 +173,10 @@
   - [ ] [미정] '구역별' 성장 — 구역을 어떻게 나눌지(지역 5곳 결정 뒤)
   - [ ] 개화(수확 전)에도 주변 색이 조금 도는지 — 기획 확인 필요
 - [ ] Phase 4. 생명체 시스템 — 꽃에서 탄생 · 생명체 데이터 · 동행 AI · 도감 · 기본 공생 기능 (첫 1종)
+  - [x] (발견 중심 v0.3 에서 먼저 함) 특수 꽃을 물 화단에서 피우면 첫 공생체 탄생·따라다님·도감·저장
+  - [x] 생명체 데이터: 코드에 박혀 있던 이끼방울(가칭)을 `data/creatures/mossling.tres`(`CreatureData`: 이름·설명·도감 단서·탄생 꽃·좋아하는 흙 조건·임시 색)로, 탄생 판정·동행 모습·도감·불러오기가 데이터를 읽음 → 새 생명체는 .tres 하나 추가로 (2026-12-06)
+  - [ ] 동행 AI 다듬기(지금은 오른쪽 뒤를 따라오기만), 기본 공생 기능 — [미정] 첫 생명체의 능력(기획서 속성 표: 물=수분 공급·수로 등)과 그 능력으로 푸는 장애물(북동쪽 물길)
+  - [ ] [미정] 여러 마리 동행 여부, 생명체 이름·외형
 - [ ] Phase 5. 탐험 확장 — 생명체 능력으로 장애물 해결 · 새 지역 · 희귀 종자
 - [ ] Phase 6. 시간 및 성장 — 하루 흐름 · 달력·계절 · 계절별 생육 · 생명체 성장 · 다음 해
 - [ ] Phase 7. 생활 및 정착 — 인벤토리 · 물물교환 · 주민 NPC · 거주지 성장 · 유기 구조물
@@ -221,6 +226,7 @@
 - 폰 테스트 페이지: claude.ai 아티팩트 (slug `0f98a391-64ac-40ab-a891-df112e51468d`). 파일당 16MB 제한(2026-12-05 확인, 예전엔 20MB) 때문에 `tools/make_web_bundle.py` 로 엔진(index.wasm)과 게임 데이터(index.pck)를 15MB 조각으로 나눠서 올림. 올릴 때 예전 `game_data.wasm` 은 지울 것.
 
 ## 작업 일지
+- 2026-12-06 (대화 중 자동 18): 로드맵 Phase 4 "생명체 데이터" — `CreatureData`(`scripts/data/creature_data.gd`: id·이름·설명·도감 단서·탄생 꽃 `birth_seed`·`needs_preferred_soil`·임시 모습 색) + `data/creatures/mossling.tres`(지금 값 그대로: 특수 꽃 A 가 좋아하는 물 흙에서 피면). `GameState.creature_defs`(데이터 폴더에서 읽음)·`creature_born_from()`, `main.gd` 탄생 판정·알림('새 생명체 발견! 이끼방울 (가칭)')·불러올 때 동행이 데이터를 씀, `bloom_companion.gd` 색을 데이터에서, 수첩 도감 생명체 줄을 데이터 목록으로('공생 생명체 n / 전체'). 코드에서 'mossling' 하드코딩 없어짐(퀘스트 json 의 키는 그대로). QA: 특수 꽃을 대지 화단에서 피우면 안 태어남, 물 화단에서 피우면 태어남·동행·'발아' 단계, 저장→불러오기에 같은 색으로 동행, 메인 씬 오류·경고 0.
 - 2026-12-06 (대화 중 자동 17): 로드맵 Phase 3 "구역별 생태계 성장 수치" 첫 조각 — 월드 성장 단계. `EcoStage`(이름·설명·필요한 꽃 종류 수·생명체 수·푸른 땅 칸 수) 5개를 `data/rules/eco_stages.tres`(`EcoRules`)에: 황무지 → 발아(꽃 1종 + 생명체 1 — 기획서 2단계 '최초의 꽃 개화·최초의 공생 생명체') → 공생 → 생태계 형성 → 새로운 세계(3단계부터 조건은 [미정] 임시). `Verdance.green_cells()`(푸르름 1단계 이상 칸 수), `GameState.eco_stage`(저장, 내려가지 않음)·`eco_reachable()`, `main.gd` 가 꽃이 피거나 땅이 푸르러질 때 확인해서 오르면 반짝임 + 알림 '터전이 '발아' 단계가 되었어요 (2/5단계)', 예전 저장은 불러올 때 알림 없이 맞춤. 수첩 마을 탭의 임시 문구 '황무지 (1/5단계) [미정]' 를 지금 단계·설명·'다음 '공생': 꽃 종류 1/3, 생명체 1/2, 푸른 땅 0/30칸' 으로. QA: 꽃만으론 안 오름, 생명체까지 → 발아, 수확 6번으로 푸른 땅 24칸, 저장/불러오기 유지, 1280x720 수첩 마을 탭 스크린샷, 메인 씬 오류·경고 0.
 - 2026-12-06 (대화 중 자동 16): 로드맵 PC 준비 "모든 조작을 게임패드로" 남은 조각 — 수첩 할 일·마을·달력·도감 탭: 위·아래(방향키·W/S·십자키)로 스크롤, 달력은 좌·우로 계절 넘기기(`notebook.gd`, 탭 줄 안내에 '↑↓ 스크롤'). 카메라: 게임패드 LB·RB 로 45도 돌리기, 오른쪽 스틱 위아래로 줌(`main.gd` 입력, `camera_rig.gd`) — 지금까지 카메라는 Q/E·마우스 휠로만 됐음. QA: 가상 게임패드로 달력 →(여름)·←←(겨울), 도감 ↓ 스크롤 80px, 오른쪽 스틱으로 줌 15→17.4, LB 로 45도.
 - 2026-12-06 (대화 중 자동 15): 로드맵 PC 준비 "키 안내를 입력 장치에 맞춰 바꾸기" — `InputHints`(`scripts/input_hints.gd`: 마지막 입력이 게임패드인지 기록, `key("interact")` → Space / A / 폰은 '오른쪽 아래 동그란 버튼', `fill()` 로 글 속 `{interact}` 등을 바꿈). `menus.gd` 의 `_input`(항상 처리)에서 장치를 기록, HUD 가 장치가 바뀌면 수첩 버튼('수첩 (Tab)' ↔ '수첩 (View)')·할 일 힌트를 다시 씀, 상호작용 안내 `[Space]`↔`[A]`, 이야기 글상자 'Space · 클릭 — 다음' ↔ 'A — 다음', 수첩 가방 안내도 같은 기록을 씀. 데이터 `data/quests/quests.json` 힌트의 'Space(게임패드 A)'·'Space' 6곳을 `{interact}` 로(폰에선 버튼 이름으로 바뀜 — 폰 할 일 상자에 'Space(게임패드 A)' 가 나오던 것도 해결). QA: 키보드 → 'Space.'·'수첩 (Tab)', 게임패드 버튼 → 'A.'·'수첩 (View)', 다시 키보드 → 원래대로, 메인 씬 오류·경고 0, 종자 흐름 정상.

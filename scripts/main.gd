@@ -260,12 +260,13 @@ func _on_plot_stage(plot: Node, stage: int) -> void:
 	if first:
 		hud.toast("새 꽃 기록! %s" % sd.display_name)
 	quests.report("bloomed", {"seed": String(sd.id)})
-	# 공생체는 물 환경에 맞는 특수 꽃에서 처음 한 번만 탄생한다.
-	if sd.id == &"special_a" and bool(plot.call("soil_matches")) and state.discover_creature(&"mossling"):
-		_spawn_companion(plot.global_position + Vector3(0, 0.5, 0))
+	# 공생체는 정해진 꽃이 맞는 환경에서 피면 처음 한 번만 태어나요 (조건은 data/creatures/*.tres)
+	var born := state.creature_born_from(sd.id, bool(plot.call("soil_matches")))
+	if born and state.discover_creature(born.id):
+		_spawn_companion(plot.global_position + Vector3(0, 0.5, 0), born)
 		Fx.burst(self, plot.global_position + Vector3(0, 0.5, 0), "sparkle", 1.4)
-		hud.toast("새 생명체 발견! 도감에 기록했어요.", 4.0)
-		quests.report("creature_born", {"creature": "mossling"})
+		hud.toast("새 생명체 발견! %s — 도감에 기록했어요." % born.display_name, 4.0)
+		quests.report("creature_born", {"creature": String(born.id)})
 	_check_eco_stage()
 
 
@@ -283,10 +284,12 @@ func _check_eco_stage() -> void:
 	quests.report("eco_stage", {"stage": reach})
 
 
-func _spawn_companion(at: Vector3) -> void:
-	if is_instance_valid(companion):
+## 따라다니는 생명체 (지금은 한 마리만 — 여러 마리 동행은 [미정])
+func _spawn_companion(at: Vector3, data: CreatureData) -> void:
+	if is_instance_valid(companion) or data == null:
 		return
 	companion = COMPANION_SCRIPT.new()
+	companion.set("data", data)
 	add_child(companion)
 	companion.global_position = at
 	companion.call("setup", player)
@@ -793,8 +796,9 @@ func load_game() -> bool:
 	_restoring = false
 	# 예전 저장(단계 기록 없음)도 지금 기록에 맞는 단계로 (알림 없이)
 	state.eco_stage = maxi(state.eco_stage, state.eco_reachable(verdance.green_cells()))
-	if state.creatures.has(&"mossling"):
-		_spawn_companion(player.global_position + Vector3(0.6, 0.4, 0.6))
+	for cid in state.creatures:
+		_spawn_companion(player.global_position + Vector3(0.6, 0.4, 0.6), state.creature_defs.get(StringName(cid)))
+		break
 	_apply_daylight()
 	hud.refresh_inventory()
 	return true
