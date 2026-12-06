@@ -1738,6 +1738,8 @@ func open_stage_popup(cur: int, goal := "") -> void:
 	if goal != "":
 		v.add_child(Mol.lbl("목표 · " + goal, 26, Mol.TEXT, "m"))
 	# 아이템 고르기
+	if cur + 1 == Save.SHINY_STAGE and not Save.shiny_on():
+		v.add_child(Mol.lbl("✦ 이 단계를 깨면 판에서 반짝이 몰랑이가 나와요", 20, Mol.AMBER, "m"))
 	v.add_child(Mol.lbl("가방에서 아이템 들고 가기 (이번 판만 +1)", 20, Mol.TEXT_SUB, "r"))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)

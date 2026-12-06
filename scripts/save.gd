@@ -382,8 +382,8 @@ func home() -> Dictionary:
 const DEX_FROM := 1          # 2 부터
 const DEX_TO := 14           # 16384 까지
 const SHINY_P := 0.01        # 합칠 때 반짝이가 나올 확률 (100번에 한 번쯤) — 열린 뒤에만
-const SHINY_STAGE := 10      # 반짝이가 열리는 고비: 스테이지 10단계(전부)를 깨거나
-const SHINY_TIER := 11       #   2048(11단계)을 처음 만들면
+const SHINY_STAGE := 10      # 반짝이가 열리는 고비: 스테이지 10단계(전부)를 깨면 [사용자 결정 12-06: 스테이지로만]
+const SHINY_TIER := 11       # (예전: 2048 을 처음 만들어도 열렸음 — 이미 열린 저장은 그대로)
 
 
 func shiny_on() -> bool:
@@ -394,7 +394,7 @@ func shiny_on() -> bool:
 func check_shiny_unlock() -> bool:
 	if shiny_on():
 		return false
-	if int(d.get("prog", 0)) >= SHINY_STAGE or dex_has(SHINY_TIER):
+	if int(d.get("prog", 0)) >= SHINY_STAGE:
 		d["shiny_on"] = true
 		d["shiny_news"] = true      # 홈에서 몰랑이가 한 번 설명해 줘요
 		save()

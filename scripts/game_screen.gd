@@ -603,7 +603,7 @@ func _shiny_unlocked() -> void:
 		return
 	if core.mode != "daily":
 		core.shiny_p = Save.SHINY_P
-	_toast("고비를 넘었어요! 이제 반짝이 몰랑이가 나타나요 · 반짝이가 끼어 합치면 네 배!")
+	_toast("스테이지 %d단계를 깼어요! 이제 판에서 반짝이 몰랑이가 나와요 · 반짝이가 끼어 합치면 네 배!" % Save.SHINY_STAGE)
 	Save.buzz(40)
 
 
@@ -629,10 +629,6 @@ func start_daily() -> void:
 ## 판에서 숫자를 만들 때마다: 도감 기록 (처음 만든 숫자면 젤리 보상)
 func _on_made(t: int, shiny: bool) -> void:
 	var first := not Save.dex_has(t)
-	if first and t == Save.SHINY_TIER and not Save.shiny_on():
-		Save.dex_add(t, shiny)
-		_shiny_unlocked()
-		return
 	var r := Save.dex_add(t, shiny)
 	if first and t >= Save.DEX_FROM and t <= Save.DEX_TO and t >= 4:
 		_toast("도감에 %s 몰랑이 등록!%s" % [GameCore.num_text(t), (" 젤리 +%d" % r) if r > 0 else ""])
@@ -987,7 +983,7 @@ func _on_finished(kind: String, reason: String) -> void:
 		Save.d["run"] = {}
 	if kind == "clear":
 		_stage_clear()
-		_shiny_unlocked()       # 스테이지 고비(30단계)를 넘었으면 반짝이 열림
+		_shiny_unlocked()       # 스테이지 고비(SHINY_STAGE)를 깼으면 반짝이 열림
 	else:
 		_game_over(reason)
 	Save.monet.game_finished()       # 몇 판에 한 번 전면 광고 (광고 제거 샀으면 없음)
