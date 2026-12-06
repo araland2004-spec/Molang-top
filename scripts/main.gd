@@ -433,6 +433,8 @@ func _on_interact() -> void:
 		_action_fx(event, tpos, _count_all(state.seeds) - seeds_before, _count_all(state.flowers) - flowers_before)
 		if event == "planted":
 			data["soil_match"] = bool(target.call("soil_matches"))
+		if event in ["planted", "harvested"]:
+			state.log_year(event)   # 연말 결산용
 		if event != "":
 			quests.report(event, data)
 
@@ -667,6 +669,7 @@ func _on_day_ended(forced: bool) -> void:
 
 func _wake_up() -> void:
 	var skipped := clock.start_next_day()   # 게임 속 분
+	var new_year := clock.day_index == 0 and clock.year > 1
 	# 잠든 동안 꽃이 자라요 (시들거나 죽지는 않아요)
 	for p in get_tree().get_nodes_in_group("flower_plot"):
 		p.call("skip_time", skipped)
@@ -680,11 +683,42 @@ func _wake_up() -> void:
 	_sleeping = false
 	_apply_daylight()
 	var msg := "%s 아침" % clock.date_text()
-	if clock.day_of_season() == 1 and clock.day_index > 0:
+	if new_year:
+		msg = "%s — 새해가 밝았어요" % clock.date_text()
+	elif clock.day_of_season() == 1 and clock.day_index > 0:
 		msg = "%s — %s이 왔어요" % [clock.date_text(), clock.season_name()]
 	hud.toast(msg, 3.5)
+	var summary: Array = _year_summary(clock.year - 1, state.take_year_log()) if new_year else []
 	save_game()
 	quests.report("slept")
+	if not summary.is_empty():
+		dialogue.show_lines(summary, "%d년차 돌아보기" % (clock.year - 1))
+
+
+## 연말 결산 글 [제안 임시 문장·항목] — 지난 한 해 기록으로 몇 줄
+func _year_summary(year: int, ylog: Dictionary) -> Array:
+	var lines: Array = ["%d년차가 지나고 새해 아침이에요. 지난 한 해를 돌아봐요." % year]
+	lines.append("꽃을 심은 횟수 %d번 · 거둔 횟수 %d번." % [int(ylog.get("planted", 0)), int(ylog.get("harvested", 0))])
+	var names: Array = []
+	for id in ylog.get("bloomed", []):
+		var d := state.get_def(StringName(id))
+		names.append(d.display_name.split(" (")[0] if d else String(id))
+	if names.is_empty():
+		lines.append("올해는 꽃을 피우지 못했어요. 올해는 꼭 피워 봐요.")
+	else:
+		var new_n := (ylog.get("new_bloom", []) as Array).size()
+		lines.append("피운 꽃: %s%s" % [", ".join(names), (" — 처음 피운 꽃 %d종" % new_n) if new_n > 0 else ""])
+	if not (ylog.get("creature", []) as Array).is_empty():
+		lines.append("새로 만난 생명체가 있었어요. 지금도 곁에 있어요.")
+	var missing := 0
+	for id in state.seed_defs:
+		if not state.bloomed.has(id):
+			missing += 1
+	if missing > 0:
+		lines.append("아직 피워 보지 못한 꽃이 %d종 남았어요. 놓친 것은 올해 다시 해 볼 수 있어요." % missing)
+	else:
+		lines.append("알고 있는 꽃을 모두 피웠어요. 올해는 어떤 생명이 찾아올까요.")
+	return lines
 
 
 # ---------------- 저장 · 불러오기 ----------------

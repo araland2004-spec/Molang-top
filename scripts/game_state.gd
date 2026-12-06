@@ -30,6 +30,8 @@ var products := {}     # 만든 음식·음료 id -> 개수
 ## 플레이어가 정한 핫바(가방 줄) 순서 — 고르기용 키 목록. 여기 없는 것은 기본 순서(도구 → 종자 → 흙)로 뒤에 붙어요.
 ## 다 써서 없어진 것도 자리를 기억해서, 다시 얻으면 같은 칸으로 돌아와요.
 var hotbar_order: Array = []
+## 올해 기록 (연말 결산용, 해가 바뀌면 비워요) [제안]: 심은 수·수확 수·올해 피운 꽃 종류·새로 피운 꽃·태어난 생명체
+var year_log := {}
 var recipes: Array = []   # data/recipes.json
 var seed_defs := {}    # id -> SeedData
 var soil_defs := {}    # id -> SoilData
@@ -254,9 +256,29 @@ func take_soil(id: StringName) -> bool:
 
 # ---- 꽃 · 물 ----
 
+## 올해 기록에 더해요. kind: planted / harvested (개수) · bloomed / new_bloom / creature (id 목록)
+func log_year(kind: String, id: StringName = &"") -> void:
+	if kind in ["planted", "harvested"]:
+		year_log[kind] = int(year_log.get(kind, 0)) + 1
+		return
+	var arr: Array = year_log.get(kind, [])
+	if not arr.has(String(id)):
+		arr.append(String(id))
+	year_log[kind] = arr
+
+
+## 올해 기록을 돌려주고 비워요 (새해 아침에)
+func take_year_log() -> Dictionary:
+	var d := year_log.duplicate(true)
+	year_log = {}
+	return d
+
+
 func record_bloom(id: StringName) -> bool:
+	log_year("bloomed", id)
 	if bloomed.has(id):
 		return false
+	log_year("new_bloom", id)
 	discovered[id] = true
 	bloomed[id] = true
 	changed.emit()
@@ -264,6 +286,8 @@ func record_bloom(id: StringName) -> bool:
 
 
 func discover_creature(id: StringName) -> bool:
+	if not creatures.has(id):
+		log_year("creature", id)
 	if creatures.has(id):
 		return false
 	creatures[id] = true
@@ -385,6 +409,7 @@ func to_dict() -> Dictionary:
 		"coins": coins,
 		"products": products.duplicate(),
 		"hotbar_order": hotbar_order.map(func(k): return String(k)),
+		"year_log": year_log.duplicate(true),
 	}
 
 
@@ -408,6 +433,7 @@ func from_dict(d: Dictionary) -> void:
 		tools[String(t)] = true
 	coins = int(d.get("coins", 0))
 	products = {}
+	year_log = (d.get("year_log", {}) as Dictionary).duplicate(true)
 	hotbar_order = []
 	for k in d.get("hotbar_order", []):
 		hotbar_order.append(StringName(k))
