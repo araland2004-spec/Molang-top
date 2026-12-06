@@ -37,6 +37,7 @@ func close_sheet() -> void:
 	main.shop_panel = null
 	if page_tab != "":
 		page_tab = ""
+		Mol.page_theme = ""
 		main.set_page("")
 	main.refresh_ui()
 
@@ -50,6 +51,7 @@ func _page(title: String, tab: String, icon: String) -> VBoxContainer:
 		sheet.queue_free()
 		sheet = null
 	page_tab = tab
+	Mol.page_theme = tab
 	# 말풍선 등이 위·아래 줄을 숨겼어도 페이지에선 다시 보여요
 	for c in main.hud_groups:
 		if is_instance_valid(c):
@@ -66,11 +68,13 @@ func _page(title: String, tab: String, icon: String) -> VBoxContainer:
 	sheet = root
 	var r: Rect2 = main.page_rect()
 	var p := PanelContainer.new()
-	var st := Mol.card(40)
+	# 시안별 판: 도감 = 크림(Spring Cream Garden) · 상점 = 크림 핑크(Candy Pop) · 랭킹·퀘스트 = 민트(Sky Mint Jelly)
+	var pk: String = PAGE_PANEL.get(tab, "")
+	var st: StyleBoxTexture = Mol.tex9("kit:" + pk, 52, 52, 52, 66) if pk != "" else Mol.card(40)
 	st.content_margin_top = 58
 	st.content_margin_left = 26
 	st.content_margin_right = 26
-	st.content_margin_bottom = 24
+	st.content_margin_bottom = 34
 	p.add_theme_stylebox_override("panel", st)
 	p.position = r.position
 	p.size = r.size
@@ -95,6 +99,9 @@ func _page(title: String, tab: String, icon: String) -> VBoxContainer:
 	# 리본 제목 (판 위 가장자리에 걸쳐요)
 	var rb := PanelContainer.new()
 	var rsb := Mol.bevel(Mol.sb(Color("#0E2C31"), Color(0, 0, 0, 0), 999, Vector2(34, 10)), Color(0.02, 0.08, 0.09, 0.6), Color(0.494, 0.941, 0.784, 0.7))
+	var rcol: Array = PAGE_RIBBON.get(tab, [])
+	if not rcol.is_empty():
+		rsb = Mol.bevel(Mol.sb(Color(str(rcol[0])), Color(1, 1, 1, 0.9), 999, Vector2(34, 10), 3), Color(str(rcol[1])), Color(1, 1, 1, 0.8))
 	rb.add_theme_stylebox_override("panel", rsb)
 	rb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var rh := HBoxContainer.new()
@@ -106,8 +113,10 @@ func _page(title: String, tab: String, icon: String) -> VBoxContainer:
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	ic.custom_minimum_size = Vector2(44, 44)
 	rh.add_child(ic)
-	rh.add_child(Mol.lbl(title, 34, Mol.CREAM, "b"))
+	rh.add_child(Mol.lbl(title, 34, Color(str(rcol[2])) if not rcol.is_empty() else Mol.CREAM, "b"))
 	root.add_child(rb)
+	if pk != "":
+		_ink_later(v)
 	(func():
 		rb.position = Vector2(r.position.x + (r.size.x - rb.size.x) / 2, r.position.y - rb.size.y * 0.45)).call_deferred()
 	# 피그마 03·04·07: 페이지엔 닫기 X 가 없어요 → 아래 「홈」 탭으로 돌아가요
@@ -120,6 +129,39 @@ func _page(title: String, tab: String, icon: String) -> VBoxContainer:
 
 
 ## 피그마 팝업(16~47 프레임): 가운데 제목 · 오른쪽 위 둥근 X · 내용 가운데 정렬 · 버튼은 가운데 알약(폭 516)
+## 페이지별 판 그림 · 리본 색 [바탕, 아래 턱, 글자]
+const PAGE_PANEL := {"dex": "cg_panel", "shop": "cp_panel", "rank": "sm_panel", "quests": "sm_panel"}
+const PAGE_RIBBON := {"dex": ["#FFF3DC", "#D9B98A", "#6B4A2B"], "shop": ["#FF7F92", "#D8405F", "#FFFFFF"], "rank": ["#7FE3D0", "#3FA99A", "#16514F"], "quests": ["#7FE3D0", "#3FA99A", "#16514F"]}
+const INK := {"dex": "#5A4632", "shop": "#5A4632", "rank": "#1D5560", "quests": "#1D5560"}
+const INK_ACCENT := {"dex": "#C2760E", "shop": "#E0486A", "rank": "#B8780A", "quests": "#B8780A"}
+const INK_MINT := {"dex": "#2F8F5F", "shop": "#2F8F7F", "rank": "#167F6F", "quests": "#167F6F"}
+
+
+## 밝은 판 위에 바로 놓인 글자(카드·버튼 안이 아닌 것)를 어두운 글자로 바꿔요. 내용이 다 붙은 뒤 한 번.
+func _ink_later(v: Control) -> void:
+	var theme := page_tab
+	(func():
+		if is_instance_valid(v) and INK.has(theme):
+			_ink(v, theme)).call_deferred()
+
+
+func _ink(n: Node, theme: String) -> void:
+	for c in n.get_children():
+		if c is Button or c is PanelContainer or c is Panel or c is LineEdit:
+			continue      # 자기 바탕이 있는 것은 그대로
+		if c is Label:
+			var col: Color = (c as Label).get_theme_color("font_color")
+			if col.get_luminance() > 0.6:
+				var to := Color(str(INK[theme]))
+				if col.is_equal_approx(Mol.AMBER) or col.is_equal_approx(Mol.STAR):
+					to = Color(str(INK_ACCENT[theme]))
+				elif col.is_equal_approx(Mol.MINT):
+					to = Color(str(INK_MINT[theme]))
+				to.a = maxf(col.a, 0.75)
+				(c as Label).add_theme_color_override("font_color", to)
+		_ink(c, theme)
+
+
 func _sheet(title: String, width := 636, closable := true) -> VBoxContainer:
 	if sheet == null:
 		Snd.sfx("ui_open")
@@ -586,7 +628,7 @@ func _dex_head(title: String, got: int, total: int) -> Control:
 	a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rh.add_child(a)
 	rh.add_child(Mol.lbl("%d/%d" % [got, total], 24, Mol.CREAM, "num"))
-	rc.add_child(Mol.bar("mint", float(got) / maxf(1, total), 26))
+	rc.add_child(Mol.bar("cream", float(got) / maxf(1, total), 26))
 	return h
 
 
@@ -596,7 +638,7 @@ func _dex_tile(t: int, e: Dictionary, font: Font) -> Control:
 	var shiny := int(e.get("s", 0)) > 0
 	var p := PanelContainer.new()
 	# 피그마 리소스: 크림 칸(꼬물이) · 회색 칸(미발견) · 반짝이는 분홍 판
-	var st: StyleBoxTexture = Mol.panel_tex("blush", Vector2(6, 8)) if (got and shiny) else Mol.tex9("tile_cream" if got else "tile_gray", 46, 46, 46, 60, Vector2(6, 8))
+	var st: StyleBoxTexture = Mol.tex9("kit:" + ("cg_tile_on" if (got and shiny) else ("cg_tile" if got else "cg_tile_off")), 36, 36, 36, 44, Vector2(6, 8))      # 크림 정원 칸 (반짝이는 노란 테두리)
 	st.content_margin_bottom = 16
 	p.add_theme_stylebox_override("panel", st)
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -933,7 +975,7 @@ func _daily_view(v: VBoxContainer) -> void:
 	var L = Save.league
 	var ru: Dictionary = L.rule()
 	var box := PanelContainer.new()
-	box.add_theme_stylebox_override("panel", Mol.sb(Color(1.0, 0.757, 0.443, 0.1), Color(1.0, 0.757, 0.443, 0.4), 24, Vector2(20, 14)))
+	box.add_theme_stylebox_override("panel", Mol.tex9("kit:sm_row_dark", 26, 26, 26, 30, Vector2(22, 16)))      # Sky Mint: 짙은 청록 줄 (밝은 글씨)
 	v.add_child(box)
 	var bv := VBoxContainer.new()
 	box.add_child(bv)
@@ -1347,7 +1389,7 @@ func open_box(n: int) -> void:
 		Snd.sfx("ui_open")
 	close_sheet()
 	var dim := ColorRect.new()
-	dim.color = Color(0.063, 0.055, 0.094, 0.93)
+	dim.color = Color("#3d2f63")
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.offset_left = -2000
 	dim.offset_right = 2000
@@ -1355,6 +1397,16 @@ func open_box(n: int) -> void:
 	ui.add_child(dim)
 	main.hud_blocks.append(dim)
 	sheet = dim
+	# Sunset Peach & Gold: 상자 열기 배경 (노을 + 금빛 햇살)
+	var sbg := TextureRect.new()
+	sbg.texture = load("res://assets/ui/kit/ss_bg.jpg")
+	sbg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sbg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	sbg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sbg.offset_left = 2000
+	sbg.offset_right = -2000
+	sbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dim.add_child(sbg)
 	if main.empty_hint:
 		main.empty_hint.visible = false
 	# 가운데 기둥 (화면 폭 안)
@@ -1387,14 +1439,16 @@ func open_box(n: int) -> void:
 	out.position = Vector2((vs.x - W) / 2 + 20, cy - 280 - 300)
 	out.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(out)
-	var tag := Mol.lbl("상자를 잡고 옆으로 돌려 보세요", 28, Mol.CREAM, "b")
+	var tag := Mol.lbl("상자를 잡고 옆으로 돌려 보세요", 30, Color.WHITE, "b")
+	tag.add_theme_color_override("font_outline_color", Color("#7A3B4E"))
+	tag.add_theme_constant_override("outline_size", 8)
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tag.size = Vector2(W - 60, 44)
 	tag.position = Vector2((vs.x - W) / 2 + 30, cy + 250)
 	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(tag)
-	var sub := Mol.lbl("세게 휙 돌리면 뚜껑이 열려요 · 젤리 %s개" % main._comma(price), 20, Mol.TEXT_SUB, "m")
+	var sub := Mol.lbl("세게 휙 돌리면 뚜껑이 열려요 · 젤리 %s개" % main._comma(price), 22, Color("#4A2A33"), "b")
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sub.size = Vector2(W - 60, 60)
@@ -1478,7 +1532,12 @@ func open_box(n: int) -> void:
 			var big := res.size() == 1
 			# 피그마 41 · 42: 여러 마리는 크림 칸(몰랑이 + 이름), 한 마리는 크게 + 금색 이름
 			var cell := PanelContainer.new()
-			cell.add_theme_stylebox_override("panel", StyleBoxEmpty.new() if big else Mol.sb(Mol.CREAM, Color(0, 0, 0, 0), 20, Vector2(4, 6), 0))
+			var cst: StyleBox = StyleBoxEmpty.new()
+			if not big:
+				var tst := Mol.tex9("kit:ss_tile", 34, 34, 34, 42, Vector2(4, 6))      # 노을 크림 칸
+				tst.content_margin_bottom = 14
+				cst = tst
+			cell.add_theme_stylebox_override("panel", cst)
 			cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			cell.custom_minimum_size = Vector2(420 if big else 116, 0)
 			var cb := VBoxContainer.new()

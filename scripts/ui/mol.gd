@@ -99,6 +99,16 @@ static func is_day() -> bool:
 
 
 # ── 탭(여러 개 중 하나 고르기): 고른 것만 민트 테두리·옅은 민트 바탕. 등불색(주 버튼)은 쓰지 않아요 (빛은 한 화면에 하나)
+## 지금 페이지 테마 ("" 기본 청록 · dex 크림 정원 · shop 캔디 · rank 스카이 민트) — home_menus._page 가 정해요
+static var page_theme := ""
+const TAB_THEME := {
+	"dex": {"on": "cg_tab_on", "off": "cg_tab", "on_fg": "#FFFFFF", "fg": "#5A4632"},
+	"shop": {"on": "cp_tab_on", "off": "cp_tab", "on_fg": "#FFFFFF", "fg": "#5A4632"},
+	"rank": {"on": "sm_tab_on", "off": "sm_tab", "on_fg": "#16514F", "fg": "#F2FFFD"},
+	"quests": {"on": "sm_tab_on", "off": "sm_tab", "on_fg": "#16514F", "fg": "#F2FFFD"},
+}
+
+
 static func tabs(items: Array, selected: String, cb: Callable) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", GAP_S)
@@ -114,9 +124,19 @@ static func tabs(items: Array, selected: String, cb: Callable) -> HBoxContainer:
 		b.add_theme_font_override("font", font("b" if on else "m"))
 		b.add_theme_font_size_override("font_size", T_LABEL)
 		var fg := MINT_TEXT if on else CREAM
+		var tt: Dictionary = TAB_THEME.get(page_theme, {})
+		if not tt.is_empty():
+			fg = Color(str(tt["on_fg"] if on else tt["fg"]))
 		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 			b.add_theme_color_override(c, fg)
-		skin(b, "mint" if on else "teal", Vector2(16, 10))
+		if tt.is_empty():
+			skin(b, "mint" if on else "teal", Vector2(16, 10))
+		else:
+			b.add_theme_font_override("font", font("b"))
+			var tst := tex9("kit:" + str(tt["on"] if on else tt["off"]), 36, 34, 36, 40, Vector2(14, 10))
+			tst.content_margin_bottom = 16
+			for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
+				b.add_theme_stylebox_override(k, tst)
 		b.pressed.connect(func(): cb.call(key))
 		press(b, "soft")
 		row.add_child(b)
@@ -237,8 +257,12 @@ static func close_btn(sz := 76) -> Button:
 ## 진행바 (시작 리소스 bars: gold / mint / opal). 0~1
 static func bar(kind: String, frac: float, h := 40) -> TextureProgressBar:
 	var b := TextureProgressBar.new()
-	b.texture_under = load("res://assets/ui/hd/bar_track.png")
-	b.texture_progress = load("res://assets/ui/hd/bar_%s.png" % ("gold" if kind == "gold" else "mint"))
+	if kind == "cream":      # 도감(크림 정원): 베이지 트랙 + 노란 채움
+		b.texture_under = load("res://assets/ui/kit/cg_bar_track.png")
+		b.texture_progress = load("res://assets/ui/kit/cg_bar_fill.png")
+	else:
+		b.texture_under = load("res://assets/ui/hd/bar_track.png")
+		b.texture_progress = load("res://assets/ui/hd/bar_%s.png" % ("gold" if kind == "gold" else "mint"))
 	b.nine_patch_stretch = true
 	b.stretch_margin_left = 16
 	b.stretch_margin_right = 16
@@ -328,7 +352,8 @@ static func panel(day := false, radius := 28) -> StyleBoxFlat:
 static func tex9(name: String, ml: int, mt: int, mr: int, mb: int, pad := Vector2(22, 16)) -> StyleBoxTexture:
 	var key := "t9_" + name
 	if not _tx.has(key):
-		_tx[key] = load("res://assets/ui/hd/%s.png" % name)
+		# "kit:이름" = 시안 색에 맞춰 코드로 만든 투명 PNG (assets/ui/kit · tools/ui_kit/make.js)
+		_tx[key] = load("res://assets/ui/kit/%s.png" % name.substr(4)) if name.begins_with("kit:") else load("res://assets/ui/hd/%s.png" % name)
 	var s := StyleBoxTexture.new()
 	s.texture = _tx[key]
 	s.texture_margin_left = ml
@@ -339,6 +364,15 @@ static func tex9(name: String, ml: int, mt: int, mr: int, mb: int, pad := Vector
 	s.content_margin_right = pad.x
 	s.content_margin_top = pad.y
 	s.content_margin_bottom = pad.y
+	return s
+
+
+## Twilight Opal 유리 조각 (빛 번짐 14px 은 칸 밖으로 내보내요). kind: pill · glass · nav_on · daily · card_stage · card_endless
+static func tw(kind: String, pad := Vector2(18, 10)) -> StyleBoxTexture:
+	var m: Array = {"pill": [54, 46], "daily": [60, 56]}.get(kind, [50, 50])
+	var s := tex9("kit:tw_" + kind, m[0], m[1], m[0], m[1], pad)
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		s.set_expand_margin(side, 14)
 	return s
 
 

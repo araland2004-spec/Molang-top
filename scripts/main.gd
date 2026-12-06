@@ -107,6 +107,7 @@ func _ready() -> void:
 	zoom = _cam_zoom_for_land()
 	_build_sky()
 	_build_hud()
+	_apply_theme.call_deferred()
 	synth = Synth.new()
 	add_child(synth)
 	menus = HomeMenus.new()
@@ -438,7 +439,7 @@ func _build_sky() -> void:
 	back.add_child(sky_rect)
 	# 피그마 홈 배경: 구름 낀 하늘 그림 (낮에만 · 밤엔 서서히 사라져요)
 	sky_pic = TextureRect.new()
-	sky_pic.texture = load("res://assets/ui/hd/sky_day.jpg")
+	sky_pic.texture = load("res://assets/ui/kit/tw_bg.jpg")
 	sky_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	sky_pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	sky_pic.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -863,6 +864,7 @@ func set_page(tab: String) -> void:
 
 func _apply_page() -> void:
 	var home := page_tab == ""
+	_apply_theme()
 	for n in [logo_node, daily_btn, crow_node]:
 		if is_instance_valid(n):
 			n.visible = home
@@ -882,8 +884,77 @@ func _apply_page() -> void:
 		_dock_style(b, on)
 
 
+var prof_btn: Button
+var gear_btn: Button
+var chip_btns: Array = []
+var icon_chips := {}
+var dock_ic := {}
+var dock_lb := {}
+var _hud_light := {}      # 밝은 화면용 원래 모양 (처음 한 번 저장)
+const PAGE_BG := {"": "tw_bg", "dex": "cg_bg", "shop": "cp_bg", "rank": "sm_bg", "quests": "sm_bg"}
+
+
+## Twilight Opal 플레이 카드 (오팔 · 청록 유리)
+func _tw_card(b: Button, tex: String) -> void:
+	var st := Mol.tw(tex.substr(3), Vector2(20, 14))
+	for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
+		b.add_theme_stylebox_override(k, st)
+	b.custom_minimum_size.y = 140
+
+
+## 화면 테마: 홈 = Twilight Opal(남색 유리) · 페이지 = 밝은 시안(크림/캔디/민트). 배경 그림과 위 줄·아래 탭을 바꿔요.
+func _apply_theme() -> void:
+	var dark := page_tab == ""
+	if sky_pic:
+		sky_pic.texture = load("res://assets/ui/kit/%s.jpg" % PAGE_BG.get(page_tab, "tw_bg"))
+		sky_pic.modulate.a = 1.0
+	var pills: Array = [prof_btn] + chip_btns
+	if _hud_light.is_empty() and is_instance_valid(prof_btn):
+		_hud_light["prof"] = prof_btn.get_theme_stylebox("normal")
+		_hud_light["chip"] = (chip_btns[0] as Button).get_theme_stylebox("normal") if not chip_btns.is_empty() else null
+		_hud_light["gear"] = gear_btn.get_theme_stylebox("normal")
+	for b in pills:
+		if not is_instance_valid(b):
+			continue
+		var is_prof: bool = b == prof_btn
+		var st: StyleBox = _hud_light["prof" if is_prof else "chip"]
+		if dark:
+			st = Mol.tw("pill", Vector2(10 if is_prof else 18, 6 if is_prof else 10))
+		for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
+			(b as Button).add_theme_stylebox_override(k, st)
+		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+			(b as Button).add_theme_color_override(k, Color.WHITE if dark else Mol.CREAM_TEXT)
+	if name_label:
+		name_label.add_theme_color_override("font_color", Color.WHITE if dark else Mol.CREAM_TEXT)
+	if dex_label:
+		dex_label.add_theme_color_override("font_color", Color("#C9DBFF") if dark else Color(Mol.CREAM_TEXT, 0.75))
+	for k in icon_chips:
+		if is_instance_valid(icon_chips[k]):
+			(icon_chips[k] as Button).icon = Mol.icon(str(k), not dark)
+	if is_instance_valid(gear_btn):
+		var gst: StyleBox = Mol.tw("glass", Vector2(14, 14)) if dark else _hud_light["gear"]
+		for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
+			gear_btn.add_theme_stylebox_override(k, gst)
+	if empty_hint:
+		empty_hint.add_theme_color_override("font_color", Color.WHITE)
+	# 아래 탭 글자·아이콘
+	var night_ic := {"home": "home", "book": "book", "rank": "rank", "shop": "shop", "list": "list"}
+	var hd_ic := {"home": "home", "book": "book", "rank": "trophy", "shop": "shop", "list": "quest"}
+	for k in dock_ic:
+		if is_instance_valid(dock_ic[k]):
+			(dock_ic[k] as TextureRect).texture = Mol.icon(str(night_ic[k]), false) if dark else load("res://assets/ui/hd/ic_%s.png" % hd_ic[k])
+		if is_instance_valid(dock_lb[k]):
+			(dock_lb[k] as Label).add_theme_color_override("font_color", Color.WHITE if dark else Mol.CREAM_TEXT)
+
+
 func _dock_style(b: Button, on: bool) -> void:
-	var st: StyleBoxTexture = Mol.tex9("nav_gold", 52, 52, 52, 60, Vector2(4, 10)) if on else Mol.panel_tex("cream", Vector2(4, 10))      # 고른 탭: 피그마 금색 칸
+	var st: StyleBoxTexture
+	if page_tab == "":
+		st = Mol.tw("nav_on" if on else "glass", Vector2(4, 10))      # 홈: 남색 유리 칸
+	elif on and page_tab == "dex":
+		st = Mol.tex9("kit:cg_nav_on", 38, 38, 38, 46, Vector2(4, 10))      # 도감: 초록 칸
+	else:
+		st = Mol.tex9("nav_gold", 52, 52, 52, 60, Vector2(4, 10)) if on else Mol.panel_tex("cream", Vector2(4, 10))
 	for k in ["normal", "hover", "focus", "pressed", "hover_pressed", "disabled"]:
 		b.add_theme_stylebox_override(k, st)
 
@@ -1002,6 +1073,7 @@ func _build_hud() -> void:
 	var tls := Mol.bevel(Mol.sb(Color(1, 1, 1, 0.94), Color(0, 0, 0, 0), 36, Vector2(10, 6)), Color(0.55, 0.45, 0.35, 0.35), Color.WHITE)
 	for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
 		tl.add_theme_stylebox_override(k, tls)
+	prof_btn = tl
 	tl.position = Vector2(26, 52)
 	tl.size = Vector2(500, 112)
 	tl.pressed.connect(func(): menus.open_profile())
@@ -1051,6 +1123,7 @@ func _build_hud() -> void:
 	gear.offset_top = 62
 	gear.offset_bottom = 62 + 90
 	gear.pressed.connect(func(): menus.open_settings())
+	gear_btn = gear
 	ui_root.add_child(gear)
 	hud_groups.append(gear)
 	hud_blocks.append(gear)
@@ -1100,6 +1173,7 @@ func _build_hud() -> void:
 			c.add_child(pl)
 		cur_row.add_child(c)
 		hud_blocks.append(c)
+		chip_btns.append(c)
 		return c
 	jelly_btn = mk_chip.call(_jelly_icon(), "", _open_shop)
 	gem_btn = mk_chip.call(gem_icon(), "", func(): menus.open_quests())
@@ -1109,6 +1183,7 @@ func _build_hud() -> void:
 	cur_row.add_child(sp)
 	var fc: Button = mk_chip.call(Mol.icon("friend", true), "", func(): menus.open_friends(), false)
 	var sc2: Button = mk_chip.call(Mol.icon("share", true), "", share_game, false)
+	icon_chips = {"friend": fc, "share": sc2}
 	for c in [fc, sc2]:
 		c.custom_minimum_size = Vector2(92, 68)
 		c.expand_icon = false
@@ -1117,7 +1192,10 @@ func _build_hud() -> void:
 
 	# 몰랑이 농장: 각성한 몰랑이들이 시간마다 젤리를 벌어 와요
 	farm_btn = Mol.btn("", "sec", 24)
-	Mol.skin(farm_btn, "mint")
+	var fst := Mol.tex9("kit:tw_btn_mint", 50, 44, 50, 50, Vector2(30, 14))
+	fst.content_margin_bottom = 22
+	for fk0 in ["normal", "hover", "focus", "pressed", "hover_pressed", "disabled"]:
+		farm_btn.add_theme_stylebox_override(fk0, fst)
 	farm_btn.add_theme_font_override("font", Mol.font("b"))
 	for fk in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		farm_btn.add_theme_color_override(fk, Mol.MINT_TEXT)
@@ -1184,10 +1262,10 @@ func _build_hud() -> void:
 	# 오늘의 판 띠
 	daily_btn = Button.new()
 	daily_btn.focus_mode = Control.FOCUS_NONE
-	var dsb := Mol.bevel(Mol.sb(Color("#DCCBF7"), Color(0, 0, 0, 0), 30, Vector2(20, 12)), Color("#B39BDF"), Color.WHITE)
+	var dsb := Mol.tw("daily", Vector2(20, 12))      # Twilight Opal: 보라→청록 유리 띠
 	for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
 		daily_btn.add_theme_stylebox_override(k, dsb)
-	daily_btn.custom_minimum_size.y = 104
+	daily_btn.custom_minimum_size.y = 128
 	Mol.press(daily_btn, "primary")
 	daily_btn.pressed.connect(open_daily_or_rank)
 	hud_blocks.append(daily_btn)
@@ -1211,10 +1289,15 @@ func _build_hud() -> void:
 	cal.offset_bottom = 35
 	cal.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	daily_btn.add_child(cal)
-	daily_title = Mol.lbl("", 30, Color("#2E2440"), "b")
+	var dcap := Mol.lbl("DAILY · 하루 한 번", 18, Color("#BFF5EA"), "b")
+	dcap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dv.add_child(dcap)
+	cal.visible = false
+	dv.offset_left = 44
+	daily_title = Mol.lbl("", 30, Color.WHITE, "b")
 	daily_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dv.add_child(daily_title)
-	daily_sub = Mol.lbl("", 21, Color("#4A3D60"), "m")
+	daily_sub = Mol.lbl("", 21, Color("#E3E9FF"), "m")
 	daily_sub.clip_text = true
 	daily_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	daily_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1237,12 +1320,14 @@ func _build_hud() -> void:
 	crow_node = crow
 	crow.add_theme_constant_override("separation", 24)
 	bot.add_child(crow)
-	var sc_btn := _big_play("gold", "flag", "스테이지\n플레이", Color("#4A2A08"))
+	var sc_btn := _big_play("gold", "flag", "스테이지\n플레이", Color("#4A2A33"))
+	_tw_card(sc_btn, "tw_card_stage")
 	sc_btn.pressed.connect(func(): open_stage_popup(cur, ""))
 	crow.add_child(sc_btn)
 	var run: Dictionary = Save.d.get("run", {})
 	var going: bool = run.get("blobs", []).size() > 0 and not run.get("over", false)
-	var en_btn := _big_play("mint", "infinity", "무한 모드", Color("#0F3A33"))
+	var en_btn := _big_play("mint", "infinity", "무한 모드", Color.WHITE)
+	_tw_card(en_btn, "tw_card_endless")
 	en_btn.pressed.connect(func(): _go_game("endless"))
 	crow.add_child(en_btn)
 	Mol.pop_in(sc_btn, 0.02)
@@ -1288,7 +1373,9 @@ func _build_hud() -> void:
 		dki.custom_minimum_size = Vector2(0, 54)
 		dki.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		dkv.add_child(dki)
+		dock_ic[d[0]] = dki
 		var dkl := Mol.lbl(d[1], 23, Mol.CREAM_TEXT, "b")
+		dock_lb[d[0]] = dkl
 		dkl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		dkv.add_child(dkl)
 		Mol.press(b, "icon")
@@ -1552,6 +1639,9 @@ func _shop_row(it: Dictionary, prog: int, with_bag: bool) -> Control:
 	var name_s := str(it["n"]) + (" · 가방 %d개" % Save.bag_count(k) if (with_bag and open) else "")
 	var b := Mol.row_btn(name_s, ("젤리 %s" % _comma(int(it["p"]))) if open else "%d단계에 열림" % (int(it["at"]) - 1), false, 76)
 	b.set_meta("snd", "none")      # 사면 ui_buy 를 따로 울려요
+	var rst := Mol.tex9("kit:cp_item", 32, 32, 32, 40, Vector2(24, 12))      # Candy Pop: 흰 카드 줄
+	for rk in ["normal", "hover", "focus", "disabled", "pressed", "hover_pressed"]:
+		b.add_theme_stylebox_override(rk, rst)
 	if not open:
 		b.disabled = true
 		b.modulate.a = 0.55
@@ -1619,7 +1709,9 @@ func _skin_card(v: VBoxContainer, k: String) -> void:
 ## 추천 배너: 몰랑이 상자 (분홍 젤리 카드 + 캐릭터)
 func _shop_banner() -> Control:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Mol.sb(Color("#FBD3E3"), Color(0, 0, 0, 0), 36, Vector2(28, 26), 0))
+	var lav := Mol.tex9("kit:cp_card_lav", 44, 44, 44, 52, Vector2(28, 26))      # Candy Pop: 라벤더 카드
+	lav.content_margin_bottom = 34
+	p.add_theme_stylebox_override("panel", lav)
 	var c := VBoxContainer.new()
 	c.add_theme_constant_override("separation", 18)
 	p.add_child(c)
@@ -1637,7 +1729,7 @@ func _shop_banner() -> Control:
 	tc.alignment = BoxContainer.ALIGNMENT_CENTER
 	tc.add_theme_constant_override("separation", 8)
 	h.add_child(tc)
-	var t1 := Mol.lbl("몰랑이 상자", 34, Color("#B03060"), "b")
+	var t1 := Mol.lbl("몰랑이 상자", 34, Color("#5B3FB0"), "b")
 	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tc.add_child(t1)
 	var t2 := Mol.lbl("%d/%d · 희귀 25%%  전설 5%%" % [Save.boxmol_count(), Save.BOX_MOLS.size()], 20, Color("#3B2E26"), "b")
@@ -1984,7 +2076,7 @@ func _update_sky(now: float) -> void:
 	var vs := get_viewport().get_visible_rect().size
 	var night: float = s["night"]
 	if sky_pic:
-		sky_pic.modulate.a = clampf(1.0 - night * 1.6, 0.0, 1.0)
+		sky_pic.modulate.a = 1.0      # 배경은 화면 테마 그림 (홈 = 남색 Twilight Opal)
 	if night <= 0.0 and _stars_off and vs == _stars_vs:
 		return      # 낮: 별은 이미 다 꺼져 있어요 (매 프레임 40개를 다시 놓지 않음)
 	_stars_off = night <= 0.0
