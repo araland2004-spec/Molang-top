@@ -69,9 +69,9 @@ func _ready() -> void:
 	font_txt = Mol.font("r")
 	font_bold = Mol.font("b")
 	var bg := TextureRect.new()
-	bg.texture = _bg_tex()
+	bg.texture = load("res://assets/ui/hd/sky_day.jpg")      # 피그마 게임 배경: 구름 낀 하늘
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.stretch_mode = TextureRect.STRETCH_SCALE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
@@ -152,17 +152,32 @@ func _lbl(text: String, size: int, col := Mol.TEXT, font: Font = null) -> Label:
 
 class GoalBar extends Control:
 	var frac := 0.0
-	var tk: Texture2D = preload("res://assets/launch/gold_track.png")
-	var fl: Texture2D = preload("res://assets/launch/gold_fill.png")
+	var tk: Texture2D = preload("res://assets/ui/hd/gp_track.png")
+	var fl: Texture2D = preload("res://assets/ui/hd/gp_fill.png")
+	var star: Texture2D = preload("res://assets/ui/hd/gp_star.png")
+	var stars := true
 	func _draw() -> void:
-		# 시작 리소스의 금색 진행바 (track 위에 fill 을 비율만큼 잘라서)
-		var r0 := Rect2(-18, -14, size.x + 36, size.y + 28)
-		draw_texture_rect(tk, r0, false)
+		# 피그마 02 「목표 진행」: 청록 유리 트랙 + 금색 채움 + 별 3개
+		var h := size.y + 20
+		var r0 := Rect2(0, -10, size.x, h)
+		draw_style_box(_nine(tk, 24, 20), r0)
 		var f := clampf(frac, 0, 1)
+		var inner := Rect2(r0.position + Vector2(9, 9), r0.size - Vector2(18, 20))
 		if f > 0.001:
-			var tw := fl.get_width()
-			var src := Rect2(0, 0, tw * f, fl.get_height())
-			draw_texture_rect_region(fl, Rect2(r0.position, Vector2(r0.size.x * f, r0.size.y)), src)
+			draw_style_box(_nine(fl, 14, 12), Rect2(inner.position, Vector2(maxf(28, inner.size.x * f), inner.size.y)))
+		if stars:
+			var ss := h * 1.25
+			for t in [0.22, 0.56, 0.88]:
+				draw_texture_rect(star, Rect2(Vector2(size.x * t - ss / 2, r0.position.y + h / 2 - ss / 2 - 2), Vector2(ss, ss)), false)
+	func _nine(t: Texture2D, mx: int, my: int) -> StyleBoxTexture:
+		var sbx := StyleBoxTexture.new()
+		sbx.texture = t
+		sbx.texture_margin_left = mx
+		sbx.texture_margin_right = mx
+		sbx.texture_margin_top = my
+		sbx.texture_margin_bottom = my
+		return sbx
+	func _old() -> void:
 		return
 		var r := Rect2(0, 0, size.x, size.y)
 		draw_rect(r, Color(0.494, 0.941, 0.784, 0.10))
@@ -187,17 +202,22 @@ func _build_ui() -> void:
 	# 시안: 점수는 딥틸 알약 카드 (크림 글자)
 	var sp := PanelContainer.new()
 	sp.name = "ScorePill"
-	var ssb := Mol.bevel(Mol.sb(Color("#12363C"), Color(0, 0, 0, 0), 30, Vector2(26, 6)), Color(0.04, 0.12, 0.14, 0.6), Color(0.494, 0.941, 0.784, 0.5))
+	# 피그마 02 「점수 182,340」: 청록 유리 알약 안에 한 줄 (흰 글씨)
+	var ssb := Mol.tex9("gp_pill_big", 74, 46, 74, 46, Vector2(36, 18))
 	sp.add_theme_stylebox_override("panel", ssb)
+	sp.custom_minimum_size.y = 96
 	sp.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	sp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(sp)
-	var sv := VBoxContainer.new()
-	sv.add_theme_constant_override("separation", -6)
+	var sv := HBoxContainer.new()
+	sv.add_theme_constant_override("separation", 12)
+	sv.alignment = BoxContainer.ALIGNMENT_CENTER
 	sp.add_child(sv)
-	sv.add_child(Mol.lbl("SCORE", 18, Mol.MINT, "num_m"))
-	score_lbl = Mol.lbl("0", 60, Mol.CREAM, "num")
-	score_lbl.custom_minimum_size.x = 170
+	sv.add_child(Mol.lbl("점수", 26, Color.WHITE, "b"))
+	score_lbl = Mol.lbl("0", 34, Color.WHITE, "b")
+	score_lbl.custom_minimum_size.x = 70
+	score_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	sv.add_child(score_lbl)
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -220,6 +240,19 @@ func _build_ui() -> void:
 		persist()
 		show_menu())
 	top.add_child(mb)
+	# 피그마 02 「Ⅱ」: 청록 유리 동그라미 + 밝은 아이콘
+	for rb in [mb, hb, mute_btn]:
+		var rst := StyleBoxTexture.new()
+		rst.texture = load("res://assets/ui/hd/gp_round.png")
+		for m in ["content_margin_left", "content_margin_right", "content_margin_top"]:
+			rst.set(m, 24)
+		rst.content_margin_bottom = 28
+		for st in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
+			rb.add_theme_stylebox_override(st, rst)
+		rb.custom_minimum_size = Vector2(94, 94)
+	mb.icon = Mol.icon("pause", false)
+	hb.icon = Mol.icon("home", false)
+	mute_btn.icon = Mol.icon("sound", false)
 	# 시안 배치: 왼쪽 일시정지·홈·소리, 오른쪽 점수
 	top.move_child(mb, 0)
 	top.move_child(hb, 1)
@@ -234,13 +267,16 @@ func _build_ui() -> void:
 	info.alignment = BoxContainer.ALIGNMENT_CENTER
 	add_child(info)
 	stage_lbl = Mol.lbl("", 26, Mol.CREAM, "b")
-	stage_lbl.add_theme_stylebox_override("normal", Mol.bevel(Mol.sb(Color("#12363C"), Color(0, 0, 0, 0), 999, Vector2(26, 6)), Color(0.04, 0.12, 0.14, 0.5), Color(0.494, 0.941, 0.784, 0.6)))
+	stage_lbl.add_theme_color_override("font_color", Color.WHITE)
+	stage_lbl.custom_minimum_size.y = 64
+	stage_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	stage_lbl.add_theme_stylebox_override("normal", Mol.tex9("gp_pill", 46, 30, 46, 30, Vector2(40, 8)))      # 피그마 02 「STAGE 13」 알약
 	info.add_child(stage_lbl)
 	var dl := Mol.DashLine.new(Color(0.07, 0.21, 0.24, 0.35))
 	dl.custom_minimum_size = Vector2(56, 4)
 	dl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	info.add_child(dl)
-	throws_lbl = Mol.lbl("", 30, Color("#3E6A72"), "m")
+	throws_lbl = Mol.lbl("", 28, Color("#143F47"), "b")
 	info.add_child(throws_lbl)
 	info_lbl = Label.new()      # 예전 코드 호환용 (보이지 않음)
 	info_lbl.visible = false
@@ -252,7 +288,7 @@ func _build_ui() -> void:
 	add_child(goal_row)
 	var gh := HBoxContainer.new()
 	goal_row.add_child(gh)
-	goal_name = Mol.lbl("목표 점수", 26, Color("#3E6A72"), "r")
+	goal_name = Mol.lbl("목표 점수", 26, Color("#143F47"), "b")
 	goal_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gh.add_child(goal_name)
 	goal_val = Mol.lbl("", 28, Color("#12363C"), "num")
@@ -274,6 +310,7 @@ func _build_ui() -> void:
 	items_box.add_theme_constant_override("separation", 12)
 	add_child(items_box)
 	tilt_l = Mol.icon_btn("tilt_left", "", false, 148)
+	_glass_item(tilt_l, "tilt_left")
 	tilt_l.button_down.connect(func(): core.tilt_btn = -1)
 	tilt_l.button_up.connect(func(): core.tilt_btn = 0)
 	items_box.add_child(tilt_l)
@@ -292,9 +329,11 @@ func _build_ui() -> void:
 		b.add_child(badge)
 		item_badges[k] = badge
 		b.resized.connect(func(): badge.position = Vector2(b.size.x * 0.5 + 14, 8))
+		_glass_item(b, ITEM_ICON[k])
 		items_box.add_child(b)
 		item_btns[k] = b
 	tilt_r = Mol.icon_btn("tilt_right", "", false, 148)
+	_glass_item(tilt_r, "tilt_right")
 	tilt_r.button_down.connect(func(): core.tilt_btn = 1)
 	tilt_r.button_up.connect(func(): core.tilt_btn = 0)
 	items_box.add_child(tilt_r)
@@ -399,6 +438,22 @@ func _build_ui() -> void:
 
 	# 가이드 카드
 	guide = _overlay(Color(0.01, 0.04, 0.05, 0.72))
+
+
+## 피그마 02 아래 알약(「다음」·대기줄)처럼: 청록 유리 알약 + 밝은 아이콘·글씨
+func _glass_item(b: Button, ic_name: String) -> void:
+	var st := Mol.tex9("gp_pill_big", 74, 60, 74, 60, Vector2(10, 10))
+	for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
+		b.add_theme_stylebox_override(k, st)
+	var ds := Mol.tex9("gp_pill_big", 74, 60, 74, 60, Vector2(10, 10))
+	ds.modulate_color = Color(1, 1, 1, 0.5)
+	b.add_theme_stylebox_override("disabled", ds)
+	var ic: TextureRect = b.find_child("Icon", true, false)
+	if ic:
+		ic.texture = Mol.icon(ic_name, false)      # 밝은 선 아이콘
+	var tx: Label = b.find_child("Text", true, false)
+	if tx:
+		tx.add_theme_color_override("font_color", Mol.CREAM)
 
 
 func _bg_tex() -> GradientTexture2D:
@@ -737,6 +792,9 @@ func _toast(text: String) -> void:
 	toast_t = 1.65
 
 
+var _item_sb := {}
+
+
 func _paint_items() -> void:
 	var any := false
 	for k in item_btns:
@@ -752,7 +810,10 @@ func _paint_items() -> void:
 		item_badges[k].visible = left > 0
 		b.disabled = left <= 0 and not (k == "hammer" and core.hammer_armed) and not (k == "x2" and core.x2_armed)
 		var on: bool = (k == "hammer" and core.hammer_armed) or (k == "x2" and core.x2_armed) or (k == "tilt" and core.tilt_t > 0)
-		b.add_theme_stylebox_override("normal", Mol.primary() if on else Mol.secondary())
+		if not _item_sb.has(on):
+			_item_sb[on] = Mol.tex("gold", Vector2(10, 10)) if on else Mol.tex9("gp_pill_big", 74, 60, 74, 60, Vector2(10, 10))
+		for sk in ["normal", "hover", "focus"]:
+			b.add_theme_stylebox_override(sk, _item_sb[on])
 		var tl: Label = b.find_child("Text", true, false)
 		if tl:
 			# 기울이는 동안엔 「N초」만 (「기울이기 N초」는 칸을 넘쳐 옆 버튼 글자와 겹쳤음)
