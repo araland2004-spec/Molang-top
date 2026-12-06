@@ -5,6 +5,13 @@ extends Node3D
 const GameCore := preload("res://scripts/game_core.gd")
 const SaveS := preload("res://scripts/save.gd")
 
+## 섬 소리 (파일이 있을 때만 · 사용자 결정 12-06): 깡총 소리는 이따금 한두 번, 몰릴 땐 두어 번 겹치는 정도로
+static var _amb_next := 0       # 다음 깡총 소리를 낼 수 있는 시각(ms) — 모든 몰랑이가 같이 씀
+static var _amb_burst := 0      # 이 시각(ms)까지는 다른 몰랑이 깡총도 한 번 더 겹쳐 울려요
+static var _amb_left := 0
+const AMB_GAP := Vector2(10.0, 25.0)     # [미정] 소리 사이 간격(초)
+const AMB_BURST_P := 0.35               # [미정] 두어 번 겹칠 확률
+
 var t := 1
 var who := "t:1"          # "t:5" 숫자 몰랑이 · "b:cat" 상자 몰랑이
 var look := {}            # 상자 몰랑이 모양 (Save.BOX_MOLS)
@@ -308,6 +315,7 @@ func _process(dt: float) -> void:
 			hop_from = position
 			hop_to = position + step
 			hop_t = 0.0
+			_amb_hop()
 			rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), 0.8)
 			wait = randf_range(0.05, 0.25)       # 잠깐씩 끊어서 통통
 
@@ -321,7 +329,30 @@ func _pick_target() -> Vector3:
 
 
 ## 누르면 폴짝 + 하트
+## 걸어 다니며 깡총할 때: 대부분은 조용하고, 이따금 mol_hop 한 번 (가끔 다른 몰랑이가 곧바로 한 번 더 겹침)
+func _amb_hop() -> void:
+	var now := Time.get_ticks_msec()
+	if now < _amb_burst and _amb_left > 0:
+		_amb_left -= 1
+		_play_snd("mol_hop")
+		return
+	if now < _amb_next:
+		return
+	_amb_next = now + int(randf_range(AMB_GAP.x, AMB_GAP.y) * 1000.0)
+	_play_snd("mol_hop")
+	if randf() < AMB_BURST_P:
+		_amb_burst = now + 700
+		_amb_left = 1 + (1 if randf() < 0.3 else 0)
+
+
+func _play_snd(id: String) -> void:
+	var snd := get_node_or_null("/root/Snd")
+	if snd:
+		snd.sfx(id)
+
+
 func poke() -> void:
+	get_tree().create_timer(0.12).timeout.connect(func(): _play_snd("mol_heart"))      # 하트가 뜰 때 (파일이 있을 때만)
 	hop_from = position
 	hop_to = position
 	hop_t = 0.0

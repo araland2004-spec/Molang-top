@@ -451,7 +451,7 @@ func _build_sky() -> void:
 	back.add_child(cloud_layer)
 	_make_clouds(cloud_layer)
 	cloud_layer.visible = false     # 구름이 버튼·아이콘 뒤에 겹쳐 보여서 빼요
-	# 섬은 다시 3D (픽셀 블록 섬 + 돌아다니는 3D 몰랑이). HD 섬 그림(_build_island2d)은 안 써요
+	# 섬은 다시 3D (픽셀 블록 섬 + 돌아다니는 3D 몰랑이). HD 섬 그림(2D)은 12-06 에 지웠어요 (사용자 결정)
 	var front := CanvasLayer.new()
 	front.layer = 1
 	add_child(front)
@@ -473,63 +473,6 @@ func _build_sky() -> void:
 	snow.visible = false
 	for s in stars:
 		s[0].visible = false
-
-
-## 시안 홈: HD 공중섬 일러스트 + 모은 몰랑이(HD) 둥실둥실. 3D 섬은 그리지 않아요(뷰포트 3D 끔)
-var island2d: TextureRect
-var island_mols: Array = []
-
-
-func _build_island2d(layer: CanvasLayer) -> void:
-	get_viewport().disable_3d = true
-	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(root)
-	island2d = TextureRect.new()
-	island2d.texture = load("res://assets/ui/hd/island.png")
-	island2d.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	island2d.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	island2d.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(island2d)
-	# 가장 큰 숫자 몰랑이 2마리가 섬 위에 놀러 와요
-	var tiers: Array = []
-	for k in Save.dex():
-		if int(Save.dex()[k].get("n", 0)) > 0:
-			tiers.append(int(k))
-	tiers.sort()
-	tiers.reverse()
-	for i in 0:      # 섬 그림에 몰랑이가 이미 그려져 있어서 겹치지 않게 따로 올리지 않아요
-		var m := MolIcon.new()
-		m.show_num = false
-		m.set_who("t:%d" % tiers[i], int(Save.dex()[str(tiers[i])].get("s", 0)) > 0)
-		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		root.add_child(m)
-		island_mols.append(m)
-	var lay := func():
-		var vs := get_viewport().get_visible_rect().size
-		var w := minf(vs.x * 0.98, 760.0)
-		var h := w * 749.0 / 820.0
-		island2d.size = Vector2(w, h)
-		island2d.position = Vector2((vs.x - w) / 2, vs.y * 0.235)
-		var spots := [Vector2(0.62, 0.50), Vector2(0.30, 0.56)]
-		for i in island_mols.size():
-			var m: Control = island_mols[i]
-			var s := w * (0.15 if i == 0 else 0.12)
-			m.size = Vector2(s, s)
-			m.position = island2d.position + Vector2(w, h) * spots[i] - Vector2(s, s) / 2
-	get_viewport().size_changed.connect(lay)
-	lay.call()
-	var tw := island2d.create_tween().set_loops()
-	tw.tween_property(island2d, "position:y", island2d.position.y - 10, 2.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_property(island2d, "position:y", island2d.position.y, 2.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	for i in island_mols.size():
-		var m: Control = island_mols[i]
-		var t2 := m.create_tween().set_loops()
-		t2.tween_interval(0.4 * i)
-		t2.tween_property(m, "position:y", m.position.y - 16, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		t2.tween_property(m, "position:y", m.position.y, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		t2.tween_interval(1.2)
 
 
 # ───────────────────────── 카메라 ─────────────────────────
