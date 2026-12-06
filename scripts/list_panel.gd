@@ -19,6 +19,9 @@ var _rows: VBoxContainer
 var _builder: Callable
 
 
+var _close_btn: Button
+
+
 func _ready() -> void:
 	layer = 9
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -57,6 +60,7 @@ func _ready() -> void:
 	_rows.add_theme_constant_override("separation", 8)
 	_box.add_child(_rows)
 	var close_btn := _button("닫기 (Esc)", true)
+	_close_btn = close_btn
 	close_btn.pressed.connect(close)
 	_box.add_child(close_btn)
 	_root.visible = false
@@ -81,6 +85,17 @@ func close() -> void:
 
 
 func _redraw() -> void:
+	# 다시 그린 뒤에도 같은 줄에 포커스가 남게 (게임패드·키보드로 연달아 사기)
+	var keep := -1
+	var fo := get_viewport().gui_get_focus_owner()
+	var old_buttons: Array = []
+	for row in _rows.get_children():
+		for c in row.get_children():
+			if c is Button:
+				old_buttons.append(c)
+	if fo:
+		keep = old_buttons.find(fo)
+	var new_buttons: Array[Button] = []
 	var data: Dictionary = _builder.call()
 	_title.text = String(data.get("title", ""))
 	_sub.text = String(data.get("sub", ""))
@@ -112,7 +127,22 @@ func _redraw() -> void:
 					cb.call()
 				_redraw())
 			h.add_child(b)
+			new_buttons.append(b)
 		_rows.add_child(h)
+	_focus_after_redraw(new_buttons, keep)
+
+
+## 게임패드·키보드용 포커스: 예전 자리 → 누를 수 있는 첫 버튼 → 닫기
+func _focus_after_redraw(buttons: Array[Button], keep: int) -> void:
+	if keep >= 0 and keep < buttons.size() and not buttons[keep].disabled:
+		buttons[keep].grab_focus()
+		return
+	for b in buttons:
+		if not b.disabled:
+			b.grab_focus()
+			return
+	if _close_btn:
+		_close_btn.grab_focus()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -134,7 +164,7 @@ func _label(t: String, size: int, c: Color) -> Label:
 func _button(t: String, primary: bool) -> Button:
 	var b := Button.new()
 	b.text = t
-	b.focus_mode = Control.FOCUS_NONE
+	b.focus_mode = Control.FOCUS_ALL   # 게임패드·키보드로 고르기 (십자키·A)
 	b.custom_minimum_size = Vector2(0, 44)
 	b.add_theme_font_size_override("font_size", 16)
 	var base := GREEN if primary else Color(0.88, 0.82, 0.7)
@@ -145,9 +175,20 @@ func _button(t: String, primary: bool) -> Button:
 		st.content_margin_right = 12
 		st.bg_color = base.lightened(0.1) if s == "hover" else (base.darkened(0.1) if s == "pressed" else (Color(0.85, 0.83, 0.8) if s == "disabled" else base))
 		b.add_theme_stylebox_override(s, st)
+	var fst := StyleBoxFlat.new()
+	fst.set_corner_radius_all(12)
+	fst.draw_center = false
+	fst.border_color = Color(0.2, 0.36, 0.3)
+	fst.set_border_width_all(3)
+	fst.expand_margin_left = 2
+	fst.expand_margin_right = 2
+	fst.expand_margin_top = 2
+	fst.expand_margin_bottom = 2
+	b.add_theme_stylebox_override("focus", fst)
 	var fc := Color(1, 1, 1) if primary else INK
 	b.add_theme_color_override("font_color", fc)
 	b.add_theme_color_override("font_hover_color", fc)
+	b.add_theme_color_override("font_focus_color", fc)
 	b.add_theme_color_override("font_pressed_color", fc)
 	b.add_theme_color_override("font_disabled_color", INK_SOFT)
 	return b

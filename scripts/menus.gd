@@ -258,13 +258,17 @@ func _build_pause() -> void:
 # ---------- 설정 ----------
 
 var _settings_back: Control
+var _settings_back_focus: Control   # 설정을 닫으면 다시 포커스할 버튼 (게임패드·키보드)
 
 
 func _open_settings(from: Control) -> void:
 	_settings_back = from
+	_settings_back_focus = get_viewport().gui_get_focus_owner()
 	from.visible = false
 	_settings_root.visible = true
 	_refresh_settings()
+	# 게임패드·키보드로 바로 고를 수 있게 첫 줄의 지금 값에 포커스
+	_focus_first_option()
 
 
 func _close_settings() -> void:
@@ -272,6 +276,21 @@ func _close_settings() -> void:
 	_settings_root.visible = false
 	if _settings_back:
 		_settings_back.visible = true
+	if is_instance_valid(_settings_back_focus) and _settings_back_focus.is_visible_in_tree():
+		_settings_back_focus.grab_focus()
+
+
+func _focus_first_option() -> void:
+	for key in ["screen", "ui", "volume", "day"]:
+		if not _opt_rows.has(key):
+			continue
+		var cur = _get_value(key)
+		for pair in _opt_rows[key]:
+			if typeof(pair[1]) == typeof(cur) and pair[1] == cur:
+				(pair[0] as Button).grab_focus()
+				return
+		(_opt_rows[key][0][0] as Button).grab_focus()
+		return
 
 
 var _opt_rows := {}
@@ -383,6 +402,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif _confirm_root.visible:
 			_confirm_root.visible = false
+			_first_focus.grab_focus()
 			get_viewport().set_input_as_handled()
 		elif _pause_root.visible:
 			resume_pressed.emit()
