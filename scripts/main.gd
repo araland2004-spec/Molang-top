@@ -82,6 +82,7 @@ var page_tab := ""
 var dock_btns := {}
 var logo_node: Control
 var farm_btn: Button
+var farm_bar: Button      # 「젤리 모으기」 막대 (스위치 farm_bar, scripts/ui/farm_bar.gd)
 var crow_node: Control
 var stage_pop: Control
 var stage_pick := {}
@@ -845,6 +846,13 @@ func refresh_ui() -> void:
 
 
 func _paint_farm() -> void:
+	if is_instance_valid(farm_bar):
+		farm_bar.visible = Save.farm_rate() > 0 and page_tab == ""
+		if farm_bar.visible:
+			farm_bar.refresh()
+		if is_instance_valid(farm_btn):
+			farm_btn.visible = false
+		return
 	if not is_instance_valid(farm_btn):
 		return
 	var rate := Save.farm_rate()
@@ -1262,6 +1270,13 @@ func _build_hud() -> void:
 	var amber := Mol.DAY_PRIMARY_TEXT if day else Mol.AMBER
 	var mint := Mol.DAY_LINE if day else Mol.MINT
 	bot.add_child(farm_btn)
+	# 「젤리 모으기」 막대 (로드맵 F2) — 켜져 있으면 예전 농장 버튼 대신
+	if Save.feat("farm_bar", true):
+		farm_bar = preload("res://scripts/ui/farm_bar.gd").new()
+		farm_bar.setup(self, jelly_btn)
+		hud_blocks.append(farm_bar)
+		bot.add_child(farm_bar)
+		bot.move_child(farm_bar, farm_btn.get_index())
 	# 오늘의 판 띠
 	daily_btn = Button.new()
 	daily_btn.focus_mode = Control.FOCUS_NONE
