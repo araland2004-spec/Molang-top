@@ -764,7 +764,7 @@ func _year_summary(year: int, ylog: Dictionary, bloom_percent: int) -> Array:
 		if not state.bloomed.has(id):
 			missing += 1
 	if missing > 0:
-		lines.append("아직 피워 보지 못한 꽃이 %d종 남았어요. 놓친 것은 올해 다시 해 볼 수 있어요." % missing)
+		lines.append("아직 피워 보지 못한 꽃이 %d종 남았어요." % missing)
 	else:
 		lines.append("알고 있는 꽃을 모두 피웠어요. 올해는 어떤 생명이 찾아올까요.")
 	return lines
