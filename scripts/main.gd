@@ -266,6 +266,21 @@ func _on_plot_stage(plot: Node, stage: int) -> void:
 		Fx.burst(self, plot.global_position + Vector3(0, 0.5, 0), "sparkle", 1.4)
 		hud.toast("새 생명체 발견! 도감에 기록했어요.", 4.0)
 		quests.report("creature_born", {"creature": "mossling"})
+	_check_eco_stage()
+
+
+## 월드 성장 단계가 올랐는지 (꽃이 피거나 땅이 푸르러질 때). 오르면 알림 + 저장되는 단계 번호 갱신
+func _check_eco_stage() -> void:
+	if _restoring:
+		return
+	var reach := state.eco_reachable(verdance.green_cells())
+	if reach <= state.eco_stage:
+		return
+	state.eco_stage = reach
+	Sfx.play("quest")
+	Fx.burst(self, player.global_position + Vector3(0, 1.4, 0), "sparkle", 2.0)
+	hud.toast("터전이 '%s' 단계가 되었어요 (%d/%d단계)" % [state.eco_stage_name(), reach + 1, state.eco_rules.stages.size()], 4.5)
+	quests.report("eco_stage", {"stage": reach})
 
 
 func _spawn_companion(at: Vector3) -> void:
@@ -641,6 +656,7 @@ func _action_fx(event: String, pos: Vector3, seeds_gain: int, flowers_gain: int)
 				Sfx.play("bloom", 0.8)
 				hud.toast("화단 주변 땅이 조금 푸르러졌어요 — 푸른 땅에선 꽃이 더 잘 자라요")
 				quests.report("greened", {"count": ups})
+				_check_eco_stage()
 		"soil_gathered":
 			Fx.burst(self, pos + Vector3(0, 0.15, 0), "dirt")
 			Sfx.play("gather")
@@ -775,6 +791,8 @@ func load_game() -> bool:
 	if pp.size() == 3:
 		player.global_position = Vector3(pp[0], pp[1], pp[2])
 	_restoring = false
+	# 예전 저장(단계 기록 없음)도 지금 기록에 맞는 단계로 (알림 없이)
+	state.eco_stage = maxi(state.eco_stage, state.eco_reachable(verdance.green_cells()))
 	if state.creatures.has(&"mossling"):
 		_spawn_companion(player.global_position + Vector3(0.6, 0.4, 0.6))
 	_apply_daylight()

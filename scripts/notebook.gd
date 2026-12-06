@@ -672,7 +672,19 @@ func _build_village() -> void:
 	side.add_theme_constant_override("separation", 6)
 	row.add_child(side)
 	side.add_child(_label("첫 정착지", 18))
-	side.add_child(_label("생태계: 황무지 (1/5단계) [미정]", 13, INK_SOFT))
+	var er := _state.eco_rules
+	var gv := get_tree().get_first_node_in_group("verdance")
+	var greens: int = int(gv.call("green_cells")) if gv else 0
+	side.add_child(_label("생태계: %s (%d/%d단계)" % [_state.eco_stage_name(), _state.eco_stage + 1, er.stages.size()], 14, GREEN_INK))
+	if _state.eco_stage < er.stages.size():
+		var dl := _label(er.stages[_state.eco_stage].description, 12, INK_SOFT)
+		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		side.add_child(dl)
+	var goal := er.next_goal_text(_state.eco_stage, _state.bloomed.size(), _state.creatures.size(), greens)
+	if goal != "":
+		var gl := _label(goal + " [미정]", 12, INK_SOFT)
+		gl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		side.add_child(gl)
 	var counts := {}
 	for p in get_tree().get_nodes_in_group("flower_plot"):
 		var s: String = p.call("status")

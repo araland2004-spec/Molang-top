@@ -36,6 +36,9 @@ var recipes: Array = []   # data/recipes.json
 var seed_defs := {}    # id -> SeedData
 var soil_defs := {}    # id -> SoilData
 var rules: CareRules
+## 월드(생태계) 성장 단계 — 규칙은 data/rules/eco_stages.tres, 지금 단계 번호(0 = 황무지)는 저장돼요. 내려가지 않아요
+var eco_rules: EcoRules
+var eco_stage := 0
 
 
 func _ready() -> void:
@@ -45,6 +48,9 @@ func _ready() -> void:
 	if rules == null:
 		rules = CareRules.new()
 	water = rules.watering_can_capacity
+	eco_rules = load(EcoRules.PATH) as EcoRules
+	if eco_rules == null:
+		eco_rules = EcoRules.new()
 	var f := FileAccess.open(RECIPES_PATH, FileAccess.READ)
 	if f:
 		var data = JSON.parse_string(f.get_as_text())
@@ -274,6 +280,16 @@ func take_year_log() -> Dictionary:
 	return d
 
 
+## 지금 기록으로 닿는 월드 성장 단계 (green_cells 는 Verdance.green_cells())
+func eco_reachable(green_cells: int) -> int:
+	return eco_rules.reachable(bloomed.size(), creatures.size(), green_cells)
+
+
+func eco_stage_name(i := -1) -> String:
+	var k := eco_stage if i < 0 else i
+	return eco_rules.stages[k].stage_name if k >= 0 and k < eco_rules.stages.size() else "?"
+
+
 func record_bloom(id: StringName) -> bool:
 	log_year("bloomed", id)
 	if bloomed.has(id):
@@ -410,6 +426,7 @@ func to_dict() -> Dictionary:
 		"products": products.duplicate(),
 		"hotbar_order": hotbar_order.map(func(k): return String(k)),
 		"year_log": year_log.duplicate(true),
+		"eco_stage": eco_stage,
 	}
 
 
@@ -434,6 +451,7 @@ func from_dict(d: Dictionary) -> void:
 	coins = int(d.get("coins", 0))
 	products = {}
 	year_log = (d.get("year_log", {}) as Dictionary).duplicate(true)
+	eco_stage = int(d.get("eco_stage", 0))
 	hotbar_order = []
 	for k in d.get("hotbar_order", []):
 		hotbar_order.append(StringName(k))

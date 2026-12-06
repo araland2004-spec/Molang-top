@@ -61,6 +61,15 @@ func cell_of(pos: Vector3) -> Vector2i:
 	return Vector2i(c.x, c.z)
 
 
+## 푸르러진 땅 칸 수 (푸르름 1단계 이상) — 월드 성장 단계(EcoRules)에 써요
+func green_cells() -> int:
+	var n := 0
+	for c in values:
+		if float(values[c]) >= LEVELS[0]:
+			n += 1
+	return n
+
+
 func value_at(pos: Vector3) -> float:
 	return float(values.get(cell_of(pos), 0.0))
 

@@ -1,0 +1,48 @@
+[gd_resource type="Resource" script_class="EcoRules" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/eco_stage.gd" id="1_stage"]
+[ext_resource type="Script" path="res://scripts/data/eco_rules.gd" id="2_rules"]
+
+[sub_resource type="Resource" id="Stage_0"]
+script = ExtResource("1_stage")
+stage_name = "황무지"
+description = "척박한 유백색 땅. 종자도 생명도 드물어요."
+min_bloom_kinds = 0
+min_creatures = 0
+min_green_cells = 0
+
+[sub_resource type="Resource" id="Stage_1"]
+script = ExtResource("1_stage")
+stage_name = "발아"
+description = "처음 꽃이 피고 처음 공생 생명체가 태어났어요. 화단 둘레에 색이 돌기 시작해요."
+min_bloom_kinds = 1
+min_creatures = 1
+min_green_cells = 0
+
+[sub_resource type="Resource" id="Stage_2"]
+script = ExtResource("1_stage")
+stage_name = "공생"
+description = "서로 다른 꽃과 생명체가 어울려요. 푸른 땅이 넓어져요. [미정 조건]"
+min_bloom_kinds = 3
+min_creatures = 2
+min_green_cells = 30
+
+[sub_resource type="Resource" id="Stage_3"]
+script = ExtResource("1_stage")
+stage_name = "생태계 형성"
+description = "생태계가 스스로 자라고 여러 생명체가 자리 잡아요. [미정 조건]"
+min_bloom_kinds = 4
+min_creatures = 4
+min_green_cells = 120
+
+[sub_resource type="Resource" id="Stage_4"]
+script = ExtResource("1_stage")
+stage_name = "새로운 세계"
+description = "여러 생태계가 이어지고 희귀한 생명이 나타나요. [미정 조건]"
+min_bloom_kinds = 4
+min_creatures = 6
+min_green_cells = 300
+
+[resource]
+script = ExtResource("2_rules")
+stages = Array[ExtResource("1_stage")]([SubResource("Stage_0"), SubResource("Stage_1"), SubResource("Stage_2"), SubResource("Stage_3"), SubResource("Stage_4")])
