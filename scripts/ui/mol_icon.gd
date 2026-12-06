@@ -64,24 +64,17 @@ func _star(c: Vector2, r: float) -> PackedVector2Array:
 
 
 func _draw() -> void:
-	# 숫자 몰랑이는 평범한 단색 (광택 없이) · 상자 몰랑이만 특별한 재질 [사용자 결정 2026-12-06]
+	# 숫자 몰랑이(도감·프로필·랭킹 등 UI)는 피그마 04 그림 그대로: HD 젤리 캐릭터 [사용자 결정 2026-12-06 낮 · 「피그마에 있는 대로」]
+	# (게임 판 안의 몰랑이는 game_core 가 따로 그려요 — 단색 그대로)
 	if who.begins_with("t:") and not silhouette:
 		var tn := who.substr(2).to_int()
 		var s := minf(size.x, size.y)
-		var R0 := s * 0.4
-		var c0 := size / 2 + Vector2(0, s * 0.06)
+		var c0 := size / 2
 		if shiny:
-			draw_circle(c0, R0 * 1.12, Color(1, 0.86, 0.35, 0.4))
-		draw_plain(self, c0, R0, GameCore.tier_color(tn))
+			draw_circle(c0 + Vector2(0, s * 0.06), s * 0.46, Color(1, 0.86, 0.35, 0.4))
+		draw_hd(self, c0, s, tn, font, show_num)
 		if shiny:
-			draw_colored_polygon(_star(c0 + Vector2(R0 * 0.75, -R0 * 0.7), s * 0.09), Color("#ffe27a"))
-		if show_num:
-			var txt := GameCore.num_text(tn)
-			var fs := int(s * (0.26 if txt.length() <= 2 else (0.2 if txt.length() <= 3 else 0.16)))
-			var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-			var p := c0 + Vector2(-w / 2, R0 * 0.7)
-			draw_string_outline(font, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, maxi(4, fs / 6), Color(1, 1, 1, 0.9))
-			draw_string(font, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#2a2533"))
+			draw_colored_polygon(_star(c0 + Vector2(s * 0.32, -s * 0.3), s * 0.09), Color("#ffe27a"))
 		return
 	var lk := _look()
 	var R := minf(size.x, size.y) * 0.34
@@ -213,6 +206,44 @@ func _draw() -> void:
 		var w2 := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2).x
 		draw_string_outline(font, c + Vector2(-w2 / 2, R * 0.58), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, maxi(4, fs2 / 6), Color(1, 1, 1, 0.9))
 		draw_string(font, c + Vector2(-w2 / 2, R * 0.58), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, Color("#2a2533"))
+
+
+## 피그마 04 도감 그림: 숫자 단계 → HD 캐릭터 (2 새싹 노랑 · 4 분홍 · 8 하늘 · 16 오팔 · 32 분홍 · 64 잎 초록 · 128~1024 특별 그림 · 2048 보라)
+const HD_CHR := {1: "chr_sun", 2: "chr_peach", 3: "chr_sky", 4: "chr_opal", 5: "chr_peach", 6: "chr_leaf", 11: "chr_lilac"}
+static var _hd := {}
+static func _hd_tex(n: String) -> Texture2D:
+	if not _hd.has(n):
+		_hd[n] = load("res://assets/ui/hd/%s.png" % n)
+	return _hd[n]
+
+
+## c 를 가운데로 한 변 s 칸 안에 HD 숫자 몰랑이를 그려요. 128~1024 그림은 숫자가 그림에 들어 있어요.
+static func draw_hd(ci: CanvasItem, c: Vector2, s: float, t: int, fnt: Font, num := true) -> void:
+	if t >= 7 and t <= 10:
+		var tx := _hd_tex("dex_t%d" % t)
+		var w := s * 1.0
+		var h := w * tx.get_height() / tx.get_width()
+		ci.draw_texture_rect(tx, Rect2(c - Vector2(w, h) / 2, Vector2(w, h)), false)
+		return
+	var ny := s * 0.3
+	if HD_CHR.has(t):
+		var k := s * 0.98
+		ci.draw_texture_rect(_hd_tex(str(HD_CHR[t])), Rect2(c - Vector2(k, k) / 2, Vector2(k, k)), false)
+	else:
+		# 4096~: 색 젤리 껍질 + 얼굴
+		var k2 := s * 0.92
+		ci.draw_texture_rect(_hd_tex("skin_t%d" % clampi(t, 1, 14)), Rect2(c - Vector2(k2, k2) / 2, Vector2(k2, k2)), false)
+		var fc := c + Vector2(0, s * 0.08)
+		for sx in [-1, 1]:
+			ci.draw_circle(fc + Vector2(sx * s * 0.13, 0), s * 0.03, Color("#3a2a26"))
+			ci.draw_circle(fc + Vector2(sx * s * 0.22, s * 0.05), s * 0.045, Color(1, 0.55, 0.65, 0.55))
+	if num and fnt:
+		var txt := GameCore.num_text(t)
+		var fs := int(s * (0.2 if txt.length() <= 2 else (0.17 if txt.length() <= 3 else 0.14)))
+		var w2 := fnt.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var p := c + Vector2(-w2 / 2, ny + fs * 0.35)
+		ci.draw_string_outline(fnt, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, maxi(3, fs / 5), Color(1, 1, 1, 0.75))
+		ci.draw_string(fnt, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#382430"))
 
 
 ## 평범한 단색 몰랑이 (꼭지 + 몸 + 눈·볼, 광택 없음): 도감 칸처럼 다른 곳에서도 같은 모양으로 그릴 때

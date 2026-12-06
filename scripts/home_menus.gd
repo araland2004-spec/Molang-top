@@ -11,7 +11,7 @@ var dev_taps := 0
 var rank_tab := "week"
 var page_tab := ""
 ## 숫자 몰랑이 이름 (도감 카드) — 2, 4, 8 ... 순서
-const NUM_NAMES := ["꼬물이", "찹쌀", "두부", "말랑이", "모찌모찌", "토실이", "몽실", "콩순", "라떼", "망고", "감자칩", "만두", "방울이", "구름빵", "솜사탕", "별사탕", "몰랑왕"]
+const NUM_NAMES := ["꼬물이", "찹쌀", "두부", "오팔몰랑", "모찌모찌", "토실이", "별빛몰랑", "황금몰랑", "크리스탈몰랑", "홀로몰랑", "감자칩", "만두", "방울이", "구름빵", "솜사탕", "별사탕", "몰랑왕"]
 
 
 static func num_name(t: int) -> String:
@@ -516,20 +516,15 @@ class DexCell extends Control:
 			# 시안 도감 칸: 크림 카드 위 젤리 몰랑이 (꼭지·속살·광택)
 			if card:
 				draw_style_box(Mol.panel_tex("blush" if shiny else "cream"), Rect2(Vector2(4, 2), size - Vector2(8, 10)))
-			# 숫자 몰랑이는 평범한 단색 (광택 없이) [사용자 결정 2026-12-06]
-			var sz := minf(size.x, size.y) * 0.86
-			var bc := c + Vector2(0, rr * 0.12)
+			# 피그마 04: HD 젤리 캐릭터 + 얼굴 아래 숫자 (MolIcon.draw_hd)
+			var sz := minf(size.x, size.y) * 0.92
+			var bc := c + Vector2(0, rr * 0.06)
 			if shiny:
-				draw_circle(bc, sz * 0.46, Color(1, 0.86, 0.35, 0.4))
-			var br := sz * 0.4
-			var bcc := bc - Vector2(0, sz * 0.03)
-			MolIcon.draw_plain(self, bcc, br, GameCore.tier_color(t))
-			var txt := GameCore.num_text(t)
-			var fs := int(rr * (0.7 if txt.length() <= 2 else (0.56 if txt.length() <= 3 else 0.44)))
-			var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_CENTER, -1, fs).x
-			var np := bcc + Vector2(-w / 2, br * 0.7)
-			draw_string_outline(font, np, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 7, Color(1, 1, 1, 0.92))
-			draw_string(font, np, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#2a2533"))
+				draw_circle(bc, sz * 0.48, Color(1, 0.86, 0.35, 0.4))
+			MolIcon.draw_hd(self, bc, sz, t, font)
+			if t < 7 or t > 10:      # 피그마 04: 칸 오른쪽 위 하트 (128~1024 그림엔 하트가 들어 있어요)
+				var hs := size.x * 0.17
+				draw_texture_rect(load("res://assets/ui/hd/ic_heart.png"), Rect2(Vector2(size.x - hs - 6, 2), Vector2(hs, hs)), false)
 		else:
 			# 시안: 회색 카드 + 몰랑이 그림자 + ?
 			if card:
