@@ -40,6 +40,9 @@ var _focus: Node3D
 var quests: QuestManager
 var events: StoryEvents
 var _event_hour := -1
+var _place_check_t := 0.0
+## 이야기 장소에 들어갔는지 살피는 간격 (초)
+const PLACE_CHECK_INTERVAL := 0.25
 var dialogue: DialogueBox
 var menus: Menus
 var mode := "title"
@@ -346,6 +349,10 @@ func _process(delta: float) -> void:
 			_walk_acc -= 1.0
 			quests.report("walked")
 	_update_focus()
+	_place_check_t -= delta
+	if _place_check_t <= 0.0:
+		_place_check_t = PLACE_CHECK_INTERVAL
+		_check_place_events()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -558,6 +565,23 @@ func _play_event(ev: StoryEventData, default_title := "") -> void:
 	if ev.title != "" and ev.speaker == "":
 		title = ev.title
 	dialogue.show_lines(StoryEvents.lines_of(ev), title)
+
+
+## 그 시각에 이야기 장소(레벨 EventPlaces)에 들어가면 저절로 이야기가 일어나요 (꽃밭의 플로레처럼).
+## 글상자·수첩·메뉴가 열려 있거나, 행동(심기·물 주기…) 중이거나, 잠드는 중·집 안이면 기다렸다가 나중에.
+func _check_place_events() -> void:
+	if events == null or _sleeping or indoors or get_tree().paused or dialogue.is_open():
+		return
+	if player == null or player.is_acting():
+		return
+	var pos := player.global_position
+	for place: EventPlace in get_tree().get_nodes_in_group("event_place"):
+		if place.place_id == &"" or not place.contains(pos):
+			continue
+		var ev := events.pick_place(place.place_id, clock, quests)
+		if ev:
+			_play_event(ev, place.display_name)
+			return
 
 
 ## 이야기가 기다리는 마을 사람 머리 위에 '!' 표시

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="StoryEventData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/story_event_data.gd" id="1_sev"]
+
+[resource]
+script = ExtResource("1_sev")
+id = &"plaza_spring3"
+title = "마을 광장"
+note = "[제안] 임시 글 — 장소 이벤트 구조 확인용 예시 (1년차 봄 3일 낮 10시~오후 5시에 마을 광장에 가면 저절로). 플로레의 '1월 3일 낮 중앙 광장' 이벤트 자리를 본뜸. 내용은 사용자가 정해요."
+year = 1
+season = 0
+day = 3
+hour_from = 10
+hour_to = 17
+trigger = "place"
+place_id = &"plaza"
+lines = PackedStringArray("광장에 마을 사람들이 모여 이야기를 나누고 있어요.", "누군가 말해요. \"올해는 마을에 꽃이 좀 피려나.\"", "(마을 곳곳에 꽃을 피우면 마을이 달라질 것 같아요.)")

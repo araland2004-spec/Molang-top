@@ -2,7 +2,8 @@ class_name StoryEvents
 extends Node
 ## 날짜 이야기 이벤트 관리 (꽃밭의 플로레처럼 날짜·시각에 맞춰 일어나는 이야기).
 ## 데이터: data/events/*.tres (StoryEventData). 본 이벤트 기록은 저장돼요 (main.gd save_game 의 "events").
-## main 이 아침에 깰 때 pick_wake(), 마을 사람에게 말 걸 때 pick_npc() 를 불러 글을 보여 주고 mark_seen() 해요.
+## main 이 아침에 깰 때 pick_wake(), 마을 사람에게 말 걸 때 pick_npc(), 이야기 장소에 들어갔을 때 pick_place() 를
+## 불러 글을 보여 주고 mark_seen() 해요.
 
 signal changed
 
@@ -46,6 +47,20 @@ func pick_npc(npc_id: StringName, clock: GameClock, quests: QuestManager) -> Sto
 	return _pick("npc", npc_id, clock, quests)
 
 
+## 지금 이 장소에 들어가면 일어날 이벤트 (없으면 null)
+func pick_place(place_id: StringName, clock: GameClock, quests: QuestManager) -> StoryEventData:
+	return _pick("place", place_id, clock, quests)
+
+
+## 지금 이야기가 기다리는 장소 id 들
+func waiting_places(clock: GameClock, quests: QuestManager) -> Array:
+	var out: Array = []
+	for ev: StoryEventData in defs:
+		if ev.trigger == "place" and not out.has(ev.place_id) and _ready_now(ev, clock, quests):
+			out.append(ev.place_id)
+	return out
+
+
 ## 지금 이야기가 기다리는 마을 사람 id 들 (머리 위 '!' 표시용)
 func waiting_npcs(clock: GameClock, quests: QuestManager) -> Array:
 	var out: Array = []
@@ -55,11 +70,13 @@ func waiting_npcs(clock: GameClock, quests: QuestManager) -> Array:
 	return out
 
 
-func _pick(trigger: String, npc_id: StringName, clock: GameClock, quests: QuestManager) -> StoryEventData:
+func _pick(trigger: String, who: StringName, clock: GameClock, quests: QuestManager) -> StoryEventData:
 	for ev: StoryEventData in defs:
 		if ev.trigger != trigger:
 			continue
-		if trigger == "npc" and ev.npc_id != npc_id:
+		if trigger == "npc" and ev.npc_id != who:
+			continue
+		if trigger == "place" and ev.place_id != who:
 			continue
 		if _ready_now(ev, clock, quests):
 			return ev

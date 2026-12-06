@@ -1,7 +1,7 @@
 class_name StoryEventData
 extends Resource
 ## 날짜 이야기 이벤트 하나 (data/events/*.tres) — 꽃밭의 플로레처럼 "그 날, 그 시각에" 일어나는 이야기.
-## 언제(해·계절·날짜·시각) + 어떻게(아침에 일어날 때 / 그 사람에게 말 걸 때) + 무엇을(글 여러 장).
+## 언제(해·계절·날짜·시각) + 어떻게(아침에 일어날 때 / 그 사람에게 말 걸 때 / 그 장소에 갈 때) + 무엇을(글 여러 장).
 ## 이야기 내용·NPC·사건은 사용자가 정해요. 지금 들어 있는 글은 [제안] 임시 문장이에요.
 
 @export var id: StringName = &""
@@ -24,9 +24,12 @@ extends Resource
 
 @export_group("어떻게")
 ## wake = 그 날 아침 잠에서 깰 때 · npc = 그 시각에 그 사람에게 말 걸면 평소 대사 대신
-@export_enum("wake", "npc") var trigger := "wake"
+## place = 그 시각에 그 장소(레벨 EventPlaces 의 EventPlace)에 들어가면 저절로
+@export_enum("wake", "npc", "place") var trigger := "wake"
 ## trigger 가 npc 일 때 말 거는 사람 (Npc.npc_id: elder · shop · neighbor …)
 @export var npc_id: StringName = &""
+## trigger 가 place 일 때 장소 (EventPlace.place_id: plaza · north_ruins …)
+@export var place_id: StringName = &""
 ## 이 퀘스트를 끝낸 뒤에만 (비우면 상관없음, data/quests/quests.json 의 id)
 @export var requires_quest: StringName = &""
 ## 이 이벤트를 본 뒤에만 (비우면 상관없음)
