@@ -13,6 +13,10 @@ extends Resource
 @export var days_per_season := 14
 @export var season_names: PackedStringArray = ["봄", "여름", "가을", "겨울"]
 
+## 연말 결산 목표: 올해 지정 화단 중 꽃을 피운 칸의 비율(%)이 이 이상이면 '꽃으로 가득한 해'.
+## 꽃밭의 플로레의 마지막 날 판정(마을 화단 80% 이상)을 기준으로 삼았어요 (2026-12-06 사용자 결정). 못 채워도 다음 해에 다시 해요.
+@export_range(0, 100, 1) var year_goal_bloom_percent := 80
+
 @export_group("행동마다 흐르는 시간 (분)")
 @export var minutes_plant := 10
 @export var minutes_water := 5

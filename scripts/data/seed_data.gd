@@ -13,12 +13,15 @@ extends Resource
 @export var preferred_soil: StringName = &"none"
 
 @export_group("성장")
-## 단계별로 걸리는 시간 — **게임 속 분** (60 = 1시간, 1200 = 깨어 있는 하루 6시~새벽 2시).
+## 단계별로 걸리는 시간 — **게임 속 분** (60 = 1시간, **1440 = 하루**: 깨어 있는 20시간 + 잠 4시간).
 ## 물을 주고 흙이 보통일 때 기준. 잠든 동안에도, 행동으로 시간이 흐를 때도 자라요.
-## [미정] 지금 값은 예전 실제 초 값을 그대로 옮긴 것(1초 = 2.5분)이라 한두 시간이면 피어요.
-@export var minutes_to_sprout := 30.0
-@export var minutes_to_bud := 35.0
-@export var minutes_to_bloom := 40.0
+## 기준(2026-12-06 사용자 결정): 꽃밭의 플로레처럼 **심어서 피기까지 약 9일**. 꽃마다 8~12일 [미정 세부값].
+@export var minutes_to_sprout := 2880.0
+@export var minutes_to_bud := 4320.0
+@export var minutes_to_bloom := 5040.0
+## 심을 수 있는 계절 (0 봄 · 1 여름 · 2 가을 · 3 겨울). 비우면 언제든. 플로레처럼 계절 한정 꽃 (2026-12-06 사용자 결정).
+## 제철에 심은 꽃은 계절이 바뀌어도 계속 자라요(아래 배율대로). 어느 꽃이 어느 계절인지는 [미정] 임시값.
+@export var plant_seasons: PackedInt32Array = []
 ## 계절별 성장 속도 배율 [봄, 여름, 가을, 겨울] (1 = 보통, 1.2 = 제철로 빨리, 0.5 = 느리게, 0 = 그 계절엔 안 자람).
 ## [미정] 꽃마다 제철·안 자라는 계절은 기획 결정 전 임시값.
 @export var season_multipliers: PackedFloat32Array = [1.0, 1.0, 1.0, 1.0]
@@ -35,6 +38,11 @@ extends Resource
 @export var bloom_scale := 1.4
 ## 인벤토리·도감에 쓰는 색
 @export var tint := Color(1, 1, 1)
+
+
+## 그 계절에 심을 수 있나요
+func can_plant_in(season: int) -> bool:
+	return plant_seasons.is_empty() or plant_seasons.has(season)
 
 
 ## 그 계절(0 봄 ~ 3 겨울)의 성장 배율

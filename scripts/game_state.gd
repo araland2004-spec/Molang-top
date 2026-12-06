@@ -31,7 +31,7 @@ var products := {}     # 만든 음식·음료 id -> 개수
 ## 플레이어가 정한 핫바(가방 줄) 순서 — 고르기용 키 목록. 여기 없는 것은 기본 순서(도구 → 종자 → 흙)로 뒤에 붙어요.
 ## 다 써서 없어진 것도 자리를 기억해서, 다시 얻으면 같은 칸으로 돌아와요.
 var hotbar_order: Array = []
-## 올해 기록 (연말 결산용, 해가 바뀌면 비워요) [제안]: 심은 수·수확 수·올해 피운 꽃 종류·새로 피운 꽃·태어난 생명체
+## 올해 기록 (연말 결산용, 해가 바뀌면 비워요): 심은 수·수확 수·올해 피운 꽃 종류·새로 피운 꽃·태어난 생명체·꽃을 피운 지정 화단(plots)
 var year_log := {}
 var recipes: Array = []   # data/recipes.json
 var seed_defs := {}    # id -> SeedData
@@ -285,6 +285,13 @@ func log_year(kind: String, id: StringName = &"") -> void:
 	if not arr.has(String(id)):
 		arr.append(String(id))
 	year_log[kind] = arr
+
+
+## 올해 개화도(%): 지정 화단 total 칸 중 올해 꽃을 피운 칸 — 플로레의 '마을 화단을 얼마나 채웠나' 에 해당
+func year_bloom_percent(total: int) -> int:
+	if total <= 0:
+		return 0
+	return int(round(100.0 * mini((year_log.get("plots", []) as Array).size(), total) / total))
 
 
 ## 올해 기록을 돌려주고 비워요 (새해 아침에)

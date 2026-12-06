@@ -625,8 +625,11 @@ func _info(key: StringName) -> Dictionary:
 		var pref := "어느 흙이든 보통" if d2.preferred_soil == &"none" else _elem_name(d2.preferred_soil) + " 흙을 좋아해요"
 		lines3.append("좋아하는 흙: " + pref)
 		var total := d2.minutes_to_sprout + d2.minutes_to_bud + d2.minutes_to_bloom
-		var hours := total / 60.0
-		lines3.append("자라는 데: 물을 잘 주면 게임 속 약 %.1f시간 [미정]" % hours)
+		var days := total / 1440.0
+		lines3.append("자라는 데: 물을 잘 주면 약 %s [미정]" % (("%d일" % int(round(days))) if days >= 1.0 else ("%.1f시간" % (total / 60.0))))
+		if not d2.plant_seasons.is_empty():
+			var now_ok := d2.can_plant_in(_clock.season())
+			lines3.append("심는 계절: %s%s [미정]" % [FlowerPlot.season_names_text(d2.plant_seasons), "" if now_ok else " — 지금은 심을 수 없어요"])
 		var names: Array = []
 		for si in d2.best_seasons():
 			names.append(_clock.season_name(si))
@@ -640,13 +643,13 @@ func _info(key: StringName) -> Dictionary:
 				slow.append(_clock.season_name(si))
 		var parts: Array = []
 		if not names.is_empty():
-			parts.append("제철 " + "·".join(names))
+			parts.append("잘 자라는 철 " + "·".join(names))
 		if not slow.is_empty():
 			parts.append("%s엔 느려요" % "·".join(slow))
 		if not stop.is_empty():
 			parts.append("%s엔 안 자라요" % "·".join(stop))
 		if not parts.is_empty():
-			lines3.append("계절: %s [미정]" % " · ".join(parts))
+			lines3.append("자람: %s [미정]" % " · ".join(parts))
 		lines3.append("수확하면: 꽃 %d · 종자 %d" % [d2.flowers_on_harvest, d2.seeds_on_harvest])
 		if d2.is_special:
 			lines3.append("특별한 종자 — 무언가 태어날지도 몰라요.")
@@ -680,6 +683,11 @@ func _build_village() -> void:
 		var dl := _label(er.stages[_state.eco_stage].description, 12, INK_SOFT)
 		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		side.add_child(dl)
+	var hab := 0
+	for hp in get_tree().get_nodes_in_group("flower_plot"):
+		if hp.get("habitat_soil") != &"":
+			hab += 1
+	side.add_child(_label("올해 개화도 %d%% (목표 %d%%)" % [_state.year_bloom_percent(hab), _clock.rules.year_goal_bloom_percent], 13, INK))
 	var goal := er.next_goal_text(_state.eco_stage, _state.bloomed.size(), _state.creatures.size(), greens)
 	if goal != "":
 		var gl := _label(goal + " [미정]", 12, INK_SOFT)

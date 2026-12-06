@@ -103,5 +103,5 @@ func to_dict() -> Dictionary:
 
 func from_dict(d: Dictionary) -> void:
 	_left = int(d.get("left", charges))
-	# 예전 저장(실제 초 "regrow")은 게임 속 분으로 (1초 = 2.5분)
-	_regrow = float(d["regrow_min"]) if d.has("regrow_min") else float(d.get("regrow", 0.0)) * 2.5
+	# 예전 저장(실제 초 "regrow", 60초 = 지금 하루)은 게임 속 분으로 (1초 = 24분)
+	_regrow = float(d["regrow_min"]) if d.has("regrow_min") else float(d.get("regrow", 0.0)) * 24.0

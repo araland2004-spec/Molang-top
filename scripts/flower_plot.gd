@@ -20,8 +20,9 @@ enum Stage { EMPTY, SEEDED, SPROUT, BUD, BLOOM }
 const PALETTE := preload("res://assets/meshlib/nature_meshlib.tres")
 ## 화단에서는 팔레트 원래 크기보다 조금 키워서 보여줘요
 const PLANT_MUL := 1.25
-## 예전(실제 초) 저장을 읽을 때: 기본 하루 길이에서 실제 1초 = 게임 속 2.5분 (60 / 24)
-const LEGACY_SEC_TO_MIN := 2.5
+## 예전(실제 초) 저장을 읽을 때: 성장 타이머는 예전 10초쯤 = 지금 이틀쯤 → 1초 = 288분, 핀 뒤 나이는 150초 = 이틀 → 1초 = 19분
+const LEGACY_SEC_TO_MIN := 288.0
+const LEGACY_BLOOM_SEC_TO_MIN := 19.0
 const WEED_ITEMS := ["Grass_Tuft_Green_02", "Grass_Tuft_Lime_02", "Grass_Tuft_Green_03"]
 
 ## 레벨 디자이너가 지정한 서식지. 비어 있으면 기존 자유 경작 밭.
@@ -202,9 +203,9 @@ func skip_time(minutes: float) -> void:
 
 
 func _step_minutes(minutes: float, sleeping: bool) -> void:
-	var left := minutes
+	var left := minutes * maxf(_rules().growth_speed, 0.0)
 	while left > 0.0:
-		var step := minf(5.0, left)
+		var step := minf(30.0, left)
 		_tick(step, sleeping)
 		left -= step
 
@@ -295,14 +296,35 @@ func growth_multiplier() -> float:
 	return m
 
 
+## 지금 계절 번호 (0 봄 ~ 3 겨울, 시계가 없으면 -1)
+func _season() -> int:
+	if not is_inside_tree():
+		return -1
+	var clock := get_tree().get_first_node_in_group("game_clock")
+	return int(clock.call("season")) if clock else -1
+
+
 ## 지금 계절의 성장 배율 (시계가 없으면 1)
 func season_factor() -> float:
-	if planted == null or not is_inside_tree():
+	var s := _season()
+	if planted == null or s < 0:
 		return 1.0
-	var clock := get_tree().get_first_node_in_group("game_clock")
-	if clock == null:
-		return 1.0
-	return planted.season_multiplier(int(clock.call("season")))
+	return planted.season_multiplier(s)
+
+
+## 이 종자를 지금 계절에 심을 수 있나요 (계절 한정 꽃)
+func in_plant_season(d: SeedData) -> bool:
+	var s := _season()
+	return d == null or s < 0 or d.can_plant_in(s)
+
+
+static func season_names_text(seasons: PackedInt32Array) -> String:
+	var names := ["봄", "여름", "가을", "겨울"]
+	var out: Array = []
+	for s in seasons:
+		if s >= 0 and s < names.size():
+			out.append(names[s])
+	return "·".join(out)
 
 
 func _stage_time() -> float:
@@ -616,6 +638,8 @@ func interact_label(state: GameState) -> String:
 			if sid == &"":
 				return "빈 화단 (%s) — 종자가 필요해요" % soil_nm
 			var d := state.get_def(sid)
+			if d and not in_plant_season(d):
+				return "%s — 지금 계절엔 심을 수 없어요 (%s에 심어요)" % [_short(d.display_name), season_names_text(d.plant_seasons)]
 			return "심기: %s · %s" % [_short(d.display_name) if d else String(sid), soil_nm]
 
 
@@ -628,7 +652,7 @@ func can_interact(state: GameState) -> bool:
 		"soil":
 			return can_change_soil(state.get_soil(state.selected_soil_id()))
 		"plant":
-			return state.selected_seed_id() != &""
+			return state.selected_seed_id() != &"" and in_plant_season(state.get_def(state.selected_seed_id()))
 	return false
 
 
@@ -693,7 +717,7 @@ func interact(state: GameState) -> String:
 		"plant":
 			var id := state.selected_seed_id()
 			var d := state.get_def(id)
-			if d and not has_weed and state.take_seed(id) and plant(d):
+			if d and not has_weed and in_plant_season(d) and state.take_seed(id) and plant(d):
 				return "%s 을(를) 심었어요 — 물을 주세요" % _short(d.display_name)
 	return ""
 
@@ -735,6 +759,6 @@ func from_dict(d: Dictionary) -> void:
 	# 예전 저장(실제 초)은 게임 속 분으로 바꿔요 (1초 = 2.5분, 기본 하루 길이 기준)
 	_timer = float(d["timer_min"]) if d.has("timer_min") else float(d.get("timer", 0.0)) * LEGACY_SEC_TO_MIN
 	moisture = float(d.get("moisture", 0.0))
-	bloom_age = float(d["bloom_age_min"]) if d.has("bloom_age_min") else float(d.get("bloom_age", 0.0)) * LEGACY_SEC_TO_MIN
+	bloom_age = float(d["bloom_age_min"]) if d.has("bloom_age_min") else float(d.get("bloom_age", 0.0)) * LEGACY_BLOOM_SEC_TO_MIN
 	if has_pest:
 		pest_time = 0.0

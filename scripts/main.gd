@@ -14,6 +14,8 @@ const CLOUDS := ["Cloud_Small_01", "Cloud_Medium_01", "Cloud_Large_01"]
 const INTERACT_RANGE := 1.5
 const SAVE_PATH := "user://save_slot1.json"
 const SAVE_VERSION := 1
+## 꽃이 필 때 주변이 푸르러지는 정도 (수확 1번 = 1.0). 첫 꽃 한 송이로도 바로 옆 칸 색이 바뀌게 1.6 [임시값]
+const BLOOM_GREEN_AMOUNT := 1.6
 const PLOT_EVENTS := {"plant": "planted", "water": "watered", "weed": "weeded", "pest": "pest_removed", "harvest": "harvested", "soil": "soil_changed"}
 
 var lib := NatureLibrary.new()
@@ -255,8 +257,16 @@ func _on_plot_stage(plot: Node, stage: int) -> void:
 	if sd == null:
 		return
 	var first := state.record_bloom(sd.id)
+	if plot.get("habitat_soil") != &"":
+		state.log_year("plots", StringName(plot.name))   # 올해 개화도 (연말 결산)
 	if _restoring:
 		return
+	# 꽃이 피면 주변 땅에 색이 돌아요 (수확하면 더 번져요) — 2026-12-06 사용자 결정
+	var ups := verdance.add_harvest(plot.global_position, BLOOM_GREEN_AMOUNT)
+	if ups > 0:
+		quests.report("greened", {"count": ups})
+		if not first:
+			hud.toast("꽃이 피자 주변 땅에 색이 돌아요")
 	if first:
 		hud.toast("새 꽃 기록! %s" % sd.display_name)
 	quests.report("bloomed", {"seed": String(sd.id)})
@@ -707,7 +717,10 @@ func _wake_up() -> void:
 	elif clock.day_of_season() == 1 and clock.day_index > 0:
 		msg = "%s — %s이 왔어요" % [clock.date_text(), clock.season_name()]
 	hud.toast(msg, 3.5)
-	var summary: Array = _year_summary(clock.year - 1, state.take_year_log()) if new_year else []
+	var summary: Array = []
+	if new_year:
+		var pct := state.year_bloom_percent(habitat_plot_count())
+		summary = _year_summary(clock.year - 1, state.take_year_log(), pct)
 	save_game()
 	quests.report("slept")
 	if not summary.is_empty():
@@ -715,8 +728,25 @@ func _wake_up() -> void:
 
 
 ## 연말 결산 글 [제안 임시 문장·항목] — 지난 한 해 기록으로 몇 줄
-func _year_summary(year: int, ylog: Dictionary) -> Array:
+## 지정 화단(서식지가 정해진 화단) 칸 수
+func habitat_plot_count() -> int:
+	var n := 0
+	for p in get_tree().get_nodes_in_group("flower_plot"):
+		if p.get("habitat_soil") != &"":
+			n += 1
+	return n
+
+
+## 기준은 꽃밭의 플로레: 마지막 날 '화단을 80% 이상 꽃으로 채웠는가' 하나로 판정 (못 채워도 끝나지 않고 다음 해에 다시)
+func _year_summary(year: int, ylog: Dictionary, bloom_percent: int) -> Array:
 	var lines: Array = ["%d년차가 지나고 새해 아침이에요. 지난 한 해를 돌아봐요." % year]
+	var goal := clock.rules.year_goal_bloom_percent
+	var done := (ylog.get("plots", []) as Array).size()
+	lines.append("올해 개화도 %d%% — 지정 화단 %d칸 중 %d칸에 꽃을 피웠어요. (목표 %d%%)" % [bloom_percent, habitat_plot_count(), done, goal])
+	if bloom_percent >= goal:
+		lines.append("터전이 꽃으로 가득한 한 해였어요. 이 땅에 생명이 자리를 잡아 가요.")
+	else:
+		lines.append("아직 빈 화단이 많았어요. 괜찮아요 — 놓친 것은 올해 다시 해 볼 수 있어요.")
 	lines.append("꽃을 심은 횟수 %d번 · 거둔 횟수 %d번." % [int(ylog.get("planted", 0)), int(ylog.get("harvested", 0))])
 	var names: Array = []
 	for id in ylog.get("bloomed", []):
