@@ -824,7 +824,7 @@ func _on_tap(pos: Vector2) -> void:
 		return
 	best.poke()
 	Save.buzz(10)
-	synth_tone(700 + best.t * 30, 980 + best.t * 30, 0.08, 0.06)
+	sfx_tone("mol_poke", 700 + best.t * 30, 980 + best.t * 30, 0.08, 0.06)
 	var nm := GameCore.num_text(best.t)
 	if not best.look.is_empty():
 		_toast("%s · %s · %d마리" % [best.look["n"], Save.RARITY[int(best.look["r"])], best.made])
@@ -922,6 +922,11 @@ func synth_tone(f0: float, f1: float, dur: float, vol: float) -> void:
 	if synth:
 		synth.muted = bool(Save.d.get("muted", false))
 		synth.tone(f0, f1, dur, vol)
+
+
+## 기획서 ID 효과음: assets/audio/sfx/<id> 파일이 있으면 그 소리, 없으면 지금 합성음 (Snd 참고)
+func sfx_tone(id: String, f0: float, f1: float, dur: float, vol: float) -> void:
+	Snd.sfx(id, func(): synth_tone(f0, f1, dur, vol))
 
 
 func _paint_hud() -> void:
@@ -1330,7 +1335,10 @@ func _layout_hud() -> void:
 	if hud_bot == null:
 		return
 	var vs := get_viewport().get_visible_rect().size
-	var wide := vs.x > HUD_COL_W + 112 + 260 and vs.x > vs.y * 1.1
+	# hud_bot 은 ui_root(넓은 화면에선 가운데 780 폭) 안에 있어서, 화면 폭이 아니라 그 열의 폭으로 판단해요.
+	# (화면 폭으로 판단하면 가로 화면에서 아래 묶음만 열 안 오른쪽으로 밀려 위 프로필 줄과 어긋났음)
+	var col_w := minf(vs.x, 780.0)
+	var wide := col_w > HUD_COL_W + 112 + 260 and col_w > vs.y * 1.1
 	hud_bot.anchor_left = 1.0 if wide else 0.0
 	hud_bot.offset_left = (-18 - HUD_COL_W) if wide else 18.0
 	hud_bot.anchor_right = 1.0
@@ -1818,7 +1826,7 @@ func open_stage_popup(cur: int, goal := "") -> void:
 					b.add_theme_stylebox_override(st, base.get_theme_stylebox(st))
 				base.free()
 			stage_pick[k] = on
-			synth_tone(660 if on else 520, 880 if on else 400, 0.05, 0.06))
+			sfx_tone("ui_toggle", 660 if on else 520, 880 if on else 400, 0.05, 0.06))
 		row.add_child(b)
 	# 입장 횟수
 	var free_now := int(Save.d.get("prog", 0)) < 5

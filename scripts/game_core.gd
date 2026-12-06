@@ -282,6 +282,15 @@ func tone(f0: float, f1: float, dur: float, vol: float, kind := "sine") -> void:
 		synth.tone(f0, f1, dur, vol, kind)
 
 
+## 기획서 ID 효과음 (assets/audio/sfx/<id>.ogg 가 있으면 그 파일, 없으면 fb 합성음). semi = 반음 단위 피치
+func sfx(id: String, fb := Callable(), semi := 0.0) -> void:
+	var snd: Node = Engine.get_main_loop().root.get_node_or_null("Snd") if Engine.get_main_loop() is SceneTree else null
+	if snd:
+		snd.sfx(id, fb, semi)
+	elif fb.is_valid():
+		fb.call()
+
+
 func stage_opt(k: String) -> Variant:
 	if mode == "stage":
 		return stages[stage_idx].get(k)
@@ -1269,7 +1278,11 @@ func resolve_merges() -> void:
 			tag += " · %d연쇄" % combo   # 배율(연속 ×N)은 정보 줄에 따로 보여서 여기선 짧게
 		float_text(X, Y + tiers_r[nt] + 14 if home else Y, "+%d%s" % [pts, tag], combo > 1 or mult >= 2.0)
 		var f := 760 * pow(0.89, nt) * (1 + (mini(combo, 10) - 1) * 0.12)
-		tone(f * 0.7, f * 1.05, 0.1, 0.16); tone(f * 0.5, f * 0.34, 0.26, 0.14)
+		var mid := "pl_merge_s" if nt <= 5 else ("pl_merge_m" if nt <= 9 else "pl_merge_l")
+		var fb := func():
+			tone(f * 0.7, f * 1.05, 0.1, 0.16)
+			tone(f * 0.5, f * 0.34, 0.26, 0.14)
+		sfx(mid, fb, 2.0 * (mini(combo, 10) - 1))   # 파일 소리는 연쇄마다 +2반음
 		buzz.emit(16 if nt >= 7 else 8)
 		if nt > board_tier:
 			board_tier = nt
@@ -1516,7 +1529,7 @@ func hammer_at(lx: float, ly: float) -> bool:
 		var v := 80 + randf() * 180
 		particles.append([hit.cx, hit.cy, cos(a) * v, sin(a) * v - 80, 2 + randf() * 4, 0.6, tier_color(hit.t)])
 	float_text(hit.cx, hit.cy, "뿅!", true)
-	tone(880, 60, 0.12, 0.08, "square")
+	sfx("it_hammer", func(): tone(880, 60, 0.12, 0.08, "square"))
 	hammer_left -= 1
 	hammer_armed = false
 	undo_snap = null
@@ -1540,6 +1553,7 @@ func take_undo() -> void:
 		"blobs": blobs.map(func(b): return b.clone()), "score": score, "throws_left": throws_left,
 		"board_tier": board_tier, "up_count": up_count, "up_tier": up_tier, "gauge": gauge.duplicate(),
 		"press": press.duplicate(), "max_tier": max_tier, "streak": streak, "shot_wait": shot_wait.duplicate(),
+		"thrown": thrown,
 	}
 	var ids := {}
 	for i in blobs.size():
@@ -1560,11 +1574,12 @@ func do_undo() -> bool:
 	up_count = S["up_count"]; up_tier = S["up_tier"]; gauge = S["gauge"].duplicate(); press = S["press"].duplicate()
 	max_tier = S["max_tier"]
 	streak = int(S.get("streak", 0)); shot_wait = S.get("shot_wait", {}).duplicate()
+	thrown = int(S.get("thrown", thrown))      # 무한 모드 「던진 N번」도 되돌림
 	pending.clear(); touches.clear(); particles.clear(); sel = null; pull = 0; hammer_armed = false
 	undo_left -= 1; undo_snap = null; miss_watch = null; miss_count = maxi(0, miss_count - 1)
 	score_changed.emit(score); info_changed.emit(); items_changed.emit()
 	float_text(W / 2, H / 2, "되돌렸어요", true)
-	tone(520, 90, 0.1, 0.08, "triangle")
+	sfx("it_undo", func(): tone(520, 90, 0.1, 0.08, "triangle"))
 	return true
 
 
@@ -1577,6 +1592,7 @@ func do_shake() -> bool:
 	shake_t = 1; shake_ph = 0; shake_ang = randf() * TAU
 	shake_safe = 1.8
 	buzz.emit(150)
+	sfx("it_shake")   # 파일이 생기면 울려요 (지금은 합성음 없음 — 예전과 같음)
 	toast.emit("흔들흔들!" if mode == "stage" else "흔들흔들! 남은 흔들기 %d번" % shake_left)
 	items_changed.emit()
 	return true
@@ -1587,6 +1603,7 @@ func do_tilt() -> bool:
 		return false
 	tilt_left -= 1
 	tilt_t = TILT_SECS
+	sfx("it_tilt")
 	toast.emit("8초 동안 ◀ ▶ 로 판을 기울여요")
 	items_changed.emit()
 	return true
@@ -1610,6 +1627,7 @@ func shoot(q: Blob, p: float) -> String:
 	held_shot = q.shot
 	if x2_armed and x2_left > 0:
 		q.wild = true; x2_left -= 1; x2_armed = false; used = "x2"
+		sfx("it_x2")
 		items_changed.emit()
 	var sp := 30 + pow(p, 1.7) * 540
 	var vx := sin(aim) * sp
@@ -1635,7 +1653,7 @@ func shoot(q: Blob, p: float) -> String:
 	if mode == "stage" and int(stages[stage_idx]["throws"]) - throws_left >= 3:
 		for b: Blob in blobs:
 			b.sleep = false
-	tone(240 + p * 420, 110, 0.1 + p * 0.1, 0.1 + p * 0.06, "triangle")
+	sfx("pl_throw", func(): tone(240 + p * 420, 110, 0.1 + p * 0.1, 0.1 + p * 0.06, "triangle"))
 	if p > 0.85:
 		buzz.emit(12)
 	return used

@@ -953,7 +953,7 @@ func _check_endless_goal() -> void:
 		got = true
 	if got:
 		Save.buzz(30)
-		synth.tone(660, 1320, 0.12, 0.12)
+		core.sfx("ui_reward", func(): synth.tone(660, 1320, 0.12, 0.12))
 		persist()       # 받은 아이템 수(got)도 이어 하기 기록에 같이 저장 (웹 새로고침 뒤 같은 목표 보상을 또 받던 문제)
 		Save.save()
 		_paint_items()

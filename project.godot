@@ -21,6 +21,7 @@ boot_splash/fullsize=true
 Save="*res://scripts/save.gd"
 Bgm="*res://scripts/bgm.gd"
 UiScale="*res://scripts/ui_scale.gd"
+Snd="*res://scripts/snd.gd"
 
 [display]
 
