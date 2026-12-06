@@ -1,0 +1,9 @@
+{
+  "note": "새 기능 켜기/끄기 (로드맵 F, docs/자동개발-지침.md 2장). false 로 바꾸면 그 기능이 빠지고 예전처럼 돌아가요. 파일이 없거나 키가 빠지면 아래 「기본」 값. [자동 결정 2026-12-07]",
+  "economy_json": true,
+  "economy_json_note": "true = data/economy.json 의 수치를 씀 · false = 코드에 있던 예전 값(지금은 둘이 똑같아요)",
+  "shop_fill": true,
+  "shop_fill_note": "true = 새 상점 틀 안에 실제 상품(몰랑이 상자·아이템·스킨·패키지)을 채워 보여 줌 · false = 12-06 시안의 빈 칸 틀 그대로",
+  "big_num": true,
+  "big_num_note": "true = 홈 위 젤리·보석 칩을 1만부터 「1.2만·34만·1.2억」으로 · false = 쉼표(12,345) 그대로"
+}

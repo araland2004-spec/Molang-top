@@ -1,0 +1,26 @@
+{
+  "note": "젤리 경제 수치 한 곳 (로드맵 F1). 여기만 고치면 게임에 반영돼요 — scripts/save.gd 가 읽고, 파일이 없거나 키가 빠지면 예전 값 그대로예요. 몰랑이 성장·농장 수치는 data/growth.json, 아이템 해금 단계·스테이지는 data/mollang_data.json. [자동 결정 2026-12-07] 값은 모두 옮기기 전과 똑같아요.",
+
+  "stage_note": "스테이지를 깼을 때 젤리. 처음 깸: 1~20단계는 first(5의 배수 단계는 first_5th), 21단계부터는 first_after20(5의 배수는 first_5th_after20). 다시 깸: replay",
+  "stage": {"first": 40, "first_5th": 60, "first_after20": 60, "first_5th_after20": 150, "replay": 10},
+
+  "endless_note": "무한 모드 한 판 젤리 = per10k × k(k+1)/2 + per10k_lin × k + per100k × m(m+1)/2  (k = 점수/1만, m = 점수/10만, 버림). 하루 paid_per_day 판까지만 받아요. 몰랑이 능력(jelly)이 % 로 더해져요",
+  "endless": {"per10k": 5, "per10k_lin": 5, "per100k": 150, "paid_per_day": 5},
+
+  "daily_note": "오늘의 판 끝 젤리 = base + 무한 모드 식(점수). 7일 연속마다 보석 streak_gem",
+  "daily": {"base": 30, "streak_gem": 30},
+
+  "dex_note": "도감에 처음 등록할 때 젤리 = mul × (단계 − from + 1)²  (단계 from 부터, 그 아래는 0). 예: 16(4단계) 10 · 128(7단계) 160 · 2048(11단계) 640",
+  "dex_first": {"from": 4, "mul": 10},
+
+  "box_note": "몰랑이 상자: 1개 price · 10개 price10(희귀 이상 하나 보장), 이미 있는 몰랑이면 dup_jelly 돌려받음. rarity_w = 보통·희귀·전설 뽑힐 무게",
+  "box": {"price": 200, "price10": 1800, "dup_jelly": 40, "rarity_w": [70, 25, 5]},
+
+  "shop_items_note": "상점 아이템 젤리 가격 (아이템 이름·설명·해금 단계는 data/mollang_data.json 의 shop). 여기 적힌 값이 그 파일의 p 를 덮어써요",
+  "shop_items": {"shake": 150, "undo": 150, "tilt": 180, "hammer": 200, "x2": 300},
+
+  "gem_note": "보석 쓰는 곳: 스테이지 하루 입장을 다 쓴 뒤 1번 더 = stage_entry",
+  "gem": {"stage_entry": 10},
+
+  "farm_note": "섬 농장(각성 몰랑이 시간당 젤리·상한)은 data/growth.json 의 farm_base · farm_tier · farm_cap_h"
+}

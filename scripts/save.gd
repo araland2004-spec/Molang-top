@@ -3,7 +3,7 @@ extends Node
 
 const PATH := "user://molang_save.json"
 const DAILY_MAX := 1      # 무한 모드 아이템 하루 무료 횟수 (밸런스: 3 → 1)
-const ENDLESS_PAID := 5
+var ENDLESS_PAID := 5      # 무한 모드 보상 판 하루 횟수 (data/economy.json endless.paid_per_day)
 const STAGE_DAILY := 5     # 스테이지는 하루 5번 입장 (무한 모드에서 쓸 아이템을 모으는 곳)
 
 var d := {
@@ -37,6 +37,7 @@ func _ready() -> void:
 	if parsed is Dictionary:
 		data = parsed
 	_load_growth()
+	_load_economy()
 	if FileAccess.file_exists(PATH):
 		var s = JSON.parse_string(FileAccess.get_file_as_string(PATH))
 		if s is Dictionary:
@@ -157,7 +158,7 @@ func use_stage_entry() -> bool:
 # ───────────────────────── 보석 · 퀘스트 ─────────────────────────
 ## 보석: 퀘스트를 깨면 받는 재화. 지금은 스테이지 입장 +1(보석 10개)에 써요.
 ## 퀘스트는 한 줄로 이어져요(앞의 걸 받아야 다음이 열림). 진행은 깬 단계 수(prog) 또는 횟수 기록(cnt)으로 셈.
-const STAGE_ENTRY_GEM := 10
+var STAGE_ENTRY_GEM := 10     # data/economy.json gem.stage_entry
 const QUESTS := [
 	{"id": "stage5", "t": "스테이지 5단계까지 깨기", "kind": "prog", "need": 5, "gem": 30},
 	{"id": "endless1", "t": "무한 모드 1판 하기", "kind": "endless", "need": 1, "gem": 20},
@@ -300,11 +301,11 @@ func spend_item(k: String, endless: bool) -> void:
 
 func stage_jelly(i: int, first: bool) -> int:
 	if not first:
-		return 10
+		return econ_i("stage", "replay", 10)
 	var n := i + 1
 	if n <= 20:
-		return 60 if n % 5 == 0 else 40
-	return 150 if n % 5 == 0 else 60
+		return econ_i("stage", "first_5th", 60) if n % 5 == 0 else econ_i("stage", "first", 40)
+	return econ_i("stage", "first_5th_after20", 150) if n % 5 == 0 else econ_i("stage", "first_after20", 60)
 
 
 func endless_paid_left() -> int:
@@ -315,7 +316,7 @@ func endless_paid_left() -> int:
 func endless_jelly(sc: int) -> int:
 	var k := sc / 10000
 	var m := sc / 100000
-	return 5 * k * (k + 1) / 2 + 5 * k + 150 * m * (m + 1) / 2
+	return econ_i("endless", "per10k", 5) * k * (k + 1) / 2 + econ_i("endless", "per10k_lin", 5) * k + econ_i("endless", "per100k", 150) * m * (m + 1) / 2
 
 
 func add_jelly(n: int) -> void:
@@ -421,8 +422,9 @@ func dex_count() -> int:
 
 
 ## 처음 만든 숫자의 보상 젤리 (큰 숫자일수록 많이)
-static func dex_reward(t: int) -> int:
-	return 0 if t < 4 else (10 * (t - 3) * (t - 3))
+func dex_reward(t: int) -> int:
+	var f := econ_i("dex_first", "from", 4)
+	return 0 if t < f else (econ_i("dex_first", "mul", 10) * (t - f + 1) * (t - f + 1))
 
 
 ## 만든 숫자 기록. 처음이면 보상 젤리를 돌려줘요 (아니면 0)
@@ -441,6 +443,55 @@ func dex_add(t: int, shiny := false) -> int:
 		d["jelly"] = int(d["jelly"]) + r
 		jelly_changed.emit()
 	return r
+
+
+# ───────────────────────── 경제 수치 · 기능 스위치 (로드맵 F1) ─────────────────────────
+## 젤리 경제 수치는 data/economy.json, 새 기능 켜기/끄기는 data/features.json 에서 읽어요.
+## 파일이 없거나 키가 빠지면 예전 값(코드 기본값) 그대로. [자동 결정 2026-12-07]
+var economy := {}               # data/economy.json
+var features := {}              # data/features.json
+
+
+static func _read_json(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var o = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return o if o is Dictionary else {}
+
+
+func _load_economy() -> void:
+	features = _read_json("res://data/features.json")
+	economy = _read_json("res://data/economy.json") if feat("economy_json", true) else {}
+	ENDLESS_PAID = econ_i("endless", "paid_per_day", 5)
+	STAGE_ENTRY_GEM = econ_i("gem", "stage_entry", 10)
+	BOX_PRICE = econ_i("box", "price", 200)
+	BOX10_PRICE = econ_i("box", "price10", 1800)
+	BOX_DUP_JELLY = econ_i("box", "dup_jelly", 40)
+	var rw = economy.get("box", {}).get("rarity_w") if economy.get("box") is Dictionary else null
+	if rw is Array and rw.size() == 3:
+		RARITY_W = [float(rw[0]), float(rw[1]), float(rw[2])]
+	var sp = economy.get("shop_items")
+	if sp is Dictionary:
+		for it in data.get("shop", []):
+			if it is Dictionary and sp.has(str(it.get("k", ""))):
+				it["p"] = int(sp[str(it["k"])])
+
+
+## 기능 스위치 (data/features.json). 키가 없으면 def
+func feat(k: String, def := false) -> bool:
+	return bool(features.get(k, def))
+
+
+## data/economy.json 의 묶음 sec 안 키 k (정수). 없으면 def
+func econ_i(sec: String, k: String, def: int) -> int:
+	var o = economy.get(sec)
+	return int(o.get(k, def)) if o is Dictionary else def
+
+
+## 상자 희귀·전설 확률 (%) — 상점 안내 글용
+func box_odds() -> Array:
+	var sum: float = RARITY_W[0] + RARITY_W[1] + RARITY_W[2]
+	return [roundi(RARITY_W[1] / sum * 100.0), roundi(RARITY_W[2] / sum * 100.0)]
 
 
 # ───────────────────────── 몰랑이 각성 · 레벨 · 농장 ─────────────────────────
@@ -629,12 +680,12 @@ func skin_buy(k: String) -> bool:
 # ───────────────────────── 상자 몰랑이 ─────────────────────────
 ## 상점에서 젤리로 상자를 사서 열면 나오는 몰랑이 (숫자 몰랑이와 따로 모아요). 모양은 코드로 그려요(에셋 없음).
 ## r: 0 보통 · 1 희귀 · 2 전설. col 몸 색 · ear 귀(cat·bunny·bear·none) · hat 머리(crown·leaf·flower·ribbon·horn·santa·star·none) · pat 무늬(spots·stripe·stars·none)
-const BOX_PRICE := 200
-const BOX10_PRICE := 1800
-const BOX_DUP_JELLY := 40      # 이미 있는 몰랑이가 나오면 돌려받는 젤리
+var BOX_PRICE := 200        # data/economy.json box.price
+var BOX10_PRICE := 1800     # box.price10
+var BOX_DUP_JELLY := 40        # 이미 있는 몰랑이가 나오면 돌려받는 젤리
 const RARITY := ["보통", "희귀", "전설"]
 const RARITY_COL := ["#9fbcb6", "#8fc8ff", "#ffc171"]
-const RARITY_W := [70.0, 25.0, 5.0]
+var RARITY_W := [70.0, 25.0, 5.0]      # box.rarity_w
 const BOX_MOLS := [
 	{"id": "cat", "n": "고양이 몰랑", "r": 0, "col": "#fff1d6", "ear": "cat", "hat": "none", "pat": "none"},
 	{"id": "bunny", "n": "토끼 몰랑", "r": 0, "col": "#ffd0dc", "ear": "bunny", "hat": "none", "pat": "none"},
@@ -687,7 +738,7 @@ func box_open(n: int) -> Array:
 	var out: Array = []
 	for i in n:
 		var rr := 0
-		var v := randf() * (RARITY_W[0] + RARITY_W[1] + RARITY_W[2])
+		var v: float = randf() * (RARITY_W[0] + RARITY_W[1] + RARITY_W[2])
 		if v > RARITY_W[0] + RARITY_W[1]:
 			rr = 2
 		elif v > RARITY_W[0]:

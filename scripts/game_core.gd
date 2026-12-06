@@ -281,6 +281,28 @@ static func num_text(t: int) -> String:
 	return str(int(v))
 
 
+## 큰 수 표기 (로드맵 F1) [자동 결정 2026-12-07]: 9,999 까지는 쉼표, 그 위는 만·억·조 (1.2만 · 34만 · 1.2억).
+## 10 보다 작으면 소수 한 자리(0 이면 뺌), 그 위는 버림 정수 — 젤리·생산량 칩처럼 좁은 곳에 써요
+static func big_text(n: int) -> String:
+	var neg := n < 0
+	var a := absi(n)
+	var out := ""
+	if a < 10000:
+		out = score_text(a)
+	else:
+		out = str(a)
+		for u in [[1000000000000.0, "조"], [100000000.0, "억"], [10000.0, "만"]]:
+			if a >= u[0]:
+				var q: float = a / u[0]
+				if q < 10.0:
+					var f := floorf(q * 10.0) / 10.0
+					out = (str(int(f)) if is_equal_approx(f, floorf(f)) else "%.1f" % f) + u[1]
+				else:
+					out = score_text(int(floorf(q))) + u[1]
+				break
+	return ("-" if neg else "") + out
+
+
 static func score_text(n: int) -> String:
 	var s := str(n)
 	var out := ""

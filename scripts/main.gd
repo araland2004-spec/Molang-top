@@ -1000,13 +1000,13 @@ func sfx_tone(id: String, f0: float, f1: float, dur: float, vol: float) -> void:
 
 
 func _paint_hud() -> void:
-	gem_btn.text = _comma(Save.gem())
+	gem_btn.text = _cur_text(Save.gem())
 	quest_dot.visible = Save.quest_ready()
 	var jn := int(Save.d.get("jelly", 0))
 	if Save.jelly_seen >= 0 and jn >= Save.jelly_seen + 10:
 		_jelly_gain(Save.jelly_seen, jn)
 	else:
-		jelly_btn.text = _comma(jn)
+		jelly_btn.text = _cur_text(jn)
 	Save.jelly_seen = jn
 	dex_label.text = "몰랑이 %d/%d · %s 리그" % [Save.dex_count(), Save.DEX_TO - Save.DEX_FROM + 1, Save.league.tier_name()]
 	var L = Save.league
@@ -1498,6 +1498,11 @@ func _label(text: String, size: int, col: Color, outline := true) -> Label:
 	return l
 
 
+## 젤리·보석 칩 숫자: 스위치 big_num(data/features.json)이 켜져 있으면 1.2만처럼, 끄면 쉼표 그대로
+func _cur_text(n: int) -> String:
+	return GameCore.big_text(n) if Save.feat("big_num", true) else _comma(n)
+
+
 func _comma(n: int) -> String:
 	var s := str(n)
 	var out := ""
@@ -1591,7 +1596,7 @@ func _jelly_gain(a: int, b: int) -> void:
 	jelly_btn.pivot_offset = jelly_btn.size / 2
 	jelly_btn.scale = Vector2.ONE * 1.1
 	jelly_btn.create_tween().tween_property(jelly_btn, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	jelly_btn.create_tween().tween_method(func(v: float): jelly_btn.text = _comma(int(v)), float(a), float(b), 0.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	jelly_btn.create_tween().tween_method(func(v: float): jelly_btn.text = _cur_text(int(v)), float(a), float(b), 0.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	var f := Mol.lbl("+%s" % _comma(b - a), 30, Mol.JELLY, "num")
 	f.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_root.add_child(f)
@@ -1617,6 +1622,9 @@ func _open_shop() -> void:
 	v.add_theme_constant_override("separation", 20)
 	v.add_child(_pop_header())
 	v.add_child(_pop_tabs())
+	if Save.feat("shop_fill", true):      # data/features.json — 끄면 아래 빈 칸 틀(12-06 시안) 그대로
+		_shop_fill(v)
+		return
 	match shop_tab:
 		"pack":
 			var tone := ["lav", "coral", "green"]
@@ -1631,6 +1639,99 @@ func _open_shop() -> void:
 			v.add_child(_pop_banner("추천 패키지", "lav"))
 			v.add_child(_pop_grid("인기 상품", "coral", 3, 3, "상품 이름", "가격"))
 			v.add_child(_pop_grid("일일 특가", "blue", 4, 4, "", "보석 --", "남은 시간 --:--:--"))
+
+
+## 상점 틀에 실제 상품 채우기 [자동 결정 2026-12-07] — 12-06 시안 이후 상점이 빈 틀이라 상자·아이템을 살 곳이 없었어요
+## (퀘스트 「상자 1번 열기」에서 막힘). 상품은 예전 상점 것 그대로: 추천 = 몰랑이 상자 + 아이템 3개, 아이템 = 5종 전부,
+## 패키지 = 판 스킨(보석) + 테스트 결제, 재화 = 아직 틀(로드맵 F4 「보석 교환」).
+func _shop_fill(v: VBoxContainer) -> void:
+	var prog := int(Save.d.get("prog", 0))
+	var list: Array = Save.data.get("shop", []).duplicate()
+	list.sort_custom(func(x, y): return int(x["at"]) < int(y["at"]))
+	match shop_tab:
+		"item":
+			var sec := _pop_section("아이템", "green")
+			sec[1].add_child(_shop_tile_grid(list, prog))
+			var tip := Mol.lbl("무한 모드에서는 아이템마다 하루 한 번 무료예요.\n그다음엔 가방에 있는 만큼 쓸 수 있어요.", 20, POP_INK, "m")
+			tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			sec[1].add_child(tip)
+			v.add_child(sec[0])
+		"pack":
+			var sk := _pop_section("판 스킨", "lav")
+			sk[1].add_child(_pop_skin("jelly"))
+			v.add_child(sk[0])
+			var pay := _pop_section("패키지 (테스트 결제)", "coral")
+			_shop_paid(pay[1])
+			v.add_child(pay[0])
+		"cur":
+			v.add_child(_pop_grid("젤리", "coral", 3, 3, "젤리 --", "가격"))
+			v.add_child(_pop_grid("보석", "blue", 3, 3, "보석 --", "가격"))
+		_:
+			v.add_child(_shop_banner())
+			var sec := _pop_section("인기 아이템", "coral")
+			sec[1].add_child(_shop_tile_grid(list.slice(0, 3), prog))
+			v.add_child(sec[0])
+
+
+## 상품 묶음 판(흰 칸 + 머리 딱지). [판, 안쪽 VBox]
+func _pop_section(title: String, tone: String) -> Array:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Mol.tex9("kit:pop_sec", 44, 44, 44, 44, Vector2(14, 14)))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	p.add_child(v)
+	v.add_child(_pop_chip(title, tone))
+	return [p, v]
+
+
+func _shop_tile_grid(list: Array, prog: int) -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = 3
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 10)
+	for it in list:
+		var t := _shop_tile(it, prog)
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		g.add_child(t)
+	return g
+
+
+## 판 스킨 칸 (밝은 상점 판 위라 진한 글씨) — 사고 끄고 켜는 동작은 예전 _skin_card 와 같아요
+func _pop_skin(k: String) -> Control:
+	var sk: Dictionary = Save.SKINS[k]
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	var pic := _pop_pic("res://assets/ui/hd/chr_lilac.png", 120)
+	h.add_child(pic)
+	var c := VBoxContainer.new()
+	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	c.add_theme_constant_override("separation", 8)
+	h.add_child(c)
+	c.add_child(Mol.lbl(str(sk["n"]), 28, Color("#5B3FA6"), "b"))
+	var dl := Mol.lbl(str(sk["d"]) + ".", 20, POP_INK, "m")
+	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	c.add_child(dl)
+	var b: Button
+	if not Save.skin_owned(k):
+		b = Mol.btn("보석 %d" % int(sk["gem"]), "primary", 22)
+		b.disabled = Save.gem() < int(sk["gem"])
+		b.pressed.connect(func():
+			if Save.skin_buy(k):
+				_toast(str(sk["n"]) + "을(를) 샀어요! 다음 판부터 바뀌어요")
+				hud_t = 0
+				_open_shop())
+	else:
+		var on := Save.skin_on() == k
+		b = Mol.btn("사용 중 · 끄기" if on else "사용하기", "sec" if on else "primary", 22)
+		b.pressed.connect(func():
+			Save.d["skin"] = "basic" if on else k
+			Save.save()
+			_toast("기본 몰랑이로 바꿨어요" if on else str(sk["n"]) + " 사용!")
+			_open_shop())
+	b.custom_minimum_size.y = 64
+	c.add_child(b)
+	return h
 
 
 func _pop_pic(path: String, w: float) -> TextureRect:
@@ -1944,7 +2045,7 @@ func _shop_banner() -> Control:
 	var t1 := Mol.lbl("몰랑이 상자", 34, Color("#5B3FB0"), "b")
 	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tc.add_child(t1)
-	var t2 := Mol.lbl("%d/%d · 희귀 25%%  전설 5%%" % [Save.boxmol_count(), Save.BOX_MOLS.size()], 20, Color("#3B2E26"), "b")
+	var t2 := Mol.lbl("%d/%d · 희귀 %d%%  전설 %d%%" % [Save.boxmol_count(), Save.BOX_MOLS.size(), Save.box_odds()[0], Save.box_odds()[1]], 20, Color("#3B2E26"), "b")
 	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tc.add_child(t2)
 	var row := HBoxContainer.new()

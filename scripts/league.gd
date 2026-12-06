@@ -284,12 +284,13 @@ func finish_daily(score: int) -> String:
 	var d := dst()
 	d["score"] = maxi(int(d.get("score", 0)), score)
 	d["best"] = maxi(int(d.get("best", 0)), score)
-	var j := 30 + Save.endless_jelly(score)
+	var j := Save.econ_i("daily", "base", 30) + Save.endless_jelly(score)      # data/economy.json daily
 	Save.add_jelly(j)
 	var txt := "젤리 +%d" % j
 	if streak() > 0 and streak() % 7 == 0:
-		Save.add_gem(30)
-		txt += " · %d일 연속 보석 +30" % streak()
+		var sg := Save.econ_i("daily", "streak_gem", 30)
+		Save.add_gem(sg)
+		txt += " · %d일 연속 보석 +%d" % [streak(), sg]
 	Save.save()
 	if online():
 		_push_daily(int(d["score"]))
