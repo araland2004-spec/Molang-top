@@ -124,7 +124,8 @@ func _page(title: String, tab: String, icon: String) -> VBoxContainer:
 	return v
 
 
-func _sheet(title: String, width := 640) -> VBoxContainer:
+## 피그마 팝업(16~47 프레임): 가운데 제목 · 오른쪽 위 둥근 X · 내용 가운데 정렬 · 버튼은 가운데 알약(폭 516)
+func _sheet(title: String, width := 636, closable := true) -> VBoxContainer:
 	if sheet == null:
 		Snd.sfx("ui_open")
 	close_sheet()
@@ -149,7 +150,31 @@ func _sheet(title: String, width := 640) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	p.add_child(v)
-	v.add_child(main._label(title, 32, main.C_INK, false))
+	var tl := Mol.lbl(title, 36, Mol.CREAM, "b")
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tl.custom_minimum_size.y = 64
+	tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	v.add_child(tl)
+	if closable:
+		var x := Mol.close_btn(60)
+		x.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+		x.offset_left = -56
+		x.offset_right = 4
+		x.offset_top = -30
+		x.offset_bottom = 30
+		x.pressed.connect(close_sheet)
+		tl.add_child(x)
+	# 내용이 다 붙은 뒤: 글은 가운데, 버튼은 가운데 알약으로 (줄 전체를 쓰는 건 meta "wide")
+	(func():
+		if not is_instance_valid(v):
+			return
+		var bw := minf(516.0, p.custom_minimum_size.x - 80)
+		for c in v.get_children():
+			if c is Label:
+				(c as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			elif c is Button and not c.has_meta("wide"):
+				c.custom_minimum_size.x = bw
+				c.size_flags_horizontal = Control.SIZE_SHRINK_CENTER).call_deferred()
 	p.scale = Vector2.ONE * 0.94
 	p.modulate.a = 0.0
 	(func():
@@ -167,13 +192,36 @@ func _wrap(text: String, size := 20, col: Color = Mol.TEXT_SUB, width := 560) ->
 	return l
 
 
-func _close_btn(v: VBoxContainer) -> void:
-	if page_tab != "":
-		return      # 페이지는 위 X·아래 탭으로 닫아요
-	var cb: Button = main._px_btn("닫기", main.C_CREAM, 22)
-	cb.set_meta("snd", "ui_close")
-	cb.pressed.connect(close_sheet)
-	v.add_child(cb)
+func _close_btn(_v: VBoxContainer) -> void:
+	pass      # 페이지는 위 X·아래 탭, 팝업은 오른쪽 위 X 로 닫아요 (피그마: 아래 「닫기」 버튼 없음)
+
+
+## 피그마 젤리 알약 버튼 (gold · mint · cream)
+func _jbtn(text: String, kind := "gold", size := 24) -> Button:
+	var b: Button = main._px_btn(text, main.C_YELLOW if kind == "gold" else main.C_CREAM, size)
+	if kind == "mint":
+		Mol.skin(b, "mint")
+		b.add_theme_font_override("font", Mol.font("b"))
+		for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+			b.add_theme_color_override(st, Mol.MINT_TEXT)
+	elif kind == "cream":
+		b.add_theme_font_override("font", Mol.font("b"))
+	return b
+
+
+## 피그마 줄 카드: 크림 줄에 왼쪽 이름 · 오른쪽 값 (on = 민트 줄)
+func _row(label: String, value: String, on := false) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Mol.sb(Color("#8FF5D8") if on else Mol.CREAM, Color(0, 0, 0, 0), 22, Vector2(24, 14), 0))
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hb := HBoxContainer.new()
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(hb)
+	var a := Mol.lbl(label, 22, Mol.MINT_TEXT if on else Mol.CREAM_TEXT, "b")
+	a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(a)
+	hb.add_child(Mol.lbl(value, 22, Mol.MINT_TEXT if on else Mol.CREAM_TEXT, "b"))
+	return p
 
 
 func _scroll(v: VBoxContainer, h: float) -> VBoxContainer:
@@ -197,8 +245,10 @@ func _scroll(v: VBoxContainer, h: float) -> VBoxContainer:
 
 
 func notice(title: String, text: String, ok: String, cb: Callable) -> void:
-	var v := _sheet(title, 600)
-	v.add_child(_wrap(text, 22))
+	var v := _sheet(title, 636, false)
+	var tx := _wrap(text, 22, Mol.TEXT)
+	tx.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(tx)
 	var b: Button = main._px_btn(ok, main.C_YELLOW, 24)
 	b.pressed.connect(func():
 		close_sheet()
@@ -630,61 +680,30 @@ func open_dex(tab := "") -> void:
 
 ## 도감 상세 (시안 05_collection 오른쪽): 큰 몰랑이 + 실제 기록
 func open_dex_detail(t: int, e: Dictionary) -> void:
-	var v := _sheet(num_name(t) + " · " + GameCore.num_text(t), 600)
-	var stage := PanelContainer.new()
-	var ssb := Mol.sb(Color("#BFE6F2"), Color(0, 0, 0, 0), 28, Vector2(10, 10))
-	stage.add_theme_stylebox_override("panel", ssb)
-	stage.custom_minimum_size.y = 280
-	v.add_child(stage)
+	# 피그마 34 · 35: 가운데 동그란 몰랑이 → 금색 상태(각성 전 · Lv) → 크림 줄 3개 → 능력 글 → 알약 버튼
+	var v := _sheet(num_name(t) + " · " + GameCore.num_text(t), 636)
+	var cc := CenterContainer.new()
+	v.add_child(cc)
+	var ring := PanelContainer.new()
+	ring.add_theme_stylebox_override("panel", Mol.sb(Mol.CREAM, Color(1, 1, 1, 0.9), 999, Vector2(12, 12), 4))
+	cc.add_child(ring)
 	var big := MolIcon.new()
-	big.custom_minimum_size = Vector2(240, 240)
-	big.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	big.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	big.custom_minimum_size = Vector2(150, 150)
 	big.set_who("t:%d" % t, int(e.get("s", 0)) > 0)
-	stage.add_child(big)
-	(func(): Mol.bob(big, 8.0, 1.8)).call_deferred()
-	var info := PanelContainer.new()
-	info.add_theme_stylebox_override("panel", Mol.panel_tex("cream", Vector2(26, 20)))
-	v.add_child(info)
-	var iv := VBoxContainer.new()
-	iv.add_theme_constant_override("separation", 6)
-	info.add_child(iv)
-	var rar := "반짝이도 만났어요" if int(e.get("s", 0)) > 0 else "기본 몰랑이"
-	iv.add_child(Mol.lbl(rar, 20, Color("#8a63e0") if int(e.get("s", 0)) > 0 else Color(Mol.CREAM_TEXT, 0.7), "b"))
-	for row in [["만든 횟수", "%d번" % int(e.get("n", 0))], ["반짝이", "%d번" % int(e.get("s", 0))], ["발견 조건", "%s 만들기" % GameCore.num_text(t)]]:
-		var h := HBoxContainer.new()
-		var a := Mol.lbl(str(row[0]), 22, Color(Mol.CREAM_TEXT, 0.7), "m")
-		a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		h.add_child(a)
-		h.add_child(Mol.lbl(str(row[1]), 22, Mol.CREAM_TEXT, "b"))
-		iv.add_child(h)
-	# 각성 · 레벨
+	ring.add_child(big)
 	var lv := Save.mol_lv(t)
-	var lp := PanelContainer.new()
-	var lsb := Mol.sb(Color("#0E2C31"), Color(0.494, 0.941, 0.784, 0.4), 24, Vector2(22, 16), 2)
-	lp.add_theme_stylebox_override("panel", lsb)
-	v.add_child(lp)
-	var lv_v := VBoxContainer.new()
-	lv_v.add_theme_constant_override("separation", 8)
-	lp.add_child(lv_v)
-	var lh := HBoxContainer.new()
-	var lt := Mol.lbl("각성 전" if lv == 0 else "Lv.%d / %d" % [lv, Save.MOL_LV_MAX], 28, Mol.MINT if lv > 0 else Color(Mol.CREAM, 0.7), "b")
-	lt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lh.add_child(lt)
-	if lv > 0:
-		lh.add_child(Mol.lbl("시간당 젤리 +%d" % (lv * (2 + t)), 20, Color("#FFC171"), "m"))
-	lv_v.add_child(lh)
-	lv_v.add_child(Mol.lbl(("지금: " + Save.mol_abil_text(t, lv)) if lv > 0 else "각성하면 능력이 생겨요", 22, Mol.CREAM, "m"))
+	v.add_child(Mol.lbl("각성 전" if lv == 0 else "Lv.%d / %d" % [lv, Save.MOL_LV_MAX], 28, Mol.AMBER, "b"))
+	for row in [["만든 횟수", "%d번" % int(e.get("n", 0))], ["반짝이", "%d번" % int(e.get("s", 0))], ["발견 조건", "%s 만들기" % GameCore.num_text(t)]]:
+		v.add_child(_row(str(row[0]), str(row[1])))
+	v.add_child(Mol.lbl(("지금 · " + Save.mol_abil_text(t, lv) + "  (시간당 젤리 +%d)" % (lv * (2 + t))) if lv > 0 else "각성하면 능력이 생겨요", 22, Mol.TEXT, "m"))
 	if lv < Save.MOL_LV_MAX:
-		lv_v.add_child(Mol.lbl(("다음 레벨: " if lv > 0 else "각성하면: ") + Save.mol_abil_text(t, lv + 1), 20, Color(Mol.CREAM, 0.75), "r"))
+		v.add_child(Mol.lbl(("다음 레벨 · " if lv > 0 else "각성하면 · ") + Save.mol_abil_text(t, lv + 1), 22, Mol.MINT, "b"))
 		var need := Save.mol_need(t, lv)
-		var nh := HBoxContainer.new()
-		var na := Mol.lbl("%s 만든 횟수" % GameCore.num_text(t), 19, Color(Mol.CREAM, 0.7), "m")
-		na.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nh.add_child(na)
-		nh.add_child(Mol.lbl("%d / %d" % [mini(int(e.get("n", 0)), need), need], 19, Mol.CREAM, "b"))
-		lv_v.add_child(nh)
-		lv_v.add_child(Mol.bar("mint", float(int(e.get("n", 0))) / need, 30))
+		v.add_child(Mol.lbl("%d / %d" % [int(e.get("n", 0)), need], 20, Mol.AMBER, "b"))
+	for c in v.get_children():
+		if c is Label:
+			(c as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			(c as Label).custom_minimum_size.x = 540
 	var why := Save.mol_block(t)
 	if lv < Save.MOL_LV_MAX:
 		var ub := Mol.btn(("각성하기" if lv == 0 else "레벨 업") + " · 젤리 " + main._comma(Save.mol_cost(t, lv)), "primary", 26)
@@ -703,10 +722,10 @@ func open_dex_detail(t: int, e: Dictionary) -> void:
 				open_dex_detail(t, Save.dex().get(str(t), e)))
 		v.add_child(ub)
 		if why != "":
-			var wl := Mol.lbl(why, 19, Color(Mol.CREAM, 0.65), "r")
+			var wl := Mol.lbl(why, 20, Mol.TEXT, "m")
 			wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			v.add_child(wl)
-	var back: Button = main._px_btn("도감으로", main.C_CREAM, 22)
+	var back: Button = _jbtn("도감으로", "cream", 24)
 	back.pressed.connect(func(): open_dex("num"))
 	v.add_child(back)
 
@@ -1050,51 +1069,53 @@ func show_league_result() -> bool:
 # ───────────────────────── 음악 · 설정 ─────────────────────────
 
 func open_music() -> void:
-	var v := _sheet("음악", 600)
+	var v := _sheet("음악", 636)
 	var open: int = Bgm.tracks_open()
-	var au: Button = main._px_btn(("✓ " if Bgm.auto() else "") + "시간대에 맞춰 듣기 (아침·낮·저녁·밤)", main.C_YELLOW if Bgm.auto() else main.C_CREAM, 20)
+	var au: Button = _jbtn(("✓ " if Bgm.auto() else "") + "시간대에 맞춰 듣기", "gold" if Bgm.auto() else "cream", 24)
 	au.pressed.connect(func():
 		Bgm.set_auto(not Bgm.auto())
 		open_music())
 	v.add_child(au)
+	# 피그마 45: 두 칸 알약 (켜짐 · 한 곡만 듣기) — 켜진 쪽이 민트
 	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 10)
-	var on_b: Button = main._px_btn("♪ 켜짐" if Bgm.is_on() else "♪ 꺼짐", main.C_YELLOW if Bgm.is_on() else main.C_CREAM, 22)
-	on_b.pressed.connect(func():
-		Bgm.toggle()
-		open_music())
-	top.add_child(on_b)
-	var sq_b: Button = main._px_btn("차례대로 듣기" if Bgm.seq() else "한 곡만 듣기", main.C_CREAM, 22)
-	sq_b.pressed.connect(func():
-		Bgm.set_seq(not Bgm.seq())
-		open_music())
-	top.add_child(sq_b)
+	top.add_theme_constant_override("separation", 8)
+	for it in [["켜짐" if Bgm.is_on() else "꺼짐", Bgm.is_on(), func(): Bgm.toggle()], ["차례대로 듣기" if Bgm.seq() else "한 곡만 듣기", Bgm.seq(), func(): Bgm.set_seq(not Bgm.seq())]]:
+		var sb_: Button = Mol.btn(str(it[0]), "sec", 22)
+		var on: bool = it[1]
+		var st := Mol.sb(Color("#8FF5D8") if on else Color("#2F6A6E"), Color(0, 0, 0, 0), 22, Vector2(16, 12), 0)
+		for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
+			sb_.add_theme_stylebox_override(k, st)
+		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+			sb_.add_theme_color_override(k, Mol.MINT_TEXT if on else Mol.CREAM)
+		sb_.add_theme_font_override("font", Mol.font("b"))
+		sb_.custom_minimum_size.y = 62
+		sb_.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var act: Callable = it[2]
+		sb_.pressed.connect(func():
+			act.call()
+			open_music())
+		top.add_child(sb_)
 	v.add_child(top)
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 8)
 	for i in Bgm.NAMES.size():
 		var idx: int = i
 		var playing: bool = Bgm.is_on() and Bgm.cur == i
-		var label: String = (("▶ " if playing else "%d. " % (i + 1)) + Bgm.NAMES[i]) if i < open else "잠김"
-		var b: Button = main._px_btn(label, main.C_YELLOW if playing else main.C_CREAM, 20)
-		b.custom_minimum_size = Vector2(270, 56)
+		var b: Button = Mol.row_btn(("%d   %s" % [i + 1, Bgm.NAMES[i]]) if i < open else ("%d   잠김" % (i + 1)), "재생 중" if playing else "", playing, 64)
 		b.disabled = i >= open
+		if i >= open:
+			b.modulate.a = 0.55
 		b.pressed.connect(func():
 			Bgm.set_track(idx)
 			open_music())
-		grid.add_child(b)
-	v.add_child(grid)
-	var back: Button = main._px_btn("설정으로", main.C_CREAM, 22)
+		v.add_child(b)
+	var back: Button = _jbtn("설정으로", "cream", 24)
 	back.pressed.connect(open_settings)
 	v.add_child(back)
 
 
 func open_settings() -> void:
-	var v := _sheet("설정", 600)
-	v.add_child(_wrap("깬 단계 %d/%d · 도감 %d/%d · 플레이 %d분" % [int(Save.d["prog"]), Save.data.get("stages", []).size(), Save.dex_count(), Save.DEX_TO - Save.DEX_FROM + 1, int(float(Save.d["play_sec"]) / 60)], 21))
-	var nb: Button = main._px_btn("이름 바꾸기 (%s)" % Save.home()["name"], main.C_CREAM, 22)
+	var v := _sheet("설정", 636)
+	v.add_child(Mol.lbl("깬 단계 %d/%d · 도감 %d/%d · 플레이 %d분" % [int(Save.d["prog"]), Save.data.get("stages", []).size(), Save.dex_count(), Save.DEX_TO - Save.DEX_FROM + 1, int(float(Save.d["play_sec"]) / 60)], 20, Mol.TEXT, "m"))
+	var nb: Button = _jbtn("이름 바꾸기 (%s)" % Save.home()["name"], "cream", 24)
 	nb.pressed.connect(func():
 		ask_name("내 이름 (랭킹에 보여요)", str(Save.home()["name"]), func(nm: String):
 			Save.home()["name"] = nm.left(10)
@@ -1117,16 +1138,15 @@ func open_settings() -> void:
 		Bgm.toggle()
 		open_settings()))
 	v.add_child(_vol_row("배경 음악 크기", "vol_bgm", Snd.VOL_BGM_DEFAULT, func(): Bgm.apply_volume()))
-	var mu: Button = main._px_btn("음악 · %s" % (Bgm.NAMES[Bgm.cur] if Bgm.is_on() else "꺼짐"), main.C_CREAM, 22)
-	mu.pressed.connect(open_music)
-	v.add_child(mu)
 	v.add_child(Mol.toggle_row("도트 화면 (섬)", bool(Save.d.get("pixel_art", true)), func():
 		Save.d["pixel_art"] = not bool(Save.d.get("pixel_art", true))
 		Save.save()
 		main.apply_pixel_art()
 		open_settings()))
-	var rb: Button = main._px_btn("처음부터 새로 하기", main.C_CREAM, 22)
-	rb.add_theme_color_override("font_color", Mol.ALERT)
+	var mu: Button = _jbtn("음악 · %s" % (Bgm.NAMES[Bgm.cur] if Bgm.is_on() else "꺼짐"), "mint", 24)
+	mu.pressed.connect(open_music)
+	v.add_child(mu)
+	var rb: Button = _jbtn("처음부터 새로 하기", "cream", 24)
 	rb.pressed.connect(_ask_reset)
 	v.add_child(rb)
 	var ver: Button = main._px_btn("몰랑탑 베타 · 빌드 " + preload("res://scripts/build_id.gd").ID, main.C_CREAM, 18)
@@ -1147,19 +1167,16 @@ func open_settings() -> void:
 ## 볼륨 한 줄: 이름 · [−] 60% [+] (10%씩, 저장에 남김)
 func _vol_row(text: String, key: String, def: float, changed: Callable) -> Control:
 	var p := PanelContainer.new()
-	var psb: StyleBoxFlat = Mol.secondary().duplicate()
-	psb.content_margin_top = 0
-	psb.content_margin_bottom = 0      # 토글 줄과 비슷한 높이로
-	p.add_theme_stylebox_override("panel", psb)
+	p.add_theme_stylebox_override("panel", Mol.sb(Mol.CREAM, Color(0, 0, 0, 0), 22, Vector2(24, 3), 0))      # 피그마 44: 크림 줄
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", Mol.GAP_S)
 	p.add_child(h)
-	var name_l := Mol.lbl(text, 24, Mol.CREAM_TEXT, "m")
+	var name_l := Mol.lbl(text, 22, Mol.CREAM_TEXT, "b")
 	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	h.add_child(name_l)
-	var pct := Mol.lbl("", 24, Mol.CREAM_TEXT, "num")
-	pct.custom_minimum_size.x = 84
+	var pct := Mol.lbl("", 22, Mol.CREAM_TEXT, "b")
+	pct.custom_minimum_size.x = 76
 	pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pct.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var cur := func() -> int: return int(round(clampf(float(Save.d.get(key, def)), 0.0, 1.0) * 10.0))
@@ -1167,7 +1184,12 @@ func _vol_row(text: String, key: String, def: float, changed: Callable) -> Contr
 	paint.call()
 	for dv in [-1, 1]:
 		var b := Mol.btn("−" if dv < 0 else "+", "sec", 30)
-		b.custom_minimum_size = Vector2(Mol.H_TOUCH, Mol.H_TOUCH)
+		b.custom_minimum_size = Vector2(Mol.H_TOUCH, 64)
+		b.flat = true
+		for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
+			b.add_theme_stylebox_override(k, StyleBoxEmpty.new())
+		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+			b.add_theme_color_override(k, Mol.CREAM_TEXT)
 		b.set_meta("snd", "none")      # 바꾼 크기로 changed 에서 들려줘요
 		var step: int = dv
 		b.pressed.connect(func():
@@ -1187,20 +1209,15 @@ func _vol_row(text: String, key: String, def: float, changed: Callable) -> Contr
 func _ask_reset() -> void:
 	var v := _sheet("처음부터 새로 할까요?", 600)
 	v.add_child(_wrap("깬 단계·별·젤리·보석·도감·랭킹 기록이 모두 지워지고 처음 안내부터 다시 시작해요. 되돌릴 수 없어요.", 21, Mol.ALERT))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	v.add_child(row)
-	var no: Button = main._px_btn("그만둘래요", main.C_CREAM, 22)
-	no.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	no.pressed.connect(open_settings)
-	row.add_child(no)
-	var yes: Button = main._px_btn("모두 지우고 새로", main.C_YELLOW, 22)
-	yes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var yes: Button = _jbtn("모두 지우고 새로", "gold", 24)
 	yes.pressed.connect(func():
 		close_sheet()
 		Save.reset_all()
 		main.get_tree().change_scene_to_file("res://scenes/main.tscn"))
-	row.add_child(yes)
+	v.add_child(yes)
+	var no: Button = _jbtn("그만둘래요", "cream", 24)
+	no.pressed.connect(open_settings)
+	v.add_child(no)
 
 
 ## 숨은 개발자 메뉴 (버전 글씨 7번)
@@ -1481,25 +1498,24 @@ func open_box(n: int) -> void:
 # ───────────────────────── 프로필 · 친구 ─────────────────────────
 
 func open_profile() -> void:
-	var v := _sheet("프로필", 640)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 18)
-	v.add_child(head)
+	var v := _sheet("프로필", 636)
+	var L = Save.league
+	# 가운데 큰 사진 (크림 동그라미)
+	var cc := CenterContainer.new()
+	v.add_child(cc)
+	var ring := PanelContainer.new()
+	ring.add_theme_stylebox_override("panel", Mol.sb(Mol.CREAM, Color(1, 1, 1, 0.9), 999, Vector2(10, 10), 4))
+	cc.add_child(ring)
 	var big := MolIcon.new()
-	big.custom_minimum_size = Vector2(150, 140)
+	big.custom_minimum_size = Vector2(124, 124)
 	big.show_num = false
 	big.set_who(Save.avatar())
-	head.add_child(big)
-	var hv := VBoxContainer.new()
-	hv.alignment = BoxContainer.ALIGNMENT_CENTER
-	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(hv)
-	hv.add_child(Mol.lbl(str(Save.home()["name"]), 34, Mol.TEXT, "b"))
-	var L = Save.league
-	hv.add_child(Mol.lbl("%s 리그 · 최고 %s" % [L.tier_name(), GameCore.score_text(int(Save.d.get("best", 0)))], 20, Mol.TEXT_SUB, "m"))
-	var code_l := Mol.lbl("친구 코드 · " + ("불러오는 중…" if L.online() else "랭킹 서버 연결 후"), 20, Mol.AMBER, "m")
-	hv.add_child(code_l)
-	var nb: Button = main._px_btn("이름 바꾸기", main.C_CREAM, 20)
+	ring.add_child(big)
+	v.add_child(Mol.lbl(str(Save.home()["name"]), 34, Mol.CREAM, "b"))
+	v.add_child(Mol.lbl("%s 리그 · 최고 %s" % [L.tier_name(), GameCore.score_text(int(Save.d.get("best", 0)))], 22, Mol.TEXT, "m"))
+	var code_l := Mol.lbl("친구 코드 · " + ("불러오는 중…" if L.online() else "랭킹 서버 연결 후"), 22, Mol.AMBER, "b")
+	v.add_child(code_l)
+	var nb: Button = _jbtn("이름 바꾸기", "cream", 24)
 	nb.pressed.connect(func():
 		ask_name("내 이름 (랭킹에 보여요)", str(Save.home()["name"]), func(nm: String):
 			Save.home()["name"] = nm.left(10)
@@ -1508,13 +1524,16 @@ func open_profile() -> void:
 			L.push_profile()
 			open_profile()))
 	v.add_child(nb)
-	v.add_child(Mol.lbl("프로필 사진 · 모은 몰랑이 중에서 골라요", 20, Mol.TEXT_SUB, "m"))
-	var list := _scroll(v, 420)
+	v.add_child(Mol.lbl("프로필 사진을 골라요", 22, Mol.TEXT, "m"))
+	var list := _scroll(v, 330)
+	var gc := CenterContainer.new()
+	gc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_child(gc)
 	var grid := GridContainer.new()
 	grid.columns = 5
-	grid.add_theme_constant_override("h_separation", 6)
-	grid.add_theme_constant_override("v_separation", 6)
-	list.add_child(grid)
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	gc.add_child(grid)
 	var opts: Array = ["t:1"]
 	for t in range(2, Save.DEX_TO + 1):
 		if Save.dex_has(t):
@@ -1525,9 +1544,9 @@ func open_profile() -> void:
 	for a in opts:
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(104, 100)
+		b.custom_minimum_size = Vector2(100, 100)
 		var on: bool = a == Save.avatar()
-		var st := Mol.sb(Color(0.494, 0.941, 0.784, 0.18) if on else Color(0.02, 0.07, 0.08, 0.6), Mol.MINT if on else Color(0.494, 0.941, 0.784, 0.14), 20, Vector2(4, 4), 3 if on else 1)
+		var st := Mol.sb(Color("#8FF5D8") if on else Mol.CREAM, Color(1, 1, 1, 0.9) if on else Color(0, 0, 0, 0), 24, Vector2(4, 4), 3 if on else 0)      # 피그마 20: 크림 칸, 고른 칸은 민트
 		for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
 			b.add_theme_stylebox_override(k, st)
 		var ic := MolIcon.new()
@@ -1543,18 +1562,12 @@ func open_profile() -> void:
 			L.push_profile()
 			open_profile())
 		grid.add_child(b)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	v.add_child(row)
-	var fr: Button = main._px_btn("친구", main.C_CREAM, 22)
-	fr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var fr: Button = _jbtn("친구", "mint", 24)
 	fr.pressed.connect(open_friends)
-	row.add_child(fr)
-	var sh: Button = main._px_btn("공유", main.C_YELLOW, 22)
-	sh.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(fr)
+	var sh: Button = _jbtn("공유", "gold", 24)
 	sh.pressed.connect(main.share_game)
-	row.add_child(sh)
-	_close_btn(v)
+	v.add_child(sh)
 	if L.online():
 		var code: String = await L.ensure_code()
 		if is_instance_valid(code_l):
@@ -1563,51 +1576,55 @@ func open_profile() -> void:
 
 func open_friends() -> void:
 	var L = Save.league
-	var v := _sheet("친구", 640)
+	var v := _sheet("친구", 636)
 	if not L.online():
-		v.add_child(_wrap("친구 기능은 랭킹 서버를 연결하면 열려요.\n지금은 「공유」로 게임 링크를 보낼 수 있어요.", 21))
-		var sh0: Button = main._px_btn("게임 공유하기", main.C_YELLOW, 22)
+		var ic := TextureRect.new()
+		ic.texture = Mol.icon("friend", false)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.custom_minimum_size = Vector2(0, 110)
+		ic.modulate = Mol.CREAM
+		v.add_child(ic)
+		var t0 := _wrap("랭킹 서버에 연결하면 친구 기능이 열려요.\n지금은 게임 링크를 공유할 수 있어요.", 22, Mol.TEXT)
+		t0.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(t0)
+		var sh0: Button = _jbtn("게임 공유하기", "gold", 24)
 		sh0.pressed.connect(main.share_game)
 		v.add_child(sh0)
-		_close_btn(v)
 		return
-	var code_l := Mol.lbl("내 친구 코드 · 불러오는 중…", 26, Mol.AMBER, "b")
+	v.add_child(Mol.lbl("내 친구 코드", 22, Mol.TEXT, "m"))
+	var code_l := Mol.lbl("불러오는 중…", 44, Mol.AMBER, "b")
 	v.add_child(code_l)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	v.add_child(row)
-	var cp: Button = main._px_btn("코드 복사", main.C_CREAM, 22)
-	cp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var cp: Button = _jbtn("코드 복사", "cream", 24)
 	cp.pressed.connect(func():
 		DisplayServer.clipboard_set(L.friend_code())
 		main.toast("친구 코드를 복사했어요"))
-	row.add_child(cp)
-	var inv: Button = main._px_btn("초대 링크 보내기", main.C_YELLOW, 22)
-	inv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(cp)
+	var inv: Button = _jbtn("초대 링크 보내기", "gold", 24)
 	inv.pressed.connect(main.share_game)
-	row.add_child(inv)
-	v.add_child(Mol.lbl("친구 코드로 추가", 20, Mol.TEXT_SUB, "m"))
-	var arow := HBoxContainer.new()
-	arow.add_theme_constant_override("separation", 10)
-	v.add_child(arow)
+	v.add_child(inv)
+	v.add_child(Mol.lbl("친구 코드로 추가", 22, Mol.TEXT, "m"))
 	var le := LineEdit.new()
-	le.placeholder_text = "예: 3FA9C21B"
+	le.placeholder_text = "예시  3FA9C21B"
 	le.max_length = 8
-	le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	le.add_theme_font_override("font", Mol.font("b"))
 	le.add_theme_font_size_override("font_size", 26)
-	arow.add_child(le)
-	var ab: Button = main._px_btn("추가", main.C_YELLOW, 22)
-	ab.custom_minimum_size.x = 120
+	le.add_theme_color_override("font_color", Mol.CREAM_TEXT)
+	le.add_theme_color_override("font_placeholder_color", Color(Mol.CREAM_TEXT, 0.55))
+	le.add_theme_color_override("caret_color", Mol.CREAM_TEXT)
+	for k in ["normal", "focus", "read_only"]:
+		le.add_theme_stylebox_override(k, Mol.sb(Mol.CREAM, Color(0, 0, 0, 0), 24, Vector2(26, 16), 0))
+	v.add_child(le)
+	var ab: Button = _jbtn("추가", "mint", 24)
 	ab.pressed.connect(func():
 		var msg: String = await L.add_friend(le.text)
 		main.toast(msg)
 		if msg.ends_with("됐어요!"):
 			open_rank("friends"))
-	arow.add_child(ab)
-	var rk: Button = main._px_btn("친구 랭킹 보기", main.C_CREAM, 22)
+	v.add_child(ab)
+	var rk: Button = _jbtn("친구 랭킹 보기", "cream", 24)
 	rk.pressed.connect(func(): open_rank("friends"))
 	v.add_child(rk)
-	_close_btn(v)
 	var code: String = await L.ensure_code()
 	if is_instance_valid(code_l):
-		code_l.text = "내 친구 코드 · " + (code if code != "" else "연결 실패")
+		code_l.text = code if code != "" else "연결 실패"

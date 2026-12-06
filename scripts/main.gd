@@ -1720,73 +1720,83 @@ func open_stage_popup(cur: int, goal := "") -> void:
 	p.anchor_left = 0.5; p.anchor_right = 0.5; p.anchor_top = 0.5; p.anchor_bottom = 0.5
 	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	p.grow_vertical = Control.GROW_DIRECTION_BOTH
-	p.custom_minimum_size.x = minf(640.0, ui_root.get_viewport_rect().size.x - 48)
+	p.custom_minimum_size.x = minf(636.0, ui_root.get_viewport_rect().size.x - 48)
 	p.mouse_filter = Control.MOUSE_FILTER_STOP
 	dim.add_child(p)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 16)
 	p.add_child(v)
-	var head := HBoxContainer.new()
-	v.add_child(head)
-	var t := Mol.lbl("스테이지 %d" % (cur + 1), 44, Mol.AMBER, "b")
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(t)
-	var x := Mol.close_btn(68)
-	x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	# 피그마 26 · 27: 가운데 제목 + 오른쪽 위 X · 금색 목표 · 아이템은 줄 목록(고른 줄은 민트)
+	var t := Mol.lbl("스테이지 %d" % (cur + 1), 36, Mol.CREAM, "b")
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	t.custom_minimum_size.y = 64
+	v.add_child(t)
+	var x := Mol.close_btn(60)
+	x.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	x.offset_left = -56
+	x.offset_right = 4
+	x.offset_top = -30
+	x.offset_bottom = 30
 	x.pressed.connect(_close_stage_popup)
-	head.add_child(x)
+	t.add_child(x)
 	if goal != "":
-		v.add_child(Mol.lbl("목표 · " + goal, 26, Mol.TEXT, "m"))
+		var gl := Mol.lbl("목표 · " + goal, 28, Mol.AMBER, "b")
+		gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(gl)
 	# 아이템 고르기
 	if cur + 1 == Save.SHINY_STAGE and not Save.shiny_on():
-		v.add_child(Mol.lbl("✦ 이 단계를 깨면 판에서 반짝이 몰랑이가 나와요", 20, Mol.AMBER, "m"))
-	v.add_child(Mol.lbl("가방에서 아이템 들고 가기 (이번 판만 +1)", 20, Mol.TEXT_SUB, "r"))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	v.add_child(row)
+		var shl := Mol.lbl("✦ 이 단계를 깨면 판에서 반짝이 몰랑이가 나와요", 20, Mol.AMBER, "m")
+		shl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(shl)
+	var hint := Mol.lbl("가방에서 가져오면 이번 판에 1개씩 더 써요.", 20, Mol.TEXT, "m")
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(hint)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 10)
+	v.add_child(rows)
 	stage_pick = {}
 	for it in STAGE_ITEMS:
 		var k: String = it[0]
 		var n := Save.bag_count(k)
-		# 창은 늘 어두운 판이라 아이콘·글씨도 밤 모양으로 (낮엔 밝은 칸이 떠 보였음) · 글씨가 칸 밖으로 넘치지 않게 작게
-		var b := Mol.icon_btn(it[2], "", false, 136)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var bv: VBoxContainer = null
-		for c in b.get_children():
-			if c is VBoxContainer:
-				bv = c
-		if bv:
-			bv.add_theme_constant_override("separation", 2)
-			var nl := Mol.lbl(str(it[1]), 19, Mol.CREAM_TEXT, "m")
-			nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			bv.add_child(nl)
-			var cl := Mol.lbl("%d개" % n, Mol.T_CAPTION, Color("#c26a12") if n > 0 else Color(Mol.CREAM_TEXT, 0.4), "num_m")
-			cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			bv.add_child(cl)
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
 		b.toggle_mode = true
 		b.disabled = n <= 0
+		b.custom_minimum_size.y = 66
 		b.set_meta("snd", "none")      # 고를 때 ui_toggle 을 따로 울려요
-		var on_sb := Mol.mint_btn(24)
+		var off_sb := Mol.sb(Mol.CREAM, Color(0, 0, 0, 0), 22, Vector2(24, 12), 0)
+		var on_sb := Mol.sb(Color("#8FF5D8"), Color(0, 0, 0, 0), 22, Vector2(24, 12), 0)
+		for st in ["normal", "hover", "focus", "disabled"]:
+			b.add_theme_stylebox_override(st, off_sb)
+		for st in ["pressed", "hover_pressed"]:
+			b.add_theme_stylebox_override(st, on_sb)
+		var hb := HBoxContainer.new()
+		hb.set_anchors_preset(Control.PRESET_FULL_RECT)
+		hb.offset_left = 24
+		hb.offset_right = -24
+		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(hb)
+		var nl := Mol.lbl(str(it[1]), 22, Mol.CREAM_TEXT, "b")
+		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(nl)
+		var cl := Mol.lbl("%d개" % n, 22, Mol.CREAM_TEXT, "b")
+		cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(cl)
+		if n <= 0:
+			nl.modulate.a = 0.5
+			cl.modulate.a = 0.5
 		b.toggled.connect(func(on: bool):
-			for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
-				if on:
-					b.add_theme_stylebox_override(st, on_sb)
-				else:
-					b.remove_theme_stylebox_override(st)
-			if not on:
-				var base := Mol.btn("", "sec", 24, false)
-				for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
-					b.add_theme_stylebox_override(st, base.get_theme_stylebox(st))
-				base.free()
 			stage_pick[k] = on
 			sfx_tone("ui_toggle", 660 if on else 520, 880 if on else 400, 0.05, 0.06))
-		row.add_child(b)
+		rows.add_child(b)
 	# 입장 횟수
 	var free_now := int(Save.d.get("prog", 0)) < 5
 	var left := Save.stage_left()
-	v.add_child(Mol.lbl("처음 5단계까지는 횟수 없이 들어가요" if free_now else "오늘 입장 %d/%d번 남음" % [left, Save.STAGE_DAILY], 22, Mol.AMBER if (free_now or left > 0) else Mol.ALERT, "m"))
+	var el := Mol.lbl("처음 5단계까지는 횟수 없이 들어가요" if free_now else "오늘 입장 %d/%d번 남음" % [left, Save.STAGE_DAILY], 24, Mol.AMBER if (free_now or left > 0) else Mol.ALERT, "b")
+	el.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(el)
 	if not free_now and left <= 0:
 		var gb := Mol.btn("보석 %d개로 1번 더 (가진 보석 %d)" % [Save.STAGE_ENTRY_GEM, Save.gem()], "sec", 22)
 		gb.custom_minimum_size.y = 72
@@ -1808,7 +1818,8 @@ func open_stage_popup(cur: int, goal := "") -> void:
 						open_stage_popup(cur, goal)))
 			v.add_child(ab)
 	var go := Mol.btn("스테이지 %d 입장" % (cur + 1), "primary_solid" if false else "primary", 30)
-	go.custom_minimum_size.y = 96
+	go.custom_minimum_size = Vector2(minf(516.0, p.custom_minimum_size.x - 80), 96)
+	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	go.disabled = not free_now and left <= 0
 	go.pressed.connect(func():
 		var picks: Array = []

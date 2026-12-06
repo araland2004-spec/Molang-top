@@ -254,21 +254,42 @@ static func bar(kind: String, frac: float, h := 40) -> TextureProgressBar:
 
 ## 켜기/끄기 줄 (설정): 크림 버튼 + 오른쪽 토글 그림
 static func toggle_row(text: String, on: bool, cb: Callable) -> Button:
-	var b := btn(text, "sec", 24)
+	var b := row_btn(text, "켜짐" if on else "꺼짐", on)
 	b.set_meta("snd", "ui_toggle")
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size.y = 84
-	var tg := TextureRect.new()
-	tg.texture = load("res://assets/ui/hd/toggle_%s.png" % ("on" if on else "off"))
-	tg.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-	tg.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	tg.offset_left = -110
-	tg.offset_right = -24
-	tg.offset_top = -30
-	tg.offset_bottom = 26
-	tg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(tg)
 	b.pressed.connect(cb)
+	return b
+
+
+## 피그마 줄 버튼 (26 아이템 · 44 설정 · 45 곡 목록): 크림 줄에 왼쪽 이름 · 오른쪽 값, on 이면 민트 줄
+static func row_btn(text: String, value: String, on := false, h := 70) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.set_meta("wide", true)
+	b.custom_minimum_size.y = h
+	var st := sb(Color("#8FF5D8") if on else CREAM, Color(0, 0, 0, 0), 22, Vector2(24, 12), 0)
+	for k in ["normal", "hover", "focus", "disabled"]:
+		b.add_theme_stylebox_override(k, st)
+	var pr := st.duplicate() as StyleBoxFlat
+	pr.bg_color = pr.bg_color.darkened(0.06)
+	for k in ["pressed", "hover_pressed"]:
+		b.add_theme_stylebox_override(k, pr)
+	var hb := HBoxContainer.new()
+	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hb.offset_left = 24
+	hb.offset_right = -24
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(hb)
+	var col := MINT_TEXT if on else CREAM_TEXT
+	var a := lbl(text, 22, col, "b")
+	a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	a.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	a.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(a)
+	var v := lbl(value, 22, col, "b")
+	v.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(v)
+	press(b, "soft")
 	return b
 
 

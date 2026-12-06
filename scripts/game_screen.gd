@@ -329,7 +329,7 @@ func _build_ui() -> void:
 	card = _overlay(Color(0.01, 0.04, 0.05, 0.72))
 	var cp := PanelContainer.new()
 	cp.add_theme_stylebox_override("panel", Mol.card(48))
-	cp.custom_minimum_size = Vector2(604, 0)
+	cp.custom_minimum_size = Vector2(636, 0)
 	cp.set_anchors_preset(Control.PRESET_CENTER)
 	cp.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	cp.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -337,49 +337,30 @@ func _build_ui() -> void:
 	var cv := VBoxContainer.new()
 	cv.add_theme_constant_override("separation", 18)
 	cp.add_child(cv)
-	# 결과창 위 몰랑이 (시안 보상 창처럼)
-	var rc := TextureRect.new()
-	rc.texture = load("res://assets/ui/hd/chr_sun.png")
-	rc.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	rc.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	rc.custom_minimum_size = Vector2(0, 120)
-	rc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cv.add_child(rc)
-	(func(): Mol.bob(rc, 6.0, 1.4)).call_deferred()
-	var hl := HBoxContainer.new()
-	hl.alignment = BoxContainer.ALIGNMENT_CENTER
-	hl.add_theme_constant_override("separation", 14)
-	cv.add_child(hl)
-	var g1 := Mol.GradLine.new(Color(0.494, 0.941, 0.784, 0.4))
-	g1.custom_minimum_size.x = 100
-	hl.add_child(g1)
-	card_head = Mol.lbl("", 26, Mol.MINT, "num_m")
-	hl.add_child(card_head)
-	var g2 := Mol.GradLine.new(Color(0.494, 0.941, 0.784, 0.4))
-	g2.custom_minimum_size.x = 100
-	hl.add_child(g2)
-	card_title = Mol.lbl("", 44, Mol.TEXT, "b")
+	# 피그마 30~33: 제목(흰) → 모드(민트) → 별 → 큰 숫자(금색) → 설명 → 보상 줄(민트) → 가운데 알약 버튼
+	card_title = Mol.lbl("", 36, Mol.CREAM, "b")
+	card_head = Mol.lbl("", 24, Mol.MINT, "b")
 	card_stars = Mol.lbl("", 56, Mol.STAR, "b")
-	card_big = Mol.lbl("", 104, Mol.TEXT, "num")
-	card_note = Mol.lbl("", 26, Mol.TEXT_SUB, "r")
-	for l in [card_title, card_stars, card_big, card_note]:
+	card_big = Mol.lbl("", 88, Mol.AMBER, "b")
+	card_note = Mol.lbl("", 24, Mol.TEXT, "m")
+	for l in [card_title, card_head, card_stars, card_big, card_note]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.x = 520
 		cv.add_child(l)
-	var dsh := Mol.DashLine.new()
-	cv.add_child(dsh)
 	card_chips = HBoxContainer.new()
 	card_chips.alignment = BoxContainer.ALIGNMENT_CENTER
 	card_chips.add_theme_constant_override("separation", 14)
 	cv.add_child(card_chips)
 	card_reward = Mol.lbl("", 30, Mol.JELLY, "num")   # 칩 안 글자
 	card_main = Mol.btn("다시 하기", "primary", 32)
-	card_main.custom_minimum_size.y = 104
+	card_main.custom_minimum_size = Vector2(516, 100)
+	card_main.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	card_main.pressed.connect(_on_card_main)
 	cv.add_child(card_main)
 	card_retry = Mol.btn("다시 하기", "sec", 30)
-	card_retry.custom_minimum_size.y = 100
+	card_retry.custom_minimum_size = Vector2(516, 96)
+	card_retry.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	card_retry.pressed.connect(_restart_same)
 	cv.add_child(card_retry)
 	card_links = HBoxContainer.new()
@@ -1104,9 +1085,13 @@ func _show_card(title: String, big: String, note: String, reward: String, main: 
 	for c in card_chips.get_children():
 		c.queue_free()
 	if reward != "":
-		var chip := PanelContainer.new()
-		chip.add_theme_stylebox_override("panel", Mol.chip())
-		var cl := Mol.lbl(reward, 26, Mol.JELLY, "b")
+		var chip := PanelContainer.new()      # 피그마 31: 민트 보상 줄
+		chip.add_theme_stylebox_override("panel", Mol.sb(Color("#8FF5D8"), Color(0, 0, 0, 0), 22, Vector2(24, 14), 0))
+		chip.custom_minimum_size.x = 516
+		var cl := Mol.lbl(reward, 24, Mol.MINT_TEXT, "b")
+		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cl.custom_minimum_size.x = 468      # 줄바꿈 글은 폭을 정해 줘야 높이가 제대로 나와요
 		chip.add_child(cl)
 		card_chips.add_child(chip)
 	card_chips.visible = reward != ""
@@ -1170,7 +1155,7 @@ func show_guide(k: String, done: Callable) -> void:
 		c.queue_free()
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", Mol.card(48))
-	p.custom_minimum_size = Vector2(604, 0)
+	p.custom_minimum_size = Vector2(636, 0)
 	p.set_anchors_preset(Control.PRESET_CENTER)
 	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	p.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -1178,21 +1163,31 @@ func show_guide(k: String, done: Callable) -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	p.add_child(v)
-	var rib := Mol.lbl(str(g.get("rib", "")), 24, Mol.JELLY if not g.get("ob") else Mol.MINT, "b")
-	v.add_child(rib)
-	var tt := Mol.lbl(str(g.get("title", "")), 40, Mol.TEXT, "b")
+	# 피그마 28: 가운데 제목 → 설명 → 크림 줄(차례) → 가운데 알약 버튼
+	var tt := Mol.lbl(str(g.get("title", "")), 36, Mol.CREAM, "b")
+	tt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tt.custom_minimum_size.y = 64
+	tt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	v.add_child(tt)
-	var tx := _lbl(str(g.get("text", "")), 24, SOFT)
+	var rib := Mol.lbl(str(g.get("rib", "")), 24, Mol.MINT, "b")
+	rib.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(rib)
+	var tx := Mol.lbl(str(g.get("text", "")), 22, Mol.TEXT, "m")
+	tx.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tx.custom_minimum_size.x = 540
 	v.add_child(tx)
 	for s in g.get("steps", []):
-		var sl := _lbl(str(s), 22, MILK)
+		var sp := PanelContainer.new()
+		sp.add_theme_stylebox_override("panel", Mol.sb(Mol.CREAM, Color(0, 0, 0, 0), 22, Vector2(24, 12), 0))
+		var sl := Mol.lbl(str(s), 22, Mol.CREAM_TEXT, "b")
 		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		sl.custom_minimum_size.x = 540
-		v.add_child(sl)
+		sl.custom_minimum_size.x = 480
+		sp.add_child(sl)
+		v.add_child(sp)
 	var ok := Mol.btn("해 볼게요!", "primary", 30)
-	ok.custom_minimum_size.y = 84
+	ok.custom_minimum_size = Vector2(516, 96)
+	ok.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	ok.pressed.connect(func():
 		var arr: Array = Save.d["guides"]
 		if not arr.has(k):

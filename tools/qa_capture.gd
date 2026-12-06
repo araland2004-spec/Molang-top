@@ -76,6 +76,7 @@ func _go() -> void:
 		s.menus.open_profile(); await wait(8); shot(mode + "_profile")
 		s.menus.open_quests(); await wait(8); shot(mode + "_quests")
 		s.menus.open_settings(); await wait(8); shot(mode + "_settings")
+		s.menus.open_music(); await wait(8); shot(mode + "_music")
 		s.menus.close_sheet()
 		Save.d["jelly"] = 2400
 		s.menus.open_box(10); await wait(12); shot(mode + "_boxspin")
