@@ -274,12 +274,12 @@ func say(lines: Array, done: Callable) -> void:
 	tl.custom_minimum_size = Vector2(100, 110)
 	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(tl)
-	var nx := Mol.lbl("눌러서 계속 ▸", 18, Mol.TEXT_DIM, "r")
+	var nx := Mol.lbl("눌러서 계속 ▸", Mol.T_CAPTION, Mol.TEXT_SUB, "r")      # TEXT_DIM 은 어두운 말풍선 위에서 깜빡일 때 거의 안 보였어요
 	nx.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	nx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(nx)
 	var blink := nx.create_tween().set_loops()
-	blink.tween_property(nx, "modulate:a", 0.3, 0.6)
+	blink.tween_property(nx, "modulate:a", 0.5, 0.6)
 	blink.tween_property(nx, "modulate:a", 1.0, 0.6)
 	var state := {"i": 0, "tw": null, "end": false}
 	var show_line := func():
