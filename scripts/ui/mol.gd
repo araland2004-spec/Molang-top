@@ -483,24 +483,38 @@ static func _tok(pitch := 1.0) -> void:
 
 
 ## 시안에서 뽑은 컬러 리소스 (assets/ui/art). px: 화면에 보일 크기
+## 줄인 그림은 이름·크기마다 한 번만 만들어 두고 다시 써요 (예전엔 부를 때마다 LANCZOS 로 줄여서 한 번에 약 0.5ms)
+static var _art_cache := {}
+
+
 static func art(name: String, px := 0) -> Texture2D:
+	var key := "%s@%d" % [name, px]
+	if px > 0 and _art_cache.has(key):
+		return _art_cache[key]
 	var t: Texture2D = load("res://assets/ui/art/%s.png" % name)
 	if px <= 0 or t == null:
 		return t
 	var img := t.get_image()
 	var k := float(px) / maxf(img.get_width(), img.get_height())
 	img.resize(maxi(1, int(img.get_width() * k)), maxi(1, int(img.get_height() * k)), Image.INTERPOLATE_LANCZOS)
-	return ImageTexture.create_from_image(img)
+	var out := ImageTexture.create_from_image(img)
+	_art_cache[key] = out
+	return out
 
 
 ## 작은 리소스를 k배 키워서 (LANCZOS) — 확대 흐림을 줄여요
 static func art_up(path: String, k := 2.0) -> Texture2D:
+	var key := "%s*%.2f" % [path, k]
+	if _art_cache.has(key):
+		return _art_cache[key]
 	var t: Texture2D = load(path)
 	if t == null:
 		return null
 	var img := t.get_image()
 	img.resize(int(img.get_width() * k), int(img.get_height() * k), Image.INTERPOLATE_LANCZOS)
-	return ImageTexture.create_from_image(img)
+	var out := ImageTexture.create_from_image(img)
+	_art_cache[key] = out
+	return out
 
 
 static func icon(name: String, day := false) -> Texture2D:

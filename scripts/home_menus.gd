@@ -82,10 +82,16 @@ func _page(title: String, tab: String, icon: String) -> VBoxContainer:
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.scroll_deadzone = 12
 	p.add_child(sc)
+	# 스크롤 막대가 보일 때만 오른쪽을 비워요 (막대가 오른쪽 끝 글자 「남은 시간」 등을 가리던 것)
+	var mg := MarginContainer.new()
+	mg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(mg)
+	var vbar := sc.get_v_scroll_bar()
+	vbar.visibility_changed.connect(func(): mg.add_theme_constant_override("margin_right", 14 if vbar.visible else 0))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc.add_child(v)
+	mg.add_child(v)
 	# 리본 제목 (판 위 가장자리에 걸쳐요)
 	var rb := PanelContainer.new()
 	var rsb := Mol.bevel(Mol.sb(Color("#0E2C31"), Color(0, 0, 0, 0), 999, Vector2(34, 10)), Color(0.02, 0.08, 0.09, 0.6), Color(0.494, 0.941, 0.784, 0.7))
@@ -766,8 +772,13 @@ func _league_head(z: Vector2i) -> Control:
 	lc.alignment = BoxContainer.ALIGNMENT_CENTER
 	lc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(lc)
-	lc.add_child(Mol.lbl("%s 리그" % L.TIERS[t], 30, Color(L.TIER_COL[t]).lerp(Mol.CREAM, 0.35), "b"))
-	lc.add_child(Mol.lbl(("상위 %d명 승급" % z.x if z.x > 0 else "맨 위 리그") + (" · 하위 %d명 강등" % z.y if z.y > 0 else ""), Mol.T_CAPTION, Mol.TEXT_SUB, "m"))
+	var ln := Mol.lbl("%s 리그" % L.TIERS[t], 30, Color(L.TIER_COL[t]).lerp(Mol.CREAM, 0.35), "b")
+	var lz := Mol.lbl(("상위 %d명 승급" % z.x if z.x > 0 else "맨 위 리그") + (" · 하위 %d명 강등" % z.y if z.y > 0 else ""), Mol.T_CAPTION, Mol.TEXT_SUB, "m")
+	# 좁은 폰에서 이 줄이 길면 오른쪽 「남은 시간」이 판 밖으로 밀려 잘렸어요 → 넘치면 … 으로
+	for l in [ln, lz]:
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		l.custom_minimum_size.x = 60
+		lc.add_child(l)
 	var rc := VBoxContainer.new()
 	rc.add_theme_constant_override("separation", -2)
 	rc.alignment = BoxContainer.ALIGNMENT_CENTER

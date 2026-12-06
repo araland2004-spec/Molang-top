@@ -1666,7 +1666,7 @@ func _shop_tile(it: Dictionary, prog: int) -> Control:
 	var nl := Mol.lbl(str(it["n"]), 24, Mol.CREAM_TEXT, "b")
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	c.add_child(nl)
-	var sub := Mol.lbl("가방 %d개" % Save.bag_count(k) if open else "%d단계에 열림" % (int(it["at"]) - 1), 17, Color(Mol.CREAM_TEXT, 0.65), "m")
+	var sub := Mol.lbl("가방 %d개" % Save.bag_count(k) if open else "%d단계에 열림" % (int(it["at"]) - 1), Mol.T_CAPTION, Color(Mol.CREAM_TEXT, 0.65), "m")      # 17 → 18 (가이드 가장 작은 글씨)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	c.add_child(sub)
 	if open:
