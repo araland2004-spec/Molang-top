@@ -1247,6 +1247,7 @@ func resolve_merges() -> void:
 		if nb.shiny:
 			toast.emit("반짝이 %s 몰랑이가 나타났어요!" % num_text(nt))
 			buzz.emit(40)
+			sfx("pl_shiny")      # 파일이 있을 때만
 			for k in 14:
 				var ang2 := randf() * TAU
 				var sp2 := 120.0 + randf() * 160.0
@@ -1283,6 +1284,8 @@ func resolve_merges() -> void:
 			tone(f * 0.7, f * 1.05, 0.1, 0.16)
 			tone(f * 0.5, f * 0.34, 0.26, 0.14)
 		sfx(mid, fb, 2.0 * (mini(combo, 10) - 1))   # 파일 소리는 연쇄마다 +2반음
+		if combo > 1:
+			sfx("pl_combo", Callable(), 2.0 * (mini(combo, 10) - 2))   # 연쇄 딩 (파일이 있을 때만, 연쇄마다 +2반음)
 		buzz.emit(16 if nt >= 7 else 8)
 		if nt > board_tier:
 			board_tier = nt

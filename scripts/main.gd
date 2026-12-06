@@ -1272,6 +1272,7 @@ func _build_hud() -> void:
 	for d in [["book", "도감"], ["rank", "랭킹"], ["shop", "상점"], ["list", "퀘스트"]]:
 		# 시작 리소스의 독 카드 그림 (글자 포함)
 		var b := Button.new()
+		b.set_meta("snd", "ui_tab")      # 아래 탭 소리
 		b.focus_mode = Control.FOCUS_NONE
 		# 시안 독: HD 크림 판 + HD 선 아이콘 + 이름 (지금 탭은 금빛)
 		_dock_style(b, false)
@@ -1362,6 +1363,8 @@ func _px_style(bg: Color) -> StyleBoxFlat:
 func _px_btn(text: String, bg := C_CREAM, size := 26) -> Button:
 	var b := Button.new()
 	b.text = text
+	if bg == C_YELLOW:
+		b.set_meta("snd", "ui_tap_big")
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_override("font", Mol.font("b" if bg == C_YELLOW else "m"))
 	b.add_theme_font_size_override("font_size", size)
@@ -1418,6 +1421,7 @@ func _comma(n: int) -> String:
 ## 피그마 홈: 큰 젤리 버튼 (왼쪽 아이콘 + 굵은 글자)
 func _big_play(kind: String, ic: String, text: String, fg: Color) -> Button:
 	var b := Button.new()
+	b.set_meta("snd", "ui_tap_big")
 	b.focus_mode = Control.FOCUS_NONE
 	Mol.skin(b, kind, Vector2(20, 14))
 	b.custom_minimum_size = Vector2(0, 132)
@@ -1672,6 +1676,7 @@ func _shop_tile(it: Dictionary, prog: int) -> Control:
 		b.custom_minimum_size = Vector2(0, 64)
 		b.disabled = int(Save.d["jelly"]) < int(it["p"])
 		var item: Dictionary = it
+		b.set_meta("snd", "none")      # 사면 ui_buy 를 따로 울려요
 		b.pressed.connect(func():
 			if int(Save.d["jelly"]) < int(item["p"]):
 				return
@@ -1679,6 +1684,7 @@ func _shop_tile(it: Dictionary, prog: int) -> Control:
 			Save.d["bag"][item["k"]] = Save.bag_count(str(item["k"])) + 1
 			Save.save()
 			_toast(str(item["n"]) + " 1개를 가방에 넣었어요")
+			Snd.sfx("ui_buy")
 			hud_t = 0
 			_open_shop())
 		c.add_child(b)
@@ -1814,6 +1820,7 @@ func open_stage_popup(cur: int, goal := "") -> void:
 			bv.add_child(cl)
 		b.toggle_mode = true
 		b.disabled = n <= 0
+		b.set_meta("snd", "none")      # 고를 때 ui_toggle 을 따로 울려요
 		var on_sb := Mol.mint_btn(24)
 		b.toggled.connect(func(on: bool):
 			for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:

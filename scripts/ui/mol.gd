@@ -107,6 +107,7 @@ static func tabs(items: Array, selected: String, cb: Callable) -> HBoxContainer:
 		var on := key == selected
 		var b := Button.new()
 		b.text = str(it[1])
+		b.set_meta("snd", "ui_tab")
 		b.focus_mode = Control.FOCUS_NONE
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size.y = H_BTN_S
@@ -216,6 +217,7 @@ static func skin(b: BaseButton, kind: String, pad := Vector2(30, 16)) -> void:
 ## 닫기 X: 글꼴의 ✕ 대신 HD 그림 (크림 둥근 버튼)
 static func close_btn(sz := 76) -> Button:
 	var x := Button.new()
+	x.set_meta("snd", "ui_close")
 	x.focus_mode = Control.FOCUS_NONE
 	var st := sb(CREAM, Color(0, 0, 0, 0), 999, Vector2(sz * 0.27, sz * 0.27))
 	st.shadow_color = Color(0, 0, 0, 0.25)
@@ -253,6 +255,7 @@ static func bar(kind: String, frac: float, h := 40) -> TextureProgressBar:
 ## 켜기/끄기 줄 (설정): 크림 버튼 + 오른쪽 토글 그림
 static func toggle_row(text: String, on: bool, cb: Callable) -> Button:
 	var b := btn(text, "sec", 24)
+	b.set_meta("snd", "ui_toggle")
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.custom_minimum_size.y = 84
 	var tg := TextureRect.new()
@@ -338,6 +341,8 @@ static func lbl(text: String, size: int, col := TEXT, f := "r") -> Label:
 static func btn(text: String, kind := "sec", size := 28, day := false) -> Button:
 	var b := Button.new()
 	b.text = text
+	if kind == "primary" or kind == "glow":
+		b.set_meta("snd", "ui_tap_big")      # 큰 버튼 소리 (Snd)
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_override("font", font("m"))
 	b.add_theme_font_size_override("font_size", size)

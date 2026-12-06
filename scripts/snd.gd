@@ -33,6 +33,23 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_players.append(p)
+	get_tree().node_added.connect(_on_node_added)
+
+
+## 모든 버튼에 누름 소리: 기본 ui_tap. 버튼에 meta "snd" 로 바꿔요 (ui_tap_big · ui_tab · ui_toggle · ui_close, "none" = 소리 없음)
+## 소리 파일이 없으면 조용해요 (예전과 같음). 따로 소리를 내는 버튼(아이템·스테이지 창 아이템 고르기 등)은 "none".
+func _on_node_added(n: Node) -> void:
+	if n is BaseButton and not n.has_meta("snd_hook"):
+		n.set_meta("snd_hook", true)
+		n.pressed.connect(_btn_snd.bind(n))
+
+
+func _btn_snd(b: BaseButton) -> void:
+	if not is_instance_valid(b):
+		return
+	var id := str(b.get_meta("snd", "ui_tap"))
+	if id != "none":
+		sfx(id)
 
 
 func vol_sfx() -> float:

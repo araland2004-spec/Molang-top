@@ -43,6 +43,8 @@ func close_sheet() -> void:
 
 ## 시안 페이지: 위 리본 제목 + 큰 딥틸 판 (아래 탭은 그대로 보여요). 내용 전체가 안에서 스크롤돼요.
 func _page(title: String, tab: String, icon: String) -> VBoxContainer:
+	if sheet == null:
+		Snd.sfx("ui_open")      # 새로 열 때만 (탭 바꿔 다시 그릴 땐 조용히)
 	if sheet:
 		main.hud_blocks.erase(sheet)
 		sheet.queue_free()
@@ -117,6 +119,8 @@ func _page(title: String, tab: String, icon: String) -> VBoxContainer:
 
 
 func _sheet(title: String, width := 640) -> VBoxContainer:
+	if sheet == null:
+		Snd.sfx("ui_open")
 	close_sheet()
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.45)
@@ -161,6 +165,7 @@ func _close_btn(v: VBoxContainer) -> void:
 	if page_tab != "":
 		return      # 페이지는 위 X·아래 탭으로 닫아요
 	var cb: Button = main._px_btn("닫기", main.C_CREAM, 22)
+	cb.set_meta("snd", "ui_close")
 	cb.pressed.connect(close_sheet)
 	v.add_child(cb)
 
@@ -1020,7 +1025,9 @@ func show_league_result() -> bool:
 	var title := "지난주 리그 결과"
 	var line := "%s 리그 %d등 (%d명 중) · 최고 %s" % [L.TIERS[int(r["from"])], int(r["rank"]), int(r["size"]), GameCore.score_text(int(r["best"]))]
 	match str(r["moved"]):
-		"up": line += "\n%s 리그로 승급했어요!" % L.TIERS[int(r["to"])]
+		"up":
+			line += "\n%s 리그로 승급했어요!" % L.TIERS[int(r["to"])]
+			Snd.sfx("jg_league_up")
 		"down": line += "\n%s 리그로 내려갔어요. 이번 주에 다시 올라가 봐요!" % L.TIERS[int(r["to"])]
 		_: line += "\n이번 주도 %s 리그예요." % L.TIERS[int(r["to"])]
 	if int(r["gem"]) > 0:
@@ -1231,6 +1238,7 @@ func open_box(n: int) -> void:
 	var res: Array = Save.box_open(n)
 	if res.is_empty():
 		main.toast("젤리가 모자라요")
+		Snd.sfx("ui_error")
 		return
 	main.refresh_ui()
 	var v := _sheet("몰랑이 상자", 640)
@@ -1243,6 +1251,8 @@ func open_box(n: int) -> void:
 		return
 	gd.open = true
 	main.sfx_tone("jg_box_open", 660, 1320, 0.14, 0.12)
+	if res.any(func(o): return int(Save.box_mol(o["id"]).get("r", 0)) >= 1):
+		get_tree().create_timer(0.4).timeout.connect(func(): Snd.sfx("jg_rare"))      # 희귀·전설이 나오면
 	Save.buzz(30)
 	await get_tree().create_timer(0.35).timeout
 	if not is_instance_valid(v):
