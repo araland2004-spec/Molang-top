@@ -1265,113 +1265,217 @@ func _box_dex(v: VBoxContainer) -> void:
 
 # ───────────────────────── 상자 열기 ─────────────────────────
 
-class GiftDraw extends Control:
-	var t := 0.0
-	var open := false
+## 상자 n개 열기 (상점에서): 예전 웹 버전처럼 3D 상자를 손가락으로 돌려서 열어요 (scripts/ui/gift_box.gd)
+## 어두운 화면에 상자만 → 옆으로 끌면 돌아가고, 세게 휙 돌리면 「촤라라락」 뒤 뚜껑이 팡. 젤리는 열릴 때 빠져요.
+var box_stage: GiftBox      # 지금 떠 있는 상자 (시험·캡처에서 box_stage.start_whirl(1) 로 바로 열기)
+
+
+class Halo extends Control:
+	var col := Color(1, 0.83, 0.36, 0.9)
+	var rot := 0.0
 	func _process(dt: float) -> void:
-		t += dt
+		rot += dt * TAU / 6.0
 		queue_redraw()
 	func _draw() -> void:
 		var c := size / 2
-		var w := minf(size.x, size.y) * 0.55
-		var shake := 0.0 if open else sin(t * 38.0) * minf(t * 6.0, 6.0)
-		var o := c + Vector2(shake, 0)
-		var body := Rect2(o + Vector2(-w / 2, -w * 0.15), Vector2(w, w * 0.62))
-		draw_rect(body, Color("#ff8fb0"))
-		draw_rect(Rect2(o + Vector2(-w * 0.08, -w * 0.15), Vector2(w * 0.16, w * 0.62)), Color("#ffe27a"))
-		var lift := w * 0.5 if open else 0.0
-		var lid := Rect2(o + Vector2(-w * 0.56, -w * 0.32 - lift), Vector2(w * 1.12, w * 0.2))
-		draw_rect(lid, Color("#ff6f9c"))
-		draw_rect(Rect2(o + Vector2(-w * 0.08, -w * 0.32 - lift), Vector2(w * 0.16, w * 0.2)), Color("#ffd23a"))
-		draw_circle(o + Vector2(-w * 0.12, -w * 0.38 - lift), w * 0.1, Color("#ffd23a"))
-		draw_circle(o + Vector2(w * 0.12, -w * 0.38 - lift), w * 0.1, Color("#ffd23a"))
-		if open:
-			for k in 12:
-				var a := TAU * k / 12.0 + t
-				draw_circle(c + Vector2(cos(a), sin(a)) * w * (0.6 + 0.1 * sin(t * 4 + k)), 5, Color(1, 0.95, 0.6, 0.8))
+		var r := minf(size.x, size.y) / 2
+		for i in 16:
+			var a := rot + TAU * i / 16.0
+			var w := deg_to_rad(4.5)
+			draw_colored_polygon(PackedVector2Array([c, c + Vector2(cos(a - w), sin(a - w)) * r, c + Vector2(cos(a + w), sin(a + w)) * r]),
+				Color(col.r, col.g, col.b, col.a * 0.3))
+		for j in 6:
+			draw_circle(c, r * (0.55 - j * 0.07), Color(col.r, col.g, col.b, 0.1))
 
 
-## 상자 n개 열기 (상점에서): 상자가 흔들리다 퐁 → 나온 몰랑이 카드
 func open_box(n: int) -> void:
-	var res: Array = Save.box_open(n)
-	if res.is_empty():
+	var price: int = Save.BOX10_PRICE if n >= 10 else Save.BOX_PRICE * n
+	if int(Save.d["jelly"]) < price:
 		main.toast("젤리가 모자라요")
 		Snd.sfx("ui_error")
 		return
-	main.refresh_ui()
-	var v := _sheet("몰랑이 상자", 640)
-	var gd := GiftDraw.new()
-	gd.custom_minimum_size = Vector2(0, 300)
-	v.add_child(gd)
-	main.synth_tone(300, 520, 0.6, 0.06)
-	await get_tree().create_timer(0.9).timeout
-	if not is_instance_valid(gd):
-		return
-	gd.open = true
-	main.sfx_tone("jg_box_open", 660, 1320, 0.14, 0.12)
-	if res.any(func(o): return int(Save.box_mol(o["id"]).get("r", 0)) >= 1):
-		get_tree().create_timer(0.4).timeout.connect(func(): Snd.sfx("jg_rare"))      # 희귀·전설이 나오면
-	Save.buzz(30)
-	await get_tree().create_timer(0.35).timeout
-	if not is_instance_valid(v):
-		return
-	gd.queue_free()
-	var grid := GridContainer.new()
-	grid.columns = 1 if res.size() == 1 else 5
-	grid.add_theme_constant_override("h_separation", 6)
-	grid.add_theme_constant_override("v_separation", 6)
-	v.add_child(grid)
-	var news := 0
-	var dups := 0
-	for i in res.size():
-		var r: Dictionary = res[i]
-		var m: Dictionary = Save.box_mol(r["id"])
-		var cell := VBoxContainer.new()
-		cell.add_theme_constant_override("separation", 0)
-		var big := res.size() == 1
-		cell.custom_minimum_size = Vector2(560 if big else 108, 0)
-		var ic := MolIcon.new()
-		ic.custom_minimum_size = Vector2(0, 260 if big else 96)
-		ic.set_who("b:" + str(r["id"]))
-		cell.add_child(ic)
-		var rc := Color(Save.RARITY_COL[int(m["r"])])
-		var l := Mol.lbl(str(m["n"]) if big else str(m["n"]).replace(" 몰랑", ""), 30 if big else Mol.T_CAPTION, rc, "b")
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.clip_text = true
-		cell.add_child(l)
-		var tag: String = ("NEW · " if r["new"] else "") + str(Save.RARITY[int(m["r"])])
-		var l2 := Mol.lbl(tag, 22 if big else Mol.T_MICRO, Mol.AMBER if r["new"] else Mol.TEXT_SUB, "m")
-		l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		cell.add_child(l2)
-		if r["new"]:
-			news += 1
-		else:
-			dups += 1
-		grid.add_child(cell)
-		cell.scale = Vector2.ONE * 0.3
-		cell.modulate.a = 0.0
-		(func():
-			cell.pivot_offset = cell.size / 2
-			var tw := cell.create_tween().set_parallel()
-			tw.tween_property(cell, "scale", Vector2.ONE, 0.25).set_delay(i * 0.06).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			tw.tween_property(cell, "modulate:a", 1.0, 0.15).set_delay(i * 0.06)).call_deferred()
-	var sum := "새 몰랑이 %d마리" % news
-	if dups > 0:
-		sum += " · 중복 %d마리는 젤리 +%d" % [dups, dups * Save.BOX_DUP_JELLY]
-	v.add_child(_wrap(sum + " · 새로 만난 몰랑이는 섬에 놀러 와요", 19))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	v.add_child(row)
-	var again: Button = main._px_btn("한 번 더 · %d" % Save.BOX_PRICE, main.C_YELLOW, 22)
-	again.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	again.disabled = int(Save.d["jelly"]) < Save.BOX_PRICE
-	again.pressed.connect(func(): open_box(1))
-	row.add_child(again)
-	var ok: Button = main._px_btn("좋아요", main.C_CREAM, 22)
-	ok.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ok.pressed.connect(close_sheet)
-	row.add_child(ok)
-	main.spawn_molangs()
+	if sheet == null:
+		Snd.sfx("ui_open")
+	close_sheet()
+	var dim := ColorRect.new()
+	dim.color = Color(0.063, 0.055, 0.094, 0.93)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.offset_left = -2000
+	dim.offset_right = 2000
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	ui.add_child(dim)
+	main.hud_blocks.append(dim)
+	sheet = dim
+	if main.empty_hint:
+		main.empty_hint.visible = false
+	# 가운데 기둥 (화면 폭 안)
+	var col := Control.new()
+	col.set_anchors_preset(Control.PRESET_FULL_RECT)
+	col.offset_left = 2000
+	col.offset_right = -2000
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dim.add_child(col)
+	var vs := ui.get_viewport_rect().size
+	var W := minf(vs.x, 720.0)
+	var cy := vs.y * 0.44
+	var halo := Halo.new()
+	halo.size = Vector2(620, 620)
+	halo.position = Vector2(vs.x / 2 - 310, cy - 150 - 310)
+	halo.pivot_offset = halo.size / 2
+	halo.scale = Vector2.ONE * 0.2
+	halo.modulate.a = 0.0
+	halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(halo)
+	var gb := GiftBox.new()
+	gb.size = Vector2(W, 560)
+	gb.position = Vector2((vs.x - W) / 2, cy - 280)
+	col.add_child(gb)
+	box_stage = gb
+	# 나온 몰랑이 자리 (상자 위)
+	var out := VBoxContainer.new()
+	out.alignment = BoxContainer.ALIGNMENT_END
+	out.size = Vector2(W - 40, 420)
+	out.position = Vector2((vs.x - W) / 2 + 20, cy - 280 - 300)
+	out.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(out)
+	var tag := Mol.lbl("상자를 잡고 옆으로 돌려 보세요", 28, Mol.CREAM, "b")
+	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tag.size = Vector2(W - 60, 44)
+	tag.position = Vector2((vs.x - W) / 2 + 30, cy + 250)
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(tag)
+	var sub := Mol.lbl("세게 휙 돌리면 뚜껑이 열려요 · 젤리 %s개" % main._comma(price), 20, Mol.TEXT_SUB, "m")
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.size = Vector2(W - 60, 60)
+	sub.position = Vector2((vs.x - W) / 2 + 30, cy + 300)
+	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(sub)
+	var btns := HBoxContainer.new()
+	btns.alignment = BoxContainer.ALIGNMENT_CENTER
+	btns.add_theme_constant_override("separation", 12)
+	btns.size = Vector2(W - 60, 88)
+	btns.position = Vector2((vs.x - W) / 2 + 30, vs.y - 150)
+	col.add_child(btns)
+	var quit: Button = main._px_btn("그만두기", main.C_CREAM, 22)
+	quit.custom_minimum_size = Vector2(240, 80)
+	quit.set_meta("snd", "ui_close")
+	quit.pressed.connect(close_sheet)
+	btns.add_child(quit)
+	var flash := ColorRect.new()
+	flash.color = Color(1, 1, 1, 0)
+	flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dim.add_child(flash)
+	gb.ticked.connect(func(sp: float):
+		var f := 500.0 + minf(1600.0, sp * 0.5)
+		main.synth_tone(f, f, 0.025, 0.025))      # 1/4 바퀴마다 딸깍 (빠를수록 높게)
+	gb.whirl_started.connect(func():
+		tag.text = "촤라라락!"
+		sub.text = ""
+		quit.disabled = true)
+	gb.popped.connect(func():
+		var res: Array = Save.box_open(n)
+		if res.is_empty():
+			close_sheet()
+			main.toast("젤리가 모자라요")
+			return
+		main.refresh_ui()
+		if main.empty_hint:
+			main.empty_hint.visible = false
+		var fresh := res.any(func(o): return bool(o["new"]))
+		halo.col = Color(1, 0.83, 0.36, 0.9) if fresh else Color(1, 1, 1, 0.75)      # 새 몰랑이는 노란 빛, 중복은 흰 빛
+		flash.color.a = 0.85
+		flash.create_tween().tween_property(flash, "color:a", 0.0, 0.45)
+		var htw := halo.create_tween().set_parallel()
+		htw.tween_property(halo, "modulate:a", 1.0, 0.3)
+		htw.tween_property(halo, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		# 불꽃 18개
+		for i in 18:
+			var sp := ColorRect.new()
+			sp.color = Color(["#ffd45c", "#fff0a0", "#ff8fb1"][i % 3]) if fresh else Color(["#ffffff", "#dfe8f5"][i % 2])
+			sp.size = Vector2(12, 12)
+			sp.position = Vector2(vs.x / 2 - 6, cy - 40)
+			sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			col.add_child(sp)
+			var a := randf() * TAU
+			var dd := randf_range(160.0, 320.0)
+			var stw := sp.create_tween().set_parallel()
+			stw.tween_property(sp, "position", sp.position + Vector2(cos(a), sin(a)) * dd, 0.9).set_ease(Tween.EASE_OUT)
+			stw.tween_property(sp, "modulate:a", 0.0, 0.9)
+			stw.chain().tween_callback(sp.queue_free)
+		# 소리: 퐁 → 띠링 (새 몰랑이는 더 높게). 파일이 있으면 jg_box_open · jg_rare
+		Snd.sfx("jg_box_open", func():
+			main.synth_tone(180, 180, 0.12, 0.08)
+			get_tree().create_timer(0.12).timeout.connect(func(): main.synth_tone(1046.0 if fresh else 784.0, 1046.0 if fresh else 784.0, 0.16, 0.06))
+			get_tree().create_timer(0.26).timeout.connect(func(): main.synth_tone(1568.0 if fresh else 988.0, 1568.0 if fresh else 988.0, 0.22, 0.06)))
+		if res.any(func(o): return int(Save.box_mol(o["id"]).get("r", 0)) >= 1):
+			get_tree().create_timer(0.4).timeout.connect(func(): Snd.sfx("jg_rare"))      # 희귀·전설이 나오면
+		Save.buzz(30)
+		# 나온 몰랑이
+		var grid := GridContainer.new()
+		grid.columns = 1 if res.size() == 1 else 5
+		grid.add_theme_constant_override("h_separation", 6)
+		grid.add_theme_constant_override("v_separation", 6)
+		grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		out.add_child(grid)
+		var news := 0
+		var dups := 0
+		for i in res.size():
+			var r: Dictionary = res[i]
+			var m: Dictionary = Save.box_mol(r["id"])
+			var cell := VBoxContainer.new()
+			cell.add_theme_constant_override("separation", 0)
+			cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var big := res.size() == 1
+			cell.custom_minimum_size = Vector2(420 if big else 120, 0)
+			var ic := MolIcon.new()
+			ic.custom_minimum_size = Vector2(0, 250 if big else 104)
+			ic.set_who("b:" + str(r["id"]))
+			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			cell.add_child(ic)
+			var rc := Color(Save.RARITY_COL[int(m["r"])])
+			var l := Mol.lbl(str(m["n"]) if big else str(m["n"]).replace(" 몰랑", ""), 30 if big else Mol.T_CAPTION, rc, "b")
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			l.clip_text = true
+			cell.add_child(l)
+			var tg: String = ("NEW · " if r["new"] else "") + str(Save.RARITY[int(m["r"])])
+			var l2 := Mol.lbl(tg, 22 if big else Mol.T_MICRO, Mol.AMBER if r["new"] else Mol.TEXT_SUB, "m")
+			l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			cell.add_child(l2)
+			if r["new"]:
+				news += 1
+			else:
+				dups += 1
+			grid.add_child(cell)
+			cell.scale = Vector2.ONE * 0.2
+			cell.modulate.a = 0.0
+			(func():
+				cell.pivot_offset = cell.size / 2
+				var tw := cell.create_tween().set_parallel()
+				tw.tween_property(cell, "scale", Vector2.ONE, 0.5).set_delay(0.1 + i * 0.06).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				tw.tween_property(cell, "modulate:a", 1.0, 0.25).set_delay(0.1 + i * 0.06)).call_deferred()
+		tag.text = "새 몰랑이 %d마리!" % news if news > 0 else "이미 만난 몰랑이예요"
+		var parts: Array = []
+		if dups > 0:
+			parts.append("중복 %d마리는 젤리 +%d" % [dups, dups * Save.BOX_DUP_JELLY])
+		if news > 0:
+			parts.append("새로 만난 몰랑이는 섬에 놀러 와요")
+		sub.text = " · ".join(parts)
+		for c2 in btns.get_children():
+			c2.queue_free()
+		var again: Button = main._px_btn("한 번 더 · %s" % main._comma(price), main.C_YELLOW, 22)
+		again.custom_minimum_size = Vector2(260, 80)
+		again.disabled = int(Save.d["jelly"]) < price
+		again.pressed.connect(func(): open_box(n))
+		btns.add_child(again)
+		var ok: Button = main._px_btn("좋아요", main.C_CREAM, 22)
+		ok.custom_minimum_size = Vector2(220, 80)
+		ok.pressed.connect(close_sheet)
+		btns.add_child(ok)
+		main.spawn_molangs())
 
 
 # ───────────────────────── 프로필 · 친구 ─────────────────────────

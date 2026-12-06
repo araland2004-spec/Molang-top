@@ -244,10 +244,24 @@ class Blob:
 		return b
 
 
+## 무한 모드만 숫자 몰랑이를 조금 크게 → 판이 빨리 차서 어려워져요 [사용자 결정 12-06: 8192 가 너무 쉬움, 4096 도 약간 어렵게]
+## 스테이지·오늘의 판은 1.0 그대로. 값은 [미정] — 봇으로 맞춘 임시값
+const ENDLESS_SIZE := 1.2
+var size_k := 0.0
+var size_override := 0.0     # 시험용 (봇으로 크기 맞출 때)
+
+
 func _init() -> void:
 	tiers_r.resize(TIER_MAX + 1)
+	_set_size(1.0)
+
+
+func _set_size(k: float) -> void:
+	if is_equal_approx(k, size_k):
+		return
+	size_k = k
 	for i in TIER_MAX + 1:
-		tiers_r[i] = 17.0 * pow(1.135, i) if i <= 12 else 17.0 * pow(1.135, 12) + 22.0 * (1.0 - pow(0.8, i - 12))
+		tiers_r[i] = k * (17.0 * pow(1.135, i) if i <= 12 else 17.0 * pow(1.135, 12) + 22.0 * (1.0 - pow(0.8, i - 12)))
 
 
 static func tier_color(t: int) -> Color:
@@ -1679,6 +1693,7 @@ func refresh_items() -> void:
 
 
 func new_game() -> void:
+	_set_size(size_override if size_override > 0.0 else (ENDLESS_SIZE if mode == "endless" else 1.0))
 	shake_t = 0; shake_safe = 0
 	blobs = []; pending = []; particles = []; floaters = []; queue = []; touches.clear(); warp_fx = []
 	score = 0; max_tier = 0; aim = 0; over = false; out_t = 0; since_merge = 0; clear_t = 0
@@ -2045,8 +2060,13 @@ func draw_blob(b: Blob) -> void:
 	if b.shiny:
 		draw_polyline(loop, Color("#ffd84a"), 6.0, true)
 		draw_polyline(loop, Color(1, 1, 1, 0.5 + 0.5 * sin(clock * 6.0 + b.id)), 2.0, true)
-	elif skin == "basic" or b.rock or b.wild or b.over or not b.tri_ok:
+	elif b.rock or b.wild or b.over:
 		draw_polyline(loop, EDGE, 2.6, true)
+	elif skin == "basic" or not b.tri_ok:
+		# 기본 숫자 몰랑이는 테두리 없이 단색만 [사용자 결정 12-06]
+		# 대기줄에서만 같은 색끼리 붙어 한 덩이로 보이지 않게, 몸 색보다 조금 짙은 가는 선
+		if b.row:
+			draw_polyline(loop, Color(col.darkened(0.22), col.a), 1.4, true)
 	else:
 		draw_polyline(loop, Color(col.darkened(0.45), 0.85), 2.2, true)     # HD 젤리: 몸 색으로 은은한 테두리
 	var R := b.r * b.s

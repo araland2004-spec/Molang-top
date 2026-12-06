@@ -78,7 +78,12 @@ func _go() -> void:
 		s.menus.open_settings(); await wait(8); shot(mode + "_settings")
 		s.menus.close_sheet()
 		Save.d["jelly"] = 2400
-		s.menus.open_box(10); await wait(40); shot(mode + "_box10")
+		s.menus.open_box(10); await wait(12); shot(mode + "_boxspin")
+		if s.menus.box_stage: s.menus.box_stage.start_whirl(1.0)      # 손으로 휙 돌린 것처럼
+		for i in 240:
+			if not s.menus.box_stage or s.menus.box_stage.phase == "open": break
+			await process_frame
+		await wait(40); shot(mode + "_box10")
 		s.menus.close_sheet()
 		s.menus.say(["안녕! 나는 몰랑이야. 같은 숫자를 던져서 합쳐 봐!"], func(): pass); await wait(30); shot(mode + "_say")
 		s.menus.close_sheet()
