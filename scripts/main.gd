@@ -828,6 +828,11 @@ func _setup_input() -> void:
 	_add_button("prev_seed", JOY_BUTTON_DPAD_LEFT)
 	_add_button("pause_menu", JOY_BUTTON_START)
 	# Godot 기본 ui_accept·ui_cancel 에는 게임패드 버튼이 없어요 → 메뉴·상점 목록을 A 로 고르고 B 로 닫게
+	# 카메라: LB/RB 45도 돌리기, 오른쪽 스틱 위아래 줌 (마우스 휠·Q/E 와 같은 일)
+	_add_button("cam_left", JOY_BUTTON_LEFT_SHOULDER)
+	_add_button("cam_right", JOY_BUTTON_RIGHT_SHOULDER)
+	_add_axis("zoom_in", JOY_AXIS_RIGHT_Y, -1.0)
+	_add_axis("zoom_out", JOY_AXIS_RIGHT_Y, 1.0)
 	_add_button("ui_accept", JOY_BUTTON_A)
 	_add_button("ui_cancel", JOY_BUTTON_B)
 

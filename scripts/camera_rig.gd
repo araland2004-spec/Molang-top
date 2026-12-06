@@ -109,6 +109,10 @@ func _process(delta: float) -> void:
 		global_position = global_position.lerp(goal, 1.0 - exp(-follow_speed * delta))
 	if orbit:
 		_target_yaw += delta * 0.08
+	elif InputMap.has_action("zoom_in"):
+		var z := Input.get_axis("zoom_in", "zoom_out")   # 게임패드 오른쪽 스틱
+		if absf(z) > 0.05:
+			zoom_by(z * delta * 12.0)
 	yaw = lerp_angle(yaw, _target_yaw, 1.0 - exp(-8.0 * delta))
 	distance = lerpf(distance, _target_distance, 1.0 - exp(-8.0 * delta))
 	_apply()

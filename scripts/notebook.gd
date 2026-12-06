@@ -82,7 +82,7 @@ func setup(state: GameState, clock: GameClock, level: Level, player: Node3D, hud
 		tabs.add_child(b)
 		_tab_buttons.append(b)
 	var hint := Label.new()
-	hint.text = "  Q / E · LB / RB 탭 이동" if not DisplayServer.is_touchscreen_available() else ""
+	hint.text = "  Q / E · LB / RB 탭 · ↑↓ 스크롤" if not DisplayServer.is_touchscreen_available() else ""
 	hint.add_theme_font_size_override("font_size", 12)
 	hint.add_theme_color_override("font_color", INK_SOFT)
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -158,6 +158,9 @@ func _input(event: InputEvent) -> void:
 	if _tab == 1 and _bag_input(event):
 		get_viewport().set_input_as_handled()
 		return
+	if _tab != 1 and _other_tab_input(event):
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventJoypadButton and event.pressed:
 		var jb := (event as InputEventJoypadButton).button_index
 		if jb == JOY_BUTTON_LEFT_SHOULDER:
@@ -221,6 +224,57 @@ func _bag_input(event: InputEvent) -> bool:
 			_move_detail(-1 if act == "earlier" else 1)
 			return true
 	return false
+
+
+## 할 일·마을·달력·도감 탭: 위/아래(방향키·십자키·W/S)로 스크롤, 달력은 좌/우로 계절 넘기기. 처리했으면 true
+func _other_tab_input(event: InputEvent) -> bool:
+	var dir := Vector2i.ZERO
+	if event is InputEventKey and event.pressed:
+		match (event as InputEventKey).physical_keycode:
+			KEY_UP, KEY_W:
+				dir = Vector2i(0, -1)
+			KEY_DOWN, KEY_S:
+				dir = Vector2i(0, 1)
+			KEY_LEFT, KEY_A:
+				dir = Vector2i(-1, 0)
+			KEY_RIGHT, KEY_D:
+				dir = Vector2i(1, 0)
+	elif event is InputEventJoypadButton and event.pressed:
+		match (event as InputEventJoypadButton).button_index:
+			JOY_BUTTON_DPAD_UP:
+				dir = Vector2i(0, -1)
+			JOY_BUTTON_DPAD_DOWN:
+				dir = Vector2i(0, 1)
+			JOY_BUTTON_DPAD_LEFT:
+				dir = Vector2i(-1, 0)
+			JOY_BUTTON_DPAD_RIGHT:
+				dir = Vector2i(1, 0)
+	if dir == Vector2i.ZERO:
+		return false
+	if _tab == 3 and dir.x != 0:
+		var n := _clock.rules.season_names.size()
+		var cur := _clock.season() if _cal_season < 0 else _cal_season
+		_cal_season = (cur + dir.x + n) % n
+		_show_tab(3)
+		return true
+	if dir.y != 0:
+		var sc := _find_scroll(_content)
+		if sc:
+			sc.scroll_vertical += dir.y * 80
+		return true
+	return false
+
+
+func _find_scroll(n: Node) -> ScrollContainer:
+	for c in n.get_children():
+		if c.is_queued_for_deletion():
+			continue
+		if c is ScrollContainer:
+			return c
+		var found := _find_scroll(c)
+		if found:
+			return found
+	return null
 
 
 func _bag_columns() -> int:
