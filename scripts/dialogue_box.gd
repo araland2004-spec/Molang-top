@@ -109,7 +109,7 @@ func _refresh() -> void:
 	_label.visible_characters = int(_shown)
 	var touch := DisplayServer.is_touchscreen_available()
 	var last := _i >= _lines.size() - 1
-	_more.text = ("눌러서 " if touch else "Space · 클릭 — ") + ("닫기" if last else "다음")
+	_more.text = ("눌러서 " if touch else ("A — " if InputHints.pad else "Space · 클릭 — ")) + ("닫기" if last else "다음")
 
 
 func _process(delta: float) -> void:

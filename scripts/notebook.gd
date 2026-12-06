@@ -22,7 +22,6 @@ var _tab_buttons: Array[Button] = []
 var _content: Control
 var _bag_filter := "all"
 var _bag_detail_key: StringName = &""
-var _pad := false   # 마지막 입력이 게임패드였는지 (안내 글자를 맞춰요)
 var _cal_season := -1
 var quests: QuestManager
 
@@ -156,10 +155,6 @@ func _input(event: InputEvent) -> void:
 		elif k == KEY_E:
 			_show_tab((_tab + 1) % TABS.size())
 			get_viewport().set_input_as_handled()
-	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
-		_pad = true
-	elif event is InputEventKey or event is InputEventMouseButton:
-		_pad = false
 	if _tab == 1 and _bag_input(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -330,7 +325,7 @@ func _build_quests() -> void:
 			v.add_child(_label(text, 16, INK_SOFT if ok else INK))
 			if not ok and not hint_shown:
 				hint_shown = true
-				var hint := String(st.get("hint_touch", st.get("hint", ""))) if touch else String(st.get("hint", ""))
+				var hint := InputHints.fill(String(st.get("hint_touch", st.get("hint", ""))) if touch else String(st.get("hint", "")))
 				var hl := _label(hint, 13, INK_SOFT)
 				hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				v.add_child(hl)
@@ -507,7 +502,7 @@ func _build_bag() -> void:
 		mv.add_child(sl)
 		mv.add_child(b_next)
 	if not DisplayServer.is_touchscreen_available():
-		var hint := _label("십자키 고르기 · A 손에 들기 · X/Y 핫바 앞·뒤로" if _pad else "방향키 고르기 · Enter 손에 들기 · Z/C 핫바 앞·뒤로", 12, INK_SOFT)
+		var hint := _label("십자키 고르기 · A 손에 들기 · X/Y 핫바 앞·뒤로" if InputHints.pad else "방향키 고르기 · Enter 손에 들기 · Z/C 핫바 앞·뒤로", 12, INK_SOFT)
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		dv.add_child(hint)
 

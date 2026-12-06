@@ -396,6 +396,7 @@ func _refresh_settings() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	InputHints.note(event)   # 키 안내를 마지막 입력 장치에 맞춰요
 	# PC: F11 또는 Alt+Enter 로 창 ↔ 전체화면 (어디서든)
 	if event is InputEventKey and event.pressed and not event.echo and OS.get_name() != "Web" and not DisplayServer.is_touchscreen_available():
 		var ke := event as InputEventKey

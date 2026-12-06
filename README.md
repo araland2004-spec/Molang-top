@@ -79,6 +79,7 @@
 - `scripts/camera_rig.gd` 카메라 · `scripts/touch_joystick.gd` 폰 조이스틱 · 핀치 줌
 - `scripts/nature_prop.gd` + `scenes/props/*.tscn` 자유 배치 자연물 (팔레트 아이템 이름으로 모습, 나무·큰 바위는 자기 충돌) — 레벨의 `Props` 아래
 - `scripts/scatter_area.gd` + `scenes/scatter_area.tscn` 흩뿌리기 구역 (@tool, 인스펙터 「흩뿌리기 굽기」) · `scripts/data/scatter_data.gd`·`scatter_rule.gd` 규칙 리소스 (`data/scatter/*.tres`) · `tools/bake_scatter.gd` 명령줄로 굽기
+- `scripts/input_hints.gd` 키 안내를 입력 장치(키보드·게임패드·터치)에 맞춤 — 데이터 글의 `{interact}`·`{notebook}`·`{pause}` 를 버튼 이름으로
 - `scripts/nature_library.gd` GLB 에서 에셋을 이름으로 꺼내는 창고 (지금은 구름에만 사용)
 - `assets/meshlib/nature_meshlib.tres` GridMap 용 에셋 팔레트(MeshLibrary) 328종, 블록 1칸 = 1m. 아이콘 `assets/meshlib/previews/`, 머티리얼(금속 끈 사본) `assets/meshlib/materials/`
 - `tools/build_mesh_library.gd` 팔레트를 다시 만드는 도구 · `tools/bake_start_settlement.gd` 시작 거주지 초안 도구 · `tools/decor_to_props.gd`(+`_editor`) Decor 장식 → Props 자연물 옮기기 · `tools/make_web_bundle.py` 폰 테스트 페이지용 번들
@@ -171,6 +172,7 @@
   - [ ] 모든 조작을 게임패드로도 가능하게 (메뉴·종자 고르기·상호작용 포함), 키 안내를 입력 장치에 맞춰 바꾸기
     - [x] 수첩 가방 탭: 방향키/십자키로 고르기 · Enter/A 손에 들기 · Z·C/X·Y 핫바 순서, 안내 글자가 마지막 입력 장치(키보드·게임패드)를 따라 바뀜 (2026-12-06)
     - [x] 타이틀·설정·일시정지 메뉴, 상점·조리대 목록: 게임패드 A 고르기·B 닫기(기본 `ui_accept`·`ui_cancel` 에 게임패드 버튼이 없던 것), 설정을 열면 첫 줄 지금 값에 포커스·닫으면 원래 버튼으로, 목록은 버튼 포커스(테두리)·산 뒤에도 같은 줄 (2026-12-06)
+    - [x] 키 안내를 마지막 입력 장치에 맞추기 — `scripts/input_hints.gd`(키보드 Space·Tab / 게임패드 A·View / 폰 버튼 이름), 상호작용 안내 `[Space]`↔`[A]`, 수첩 버튼, 이야기 글상자 넘기기, 할 일 힌트(`quests.json` 의 `{interact}` 자리표시) (2026-12-06)
     - [ ] 수첩 다른 탭(할 일·마을·달력 계절 넘기기·도감 스크롤), 이야기 글상자 외 대화 선택지가 생기면 그것도
   - [x] PC 화면 기준 UI (16:9 1920x1080 · Steam Deck 1280x800 16:10 확인), 창 모드·전체화면 — 1920x1080·1280x800·1280x720 스크린샷으로 HUD·수첩 배치 확인, 설정 '화면' + F11 / Alt+Enter 전환 (2026-12-06)
   - [x] Windows 내보내기 프리셋 — `export_presets.cfg` 의 "Windows Desktop"(x86_64, pck 따로, 출력 `build/windows/FloraIsle.exe`), 명령줄 `godot --headless --export-release "Windows Desktop" build/windows/FloraIsle.exe` (2026-12-06)
@@ -210,6 +212,7 @@
 - 폰 테스트 페이지: claude.ai 아티팩트 (slug `0f98a391-64ac-40ab-a891-df112e51468d`). 파일당 16MB 제한(2026-12-05 확인, 예전엔 20MB) 때문에 `tools/make_web_bundle.py` 로 엔진(index.wasm)과 게임 데이터(index.pck)를 15MB 조각으로 나눠서 올림. 올릴 때 예전 `game_data.wasm` 은 지울 것.
 
 ## 작업 일지
+- 2026-12-06 (대화 중 자동 15): 로드맵 PC 준비 "키 안내를 입력 장치에 맞춰 바꾸기" — `InputHints`(`scripts/input_hints.gd`: 마지막 입력이 게임패드인지 기록, `key("interact")` → Space / A / 폰은 '오른쪽 아래 동그란 버튼', `fill()` 로 글 속 `{interact}` 등을 바꿈). `menus.gd` 의 `_input`(항상 처리)에서 장치를 기록, HUD 가 장치가 바뀌면 수첩 버튼('수첩 (Tab)' ↔ '수첩 (View)')·할 일 힌트를 다시 씀, 상호작용 안내 `[Space]`↔`[A]`, 이야기 글상자 'Space · 클릭 — 다음' ↔ 'A — 다음', 수첩 가방 안내도 같은 기록을 씀. 데이터 `data/quests/quests.json` 힌트의 'Space(게임패드 A)'·'Space' 6곳을 `{interact}` 로(폰에선 버튼 이름으로 바뀜 — 폰 할 일 상자에 'Space(게임패드 A)' 가 나오던 것도 해결). QA: 키보드 → 'Space.'·'수첩 (Tab)', 게임패드 버튼 → 'A.'·'수첩 (View)', 다시 키보드 → 원래대로, 메인 씬 오류·경고 0, 종자 흐름 정상.
 - 2026-12-06 (대화 중 자동 14): 로드맵 PC 준비 "PC 화면 기준 UI · 창 모드·전체화면" — 1920x1080 스크린샷(게임 화면·수첩 가방)으로 HUD·핫바·할 일 상자·수첩이 비율대로 커지고 겹침 없음 확인(1280x720·1280x800 은 앞서 확인). PC 관례인 **F11 / Alt+Enter 로 창 ↔ 전체화면** 추가(`menus.gd`, 타이틀·게임·메뉴 어디서든, 설정에 저장, 웹·폰에선 안 함). QA: 가상 키 입력으로 F11 → 전체화면(창 모드 3), Alt+Enter → 창, Alt+Enter 가 타이틀 '새로 하기'를 누르지 않음. 참고: 게임 화면에 가끔 보이는 동그란 그늘은 구름 그림자(기능)예요.
 - 2026-12-06 (대화 중 자동 13): 로드맵 PC 준비 "Windows 내보내기 프리셋" — `export_presets.cfg` 에 "Windows Desktop" 추가(x86_64, S3TC/BPTC 텍스처, pck 따로, 제품 이름 Flora Isle, 웹과 같은 포함·제외 필터, 아이콘·버전 리소스 수정은 rcedit 가 필요해서 끔). 리눅스에서 Windows 템플릿으로 내보내기 성공(exe 109MB + pck 16.8MB, 오류 없음). 확인 못 한 것: Windows 에서 실제 실행(이 환경엔 Windows·wine 없음) — 사용자 PC 에서 확인 필요.
 - 2026-12-06 (대화 중 자동 12): 폰 세로 웹 확인 중 찾은 버그 1개 수정 — 수첩을 열면 탭 줄(할 일~도감·닫기)이 화면 오른쪽 밖으로 넘쳐서 **닫기 버튼이 안 보이고 할 일 글이 잘리던 것** → 좁은 화면에선 수첩 여백(28→10)·탭 최소 폭·글자 크기를 줄임(`notebook.gd`, PC 화면은 그대로). 폰 세로 웹: 타이틀→새로 하기→독백→조이스틱 이동→수첩(탭·닫기 모두 보임, 글 줄바꿈 정상), 콘솔 오류 없음.

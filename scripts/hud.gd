@@ -91,7 +91,8 @@ func setup(state: GameState, clock: GameClock, player: Player, rig: CameraRig) -
 
 	# 오른쪽 위: 수첩
 	var nb := Button.new()
-	nb.text = "수첩" if _touch else "수첩 (Tab)"
+	_nb_button = nb
+	nb.text = "수첩" if _touch else "수첩 (%s)" % InputHints.key("notebook")
 	nb.focus_mode = Control.FOCUS_NONE
 	nb.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	nb.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -348,6 +349,11 @@ func _slot(tint: Color, selected: bool, square: bool, alpha := -1.0) -> StyleBox
 	return b
 
 
+var _nb_button: Button
+var _last_quests: QuestManager
+var _hint_ver := 0
+
+
 func set_prompt(text: String, enabled: bool, progress := -1.0) -> void:
 	var on := text != ""
 	_prompt_bar.visible = on and progress >= 0.0
@@ -358,13 +364,14 @@ func set_prompt(text: String, enabled: bool, progress := -1.0) -> void:
 	_button.visible = on and _touch
 	_button.disabled = not enabled
 	if on:
-		var key := "" if _touch else ("[Space] " if enabled else "")
+		var key := "" if _touch else ("[%s] " % InputHints.key("interact") if enabled else "")
 		_prompt.text = key + text
 		_prompt.add_theme_color_override("font_color", Color(1, 1, 1) if enabled else Color(1, 1, 1, 0.65))
 
 
 ## 지금 할 일 표시 (퀘스트가 바뀔 때마다)
 func refresh_quest(q: QuestManager) -> void:
+	_last_quests = q
 	var cur := q.current()
 	if cur.is_empty():
 		_quest_panel.visible = false
@@ -394,7 +401,7 @@ func refresh_quest(q: QuestManager) -> void:
 	_quest_title.text = "%s · %s%s" % ["튜토리얼" if cur.get("kind", "") == "tutorial" else "이야기", cur.get("title", ""), ("  (+%d)" % more) if more > 0 else ""]
 	_quest_step.text = "\n".join(lines)
 	var st2 := q.current_step()
-	var hint := String(st2.get("hint_touch", st2.get("hint", ""))) if _touch else String(st2.get("hint", ""))
+	var hint := InputHints.fill(String(st2.get("hint_touch", st2.get("hint", ""))) if _touch else String(st2.get("hint", "")))
 	_quest_hint.text = hint
 	_quest_hint.visible = hint != ""
 
@@ -425,6 +432,13 @@ func sleep_transition(mid: Callable) -> void:
 
 
 func _process(delta: float) -> void:
+	# 입력 장치가 바뀌면(키보드 ↔ 게임패드) 키 안내 글을 다시 써요
+	if _hint_ver != InputHints.version:
+		_hint_ver = InputHints.version
+		if _nb_button and not _touch:
+			_nb_button.text = "수첩 (%s)" % InputHints.key("notebook")
+		if _last_quests:
+			refresh_quest(_last_quests)
 	if _toast_t > 0.0:
 		_toast_t -= delta
 		_toast_panel.modulate.a = clampf(_toast_t / 0.5, 0.0, 1.0)
