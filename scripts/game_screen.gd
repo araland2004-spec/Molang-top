@@ -3,6 +3,7 @@ extends Control
 
 const GameCore := preload("res://scripts/game_core.gd")
 const Synth := preload("res://scripts/synth.gd")
+const IdleLink := preload("res://scripts/ui/idle_link.gd")     # 결과 카드 「섬 수입 약 N분치」 (F2-3)
 
 const PAGE := Color("#29292c")
 const BTN := Color("#38383d")
@@ -134,6 +135,7 @@ var goal_frac := 0.0
 var item_badges := {}
 var card_head: Label
 var card_chips: HBoxContainer
+var card_idle := ""      # 보상 칩 아래 작은 줄 「섬 수입 약 N분치」 — _show_card 가 쓰고 비워요 (F2-3)
 var card_retry: Button
 var card_links: HBoxContainer
 var menu_sc: ScrollContainer
@@ -697,7 +699,8 @@ func start_stage(i: int) -> void:
 	_paint_info()
 	var st: Dictionary = core.stages[i]
 	var tips: Array = Save.d.get("tips_seen", [])
-	if st.get("tip") and not tips.has(i):
+	# 저장(JSON)을 다시 읽으면 숫자가 3.0 처럼 실수라 tips.has(3) 이 못 찾아요 → 정수로 비교
+	if st.get("tip") and not tips.any(func(v): return int(v) == i):
 		# 단계 안내문은 그 단계를 처음 할 때만
 		hint_lbl.text = str(st["tip"]).replace("<br>", "\n")
 		hint_lbl.visible = true
@@ -1076,6 +1079,7 @@ func _game_over(reason: String) -> void:
 		else:
 			reward = "오늘 보상 판(%d번)을 다 썼어요" % Save.ENDLESS_PAID
 		Save.save()
+		card_idle = IdleLink.text(j)
 		_show_card(reason, GameCore.score_text(core.score), "최고 기록 %s · 가장 큰 숫자 %s%s" % [GameCore.score_text(core.best), GameCore.num_text(core.max_tier), ("\n몰랑이 보너스 +%s" % GameCore.score_text(mb)) if mb > 0 else ""], reward, "다시 하기", false)
 		card_act = "retry"
 
@@ -1124,6 +1128,7 @@ func _stage_clear() -> void:
 		note += "\n무한 모드 가방에 %s" % " · ".join(names)
 	if Save.quest_ready():
 		note += "\n퀘스트 완료! 「%s」 · 홈에서 보석을 받아요" % Save.quest_cur()["t"]
+	card_idle = IdleLink.text(j)
 	_show_card("모든 단계를 깼어요!" if last else "클리어!", big, note,
 		("첫 클리어 " if first else "다시 깨기 ") + "젤리 +%d · 아이템 %d개" % [j, gift.size()], "목록으로" if last else "다음 단계 · %d" % (i + 2), not last)
 	card_act = "menu" if last else "next"
@@ -1153,9 +1158,23 @@ func _show_card(title: String, big: String, note: String, reward: String, main: 
 		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		cl.custom_minimum_size.x = 468      # 줄바꿈 글은 폭을 정해 줘야 높이가 제대로 나와요
-		chip.add_child(cl)
+		if card_idle != "":
+			# 판 보상 ↔ 섬 수입 잇는 한 줄 (F2-3): 같은 칩 안 아래에 작게
+			var cbox := VBoxContainer.new()
+			cbox.add_theme_constant_override("separation", 2)
+			cbox.add_child(cl)
+			var il := Mol.lbl(card_idle, 20, Color(Mol.MINT_TEXT, 0.78), "m")
+			il.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			il.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			il.custom_minimum_size.x = 468
+			il.name = "IdleLine"
+			cbox.add_child(il)
+			chip.add_child(cbox)
+		else:
+			chip.add_child(cl)
 		card_chips.add_child(chip)
 	card_chips.visible = reward != ""
+	card_idle = ""
 	card_main.text = main
 	card_retry.visible = main != "다시 하기" and core.mode != "daily"     # card_act 는 이 함수가 끝난 뒤에 정해져서(앞 판 값) 여기서 보면 안 돼요
 	card_menu.visible = true
@@ -1163,6 +1182,19 @@ func _show_card(title: String, big: String, note: String, reward: String, main: 
 	card.visible = true
 	var cp: Control = card.get_child(0)
 	cp.reset_size()
+	# 긴 안내 글(「이제 무한 모드에서 … 무료로」)은 글을 바꾼 그 프레임엔 줄바꿈 전 폭으로 재져서
+	# 카드가 1100 넘게 넓어진 채 오른쪽 화면 밖으로 밀렸어요 → 다음 프레임에 한 번 더 줄이고 가운데로
+	_fit_card.call_deferred()
+
+
+func _fit_card() -> void:
+	var cp: Control = card.get_child(0)
+	for k in 2:      # 줄바꿈 글 높이·폭이 자리 잡을 때까지 두 프레임 기다려요
+		await get_tree().process_frame
+		if not is_instance_valid(cp) or not card.visible:
+			return
+	cp.size = cp.get_combined_minimum_size()
+	cp.position = ((card.size - cp.size) / 2.0).max(Vector2.ZERO)
 
 
 func _on_card_main() -> void:
