@@ -38,6 +38,8 @@ var hud: Hud
 var _clouds: Array[Node3D] = []
 var _focus: Node3D
 var quests: QuestManager
+var events: StoryEvents
+var _event_hour := -1
 var dialogue: DialogueBox
 var menus: Menus
 var mode := "title"
@@ -139,6 +141,18 @@ func _ready() -> void:
 	dialogue = DialogueBox.new()
 	dialogue.name = "Dialogue"
 	add_child(dialogue)
+	# 다른 글상자(마을 사람 대사 등)에 밀려 못 보여 준 퀘스트 완료 글은 글상자가 닫힌 뒤에
+	dialogue.finished.connect(func(): _flush_done.call_deferred())
+	# 날짜 이야기 이벤트 (data/events/*.tres)
+	events = StoryEvents.new()
+	events.name = "StoryEvents"
+	add_child(events)
+	events.changed.connect(_refresh_event_marks)
+	clock.minute_changed.connect(func(m):
+		if int(m / 60) != _event_hour:
+			_event_hour = int(m / 60)
+			_refresh_event_marks())
+	quests.changed.connect(_refresh_event_marks)
 	menus = Menus.new()
 	menus.name = "Menus"
 	add_child(menus)
@@ -203,6 +217,7 @@ func _start_new_game() -> void:
 	if FileAccess.file_exists(SAVE_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 	quests.start_new()
+	events.start_new()
 	state.coins = 30   # 처음 가진 돈 [임시값]
 	_enter_play()
 	dialogue.show_lines(quests.intro, "", func():
@@ -213,6 +228,7 @@ func _continue_game() -> void:
 	if not load_game():
 		hud.toast("저장된 진행을 불러오지 못했어요")
 		quests.start_new()
+		events.start_new()
 	_enter_play()
 	hud.toast("이어서 — %s %s" % [clock.date_text(), clock.time_text()], 3.5)
 
@@ -235,7 +251,12 @@ func _on_quest_completed(q: Dictionary) -> void:
 	Sfx.play("quest")
 	Fx.burst(self, player.global_position + Vector3(0, 1.2, 0), "sparkle", 1.6)
 	_done_queue.append(q)
-	if not dialogue.is_open():
+	# 바로 보여 주지 않고 한 박자 뒤에: 같은 순간에 열리는 마을 사람 대사가 이 글을 덮어쓰던 것 고침
+	_flush_done.call_deferred()
+
+
+func _flush_done() -> void:
+	if not _done_queue.is_empty() and not dialogue.is_open():
 		_show_next_done()
 
 
@@ -496,6 +517,8 @@ func _npc_text(id: String, key: String) -> Array:
 func _talk(npc: Npc) -> void:
 	player.play_action("reach", npc.global_position)
 	quests.report("talked", {"npc": npc.npc_id})
+	if _play_npc_event(npc):
+		return
 	match npc.npc_id:
 		"elder":
 			if not state.tools.has("shovel"):
@@ -514,6 +537,39 @@ func _talk(npc: Npc) -> void:
 			dialogue.show_lines(_npc_text("shop", "greet"), npc.display_name, _open_store)
 		_:
 			_talk_random(npc)
+
+
+## 지금 이 사람에게 날짜 이야기 이벤트가 있으면 평소 대사 대신 보여 줘요.
+## 단 어르신이 아직 삽·괭이를 주지 않았으면 그게 먼저예요
+func _play_npc_event(npc: Npc) -> bool:
+	if npc.npc_id == "elder" and not state.tools.has("shovel"):
+		return false
+	var ev := events.pick_npc(StringName(npc.npc_id), clock, quests)
+	if ev == null:
+		return false
+	_play_event(ev, npc.display_name)
+	return true
+
+
+func _play_event(ev: StoryEventData, default_title := "") -> void:
+	events.mark_seen(ev, clock)
+	quests.report("story_event", {"event": String(ev.id)})
+	var title := ev.speaker if ev.speaker != "" else default_title
+	if ev.title != "" and ev.speaker == "":
+		title = ev.title
+	dialogue.show_lines(StoryEvents.lines_of(ev), title)
+
+
+## 이야기가 기다리는 마을 사람 머리 위에 '!' 표시
+func _refresh_event_marks() -> void:
+	if events == null or quests == null:
+		return
+	var waiting := events.waiting_npcs(clock, quests)
+	for n in get_tree().get_nodes_in_group("npc"):
+		var on: bool = waiting.has(StringName(n.npc_id))
+		if n.npc_id == "elder" and not state.tools.has("shovel"):
+			on = false
+		n.call("set_event_mark", on)
 
 
 func _talk_random(npc: Npc) -> void:
@@ -723,8 +779,15 @@ func _wake_up() -> void:
 		summary = _year_summary(clock.year - 1, state.take_year_log(), pct)
 	save_game()
 	quests.report("slept")
+	var morning := events.pick_wake(clock, quests)
+	var play_morning := func():
+		if morning:
+			_play_event(morning, clock.date_text())
 	if not summary.is_empty():
-		dialogue.show_lines(summary, "%d년차 돌아보기" % (clock.year - 1))
+		dialogue.show_lines(summary, "%d년차 돌아보기" % (clock.year - 1), play_morning)
+	else:
+		play_morning.call()
+	_refresh_event_marks()
 
 
 ## 연말 결산 글 [제안 임시 문장·항목] — 지난 한 해 기록으로 몇 줄
@@ -782,6 +845,7 @@ func save_game() -> bool:
 		"state": state.to_dict(),
 		"clock": clock.to_dict(),
 		"quests": quests.to_dict(),
+		"events": events.to_dict(),
 		"player": [player.global_position.x, player.global_position.y, player.global_position.z],
 		"plots": plots,
 		"taken_seeds": _taken_seeds,
@@ -808,6 +872,7 @@ func load_game() -> bool:
 	state.from_dict(data.get("state", {}))
 	clock.from_dict(data.get("clock", {}))
 	quests.from_dict(data.get("quests", {}))
+	events.from_dict(data.get("events", {}))   # 예전 저장엔 없음 → 아무것도 안 본 상태
 	_taken_seeds = data.get("taken_seeds", [])
 	for nm in _taken_seeds:
 		var spot := level.get_node_or_null("SeedSpots/" + String(nm))

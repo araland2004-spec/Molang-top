@@ -11,6 +11,10 @@ extends Node3D
 var _model: Node3D
 var _t := 0.0
 var _tag: Label3D
+## 날짜 이야기 이벤트가 기다릴 때 머리 위 '!' (main._refresh_event_marks)
+var _mark: Label3D
+var _mark_on := false
+var _tags_on := true
 ## 이름표가 보이는 거리 (m). 멀리 있는 사람 이름표가 화면 가장자리에서 HUD 글자와 겹치지 않게 가까울 때만 보여요
 const TAG_SHOW_DIST := 9.0
 const TAG_FADE := 2.0
@@ -75,6 +79,22 @@ func _build() -> void:
 		lb.font = f
 	add_child(lb)
 	_tag = lb
+	var mk := Label3D.new()
+	mk.name = "EventMark"
+	mk.text = "!"
+	mk.font_size = 96
+	mk.pixel_size = 0.006
+	mk.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	mk.no_depth_test = true
+	mk.outline_size = 14
+	mk.modulate = Color(1.0, 0.82, 0.3)
+	mk.outline_modulate = Color(0.42, 0.3, 0.12)
+	mk.position.y = 2.15
+	if f:
+		mk.font = f
+	mk.visible = false
+	add_child(mk)
+	_mark = mk
 
 
 func _mat(c: Color) -> StandardMaterial3D:
@@ -96,6 +116,8 @@ func _process(delta: float) -> void:
 			a = clampf((TAG_SHOW_DIST - d) / TAG_FADE, 0.0, 1.0)
 		_tag.modulate.a = a
 		_tag.outline_modulate.a = a
+	if _mark and _mark.visible:
+		_mark.position.y = 2.15 + sin(_t * 3.0) * 0.06
 	if pl and pl.global_position.distance_to(global_position) < 3.0:
 		var to := pl.global_position - global_position
 		_model.rotation.y = lerp_angle(_model.rotation.y, atan2(to.x, to.z), 1.0 - exp(-6.0 * delta))
@@ -122,3 +144,20 @@ func set_name_tag_visible(on: bool) -> void:
 	var lb := get_node_or_null("NameTag")
 	if lb:
 		lb.visible = on
+	_tags_on = on
+	_update_mark()
+
+
+## 이야기 이벤트 표시 켜고 끄기
+func set_event_mark(on: bool) -> void:
+	_mark_on = on
+	_update_mark()
+
+
+func has_event_mark() -> bool:
+	return _mark != null and _mark.visible
+
+
+func _update_mark() -> void:
+	if _mark:
+		_mark.visible = _mark_on and _tags_on

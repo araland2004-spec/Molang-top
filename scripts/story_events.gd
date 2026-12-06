@@ -1,0 +1,116 @@
+class_name StoryEvents
+extends Node
+## 날짜 이야기 이벤트 관리 (꽃밭의 플로레처럼 날짜·시각에 맞춰 일어나는 이야기).
+## 데이터: data/events/*.tres (StoryEventData). 본 이벤트 기록은 저장돼요 (main.gd save_game 의 "events").
+## main 이 아침에 깰 때 pick_wake(), 마을 사람에게 말 걸 때 pick_npc() 를 불러 글을 보여 주고 mark_seen() 해요.
+
+signal changed
+
+const DIR := "res://data/events"
+
+var defs: Array = []          # StoryEventData, priority 큰 것부터
+var seen: Array = []          # 본 이벤트 id (String)
+var last_day := {}            # once=false 인 이벤트: id -> 마지막으로 본 날(절대 일수)
+
+
+func _ready() -> void:
+	var dir := DirAccess.open(DIR)
+	if dir == null:
+		push_warning("이야기 이벤트 폴더가 없어요: " + DIR)
+		return
+	var files := dir.get_files()
+	files.sort()
+	for f in files:
+		var file := f.trim_suffix(".remap")   # 웹·내보내기에선 .tres.remap
+		if not file.ends_with(".tres"):
+			continue
+		var ev := load(DIR + "/" + file) as StoryEventData
+		if ev and ev.id != &"" and not ev.lines.is_empty():
+			defs.append(ev)
+	defs.sort_custom(func(a, b): return a.priority > b.priority)
+
+
+func start_new() -> void:
+	seen = []
+	last_day = {}
+	changed.emit()
+
+
+## 그 날 아침 깰 때 보여 줄 이벤트 (없으면 null)
+func pick_wake(clock: GameClock, quests: QuestManager) -> StoryEventData:
+	return _pick("wake", &"", clock, quests)
+
+
+## 지금 이 사람에게 말 걸면 보여 줄 이벤트 (없으면 null)
+func pick_npc(npc_id: StringName, clock: GameClock, quests: QuestManager) -> StoryEventData:
+	return _pick("npc", npc_id, clock, quests)
+
+
+## 지금 이야기가 기다리는 마을 사람 id 들 (머리 위 '!' 표시용)
+func waiting_npcs(clock: GameClock, quests: QuestManager) -> Array:
+	var out: Array = []
+	for ev: StoryEventData in defs:
+		if ev.trigger == "npc" and not out.has(ev.npc_id) and _ready_now(ev, clock, quests):
+			out.append(ev.npc_id)
+	return out
+
+
+func _pick(trigger: String, npc_id: StringName, clock: GameClock, quests: QuestManager) -> StoryEventData:
+	for ev: StoryEventData in defs:
+		if ev.trigger != trigger:
+			continue
+		if trigger == "npc" and ev.npc_id != npc_id:
+			continue
+		if _ready_now(ev, clock, quests):
+			return ev
+	return null
+
+
+func _ready_now(ev: StoryEventData, clock: GameClock, quests: QuestManager) -> bool:
+	var id := String(ev.id)
+	if ev.once and seen.has(id):
+		return false
+	if not ev.once and int(last_day.get(id, -1)) == abs_day(clock):
+		return false
+	if ev.requires_quest != &"" and (quests == null or not quests.completed.has(String(ev.requires_quest))):
+		return false
+	if ev.requires_event != &"" and not seen.has(String(ev.requires_event)):
+		return false
+	return ev.matches_time(clock.year, clock.season(), clock.day_of_season(), clock.minutes / 60.0)
+
+
+func mark_seen(ev: StoryEventData, clock: GameClock) -> void:
+	var id := String(ev.id)
+	if not seen.has(id):
+		seen.append(id)
+	if not ev.once:
+		last_day[id] = abs_day(clock)
+	changed.emit()
+
+
+## 1년차 봄 1일 = 0 부터 센 날
+static func abs_day(clock: GameClock) -> int:
+	return (clock.year - 1) * clock.days_per_year() + clock.day_index
+
+
+## 글상자에 넘길 글 (자리표시를 지금 입력 장치의 버튼 이름으로)
+static func lines_of(ev: StoryEventData) -> Array:
+	var out: Array = []
+	for l in ev.lines:
+		out.append(InputHints.fill(l))
+	return out
+
+
+func to_dict() -> Dictionary:
+	return {"seen": seen.duplicate(), "last_day": last_day.duplicate()}
+
+
+func from_dict(d: Dictionary) -> void:
+	seen = []
+	for id in d.get("seen", []):
+		seen.append(String(id))
+	last_day = {}
+	var ld: Dictionary = d.get("last_day", {})
+	for k in ld:
+		last_day[String(k)] = int(ld[k])
+	changed.emit()

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="StoryEventData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/story_event_data.gd" id="1_sev"]
+
+[resource]
+script = ExtResource("1_sev")
+id = &"spring2_morning"
+title = "봄 2일 아침"
+note = "[제안] 임시 글 — 날짜 이벤트 구조 확인용 예시. 내용은 사용자가 정해요."
+year = 1
+season = 0
+day = 2
+trigger = "wake"
+lines = PackedStringArray("창밖에서 마을 사람들 목소리가 들려요.", "오늘은 광장 쪽에 가 볼까요?")

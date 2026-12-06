@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="StoryEventData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/story_event_data.gd" id="1_sev"]
+
+[resource]
+script = ExtResource("1_sev")
+id = &"neighbor_spring2"
+note = "[제안] 임시 글 — 날짜 이벤트 구조 확인용 예시 (1년차 봄 2일 오전 10시~오후 8시에 이웃에게 말 걸면). 내용은 사용자가 정해요."
+year = 1
+season = 0
+day = 2
+hour_from = 10
+hour_to = 20
+trigger = "npc"
+npc_id = &"neighbor"
+lines = PackedStringArray("아, 마침 잘 왔어! 오늘 아침에 광장이 시끌시끌했지?", "다들 올해는 마을 화단에 꽃이 좀 필까 하고 이야기하더라.", "너도 하나쯤 피워 보면 어때? 다들 좋아할 거야.")

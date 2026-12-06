@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="StoryEventData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/story_event_data.gd" id="1_sev"]
+
+[resource]
+script = ExtResource("1_sev")
+id = &"elder_summer1"
+note = "[제안] 임시 글 — 해마다 여름 1일에 어르신에게 말 걸면 (첫 밭 퀘스트 뒤). 하루 한 번 되풀이 예시. 내용은 사용자가 정해요."
+season = 1
+day = 1
+trigger = "npc"
+npc_id = &"elder"
+requires_quest = &"q_farm"
+once = false
+lines = PackedStringArray("벌써 여름이구나. 해가 길어졌지.", "철마다 심을 수 있는 꽃이 다르단다. 상점에 들러 보렴.")
