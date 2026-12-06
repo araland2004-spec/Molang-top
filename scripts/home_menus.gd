@@ -1095,6 +1095,8 @@ func open_settings() -> void:
 		Save.d["muted"] = not bool(Save.d.get("muted", false))
 		Save.save()
 		open_settings()))
+	v.add_child(_vol_row("효과음 크기", "vol_sfx", Snd.VOL_SFX_DEFAULT, func():
+		main.sfx_tone("ui_tap", 620, 760, 0.06, 0.08)))      # 바꾼 크기로 한 번 들려줘요
 	v.add_child(Mol.toggle_row("진동", bool(Save.d.get("vibe", true)), func():
 		Save.d["vibe"] = not bool(Save.d.get("vibe", true))
 		Save.save()
@@ -1103,6 +1105,7 @@ func open_settings() -> void:
 	v.add_child(Mol.toggle_row("배경 음악", Bgm.is_on(), func():
 		Bgm.toggle()
 		open_settings()))
+	v.add_child(_vol_row("배경 음악 크기", "vol_bgm", Snd.VOL_BGM_DEFAULT, func(): Bgm.apply_volume()))
 	var mu: Button = main._px_btn("음악 · %s" % (Bgm.NAMES[Bgm.cur] if Bgm.is_on() else "꺼짐"), main.C_CREAM, 22)
 	mu.pressed.connect(open_music)
 	v.add_child(mu)
@@ -1117,6 +1120,10 @@ func open_settings() -> void:
 	v.add_child(rb)
 	var ver: Button = main._px_btn("몰랑탑 베타 · 빌드 " + preload("res://scripts/build_id.gd").ID, main.C_CREAM, 18)
 	ver.flat = true
+	ver.set_meta("snd", "none")
+	# 납작 버튼이라 진한 크림 글자가 어두운 창 위에서 거의 안 보였어요 → 밝은 글자
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		ver.add_theme_color_override(k, Color(Mol.CREAM, 0.6))
 	ver.pressed.connect(func():
 		dev_taps += 1
 		if dev_taps >= 7:
@@ -1124,6 +1131,46 @@ func open_settings() -> void:
 			open_dev())
 	v.add_child(ver)
 	_close_btn(v)
+
+
+## 볼륨 한 줄: 이름 · [−] 60% [+] (10%씩, 저장에 남김)
+func _vol_row(text: String, key: String, def: float, changed: Callable) -> Control:
+	var p := PanelContainer.new()
+	var psb: StyleBoxFlat = Mol.secondary().duplicate()
+	psb.content_margin_top = 0
+	psb.content_margin_bottom = 0      # 토글 줄과 비슷한 높이로
+	p.add_theme_stylebox_override("panel", psb)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", Mol.GAP_S)
+	p.add_child(h)
+	var name_l := Mol.lbl(text, 24, Mol.CREAM_TEXT, "m")
+	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	h.add_child(name_l)
+	var pct := Mol.lbl("", 24, Mol.CREAM_TEXT, "num")
+	pct.custom_minimum_size.x = 84
+	pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pct.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var cur := func() -> int: return int(round(clampf(float(Save.d.get(key, def)), 0.0, 1.0) * 10.0))
+	var paint := func(): pct.text = "%d%%" % (cur.call() * 10)
+	paint.call()
+	for dv in [-1, 1]:
+		var b := Mol.btn("−" if dv < 0 else "+", "sec", 30)
+		b.custom_minimum_size = Vector2(Mol.H_TOUCH, Mol.H_TOUCH)
+		b.set_meta("snd", "none")      # 바꾼 크기로 changed 에서 들려줘요
+		var step: int = dv
+		b.pressed.connect(func():
+			var n := clampi(cur.call() + step, 0, 10)
+			Save.d[key] = n / 10.0
+			Save.save()
+			paint.call()
+			changed.call())
+		if dv < 0:
+			h.add_child(b)
+			h.add_child(pct)
+		else:
+			h.add_child(b)
+	return p
 
 
 func _ask_reset() -> void:
