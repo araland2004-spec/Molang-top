@@ -50,6 +50,8 @@ var debug_hour := -1.0
 
 var sky_grad: Gradient
 var stars: Array = []
+var _stars_off := false
+var _stars_vs := Vector2.ZERO
 var snow: CPUParticles2D
 var pixel_fx: MeshInstance3D
 var pixel_mat: ShaderMaterial
@@ -1936,10 +1938,15 @@ func _update_sky(now: float) -> void:
 	sky_grad.set_color(0, (s["top"] as Color).lerp(Color("#0b1c22"), nk))
 	sky_grad.set_color(1, (s["bot"] as Color).lerp(Color("#123036"), nk))
 	var vs := get_viewport().get_visible_rect().size
+	var night: float = s["night"]
+	if night <= 0.0 and _stars_off and vs == _stars_vs:
+		return      # 낮: 별은 이미 다 꺼져 있어요 (매 프레임 40개를 다시 놓지 않음)
+	_stars_off = night <= 0.0
+	_stars_vs = vs
 	for st in stars:
 		var r: ColorRect = st[0]
 		r.position = Vector2(st[1] * vs.x, st[2] * vs.y)
-		r.modulate.a = s["night"] * (0.5 + 0.5 * sin(now * 1.4 + st[3]))
+		r.modulate.a = night * (0.5 + 0.5 * sin(now * 1.4 + st[3]))
 
 
 func _vfov_for(hfov: float) -> float:
