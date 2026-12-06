@@ -19,6 +19,9 @@ extends Resource
 @export var minutes_to_sprout := 30.0
 @export var minutes_to_bud := 35.0
 @export var minutes_to_bloom := 40.0
+## 계절별 성장 속도 배율 [봄, 여름, 가을, 겨울] (1 = 보통, 1.2 = 제철로 빨리, 0.5 = 느리게, 0 = 그 계절엔 안 자람).
+## [미정] 꽃마다 제철·안 자라는 계절은 기획 결정 전 임시값.
+@export var season_multipliers: PackedFloat32Array = [1.0, 1.0, 1.0, 1.0]
 ## 수확하면 돌려받는 종자 수
 @export var seeds_on_harvest := 2
 ## 수확하면 얻는 꽃 수
@@ -32,3 +35,28 @@ extends Resource
 @export var bloom_scale := 1.4
 ## 인벤토리·도감에 쓰는 색
 @export var tint := Color(1, 1, 1)
+
+
+## 그 계절(0 봄 ~ 3 겨울)의 성장 배율
+func season_multiplier(season: int) -> float:
+	if season < 0 or season >= season_multipliers.size():
+		return 1.0
+	return maxf(0.0, season_multipliers[season])
+
+
+## 제철(가장 잘 자라고 보통보다 빠른 계절) 번호들. 없으면 빈 배열
+func best_seasons() -> Array[int]:
+	var out: Array[int] = []
+	if season_multipliers.is_empty():
+		return out
+	var hi := season_multipliers[0]
+	var lo := season_multipliers[0]
+	for v in season_multipliers:
+		hi = maxf(hi, v)
+		lo = minf(lo, v)
+	if hi - lo < 0.01 or hi < 1.1:   # 빨리 자라는 계절이 따로 없으면 제철 없음
+		return out
+	for i in season_multipliers.size():
+		if season_multipliers[i] >= hi - 0.01:
+			out.append(i)
+	return out

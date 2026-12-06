@@ -11,6 +11,7 @@ is_special = false
 minutes_to_sprout = 30.0
 minutes_to_bud = 35.0
 minutes_to_bloom = 40.0
+season_multipliers = PackedFloat32Array(1.0, 1.2, 1.0, 0.5)
 seeds_on_harvest = 2
 flowers_on_harvest = 1
 sprout_item = "Plant_Sprout_Lime_01"

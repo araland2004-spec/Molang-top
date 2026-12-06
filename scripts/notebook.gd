@@ -469,6 +469,26 @@ func _info(key: StringName) -> Dictionary:
 		var total := d2.minutes_to_sprout + d2.minutes_to_bud + d2.minutes_to_bloom
 		var hours := total / 60.0
 		lines3.append("자라는 데: 물을 잘 주면 게임 속 약 %.1f시간 [미정]" % hours)
+		var names: Array = []
+		for si in d2.best_seasons():
+			names.append(_clock.season_name(si))
+		var slow: Array = []
+		var stop: Array = []
+		for si in d2.season_multipliers.size():
+			var sm := d2.season_multiplier(si)
+			if sm <= 0.0:
+				stop.append(_clock.season_name(si))
+			elif sm < 0.9:
+				slow.append(_clock.season_name(si))
+		var parts: Array = []
+		if not names.is_empty():
+			parts.append("제철 " + "·".join(names))
+		if not slow.is_empty():
+			parts.append("%s엔 느려요" % "·".join(slow))
+		if not stop.is_empty():
+			parts.append("%s엔 안 자라요" % "·".join(stop))
+		if not parts.is_empty():
+			lines3.append("계절: %s [미정]" % " · ".join(parts))
 		lines3.append("수확하면: 꽃 %d · 종자 %d" % [d2.flowers_on_harvest, d2.seeds_on_harvest])
 		if d2.is_special:
 			lines3.append("특별한 종자 — 무언가 태어날지도 몰라요.")

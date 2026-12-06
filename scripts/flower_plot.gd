@@ -290,7 +290,19 @@ func growth_multiplier() -> float:
 	var v := get_tree().get_first_node_in_group("verdance") if is_inside_tree() else null
 	if v:
 		m *= float(v.call("growth_bonus", global_position))
+	# 계절 (꽃마다 제철이 달라요, [미정] 임시값)
+	m *= season_factor()
 	return m
+
+
+## 지금 계절의 성장 배율 (시계가 없으면 1)
+func season_factor() -> float:
+	if planted == null or not is_inside_tree():
+		return 1.0
+	var clock := get_tree().get_first_node_in_group("game_clock")
+	if clock == null:
+		return 1.0
+	return planted.season_multiplier(int(clock.call("season")))
 
 
 func _stage_time() -> float:
@@ -575,12 +587,20 @@ func interact_label(state: GameState) -> String:
 				return "목말라요! 물뿌리개가 비었어요 — 물가에서 물 뜨기"
 			return "물 주기 · %s (물뿌리개 %d)" % [_short(planted.display_name), state.water]
 		"growing":
-			var mult := growth_multiplier()
+			var sf0 := season_factor()
+			var mult := growth_multiplier() / sf0 if sf0 > 0.0 else 1.0   # 계절은 따로 알려요
 			var tag := ""
 			if soil_matches():
 				tag = " · 흙이 잘 맞아요"
 			elif mult < 0.95:
 				tag = " · 느리게 자라요"
+			var sf := sf0
+			if sf >= 1.1:
+				tag += " · 제철"
+			elif sf <= 0.0:
+				tag += " · 이 계절엔 자라지 않아요"
+			elif sf < 0.9:
+				tag += " · 철이 아니에요"
 			if verdance() >= 0.3:
 				tag += " · 푸른 땅"
 			return "%s 자라는 중 %d%%%s" % [_short(planted.display_name), int(progress() * 100), tag]
