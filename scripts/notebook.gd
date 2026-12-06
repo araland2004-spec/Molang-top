@@ -42,10 +42,12 @@ func setup(state: GameState, clock: GameClock, level: Level, player: Node3D, hud
 	dim.color = Color(0.08, 0.1, 0.1, 0.45)
 	add_child(dim)
 
+	# 폰 세로 화면(좁음)에서는 탭 줄이 화면 밖으로 넘치지 않게 여백·탭 크기를 줄여요
+	var narrow := _narrow()
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 28)
+		margin.add_theme_constant_override("margin_" + side, 10 if narrow else 28)
 	add_child(margin)
 
 	var book := PanelContainer.new()
@@ -54,8 +56,8 @@ func setup(state: GameState, clock: GameClock, level: Level, player: Node3D, hud
 	st.set_corner_radius_all(18)
 	st.border_color = Color(0.72, 0.62, 0.48)
 	st.set_border_width_all(3)
-	st.content_margin_left = 18
-	st.content_margin_right = 18
+	st.content_margin_left = 10 if narrow else 18
+	st.content_margin_right = 10 if narrow else 18
 	st.content_margin_top = 12
 	st.content_margin_bottom = 14
 	st.shadow_color = Color(0, 0, 0, 0.25)
@@ -68,14 +70,14 @@ func setup(state: GameState, clock: GameClock, level: Level, player: Node3D, hud
 	book.add_child(col)
 
 	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 6)
+	tabs.add_theme_constant_override("separation", 4 if narrow else 6)
 	col.add_child(tabs)
 	for i in TABS.size():
 		var b := Button.new()
 		b.text = TABS[i]
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(76, 34)
-		b.add_theme_font_size_override("font_size", 16)
+		b.custom_minimum_size = Vector2(0, 34) if narrow else Vector2(76, 34)
+		b.add_theme_font_size_override("font_size", 14 if narrow else 16)
 		var idx := i
 		b.pressed.connect(func(): _show_tab(idx))
 		tabs.add_child(b)
