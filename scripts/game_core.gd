@@ -1799,7 +1799,10 @@ func snapshot() -> Dictionary:
 	for b: Blob in blobs:
 		if b.row:
 			continue
-		bl.append({"t": b.t, "x": roundi(b.cx), "y": roundi(b.cy), "s": b.shiny})
+		var e := {"t": b.t, "x": roundi(b.cx), "y": roundi(b.cy), "s": b.shiny}
+		if b.wild:
+			e["w"] = true      # 던졌지만 아직 안 합친 ×2 별 (빼먹으면 이어 하기 뒤 보통 숫자로 바뀌어 별을 잃어요)
+		bl.append(e)
 	for q: Blob in queue:
 		qu.append(q.t)
 	return {"score": score, "max_tier": max_tier, "throws_left": throws_left, "over": over, "blobs": bl, "queue": qu, "streak": streak, "rid": run_id, "got": got_items, "thrown": thrown}
@@ -1820,6 +1823,7 @@ func restore(d: Dictionary) -> void:
 		var b := make_blob(t, clampf(float(s["x"]), r, W - r), minf(H - r, float(s["y"])), 0, 0, 1)
 		b.age = 2
 		b.shiny = bool(s.get("s", false))
+		b.wild = bool(s.get("w", false))
 		blobs.append(b)
 	var i := 0
 	for t in d.get("queue", []):

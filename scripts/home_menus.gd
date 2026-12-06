@@ -694,10 +694,20 @@ func _dex_tile(t: int, e: Dictionary, font: Font) -> Control:
 	cell.add_child(rl)
 	if got:
 		var ee: Dictionary = e
-		p.mouse_filter = Control.MOUSE_FILTER_STOP
+		# PASS: 칸 위에서 끌어도 페이지(ScrollContainer)가 스크롤돼요 (STOP 이면 칸이 끌기를 먹어서 폰에서 도감이 거의 안 내려갔음)
+		# 왼쪽 버튼(폰 터치도 왼쪽 클릭으로 같이 들어와요)을 누른 자리 근처에서 뗄 때만 열어요 — 끌어서 스크롤한 뒤 떼면 안 열림
+		p.mouse_filter = Control.MOUSE_FILTER_PASS
+		var down := {"at": Vector2.INF}
 		p.gui_input.connect(func(ev: InputEvent):
-			if (ev is InputEventMouseButton or ev is InputEventScreenTouch) and not ev.pressed:
-				open_dex_detail(t, ee))
+			if not (ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT):
+				return
+			if ev.pressed:
+				down["at"] = ev.global_position
+			else:
+				var near: bool = down["at"] != Vector2.INF and ev.global_position.distance_to(down["at"]) < 16.0
+				down["at"] = Vector2.INF
+				if near:
+					open_dex_detail(t, ee))
 	return p
 
 
