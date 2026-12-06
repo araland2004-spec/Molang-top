@@ -43,5 +43,5 @@ extends Resource
 @export_group("흙 채집")
 ## 흙 더미 한 곳에서 한 번에 얻는 양
 @export var soil_per_gather := 2
-## 다 캔 흙 더미가 다시 차는 시간(실제 초 — 흙 더미는 v3 부터 레벨에 없어서 아직 안 바꿈)
-@export var soil_source_regrow_seconds := 60.0
+## 다 캔 흙 더미가 다시 차는 시간(게임 속 분, 잠든 동안에도 차요)
+@export var soil_source_regrow_minutes := 150.0

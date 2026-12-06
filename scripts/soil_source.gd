@@ -2,6 +2,7 @@ class_name SoilSource
 extends Node3D
 ## 탐험하다 찾는 흙 더미. 상호작용하면 그 흙을 얻고, 다 캐면 잠시 뒤 다시 차요.
 ## 레벨 씬 SoilSources 아래에 scenes/soil_source.tscn 을 놓고 soil_id 를 정하세요.
+## 다시 차는 시간은 게임 속 분 (main.gd 가 시계에 맞춰 advance_time / 아침에 skip_time 을 불러요).
 
 const PALETTE := preload("res://assets/meshlib/nature_meshlib.tres")
 
@@ -10,7 +11,7 @@ const PALETTE := preload("res://assets/meshlib/nature_meshlib.tres")
 @export var charges := 2
 
 var _left := 0
-var _regrow := 0.0
+var _regrow := 0.0   # 다시 찰 때까지 남은 게임 속 분
 var _mound: Node3D
 var _state: GameState
 var _t := 0.0
@@ -44,21 +45,33 @@ func setup(state: GameState) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	if _left <= 0:
-		_regrow -= delta
-		if _regrow <= 0.0:
-			_left = charges
 	if _mound:
 		var full := _left > 0
 		_mound.scale = _mound.scale.lerp(Vector3.ONE if full else Vector3(0.6, 0.25, 0.6), delta * 6.0)
 		_mound.position.y = sin(_t * 1.6) * 0.01
 
 
+## 흐른 게임 속 시간(분)
+func advance_time(minutes: float) -> void:
+	if _left <= 0:
+		_regrow -= minutes
+		if _regrow <= 0.0:
+			_regrow = 0.0
+			_left = charges
+
+
+## 잠든 동안 흐른 시간 (흙 더미는 잠든 사이에도 차요)
+func skip_time(minutes: float) -> void:
+	advance_time(minutes)
+
+
 func interact_label(state: GameState) -> String:
 	var soil := state.get_soil(soil_id)
 	var nm := soil.display_name.split(" (")[0] if soil else String(soil_id)
 	if _left <= 0:
-		return "%s 더미 — 다시 차는 중 (%d초)" % [nm, int(ceil(_regrow))]
+		var mins := int(ceil(_regrow))
+		var left_text := ("약 %d시간" % int(ceil(mins / 60.0))) if mins >= 60 else ("%d분" % mins)
+		return "%s 더미 — 다시 차는 중 (%s)" % [nm, left_text]
 	return "흙 퍼 담기: %s" % nm
 
 
@@ -74,7 +87,7 @@ func interact(state: GameState) -> String:
 	var first := not state.discovered.has(StringName(GameState.SOIL_PREFIX + String(soil_id)))
 	state.add_soil(soil_id, n)
 	if _left <= 0:
-		_regrow = state.rules.soil_source_regrow_seconds
+		_regrow = state.rules.soil_source_regrow_minutes
 	var soil := state.get_soil(soil_id)
 	var nm := soil.display_name if soil else String(soil_id)
 	return ("새 흙 발견! " if first else "") + "%s ×%d" % [nm, n]
@@ -85,9 +98,10 @@ func action_minutes(_state: GameState, cal: CalendarRules) -> int:
 
 
 func to_dict() -> Dictionary:
-	return {"left": _left, "regrow": _regrow}
+	return {"left": _left, "regrow_min": _regrow}
 
 
 func from_dict(d: Dictionary) -> void:
 	_left = int(d.get("left", charges))
-	_regrow = float(d.get("regrow", 0.0))
+	# 예전 저장(실제 초 "regrow")은 게임 속 분으로 (1초 = 2.5분)
+	_regrow = float(d["regrow_min"]) if d.has("regrow_min") else float(d.get("regrow", 0.0)) * 2.5
