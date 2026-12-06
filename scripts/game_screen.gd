@@ -463,10 +463,10 @@ func _layout() -> void:
 	top.position = Vector2(x0 + mx, 36)
 	top.size = Vector2(vs.x - mx * 2, 104)
 	var info: Control = get_node("Info")
-	info.position = Vector2(x0 + mx, 152)
+	info.position = Vector2(x0 + mx, 162)      # 위 버튼(아래 끝 157)과 「무한 모드」 알약이 5 겹치던 것 → 띄움
 	info.size = Vector2(vs.x - mx * 2, 40)
 	var goal: Control = get_node("Goal")
-	goal.position = Vector2(x0 + mx, 208)
+	goal.position = Vector2(x0 + mx, 216)
 	goal.size = Vector2(vs.x - mx * 2, 60)
 	# 판을 크게: 좌우 여백은 작게(12), 위는 정보 줄 바로 아래, 아래는 아이템 줄 바로 위에 붙여요 (남는 칸은 위로)
 	# 판은 글자 기둥(COL_W)에 묶지 않고 화면 폭·높이 안에서 최대로 (폴드처럼 넓은 화면에서도 크게)
