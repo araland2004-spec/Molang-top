@@ -6,6 +6,9 @@ extends Node
 signal minute_changed(total_minutes: int)
 signal day_ended(forced: bool)   # 하루가 끝남 → main.gd 가 잠들기 처리
 signal day_started(day_index: int)
+## 깨어 있는 동안 게임 속 시간이 흐를 때마다 (분, 소수 가능). 실시간 흐름 + 행동에 든 시간.
+## 화단 성장·마름 같은 시간 규칙은 이걸 받아서 게임 속 시간으로 움직여요 (잠든 동안은 start_next_day 가 돌려주는 분)
+signal time_advanced(game_minutes: float)
 
 const RULES_PATH := "res://data/rules/calendar_rules.tres"
 
@@ -27,7 +30,10 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _ending:
 		return
-	_acc += delta * 60.0 / maxf(rules.seconds_per_game_hour * Settings.day_length, 0.1)
+	var dm := delta * 60.0 / maxf(rules.seconds_per_game_hour * Settings.day_length, 0.1)
+	if dm > 0.0:
+		time_advanced.emit(dm)
+	_acc += dm
 	if _acc >= 1.0:
 		var m := int(_acc)
 		_acc -= m
@@ -37,7 +43,9 @@ func _process(delta: float) -> void:
 ## 행동에 걸린 시간만큼 시계를 앞으로 (분)
 func advance_minutes(m: int) -> void:
 	if m > 0 and not _ending:
+		var before := minutes
 		_add(m)
+		time_advanced.emit(float(minutes - before))
 
 
 func _add(m: int) -> void:
@@ -56,10 +64,10 @@ func request_sleep() -> void:
 		day_ended.emit(false)
 
 
-## 다음 날 아침으로. 잠든 동안 흐른 실제 초를 돌려줘요 (화단 성장 계산용)
+## 다음 날 아침으로. 잠든 동안 흐른 게임 속 분을 돌려줘요 (화단 성장 계산용)
 func start_next_day() -> float:
 	var until_morning := (24 * 60 + rules.day_start_hour * 60) - minutes
-	var skipped := maxf(0.0, until_morning) / 60.0 * rules.seconds_per_game_hour * Settings.day_length
+	var skipped := maxf(0.0, float(until_morning))
 	day_index += 1
 	if day_index >= days_per_year():
 		day_index = 0

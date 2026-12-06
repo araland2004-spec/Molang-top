@@ -72,6 +72,8 @@ func _ready() -> void:
 	clock.add_to_group("game_clock")
 	add_child(clock)
 	clock.day_ended.connect(_on_day_ended)
+	# 화단은 게임 속 시간으로 자라요 (실시간 흐름 + 행동에 든 시간)
+	clock.time_advanced.connect(func(m: float): get_tree().call_group("flower_plot", "advance_time", m))
 
 	var packed := load(LEVEL_SCENE) as PackedScene
 	if packed == null:
@@ -662,7 +664,7 @@ func _on_day_ended(forced: bool) -> void:
 
 
 func _wake_up() -> void:
-	var skipped := clock.start_next_day()
+	var skipped := clock.start_next_day()   # 게임 속 분
 	# 잠든 동안 꽃이 자라요 (시들거나 죽지는 않아요)
 	for p in get_tree().get_nodes_in_group("flower_plot"):
 		p.call("skip_time", skipped)

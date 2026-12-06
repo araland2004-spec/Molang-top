@@ -466,8 +466,8 @@ func _info(key: StringName) -> Dictionary:
 		lines3.append(d2.description)
 		var pref := "어느 흙이든 보통" if d2.preferred_soil == &"none" else _elem_name(d2.preferred_soil) + " 흙을 좋아해요"
 		lines3.append("좋아하는 흙: " + pref)
-		var total := d2.seconds_to_sprout + d2.seconds_to_bud + d2.seconds_to_bloom
-		var hours := total / _clock.rules.seconds_per_game_hour
+		var total := d2.minutes_to_sprout + d2.minutes_to_bud + d2.minutes_to_bloom
+		var hours := total / 60.0
 		lines3.append("자라는 데: 물을 잘 주면 게임 속 약 %.1f시간 [미정]" % hours)
 		lines3.append("수확하면: 꽃 %d · 종자 %d" % [d2.flowers_on_harvest, d2.seeds_on_harvest])
 		if d2.is_special:

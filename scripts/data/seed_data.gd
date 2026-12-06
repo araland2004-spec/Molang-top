@@ -13,10 +13,12 @@ extends Resource
 @export var preferred_soil: StringName = &"none"
 
 @export_group("성장")
-## 단계별로 걸리는 시간(초). [미정] 프로토타입용 실제 초 — 나중에 게임 속 날짜로 바꿀 예정.
-@export var seconds_to_sprout := 12.0
-@export var seconds_to_bud := 14.0
-@export var seconds_to_bloom := 16.0
+## 단계별로 걸리는 시간 — **게임 속 분** (60 = 1시간, 1200 = 깨어 있는 하루 6시~새벽 2시).
+## 물을 주고 흙이 보통일 때 기준. 잠든 동안에도, 행동으로 시간이 흐를 때도 자라요.
+## [미정] 지금 값은 예전 실제 초 값을 그대로 옮긴 것(1초 = 2.5분)이라 한두 시간이면 피어요.
+@export var minutes_to_sprout := 30.0
+@export var minutes_to_bud := 35.0
+@export var minutes_to_bloom := 40.0
 ## 수확하면 돌려받는 종자 수
 @export var seeds_on_harvest := 2
 ## 수확하면 얻는 꽃 수

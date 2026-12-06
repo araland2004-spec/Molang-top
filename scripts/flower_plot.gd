@@ -9,6 +9,8 @@ extends Node3D
 ##   - 잠든 동안(밤)에도 자라요. 단, 잠든 사이에는 시들거나 죽지 않아요.
 ##   - 흙: 빈 화단에 다른 흙을 깔 수 있어요 (블록이 톡 올라왔다 또잉 하고 바뀜). 종자가 좋아하는 흙이면 빨리 자라요.
 ## 규칙 수치는 data/rules/care_rules.tres, 흙은 data/soils, 종자는 data/seeds ([미정] 임시값).
+## 시간은 **게임 속 분**으로 흘러요: main.gd 가 시계(GameClock.time_advanced)를 받아 advance_time() 을 불러요
+## → 수첩·메뉴로 시간이 멈추면 같이 멈추고, 행동(심기 10분 등)으로 시간이 흐르면 그만큼 자라요.
 ## 레벨 씬에서 Plots 아래, 흙 블록이 있는 칸 위(높이 0)에 놓으면 돼요.
 
 signal stage_changed(plot: FlowerPlot, stage: int)
@@ -18,6 +20,8 @@ enum Stage { EMPTY, SEEDED, SPROUT, BUD, BLOOM }
 const PALETTE := preload("res://assets/meshlib/nature_meshlib.tres")
 ## 화단에서는 팔레트 원래 크기보다 조금 키워서 보여줘요
 const PLANT_MUL := 1.25
+## 예전(실제 초) 저장을 읽을 때: 기본 하루 길이에서 실제 1초 = 게임 속 2.5분 (60 / 24)
+const LEGACY_SEC_TO_MIN := 2.5
 const WEED_ITEMS := ["Grass_Tuft_Green_02", "Grass_Tuft_Lime_02", "Grass_Tuft_Green_03"]
 
 ## 레벨 디자이너가 지정한 서식지. 비어 있으면 기존 자유 경작 밭.
@@ -26,7 +30,7 @@ var stage: int = Stage.EMPTY
 var planted: SeedData
 var soil: SoilData
 var moisture := 0.0      # 0..1
-var dry_time := 0.0      # 수분 0 으로 지낸 시간
+var dry_time := 0.0      # 수분 0 으로 지낸 시간 (게임 속 분, 아래 시간도 모두 분)
 var has_weed := false
 var has_pest := false
 var pest_time := 0.0
@@ -158,11 +162,10 @@ func _process(delta: float) -> void:
 	_t += delta
 	if _rules() == null:
 		return
-	_tick(delta, false)
 	_wet_mat.albedo_color.a = moisture * 0.45
 	# 마르면 처지는 모습
 	var droop := 0.35 if (stage != Stage.EMPTY and stage != Stage.BLOOM and moisture <= 0.0) else 0.0
-	if stage == Stage.BLOOM and bloom_age > _rules().seconds_bloom_to_wither - _rules().bloom_warning_seconds:
+	if stage == Stage.BLOOM and bloom_age > _rules().minutes_bloom_to_wither - _rules().bloom_warning_minutes:
 		droop = 0.25
 	_visual.rotation.x = lerpf(_visual.rotation.x, droop, delta * 3.0)
 	if _pop > 0.0:
@@ -184,31 +187,45 @@ func _process(delta: float) -> void:
 			(_bugs.get_child(i) as Node3D).position = Vector3(cos(a) * 0.22, 0.25 + sin(_t * 7.0 + i) * 0.05, sin(a) * 0.22)
 
 
-## 잠든 동안 흐른 시간만큼 한꺼번에 진행 (main.gd 가 아침에 불러요)
-func skip_time(seconds: float) -> void:
-	var left := seconds
+## 깨어 있는 동안 흐른 게임 속 시간(분). 실시간 흐름·행동 시간 모두 (main.gd 가 불러요)
+func advance_time(minutes: float) -> void:
+	if _rules() == null or minutes <= 0.0:
+		return
+	_step_minutes(minutes, false)
+
+
+## 잠든 동안 흐른 시간(게임 속 분)만큼 한꺼번에 진행 (main.gd 가 아침에 불러요). 시들거나 죽지 않아요
+func skip_time(minutes: float) -> void:
+	if _rules() == null:
+		return
+	_step_minutes(minutes, true)
+
+
+func _step_minutes(minutes: float, sleeping: bool) -> void:
+	var left := minutes
 	while left > 0.0:
-		var step := minf(2.0, left)
-		_tick(step, true)
+		var step := minf(5.0, left)
+		_tick(step, sleeping)
 		left -= step
 
 
-## 시간 흐름 한 조각. sleeping 이면 시들거나 죽지 않아요.
-func _tick(delta: float, sleeping: bool) -> void:
+## 시간 흐름 한 조각 (게임 속 분). sleeping 이면 시들거나 죽지 않아요.
+func _tick(minutes: float, sleeping: bool) -> void:
 	var r := _rules()
+	var hours := minutes / 60.0
 	# 잡초
-	if not has_weed and not _swapping and stage != Stage.BLOOM and randf() < r.weed_chance_per_second * delta:
+	if not has_weed and not _swapping and stage != Stage.BLOOM and randf() < r.weed_chance_per_hour * hours:
 		_set_weed(true)
 	# 벌레 (심은 화단만)
 	if not has_pest and stage != Stage.EMPTY and stage != Stage.BLOOM:
-		var chance := r.pest_chance_per_second * (2.0 if has_weed else 1.0)
-		if randf() < chance * delta:
+		var chance := r.pest_chance_per_hour * (2.0 if has_weed else 1.0)
+		if randf() < chance * hours:
 			_set_pest(true)
 	if has_pest:
-		pest_time += delta
-		if r.seconds_pest_to_kill > 0.0 and pest_time >= r.seconds_pest_to_kill:
+		pest_time += minutes
+		if r.minutes_pest_to_kill > 0.0 and pest_time >= r.minutes_pest_to_kill:
 			if sleeping:
-				pest_time = r.seconds_pest_to_kill - 1.0
+				pest_time = r.minutes_pest_to_kill - 1.0
 			else:
 				_set_pest(false)
 				_wither("벌레가 먹어서 죽었어요…")
@@ -216,28 +233,28 @@ func _tick(delta: float, sleeping: bool) -> void:
 	if stage == Stage.EMPTY:
 		return
 	# 수분
-	var drain := delta / maxf(r.seconds_to_dry, 0.1) * (soil.drain_multiplier if soil else 1.0)
+	var drain := minutes / maxf(r.minutes_to_dry, 0.1) * (soil.drain_multiplier if soil else 1.0)
 	moisture = maxf(0.0, moisture - drain)
 	if stage == Stage.BLOOM:
-		bloom_age += delta
-		if r.seconds_bloom_to_wither > 0.0 and bloom_age >= r.seconds_bloom_to_wither:
+		bloom_age += minutes
+		if r.minutes_bloom_to_wither > 0.0 and bloom_age >= r.minutes_bloom_to_wither:
 			if sleeping:
-				bloom_age = r.seconds_bloom_to_wither - 1.0
+				bloom_age = r.minutes_bloom_to_wither - 1.0
 			else:
 				_wither("꽃을 제때 따지 못해서 시들었어요…")
 		return
 	if moisture <= 0.0:
-		dry_time += delta
-		if r.seconds_dry_to_wither > 0.0 and dry_time >= r.seconds_dry_to_wither:
+		dry_time += minutes
+		if r.minutes_dry_to_wither > 0.0 and dry_time >= r.minutes_dry_to_wither:
 			if sleeping:
-				dry_time = r.seconds_dry_to_wither - 1.0
+				dry_time = r.minutes_dry_to_wither - 1.0
 			else:
 				_wither("말라서 시들었어요…")
 			return
 	else:
 		dry_time = 0.0
 	if planted and moisture > 0.0 and not has_pest:
-		_timer += delta * growth_multiplier()
+		_timer += minutes * growth_multiplier()
 		if _timer >= _stage_time():
 			_timer = 0.0
 			_set_stage(stage + 1)
@@ -279,11 +296,11 @@ func growth_multiplier() -> float:
 func _stage_time() -> float:
 	match stage:
 		Stage.SEEDED:
-			return planted.seconds_to_sprout
+			return planted.minutes_to_sprout
 		Stage.SPROUT:
-			return planted.seconds_to_bud
+			return planted.minutes_to_bud
 		Stage.BUD:
-			return planted.seconds_to_bloom
+			return planted.minutes_to_bloom
 	return INF
 
 
@@ -549,8 +566,8 @@ func interact_label(state: GameState) -> String:
 		"weed":
 			return "잡초 뽑기"
 		"harvest":
-			var left := _rules().seconds_bloom_to_wither - bloom_age
-			if _rules().seconds_bloom_to_wither > 0.0 and left < _rules().bloom_warning_seconds:
+			var left := _rules().minutes_bloom_to_wither - bloom_age
+			if _rules().minutes_bloom_to_wither > 0.0 and left < _rules().bloom_warning_minutes:
 				return "수확: %s — 곧 시들어요!" % _short(planted.display_name)
 			return "수확: %s" % _short(planted.display_name)
 		"water":
@@ -621,7 +638,7 @@ func status() -> String:
 		return "weed"
 	if stage == Stage.BLOOM:
 		var r := _rules()
-		if r and r.seconds_bloom_to_wither > 0.0 and r.seconds_bloom_to_wither - bloom_age < r.bloom_warning_seconds:
+		if r and r.minutes_bloom_to_wither > 0.0 and r.minutes_bloom_to_wither - bloom_age < r.bloom_warning_minutes:
 			return "wilting"
 		return "harvest"
 	if stage == Stage.EMPTY:
@@ -665,12 +682,12 @@ func to_dict() -> Dictionary:
 	return {
 		"stage": stage,
 		"seed": String(planted.id) if planted else "",
-		"timer": _timer,
+		"timer_min": _timer,   # 게임 속 분 (2026-12-06 전 저장은 "timer" 실제 초)
 		"soil": String(soil.id) if soil else "barren",
 		"moisture": moisture,
 		"weed": has_weed,
 		"pest": has_pest,
-		"bloom_age": bloom_age,
+		"bloom_age_min": bloom_age,
 	}
 
 
@@ -695,8 +712,9 @@ func from_dict(d: Dictionary) -> void:
 	if planted == null:
 		st = Stage.EMPTY
 	_set_stage(st)
-	_timer = float(d.get("timer", 0.0))
+	# 예전 저장(실제 초)은 게임 속 분으로 바꿔요 (1초 = 2.5분, 기본 하루 길이 기준)
+	_timer = float(d["timer_min"]) if d.has("timer_min") else float(d.get("timer", 0.0)) * LEGACY_SEC_TO_MIN
 	moisture = float(d.get("moisture", 0.0))
-	bloom_age = float(d.get("bloom_age", 0.0))
+	bloom_age = float(d["bloom_age_min"]) if d.has("bloom_age_min") else float(d.get("bloom_age", 0.0)) * LEGACY_SEC_TO_MIN
 	if has_pest:
 		pest_time = 0.0

@@ -2,34 +2,35 @@ class_name CareRules
 extends Resource
 ## 꽃 돌보기 규칙 (꽃밭의 플로레 비슷하게: 물 주기·잡초·흙 궁합). data/rules/care_rules.tres
 ## 모든 수치는 [미정] 임시값 — 나중에 바꿀 예정이라 한곳에 모아 뒀어요.
+## 시간은 **게임 속 분**(60 = 1시간), 확률은 **게임 속 1시간당** (2026-12-06 실제 초 → 게임 시간, 예전 값 × 2.5분).
 
 @export_group("물")
-## 심은 화단의 수분이 0 이 될 때까지 걸리는 시간(초, 흙 배율 1 기준)
-@export var seconds_to_dry := 40.0
+## 심은 화단의 수분이 0 이 될 때까지 걸리는 시간(게임 속 분, 흙 배율 1 기준)
+@export var minutes_to_dry := 100.0
 ## 이 아래로 떨어지면 '목말라요' 표시, 물 주기 안내
 @export var thirsty_threshold := 0.35
-## 수분 0 이면 성장이 멈춰요. 이 시간(초) 넘게 말라 있으면 시들어서 사라져요 (0 이면 안 시듦)
-@export var seconds_dry_to_wither := 90.0
+## 수분 0 이면 성장이 멈춰요. 이 시간(게임 속 분) 넘게 말라 있으면 시들어서 사라져요 (0 이면 안 시듦)
+@export var minutes_dry_to_wither := 225.0
 ## 물뿌리개 최대 횟수
 @export var watering_can_capacity := 6
 
 @export_group("잡초")
-## 화단 한 칸에 잡초가 날 확률 (초당)
-@export var weed_chance_per_second := 0.004
+## 화단 한 칸에 잡초가 날 확률 (게임 속 1시간당)
+@export var weed_chance_per_hour := 0.096
 ## 잡초가 있으면 성장 속도 배율
 @export var weed_growth_multiplier := 0.5
 
 @export_group("개화 뒤")
-## 꽃이 핀 뒤 이 시간(초) 안에 수확하지 않으면 시들어요 (0 이면 안 시듦). 기본 150초 ≈ 게임 속 6시간
-@export var seconds_bloom_to_wither := 150.0
-## 이 시간(초)이 남으면 '곧 시들어요' 안내
-@export var bloom_warning_seconds := 45.0
+## 꽃이 핀 뒤 이 시간(게임 속 분) 안에 수확하지 않으면 시들어요 (0 이면 안 시듦). 375분 ≈ 6시간
+@export var minutes_bloom_to_wither := 375.0
+## 이 시간(게임 속 분)이 남으면 '곧 시들어요' 안내
+@export var bloom_warning_minutes := 112.5
 
 @export_group("병·벌레")
-## 심은 화단에 벌레가 꼬일 확률 (초당). 잡초가 있으면 2배
-@export var pest_chance_per_second := 0.0015
-## 벌레가 있으면 성장이 멈추고, 이 시간(초)이 지나면 식물이 죽어요
-@export var seconds_pest_to_kill := 60.0
+## 심은 화단에 벌레가 꼬일 확률 (게임 속 1시간당). 잡초가 있으면 2배
+@export var pest_chance_per_hour := 0.036
+## 벌레가 있으면 성장이 멈추고, 이 시간(게임 속 분)이 지나면 식물이 죽어요
+@export var minutes_pest_to_kill := 150.0
 
 @export_group("흙 궁합")
 ## 종자가 좋아하는 흙에 심으면 성장 속도 배율
@@ -42,5 +43,5 @@ extends Resource
 @export_group("흙 채집")
 ## 흙 더미 한 곳에서 한 번에 얻는 양
 @export var soil_per_gather := 2
-## 다 캔 흙 더미가 다시 차는 시간(초)
+## 다 캔 흙 더미가 다시 차는 시간(실제 초 — 흙 더미는 v3 부터 레벨에 없어서 아직 안 바꿈)
 @export var soil_source_regrow_seconds := 60.0
