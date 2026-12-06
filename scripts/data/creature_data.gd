@@ -15,6 +15,20 @@ extends Resource
 ## true 면 그 꽃이 좋아하는 흙(SeedData.preferred_soil)에서 피었을 때만
 @export var needs_preferred_soil := true
 
+@export_group("동행 움직임 [제안]")
+## 플레이어가 지나온 길에서 이만큼(m) 뒤를 따라와요
+@export_range(0.5, 4.0, 0.1) var follow_distance := 1.3
+## 걷는 빠르기 (m/초). 멀어지면 더 빨라져요
+@export_range(1.0, 10.0, 0.1) var move_speed := 4.2
+## 플레이어가 이만큼(초) 멈춰 있으면 근처를 돌아다녀요
+@export_range(0.5, 20.0, 0.5) var idle_delay := 2.5
+## 멈춰 있을 때 돌아다니는 반경 (플레이어 둘레, m)
+@export_range(0.5, 4.0, 0.1) var wander_radius := 1.6
+## 이만큼(m) 넘게 떨어지면(문·잠·벽 너머) 플레이어 뒤로 순간 이동
+@export_range(3.0, 30.0, 0.5) var teleport_distance := 9.0
+## 걸을 때 콩콩 뛰는 높이 (m)
+@export_range(0.0, 0.4, 0.01) var hop_height := 0.09
+
 @export_group("모습 (임시 더미)")
 @export var body_color := Color(0.45, 0.78, 0.70)
 @export var sprout_color := Color(0.79, 0.90, 0.68)
