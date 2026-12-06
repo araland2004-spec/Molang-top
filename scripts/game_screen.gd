@@ -312,23 +312,23 @@ func _build_ui() -> void:
 
 	# 단계 시작 배너
 	mission = PanelContainer.new()
-	mission.add_theme_stylebox_override("panel", Mol.card(36))
+	mission.add_theme_stylebox_override("panel", Mol.popup(Vector2(44, 40)))
 	mission.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mission.visible = false
 	add_child(mission)
 	var mvb := VBoxContainer.new()
 	mvb.alignment = BoxContainer.ALIGNMENT_CENTER
-	mvb.add_theme_constant_override("separation", 6)
+	mvb.add_theme_constant_override("separation", 14)
 	mission.add_child(mvb)
-	for i in 3:
-		var l := Mol.lbl("", [26, 40, 24][i], [Mol.MINT, Mol.TEXT, Mol.TEXT_SUB][i], ["num_m", "b", "r"][i])
+	for i in 3:      # 피그마 29: STAGE(흰) → 목표(금색 크게) → 던지기·아이템(민트)
+		var l := Mol.lbl("", [30, 40, 24][i], [Mol.CREAM, Mol.AMBER, Mol.MINT][i], "b")
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		mvb.add_child(l)
 
 	# 결과 카드 (반지름 24, 위 테두리 민트 하이라이트, 점선 구분선, 주 버튼만 발광)
 	card = _overlay(Color(0.01, 0.04, 0.05, 0.72))
 	var cp := PanelContainer.new()
-	cp.add_theme_stylebox_override("panel", Mol.card(48))
+	cp.add_theme_stylebox_override("panel", Mol.popup(Vector2(44, 44)))
 	cp.custom_minimum_size = Vector2(636, 0)
 	cp.set_anchors_preset(Control.PRESET_CENTER)
 	cp.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -715,7 +715,7 @@ func _show_mission(i: int) -> void:
 	var jump := i >= 24 and (i + 1) % 5 == 0
 	var labels := mission.get_child(0).get_children()
 	labels[0].text = "STAGE %d%s" % [i + 1, " · 고비" if jump else ""]
-	labels[0].add_theme_color_override("font_color", Mol.VIOLET if jump else Mol.MINT)
+	labels[0].add_theme_color_override("font_color", Mol.VIOLET if jump else Mol.CREAM)
 	labels[1].text = core.goal_text(st)
 	var has_items := false
 	for k in core.item_at:
@@ -1154,7 +1154,7 @@ func show_guide(k: String, done: Callable) -> void:
 	for c in guide.get_children():
 		c.queue_free()
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Mol.card(48))
+	p.add_theme_stylebox_override("panel", Mol.popup(Vector2(44, 44)))
 	p.custom_minimum_size = Vector2(636, 0)
 	p.set_anchors_preset(Control.PRESET_CENTER)
 	p.grow_horizontal = Control.GROW_DIRECTION_BOTH

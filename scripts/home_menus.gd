@@ -136,7 +136,7 @@ func _sheet(title: String, width := 636, closable := true) -> VBoxContainer:
 	if main.empty_hint:
 		main.empty_hint.visible = false   # 섬 빈 안내 글이 어두운 막 위로 떠서 창 뒤에 비치던 것 (닫으면 refresh_ui 가 다시 켬)
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Mol.card(40))
+	p.add_theme_stylebox_override("panel", Mol.popup())
 	p.set_anchors_preset(Control.PRESET_CENTER)
 	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	p.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -257,11 +257,17 @@ func ask_name(title: String, def: String, cb: Callable) -> void:
 		var nm := str(r).strip_edges() if r != null else ""
 		cb.call(nm if nm != "" else def)
 		return
-	var v := _sheet(title, 600)
+	var v := _sheet("내 이름", 636, false)
+	v.add_child(Mol.lbl("랭킹에 보여요", 22, Mol.TEXT, "m"))
 	var le := LineEdit.new()
 	le.text = def
 	le.max_length = 10
-	le.add_theme_font_size_override("font_size", 26)
+	le.add_theme_font_override("font", Mol.font("b"))
+	le.add_theme_font_size_override("font_size", 30)
+	le.add_theme_color_override("font_color", Mol.CREAM_TEXT)
+	le.add_theme_color_override("caret_color", Mol.CREAM_TEXT)
+	for k in ["normal", "focus", "read_only"]:
+		le.add_theme_stylebox_override(k, Mol.sb(Mol.CREAM, Color(0, 0, 0, 0), 28, Vector2(28, 20), 0))
 	v.add_child(le)
 	var b: Button = main._px_btn("좋아요", main.C_YELLOW, 24)
 	b.pressed.connect(func():
@@ -956,7 +962,12 @@ func _daily_view(v: VBoxContainer) -> void:
 func _friend_view(v: VBoxContainer) -> void:
 	var L = Save.league
 	if not L.online():
-		v.add_child(_wrap("친구 랭킹은 랭킹 서버를 연결하면 열려요. 그때 친구 코드나 초대 링크로 친구를 추가할 수 있어요.", 20))
+		_friend_empty(v, "아직 친구가 없어요", "랭킹 서버에 연결하면 친구 랭킹이 열려요.")
+		var sb0: Button = _jbtn("게임 공유하기", "gold", 24)
+		sb0.custom_minimum_size.x = 516
+		sb0.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		sb0.pressed.connect(main.share_game)
+		v.add_child(sb0)
 		return
 	v.add_child(_wrap("친구끼리 이번 주 무한 모드 최고 점수 · 남은 시간 " + L.left_text(L.week_left_sec()), 19))
 	var list := _rank_list(v)
@@ -965,18 +976,30 @@ func _friend_view(v: VBoxContainer) -> void:
 		var r: Dictionary = rows[i]
 		list.add_child(_rank_row(i + 1, str(r["name"]), int(r["score"]), bool(r["me"]), "", str(r.get("avatar", ""))))
 	if rows.size() <= 1:
-		list.add_child(_wrap("아직 친구가 없어요. 아래 「친구 초대」로 링크를 보내 봐요!", 20))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	v.add_child(row)
-	var inv: Button = main._px_btn("친구 초대", main.C_YELLOW, 22)
-	inv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	inv.pressed.connect(main.share_game)
-	row.add_child(inv)
-	var add: Button = main._px_btn("코드로 추가", main.C_CREAM, 22)
-	add.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	add.pressed.connect(open_friends)
-	row.add_child(add)
+		_friend_empty(v, "아직 친구가 없어요", "친구를 초대해 무한 모드 기록을 겨뤄요.")
+	for it in [["친구 초대", "gold", main.share_game], ["코드로 추가", "cream", open_friends]]:
+		var fb: Button = _jbtn(str(it[0]), str(it[1]), 24)
+		fb.custom_minimum_size.x = 516
+		fb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		fb.pressed.connect(it[2])
+		v.add_child(fb)
+
+
+## 피그마 23: 친구 아이콘 + 큰 글 + 설명 (가운데)
+func _friend_empty(v: VBoxContainer, title: String, text: String) -> void:
+	var ic := TextureRect.new()
+	ic.texture = Mol.icon("friend", false)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.custom_minimum_size = Vector2(0, 120)
+	v.add_child(ic)
+	var a := Mol.lbl(title, 30, Mol.CREAM, "b")
+	a.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(a)
+	var b := Mol.lbl(text, 22, Mol.TEXT, "m")
+	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(b)
 
 
 func _rank_row(n: int, nm: String, sc: int, me: bool, zone: String, av := "") -> Control:
@@ -1045,17 +1068,30 @@ func show_league_result() -> bool:
 	var r: Dictionary = s["result"]
 	s.erase("result")
 	Save.save()
-	var title := "지난주 리그 결과"
-	var line := "%s 리그 %d등 (%d명 중) · 최고 %s" % [L.TIERS[int(r["from"])], int(r["rank"]), int(r["size"]), GameCore.score_text(int(r["best"]))]
+	var v := _sheet("지난주 리그 결과", 636, false)
+	var sh := TextureRect.new()
+	sh.texture = Mol.art("tier_%d" % int(r["from"]), 160)
+	sh.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	sh.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sh.custom_minimum_size = Vector2(0, 170)
+	v.add_child(sh)
+	v.add_child(Mol.lbl("%s 리그  %d등" % [L.TIERS[int(r["from"])], int(r["rank"])], 32, Mol.AMBER, "b"))
+	v.add_child(Mol.lbl("최고 기록  %s  ·  %d명 중" % [GameCore.score_text(int(r["best"])), int(r["size"])], 22, Mol.CREAM, "b"))
+	var mv := ""
 	match str(r["moved"]):
 		"up":
-			line += "\n%s 리그로 승급했어요!" % L.TIERS[int(r["to"])]
+			mv = "%s 리그로 승급했어요!" % L.TIERS[int(r["to"])]
 			Snd.sfx("jg_league_up")
-		"down": line += "\n%s 리그로 내려갔어요. 이번 주에 다시 올라가 봐요!" % L.TIERS[int(r["to"])]
-		_: line += "\n이번 주도 %s 리그예요." % L.TIERS[int(r["to"])]
+		"down": mv = "%s 리그로 내려갔어요. 다시 올라가 봐요!" % L.TIERS[int(r["to"])]
+		_: mv = "이번 주도 %s 리그예요." % L.TIERS[int(r["to"])]
 	if int(r["gem"]) > 0:
-		line += "\n보석 +%d" % int(r["gem"])
-	notice(title, line, "좋아요", func(): main.refresh_ui())
+		mv += "  보석 +%d" % int(r["gem"])
+	v.add_child(Mol.lbl(mv, 24, Mol.MINT, "b"))
+	var okb: Button = _jbtn("좋아요", "gold", 24)
+	okb.pressed.connect(func():
+		close_sheet()
+		main.refresh_ui())
+	v.add_child(okb)
 	return true
 
 
@@ -1200,17 +1236,20 @@ func _vol_row(text: String, key: String, def: float, changed: Callable) -> Contr
 
 
 func _ask_reset() -> void:
-	var v := _sheet("처음부터 새로 할까요?", 600)
-	v.add_child(_wrap("깬 단계·별·젤리·보석·도감·랭킹 기록이 모두 지워지고 처음 안내부터 다시 시작해요. 되돌릴 수 없어요.", 21, Mol.ALERT))
+	var v := _sheet("처음부터 새로 할까요?", 636, false)
+	var t1 := _wrap("깬 단계와 별, 젤리, 보석, 도감, 랭킹 기록이\n모두 지워지고 처음 안내부터 다시 시작해요.", 22, Mol.CREAM)
+	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t1)
+	v.add_child(Mol.lbl("한 번 지우면 되돌릴 수 없어요.", 22, Mol.AMBER, "b"))
+	var no: Button = _jbtn("그만둘래요", "cream", 24)
+	no.pressed.connect(open_settings)
+	v.add_child(no)
 	var yes: Button = _jbtn("모두 지우고 새로", "gold", 24)
 	yes.pressed.connect(func():
 		close_sheet()
 		Save.reset_all()
 		main.get_tree().change_scene_to_file("res://scenes/main.tscn"))
 	v.add_child(yes)
-	var no: Button = _jbtn("그만둘래요", "cream", 24)
-	no.pressed.connect(open_settings)
-	v.add_child(no)
 
 
 ## 숨은 개발자 메뉴 (버전 글씨 7번)
@@ -1229,7 +1268,7 @@ func open_dev() -> void:
 		["오늘의 판 다시 하기", func(): Save.league.dst()["played"] = false],
 	]
 	for a in acts:
-		var b: Button = main._px_btn(a[0], main.C_YELLOW, 20)
+		var b: Button = _jbtn(str(a[0]), "cream", 24)
 		var f: Callable = a[1]
 		b.pressed.connect(func():
 			f.call()
@@ -1436,25 +1475,29 @@ func open_box(n: int) -> void:
 		for i in res.size():
 			var r: Dictionary = res[i]
 			var m: Dictionary = Save.box_mol(r["id"])
-			var cell := VBoxContainer.new()
-			cell.add_theme_constant_override("separation", 0)
-			cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var big := res.size() == 1
-			cell.custom_minimum_size = Vector2(420 if big else 120, 0)
+			# 피그마 41 · 42: 여러 마리는 크림 칸(몰랑이 + 이름), 한 마리는 크게 + 금색 이름
+			var cell := PanelContainer.new()
+			cell.add_theme_stylebox_override("panel", StyleBoxEmpty.new() if big else Mol.sb(Mol.CREAM, Color(0, 0, 0, 0), 20, Vector2(4, 6), 0))
+			cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			cell.custom_minimum_size = Vector2(420 if big else 116, 0)
+			var cb := VBoxContainer.new()
+			cb.add_theme_constant_override("separation", 0)
+			cb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			cell.add_child(cb)
 			var ic := MolIcon.new()
-			ic.custom_minimum_size = Vector2(0, 250 if big else 104)
+			ic.custom_minimum_size = Vector2(0, 250 if big else 96)
 			ic.set_who("b:" + str(r["id"]))
 			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			cell.add_child(ic)
-			var rc := Color(Save.RARITY_COL[int(m["r"])])
-			var l := Mol.lbl(str(m["n"]) if big else str(m["n"]).replace(" 몰랑", ""), 30 if big else Mol.T_CAPTION, rc, "b")
+			cb.add_child(ic)
+			var l := Mol.lbl(str(m["n"]) if big else str(m["n"]).replace(" 몰랑", ""), 36 if big else Mol.T_CAPTION, Mol.AMBER if big else Mol.CREAM_TEXT, "b")
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			l.clip_text = true
-			cell.add_child(l)
+			cb.add_child(l)
 			var tg: String = ("NEW · " if r["new"] else "") + str(Save.RARITY[int(m["r"])])
-			var l2 := Mol.lbl(tg, 22 if big else Mol.T_MICRO, Mol.AMBER if r["new"] else Mol.TEXT_SUB, "m")
+			var l2 := Mol.lbl(tg, 22 if big else Mol.T_MICRO, (Mol.CREAM if big else Color("#C26A12")) if r["new"] else (Mol.TEXT_SUB if big else Color(Mol.CREAM_TEXT, 0.6)), "b")
 			l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			cell.add_child(l2)
+			cb.add_child(l2)
 			if r["new"]:
 				news += 1
 			else:
@@ -1476,13 +1519,13 @@ func open_box(n: int) -> void:
 		sub.text = " · ".join(parts)
 		for c2 in btns.get_children():
 			c2.queue_free()
-		var again: Button = main._px_btn("한 번 더 · %s" % main._comma(price), main.C_YELLOW, 22)
-		again.custom_minimum_size = Vector2(260, 80)
+		var again: Button = main._px_btn("한 번 더 · %s" % main._comma(price), main.C_YELLOW, 24)
+		again.custom_minimum_size = Vector2(300, 84)
 		again.disabled = int(Save.d["jelly"]) < price
 		again.pressed.connect(func(): open_box(n))
 		btns.add_child(again)
-		var ok: Button = main._px_btn("좋아요", main.C_CREAM, 22)
-		ok.custom_minimum_size = Vector2(220, 80)
+		var ok: Button = _jbtn("좋아요", "cream", 24)
+		ok.custom_minimum_size = Vector2(240, 84)
 		ok.pressed.connect(close_sheet)
 		btns.add_child(ok)
 		main.spawn_molangs())

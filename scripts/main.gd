@@ -416,6 +416,9 @@ func _update_mood() -> void:
 	env.glow_intensity = lerpf(0.2, 1.0, night)
 
 
+var sky_pic: TextureRect
+
+
 func _build_sky() -> void:
 	var back := CanvasLayer.new()
 	back.layer = -1
@@ -433,6 +436,14 @@ func _build_sky() -> void:
 	sky_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	sky_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	back.add_child(sky_rect)
+	# 피그마 홈 배경: 구름 낀 하늘 그림 (낮에만 · 밤엔 서서히 사라져요)
+	sky_pic = TextureRect.new()
+	sky_pic.texture = load("res://assets/ui/hd/sky_day.jpg")
+	sky_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sky_pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	sky_pic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sky_pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	back.add_child(sky_pic)
 	var star_layer := Control.new()
 	star_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	star_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1068,10 +1079,12 @@ func _build_hud() -> void:
 		c.add_theme_constant_override("icon_max_width", 40)
 
 	# 몰랑이 농장: 각성한 몰랑이들이 시간마다 젤리를 벌어 와요
-	farm_btn = Mol.btn("", "glow", 22)
-	farm_btn.icon = _jelly_icon()
-	farm_btn.add_theme_constant_override("icon_max_width", 34)
-	farm_btn.custom_minimum_size = Vector2(380, 66)
+	farm_btn = Mol.btn("", "sec", 24)
+	Mol.skin(farm_btn, "mint")
+	farm_btn.add_theme_font_override("font", Mol.font("b"))
+	for fk in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		farm_btn.add_theme_color_override(fk, Mol.MINT_TEXT)
+	farm_btn.custom_minimum_size = Vector2(520, 84)
 	farm_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	farm_btn.pressed.connect(func():
 		var n := Save.farm_collect()
@@ -1754,7 +1767,7 @@ func open_stage_popup(cur: int, goal := "") -> void:
 	stage_pop = dim
 	hud_blocks.append(dim)
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Mol.card(40))
+	p.add_theme_stylebox_override("panel", Mol.popup())
 	p.anchor_left = 0.5; p.anchor_right = 0.5; p.anchor_top = 0.5; p.anchor_bottom = 0.5
 	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	p.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -1933,6 +1946,8 @@ func _update_sky(now: float) -> void:
 	sky_grad.set_color(1, (s["bot"] as Color).lerp(Color("#123036"), nk))
 	var vs := get_viewport().get_visible_rect().size
 	var night: float = s["night"]
+	if sky_pic:
+		sky_pic.modulate.a = clampf(1.0 - night * 1.6, 0.0, 1.0)
 	if night <= 0.0 and _stars_off and vs == _stars_vs:
 		return      # 낮: 별은 이미 다 꺼져 있어요 (매 프레임 40개를 다시 놓지 않음)
 	_stars_off = night <= 0.0

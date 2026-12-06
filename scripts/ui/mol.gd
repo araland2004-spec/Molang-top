@@ -324,6 +324,15 @@ static func panel(day := false, radius := 28) -> StyleBoxFlat:
 	return sb(DAY_PANEL if day else PANEL, DAY_PANEL_LINE if day else PANEL_LINE, radius)
 
 
+## 피그마 16~47 팝업 판: 납작한 청록 + 밝은 테두리 + 아래 짙은 턱
+static func popup(pad := Vector2(40, 36)) -> StyleBoxFlat:
+	var st := sb(Color("#235A5F"), Color("#5E9C9B"), 44, pad, 2)
+	st.shadow_color = Color("#123A3F")
+	st.shadow_size = 1
+	st.shadow_offset = Vector2(0, 10)
+	return st
+
+
 static func card(radius := 40) -> StyleBox:
 	return panel_tex("ocean", Vector2(40, 36))
 
