@@ -10,5 +10,6 @@ Thumbs.db
 desktop.ini
 
 # 테스트용
+/_webbundle/
 /_*.gd
 /_*.gd.uid

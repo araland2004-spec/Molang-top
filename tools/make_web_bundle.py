@@ -14,6 +14,8 @@ src, dst = sys.argv[1], sys.argv[2]
 if os.path.exists(dst):
     shutil.rmtree(dst)
 os.makedirs(dst)
+# 출력 폴더가 저장소 안에 있어도 Godot 가 PNG 등을 가져오거나(.import) 게임 데이터에 넣지 않게
+open(os.path.join(dst, ".gdignore"), "w").close()
 for f in ["index.js", "index.audio.worklet.js", "index.audio.position.worklet.js", "index.png", "index.icon.png", "index.apple-touch-icon.png"]:
     if os.path.exists(os.path.join(src, f)):
         shutil.copy(os.path.join(src, f), dst)
