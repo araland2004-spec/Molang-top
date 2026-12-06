@@ -110,12 +110,7 @@ func _page(title: String, tab: String, icon: String) -> VBoxContainer:
 	root.add_child(rb)
 	(func():
 		rb.position = Vector2(r.position.x + (r.size.x - rb.size.x) / 2, r.position.y - rb.size.y * 0.45)).call_deferred()
-	# 닫기 X (홈으로)
-	var x := Mol.close_btn(76)
-	x.position = Vector2(r.end.x - 86, r.position.y - 30)
-	x.pressed.connect(close_sheet)
-	root.add_child(x)
-	main.hud_blocks.append(x)
+	# 피그마 03·04·07: 페이지엔 닫기 X 가 없어요 → 아래 「홈」 탭으로 돌아가요
 	p.modulate.a = 0.0
 	p.position.y += 30
 	var tw := p.create_tween().set_parallel()
@@ -310,7 +305,12 @@ func say(lines: Array, done: Callable) -> void:
 	hb.add_theme_constant_override("separation", 20)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(hb)
-	var av: Control = main.face(92)
+	var av := TextureRect.new()      # 피그마 16: 말풍선 안 노란 새싹 몰랑이
+	av.texture = load("res://assets/ui/hd/chr_sun.png")
+	av.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	av.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	av.custom_minimum_size = Vector2(110, 110)
+	av.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	av.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	hb.add_child(av)
 	var v := VBoxContainer.new()
@@ -318,13 +318,12 @@ func say(lines: Array, done: Callable) -> void:
 	v.add_theme_constant_override("separation", 6)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(v)
-	v.add_child(Mol.lbl("몰랑이", 22, Mol.AMBER, "b"))
-	var tl := Mol.lbl("", 27, Mol.TEXT, "m")
+	var tl := Mol.lbl("", 27, Mol.CREAM, "b")
 	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tl.custom_minimum_size = Vector2(100, 110)
 	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(tl)
-	var nx := Mol.lbl("눌러서 계속 ▸", Mol.T_CAPTION, Mol.TEXT_SUB, "r")      # TEXT_DIM 은 어두운 말풍선 위에서 깜빡일 때 거의 안 보였어요
+	var nx := Mol.lbl("눌러서 계속", 20, Mol.MINT, "b")      # TEXT_DIM 은 어두운 말풍선 위에서 깜빡일 때 거의 안 보였어요
 	nx.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	nx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(nx)
@@ -436,16 +435,10 @@ func _after_claim(q: Dictionary) -> void:
 
 func open_quests() -> void:
 	var v := _page("퀘스트", "quests", "art:quests")
-	var gh := HBoxContainer.new()
-	gh.add_theme_constant_override("separation", 10)
-	v.add_child(gh)
-	var gi := TextureRect.new()
-	gi.texture = main.gem_icon()
-	gi.custom_minimum_size = Vector2(36, 36)
-	gi.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	gi.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	gh.add_child(gi)
-	gh.add_child(Mol.lbl("보석 %d개 · 스테이지 입장 +1 (보석 %d개)" % [Save.gem(), Save.STAGE_ENTRY_GEM], 22, Mol.TEXT_SUB, "m"))
+	# 피그마 43: 가운데 안내 줄 → 끝낸 퀘스트(크림 줄 · 완료) → 지금 퀘스트(큰 크림 카드 + 금색 받기) → 다음 퀘스트(민트 글)
+	var hl := Mol.lbl("보석 %d개 · 입장 1회에 보석 %d개" % [Save.gem(), Save.STAGE_ENTRY_GEM], 22, Mol.TEXT, "m")
+	hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(hl)
 	var idx := Save.quest_idx()
 	for i in Save.QUESTS.size():
 		var q: Dictionary = Save.QUESTS[i]
@@ -455,30 +448,27 @@ func open_quests() -> void:
 			break
 		if done and i < idx - 2:
 			continue
-		var p := PanelContainer.new()
-		var qsb := Mol.panel_tex("cream", Vector2(24, 16))
-		if not cur:
-			qsb.modulate_color = Color(1, 1, 1, 0.6)
-		p.add_theme_stylebox_override("panel", qsb)
-		v.add_child(p)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 12)
-		p.add_child(row)
-		var col := VBoxContainer.new()
-		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(col)
-		col.add_child(Mol.lbl(("✓ " if done else "") + str(q["t"]), 22, Mol.CREAM_TEXT if cur else Color(Mol.CREAM_TEXT, 0.55), "b" if cur else "m"))
-		var rw := "보석 %d" % int(q.get("gem", 0))
-		if cur:
-			col.add_child(Mol.lbl("%d / %d · 보상 %s" % [mini(Save.quest_val(q), int(q["need"])), int(q["need"]), rw], 18, Color("#b06a10"), "m"))
-			col.add_child(Mol.bar("mint", float(Save.quest_val(q)) / maxf(1, int(q["need"])), 30))
-		elif not done:
-			col.add_child(Mol.lbl("다음 퀘스트 · 보상 %s" % rw, 18, Color(Mol.CREAM_TEXT, 0.5), "r"))
-		if cur:
+		var rw := "보석 %d개" % int(q.get("gem", 0))
+		if done:
+			v.add_child(_row(str(q["t"]), "완료"))
+		elif cur:
+			var p := PanelContainer.new()
+			p.add_theme_stylebox_override("panel", Mol.sb(Mol.CREAM, Color(0, 0, 0, 0), 36, Vector2(28, 30), 0))
+			v.add_child(p)
+			var col := VBoxContainer.new()
+			col.add_theme_constant_override("separation", 16)
+			p.add_child(col)
+			var tl := Mol.lbl(str(q["t"]), 28, Mol.CREAM_TEXT, "b")
+			tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			col.add_child(tl)
+			var pl := Mol.lbl("%d / %d   ·   %s" % [mini(Save.quest_val(q), int(q["need"])), int(q["need"]), rw], 22, Mol.CREAM_TEXT, "b")
+			pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			col.add_child(pl)
 			var ready := Save.quest_ready()
-			var b := Mol.btn("받기" if ready else "하러 가기", "primary" if ready else "sec", 22)
-			b.custom_minimum_size = Vector2(150, 64)
-			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			var b: Button = _jbtn("받기" if ready else "하러 가기", "gold" if ready else "mint", 26)
+			b.custom_minimum_size.x = 440
+			b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			b.pressed.connect(func():
 				if Save.quest_ready():
 					var got := Save.quest_claim()
@@ -489,7 +479,15 @@ func open_quests() -> void:
 				else:
 					close_sheet()
 					quest_intro(Save.quest_idx()))
-			row.add_child(b)
+			col.add_child(b)
+		else:
+			var n1 := Mol.lbl("다음 퀘스트 · %s" % rw, 22, Mol.MINT, "b")
+			n1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			v.add_child(n1)
+			var n2 := Mol.lbl(str(q["t"]), 24, Mol.CREAM, "b")
+			n2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			n2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			v.add_child(n2)
 	if idx >= Save.QUESTS.size():
 		v.add_child(_wrap("준비된 퀘스트를 모두 깼어요! 곧 새 퀘스트가 생겨요.", 20))
 	_close_btn(v)
