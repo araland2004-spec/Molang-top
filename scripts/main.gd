@@ -93,6 +93,7 @@ func _ready() -> void:
 	get_tree().create_timer(0.35).timeout.connect(func(): get_viewport().gui_disable_input = false)
 	input_guard = 0.35
 	Bgm.unlocked.connect(func(nm: String): _toast("새 음악이 열렸어요: " + nm))
+	Bgm.set_scene("home")
 	if OS.has_feature("web") and str(JavaScriptBridge.eval("location.hash")) == "#bench":
 		_go_game.call_deferred("endless")
 		return

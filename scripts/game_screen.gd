@@ -551,6 +551,7 @@ func _apply_daily() -> void:
 
 func start_endless(resume := true) -> void:
 	core.mode = "endless"
+	Bgm.set_scene("play")
 	_apply_daily()
 	var run: Dictionary = Save.d.get("run", {})
 	if str(Save.d.get("onb", "")) == "endless":
@@ -612,6 +613,7 @@ func start_daily() -> void:
 		go_home.call_deferred()
 		return
 	core.mode = "daily"
+	Bgm.set_scene("daily")
 	core.shiny_p = 0.0         # 오늘의 판은 모두 같게 (반짝이 없음)
 	core.daily_rule = str(Save.league.rule()["id"])
 	core.daily_left = Save.league.rule_items()
@@ -647,6 +649,7 @@ func start_stage(i: int) -> void:
 		return
 	core.mode = "stage"
 	core.stage_idx = i
+	Bgm.set_scene("play")
 	# 입장 팝업에서 고른 가방 아이템: 이번 판에 +1씩 (가방에서 꺼냄, 이 판에서만)
 	core.bonus = {}
 	for k in Save.next_items:
@@ -978,6 +981,7 @@ func _stage_items(i: int, first: bool, stars: int) -> Array:
 
 func _on_finished(kind: String, reason: String) -> void:
 	dragging = false
+	Bgm.set_scene("result")
 	if core.mode == "endless":
 		Save.d["run"] = {}
 	if kind == "clear":

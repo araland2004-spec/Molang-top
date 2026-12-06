@@ -5,7 +5,7 @@ extends Node
 ##   Snd.sfx("pl_merge_s", func(): synth.tone(...))
 ##   Snd.sfx("pl_combo", fb, 2.0 * combo)   # 피치를 반음 단위로 올리기
 ## 볼륨: Save.d["vol_bgm"](기본 0.6) · Save.d["vol_sfx"](기본 0.8). 효과음 끄기는 기존 Save.d["muted"] 그대로.
-## (BGM 교차·설정 볼륨 막대·효과음 연결은 로드맵 B 의 다음 조각에서)
+## 화면별 BGM(교차)은 bgm.gd 「Bgm.set_scene」 이 이 ID 로 파일을 찾아 틀어요. (설정 볼륨 막대·남은 효과음 연결은 로드맵 B 다음 조각)
 
 const SFX_DIR := "res://assets/audio/sfx/"
 const BGM_DIR := "res://assets/audio/bgm/"

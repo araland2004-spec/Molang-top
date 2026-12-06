@@ -10,6 +10,8 @@
   - 아이템: `it_shake` · `it_hammer` · `it_undo` · `it_tilt` · `it_x2`
   - 징글: `jg_stage_clear` · `jg_new_record` · `jg_game_over` · `jg_awaken` · `jg_box_open` · `jg_rare` · `jg_league_up`
 
+배경 음악은 화면마다 바뀌어요(0.8초 교차): 홈 `bgm_home`(밤 21~6시엔 `bgm_night` 가 있으면 그것) · 무한·스테이지 `bgm_play` · 오늘의 판 `bgm_daily`(없으면 `bgm_play`) · 끝났을 때 `bgm_result`(한 번만 울리고 홈 음악으로). 파일이 하나도 없으면 지금처럼 잔잔한 곡(시간대에 맞춰). 「음악」 창에서 곡을 직접 고르면 그 곡을 계속 들어요. 루프는 코드가 켜 줘요.
+
 볼륨 기본값: 배경 음악 60%, 효과음 80% (`Save.d["vol_bgm"]`, `Save.d["vol_sfx"]`).
 
 ## 지금 연결된 ID (2026-12-06 5시)
