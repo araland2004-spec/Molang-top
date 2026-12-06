@@ -726,8 +726,8 @@ func _make_clouds(parent: Control) -> void:
 
 
 func _drift_clouds(dt: float) -> void:
-	if clouds.is_empty():
-		return
+	if clouds.is_empty() or not (clouds[0][0] as Control).is_visible_in_tree():
+		return      # 구름 층을 숨겨 둔 동안엔 움직이지 않아요 (매 프레임 헛일)
 	var vs := get_viewport().get_visible_rect().size
 	var night: float = _sky_now()["night"]
 	var col := Color(1, 1, 1, 0.8).lerp(Color(0.3, 0.36, 0.55, 0.16), night)
