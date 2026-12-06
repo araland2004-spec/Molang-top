@@ -10,8 +10,11 @@
   - 아이템: `it_shake` · `it_hammer` · `it_undo` · `it_tilt` · `it_x2`
   - 징글: `jg_stage_clear` · `jg_new_record` · `jg_game_over` · `jg_awaken` · `jg_box_open` · `jg_rare` · `jg_league_up`
 
+배경 음악은 화면마다 바뀌어요(0.8초 교차): 홈 `bgm_home`(밤 21~6시엔 `bgm_night` 가 있으면 그것) · 무한·스테이지 `bgm_play` · 오늘의 판 `bgm_daily`(없으면 `bgm_play`) · 끝났을 때 `bgm_result`(한 번만 울리고 홈 음악으로). 파일이 하나도 없으면 지금처럼 잔잔한 곡(시간대에 맞춰). 「음악」 창에서 곡을 직접 고르면 그 곡을 계속 들어요. 루프는 코드가 켜 줘요.
+
 볼륨 기본값: 배경 음악 60%, 효과음 80% (`Save.d["vol_bgm"]`, `Save.d["vol_sfx"]`).
 
 ## 지금 연결된 ID (2026-12-06 5시)
 파일을 넣으면 바로 그 소리로 바뀌는 곳: `pl_throw` · `pl_merge_s`(5 이하)·`pl_merge_m`(9 이하)·`pl_merge_l`(그 위, 연쇄마다 +2반음) · `it_hammer` · `it_undo` · `it_shake` · `it_tilt` · `it_x2` · `mol_poke_1~3` · `ui_toggle`(스테이지 창 아이템 고르기) · `ui_tap`(말풍선) · `ui_reward`(퀘스트·목표 보상·레벨 업) · `jg_box_open` · `jg_awaken`.
-나머지 ID 는 아직 부르는 곳이 없어요(로드맵 B 「효과음 연결」에서 이어 붙여요).
+2026-12-06 10시 추가: 모든 버튼 `ui_tap`(큰 버튼 `ui_tap_big`, 탭·아래 독 `ui_tab`, 설정 토글 `ui_toggle`, 닫기 `ui_close`) · 창 열기 `ui_open` · 아이템 사기 `ui_buy` · 젤리 모자람 `ui_error` · `pl_shiny` · `pl_combo` · `jg_stage_clear` · `jg_new_record` · `jg_game_over` · `jg_rare` · `jg_league_up`.
+아직 부르는 곳이 없는 ID: `mol_hop` · `mol_heart` · `pl_land` · `pl_warning`.

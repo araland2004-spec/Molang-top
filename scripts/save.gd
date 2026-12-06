@@ -36,6 +36,7 @@ func _ready() -> void:
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string("res://data/mollang_data.json"))
 	if parsed is Dictionary:
 		data = parsed
+	_load_growth()
 	if FileAccess.file_exists(PATH):
 		var s = JSON.parse_string(FileAccess.get_file_as_string(PATH))
 		if s is Dictionary:
@@ -445,10 +446,12 @@ func dex_add(t: int, shiny := false) -> int:
 # ───────────────────────── 몰랑이 각성 · 레벨 · 농장 ─────────────────────────
 ## 숫자 몰랑이는 처음엔 능력이 없어요. 그 숫자를 여러 번 만들면(도감 n) 젤리로 각성(Lv1)·레벨 업.
 ## 몰랑이마다 능력이 달라요(레벨이 오를수록 커짐). 각성한 몰랑이는 시간마다 젤리를 벌어 와요.
-const MOL_LV_MAX := 10
-const FARM_CAP_H := 12.0          # 농장 젤리는 12시간치까지 쌓여요
+## 수치는 data/growth.json 한 곳에서 읽어요 (모두 [미정] 임시값). 아래 const 는 파일이 없거나 키가 빠졌을 때 기본값.
+var MOL_LV_MAX := 10
+var FARM_CAP_H := 12.0          # 농장 젤리는 12시간치까지 쌓여요
+var growth := {}                # data/growth.json
 ## t: [능력 종류, 레벨당 값, 설명]  — 값 단위: % (shiny 는 %p)
-const MOL_ABIL := {
+const MOL_ABIL_DEF := {
 	1: ["score", 1.0, "최종 점수 +%s%%"],
 	2: ["x2", 5.0, "판 시작 때 ×2 별 +1 (%s%% 확률)"],
 	3: ["shake", 5.0, "판 시작 때 흔들기 +1 (%s%% 확률)"],
@@ -466,6 +469,25 @@ const MOL_ABIL := {
 }
 ## 다음 레벨에 필요한 「만든 횟수」 기준 (작은 숫자일수록 많이 만들어야 해요)
 const MOL_NEED_BASE := {1: 20, 2: 15, 3: 10, 4: 8, 5: 6, 6: 5, 7: 4, 8: 3, 9: 2}
+var MOL_ABIL := MOL_ABIL_DEF.duplicate(true)
+
+
+## data/growth.json 읽기 (예전 값과 같은 기본값 위에 덮어써요)
+func _load_growth() -> void:
+	var g = JSON.parse_string(FileAccess.get_file_as_string("res://data/growth.json")) if FileAccess.file_exists("res://data/growth.json") else null
+	growth = g if g is Dictionary else {}
+	MOL_LV_MAX = int(growth.get("lv_max", 10))
+	FARM_CAP_H = float(growth.get("farm_cap_h", 12.0))
+	MOL_ABIL = MOL_ABIL_DEF.duplicate(true)
+	if growth.get("abil") is Dictionary:
+		for k in growth["abil"]:
+			var a = growth["abil"][k]
+			if a is Array and a.size() >= 3:
+				MOL_ABIL[int(k)] = [str(a[0]), float(a[1]), str(a[2])]
+
+
+func _gf(k: String, def: float) -> float:
+	return float(growth.get(k, def))
 
 
 func mol_lv(t: int) -> int:
@@ -473,11 +495,13 @@ func mol_lv(t: int) -> int:
 
 
 func mol_need(t: int, lv: int) -> int:
-	return int(MOL_NEED_BASE.get(t, 1)) * (lv + 1)
+	var nb = growth.get("need_base")
+	var base: int = int(nb.get(str(t), growth.get("need_default", 1))) if nb is Dictionary else int(MOL_NEED_BASE.get(t, 1))
+	return base * (lv + 1)
 
 
 func mol_cost(t: int, lv: int) -> int:
-	return int(round(80.0 * pow(lv + 1, 1.5) * (1.0 + t * 0.15) / 10.0)) * 10
+	return int(round(_gf("cost_base", 80.0) * pow(lv + 1, _gf("cost_pow", 1.5)) * (1.0 + t * _gf("cost_tier", 0.15)) / 10.0)) * 10
 
 
 func mol_abil_text(t: int, lv: int) -> String:
@@ -543,7 +567,7 @@ func farm_rate() -> int:
 	for k in dex():
 		var lv := int(dex()[k].get("lv", 0))
 		if lv > 0:
-			r += lv * (2 + int(k))
+			r += lv * (_gf("farm_base", 2.0) + int(k) * _gf("farm_tier", 1.0))
 	return int(round(r * (1.0 + mol_bonus("farm") / 100.0)))
 
 

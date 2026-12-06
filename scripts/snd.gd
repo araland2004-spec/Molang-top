@@ -5,7 +5,7 @@ extends Node
 ##   Snd.sfx("pl_merge_s", func(): synth.tone(...))
 ##   Snd.sfx("pl_combo", fb, 2.0 * combo)   # 피치를 반음 단위로 올리기
 ## 볼륨: Save.d["vol_bgm"](기본 0.6) · Save.d["vol_sfx"](기본 0.8). 효과음 끄기는 기존 Save.d["muted"] 그대로.
-## (BGM 교차·설정 볼륨 막대·효과음 연결은 로드맵 B 의 다음 조각에서)
+## 화면별 BGM(교차)은 bgm.gd 「Bgm.set_scene」 이 이 ID 로 파일을 찾아 틀어요. (설정 볼륨 막대·남은 효과음 연결은 로드맵 B 다음 조각)
 
 const SFX_DIR := "res://assets/audio/sfx/"
 const BGM_DIR := "res://assets/audio/bgm/"
@@ -33,6 +33,23 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_players.append(p)
+	get_tree().node_added.connect(_on_node_added)
+
+
+## 모든 버튼에 누름 소리: 기본 ui_tap. 버튼에 meta "snd" 로 바꿔요 (ui_tap_big · ui_tab · ui_toggle · ui_close, "none" = 소리 없음)
+## 소리 파일이 없으면 조용해요 (예전과 같음). 따로 소리를 내는 버튼(아이템·스테이지 창 아이템 고르기 등)은 "none".
+func _on_node_added(n: Node) -> void:
+	if n is BaseButton and not n.has_meta("snd_hook"):
+		n.set_meta("snd_hook", true)
+		n.pressed.connect(_btn_snd.bind(n))
+
+
+func _btn_snd(b: BaseButton) -> void:
+	if not is_instance_valid(b):
+		return
+	var id := str(b.get_meta("snd", "ui_tap"))
+	if id != "none":
+		sfx(id)
 
 
 func vol_sfx() -> float:

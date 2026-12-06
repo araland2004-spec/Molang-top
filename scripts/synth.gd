@@ -23,6 +23,11 @@ func _ready() -> void:
 func tone(f0: float, f1: float, dur: float, vol: float, kind := "sine") -> void:
 	if muted or voices.size() >= 12:      # 동시에 12개까지 (많이 겹치면 어차피 안 들리고 계산만 무거움)
 		return
+	# 설정의 효과음 크기(기본 80%)를 따라요 — 기본값이면 예전 크기 그대로
+	var sv: float = Snd.vol_sfx() if is_instance_valid(Snd) else 0.8
+	if sv <= 0.001:
+		return
+	player.volume_db = linear_to_db(sv / 0.8)
 	voices.append([0.0, 0.0, f0, f1, dur, vol, kind])
 
 

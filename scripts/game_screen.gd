@@ -281,6 +281,7 @@ func _build_ui() -> void:
 		var b := Mol.icon_btn(ITEM_ICON[k], ITEM_NAMES[k], false, 148)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var kk: String = k
+		b.set_meta("snd", "none")      # 아이템 소리(it_*)는 판에서 울려요
 		b.pressed.connect(func(): _use_item(kk))
 		var badge := Mol.lbl("1", 24, Color("#3a2408"), "num")
 		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -551,6 +552,7 @@ func _apply_daily() -> void:
 
 func start_endless(resume := true) -> void:
 	core.mode = "endless"
+	Bgm.set_scene("play")
 	_apply_daily()
 	var run: Dictionary = Save.d.get("run", {})
 	if str(Save.d.get("onb", "")) == "endless":
@@ -612,6 +614,7 @@ func start_daily() -> void:
 		go_home.call_deferred()
 		return
 	core.mode = "daily"
+	Bgm.set_scene("daily")
 	core.shiny_p = 0.0         # 오늘의 판은 모두 같게 (반짝이 없음)
 	core.daily_rule = str(Save.league.rule()["id"])
 	core.daily_left = Save.league.rule_items()
@@ -647,6 +650,7 @@ func start_stage(i: int) -> void:
 		return
 	core.mode = "stage"
 	core.stage_idx = i
+	Bgm.set_scene("play")
 	# 입장 팝업에서 고른 가방 아이템: 이번 판에 +1씩 (가방에서 꺼냄, 이 판에서만)
 	core.bonus = {}
 	for k in Save.next_items:
@@ -978,6 +982,7 @@ func _stage_items(i: int, first: bool, stars: int) -> Array:
 
 func _on_finished(kind: String, reason: String) -> void:
 	dragging = false
+	Bgm.set_scene("result")
 	if core.mode == "endless":
 		Save.d["run"] = {}
 	if kind == "clear":
@@ -990,16 +995,19 @@ func _on_finished(kind: String, reason: String) -> void:
 
 func _game_over(reason: String) -> void:
 	card_stars.text = ""
+	var prev_best := int(Save.d["best"])
 	if core.mode == "stage":
 		var st: Dictionary = core.stages[core.stage_idx]
 		var top := GameCore.num_text(core.top_tier())
 		_show_card(reason, top, "목표 " + core.goal_text(st) + " · 가장 큰 숫자 " + top, "", "다시 하기", true)
 		card_act = "retry"
+		Snd.sfx("jg_game_over")
 	elif core.mode == "daily":
 		var rw: String = Save.league.finish_daily(core.score)
 		var stk: int = Save.league.streak()
 		_show_card(reason, GameCore.score_text(core.score), "오늘의 판 · %s · 가장 큰 숫자 %s%s\n랭킹에서 다른 사람 점수와 비교해 봐요" % [Save.league.rule()["n"], GameCore.num_text(core.max_tier), (" · %d일 연속" % stk) if stk > 1 else ""], rw, "홈으로", false)
 		card_act = "home"
+		Snd.sfx("jg_game_over")
 	else:
 		# 각성한 몰랑이 능력: 최종 점수 +%
 		var mb := int(core.score * Save.mol_bonus("score") / 100.0)
@@ -1009,6 +1017,8 @@ func _game_over(reason: String) -> void:
 			score_lbl.text = GameCore.score_text(core.score)
 		Save.league.submit_week(core.score)
 		Save.d["best"] = maxi(int(Save.d["best"]), core.best)
+		# 징글: 최고 기록이면 jg_new_record (파일이 있을 때만 소리)
+		Snd.sfx("jg_new_record" if core.score > prev_best and core.score > 0 else "jg_game_over")
 		Save.bump("endless")
 		var reward := ""
 		var j := 0
@@ -1043,6 +1053,7 @@ func _stage_clear() -> void:
 	core.prog = int(Save.d["prog"])
 	var j := Save.stage_jelly(i, first)
 	Save.add_jelly(j)
+	Snd.sfx("jg_stage_clear")
 	var throws0 := int(st["throws"])
 	var stars0 := 3
 	if throws0:
