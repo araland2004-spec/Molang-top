@@ -548,10 +548,37 @@ func _check_update() -> void:
 	if v == BuildId.ID:
 		if tried > 0:
 			JavaScriptBridge.eval("try{sessionStorage.removeItem('mlupd')}catch(e){}")
+		_note_new_build()
 		return
 	if v == "" or tried >= 2:
 		return
 	JavaScriptBridge.eval(UPD_JS)
+
+
+## 업데이트 날짜 「12월 7일 11:06」 (로컬 빌드는 빈칸)
+static func build_date_text() -> String:
+	var day: String = BuildId.DATE
+	if day.length() < 16:
+		return ""
+	return "%d월 %d일 %s" % [day.substr(5, 2).to_int(), day.substr(8, 2).to_int(), day.substr(11, 5)]
+
+
+## 새 빌드로 처음 열었으면 한 번 「새 버전으로 업데이트됐어요 · 빌드 … · 날짜」 (폰에서 바뀐 걸 바로 알게).
+## version.txt 와 같다고 확인됐을 때만 불러서(받기 실패·옛 캐시 빌드면 기록 안 함) 중복·누락이 없어요.
+## 처음 설치는 기록만, 이 기능 전부터 하던 저장(seen_build 없음 + 처음 안내 끝)은 업데이트로 보고 알림.
+## [자동 결정 2026-12-07] 끄기: data/features.json build_toast
+func _note_new_build() -> void:
+	if BuildId.ID == "dev" or not Save.feat("build_toast", true):
+		return
+	var prev := str(Save.d.get("seen_build", ""))
+	if prev == BuildId.ID:
+		return
+	Save.d["seen_build"] = BuildId.ID
+	Save.save()
+	if prev != "" or str(Save.d.get("onb", "")) == "done":
+		var day := build_date_text()
+		_toast("새 버전으로 업데이트됐어요\n빌드 " + BuildId.ID + ((" · " + day) if day != "" else ""))
+		toast_t = 4.0   # 두 줄이라 조금 더 오래
 
 
 ## 공유: 웹은 폰 공유 창(안 되면 링크 복사), 앱은 링크 복사. 서버가 있으면 내 친구 코드를 붙여요 (받은 사람이 열면 친구 추가)

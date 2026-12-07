@@ -13,3 +13,5 @@
 |---|---|---|---|---|---|
 | 2026-12-07 | 새벽 개발 예약 (claude-opus-5-5) | 02~06시 5번 | 각 약 13~21분 | list_runs (12-07 02~06시 KST 실행 기록) | 토큰 확인 불가 |
 | 2026-12-07 | Codex (ChatGPT 로그인) | 협업 시스템 초안 검토 1회 | 1회 | codex-companion | ST-261207-01 |
+| 2026-12-07 | Codex (ChatGPT 로그인) | 빌드 날짜·업데이트 알림(저장 키 seen_build) 검수 | 1회 | codex-companion | 지적 2개 반영(기존 저장 알림 누락·version.txt 실패 시 기록) |
+| 2026-12-07 | Claude Code 대화형 (Opus 5.5, 디렉터 PC) | 빌드 날짜·업데이트 알림 구현, 로컬 Godot 4.7.2 로 단위 시험·스크린샷 14장 | — | 이 대화 | 스크린샷 D:\Molang\_work\qa6-12-07_build_label (로컬) |
