@@ -6,6 +6,17 @@
 
 ## 진행 중·대기
 
+### MT-261207-02 · 물리 머지 플레이 검증 + F8 경제·성장 개선 (GPT 기획실 #19)
+- 프로젝트: 몰랑탑 · 요청: GPT 기획실 (Issue #19, 지시 v2.3) · 담당: Claude Code (Opus) · 우선순위: P1
+- 상태: IN_PROGRESS · 기준 커밋: 165a659 · 사용자 승인 필요: 아니요 (보상·농장 기본값 변경·세계관 전환은 승인 전 비교 실험만)
+- 목적: 핵심 퍼즐(70%)이 주인공이 되도록 — 실제 플레이로 기준선을 재고, 경제(섬 비중·저점수 보상 0)를 비교 실험
+- 요구사항: [#19](https://github.com/araland2004-spec/molang-top/issues/19) 1차(안정화·실제 UI 조작·모바일 QA) → 2차(실력 0.3/0.6/0.9 같은 씨앗 8판 이상, 저점수 보상, F8 A~D 비교 실험) — 로드맵 F8 과 통합
+- 완료 기준: #19 「인계 완료 기준」 — 실행 결과·SHA·테스트 증거·남은 문제를 #19 에 회신 → QA_PENDING → GPT 독립 검수
+- 관련 파일: data/economy.json, data/growth.json, data/features.json, tools/balance_bot.gd, tools/econ_sim.gd, docs/밸런스-기준.md, docs/야간개발-플레이QA.md (+ 1차에서 찾은 버그의 파일)
+- 잠금: Claude Code (대화형) · 2026-12-07 13:22 KST · 잠금표 ClaudeCode-2612071322 · 고칠 파일: docs/밸런스-기준.md, docs/야간개발-플레이QA.md, docs/자동개발-결정기록.md, tools/econ_sim.gd, tools/balance_bot.gd, 1차 버그 파일
+- 결과: (진행 중)
+- 다음 담당: GPT 기획실 (검수)
+
 ### ST-261207-01 · AI 스튜디오 협업 시스템 v2 적용 (이 초안)
 - 프로젝트: 스튜디오 운영 · 요청: 사용자 · 담당: Claude Code · 우선순위: P1
 - 상태: DEV_DONE · 기준 커밋: 6b9bee6 · 사용자 승인 필요: 아니요 (v2.1 로 사용자가 진행 지시, 2026-12-07)
