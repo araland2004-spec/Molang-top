@@ -997,7 +997,7 @@ function onSimEvent(type, d) {
 }
 // 판 끝 기록 (혼자: 규칙의 'end' 이벤트 / 온라인: 서버 스냅샷에서 판이 끝났을 때)
 function saveRec() {
-  const me = V.me; if (!me) return;
+  const me = V.me; if (!me || me.spectator) return;
   {
     try { const rec = JSON.parse(localStorage.getItem('center_royale_rec') || '{}') || {}; rec.plays = (rec.plays || 0) + 1; if (me.alive) rec.wins = (rec.wins || 0) + 1; rec.best = Math.min(rec.best || 99, me.place); localStorage.setItem('center_royale_rec', JSON.stringify(rec)); V.rec = rec; } catch (e) { V.rec = null; }
   }
@@ -1016,7 +1016,7 @@ function newGame(state = 'play', net = null) {
   G = sim.newGame({ seed, state, fast: net ? !!net.fast : FAST, people: [net ? net.mySlot : 0], auto: AUTO }); // 온라인은 방장의 ?fast 를 따름
   clearMeshes();
   Object.assign(V, { meId: net ? net.mySlot : 0, myBattle: null, toasts: [], feed: [], spectate: 0, snapCam: true, lastTick: 99, net, netT: 0, netActs: [], netInT: 0, netIn: '' });
-  V.me = G.players.find(p => p.id === V.meId);
+  V.me = net && net.spec ? makeSpectator() : G.players.find(p => p.id === V.meId); // 2-4: 판 도중 들어온 사람은 관전자(판에 자리 없음)
   if (net) netAssignSlots(net);
   buildWorld(G.world);
   for (const c of G.centers) V.cm.set(c.id, makeCenterMesh(c));
@@ -1024,6 +1024,8 @@ function newGame(state = 'play', net = null) {
   V.zoneMesh = makeZoneMesh(); V.zoneMesh.scale.set(G.zone.r, 1, G.zone.r);
   camYaw = Math.atan2(V.me.x, V.me.z); camYawTarget = null; joy = null; look = null;
 }
+// 관전자: 판에 없는 가짜 '나' (탈락한 사람처럼 다른 사람 보기만, 입력·기록 없음)
+function makeSpectator() { return { id: -1, spectator: true, name: '관전', alive: false, place: 0, cause: '관전', x: 0, z: 0, yaw: 0, vx: 0, vz: 0, hp: 0, center: null, battle: null, human: false, ai: true, petN: 0, trnN: 0, wins: 0, petLv: 1, petXp: 0, chalCd: 0, items: { heal: 0, snack: 0, shell: 0, orb: 0 }, input: { x: 0, z: 0, acts: [] } }; }
 function startGame() {
   // 온라인: 방장이면 서버에 시작 요청 (모두 같은 시드로 시작), 아니면 기다림. 연결 안 됐으면 혼자(봇과)
   // 방장의 ?seed 도 같이 보냄 (같은 판 재현·테스트용)
@@ -1092,6 +1094,11 @@ function netOnMessage(m) {
     NET.lobby = m;
     if (m.state === 'lobby' && G && V.net && G.state !== 'title') newGame('title'); // 방장이 대기실로 돌아감
   }
+  else if (m.t === 'start' && m.spec) {
+    // 2-4: 판 도중에 들어옴 → 같은 시드로 섬을 만들고 서버 스냅샷으로 관전 (다음 판부터 같이)
+    newGame('play', { seed: m.seed, round: m.round, fast: !!m.fast, humans: m.humans, mySlot: -1, spec: true });
+    toast('판 진행 중 · 관전해요', '#1c7ed6', 3); // 세로 화면 폭에 맞게 짧게 (설명은 아래 관전 칸에)
+  }
   else if (m.t === 'start') {
     const me = m.humans.find(h => h.id === NET.id); if (!me) return;
     // 모두 같은 시드 → 같은 섬·센터·최종 지점·출발 위치
@@ -1138,6 +1145,11 @@ function netOnMessage(m) {
       }
     }
   }
+  else if (m.t === 'result') {
+    // 2-4: 서버 판이 끝났을 때 한 번 오는 확정 결과 (우승자·순위는 서버 것)
+    if (!V.net || m.round !== V.net.round) return;
+    V.net.res = m;
+  }
   else if (m.t === 'pong') { NET.ping = Math.round(performance.now() - m.c); }
 }
 // 서버가 정한 자리(slot)대로: 내 자리는 규칙에서 이미 사람, 다른 사람 자리는 remote (그 사람 화면이 보낸 대로 움직임)
@@ -1179,6 +1191,7 @@ function netSendInput(dt) {
   netSend({ t: 'in', x, z, a: V.netActs }); V.netActs = []; V.netIn = k; V.netInT = 0.5;
 }
 function netSendState(dt) {
+  if (V.me.spectator) { NET.pingT -= dt; if (NET.pingT <= 0) { NET.pingT = 2; netSend({ t: 'ping', c: performance.now() }); } return; }
   netSendInput(dt);
   V.netT -= dt; if (V.netT > 0) return; V.netT = 0.1;
   const me = humanP();
@@ -1494,8 +1507,13 @@ function drawDeadHUD() {
   ctx.fillStyle = 'rgba(30,20,40,0.25)'; ctx.fillRect(0, 0, W, H);
   const pw = Math.min(W - 40 * U, 320 * U), ph = 150 * U, px = (W - pw) / 2, py = H - ph - 20 * U;
   panel(px, py, pw, ph, 20 * U);
-  txt(`탈락 · ${me.place}위`, W / 2, py + 26 * U, 22 * U, '#e03131', 'center', 900);
-  txt(`원인: ${me.cause} · 펫 ${me.petN}번 · 트레이너 ${me.trnN}번`, W / 2, py + 52 * U, 12 * U, '#7a6a60', 'center', 800);
+  if (me.spectator) {
+    txt('관전 중', W / 2, py + 26 * U, 22 * U, '#1c7ed6', 'center', 900);
+    txt('판 도중에 들어왔어요 · 다음 판부터 같이 해요', W / 2, py + 52 * U, 12 * U, '#7a6a60', 'center', 800);
+  } else {
+    txt(`탈락 · ${me.place}위`, W / 2, py + 26 * U, 22 * U, '#e03131', 'center', 900);
+    txt(`원인: ${me.cause} · 펫 ${me.petN}번 · 트레이너 ${me.trnN}번`, W / 2, py + 52 * U, 12 * U, '#7a6a60', 'center', 800);
+  }
   const bw = (pw - 36 * U) / 2;
   button('spec', px + 12 * U, py + 72 * U, bw, 60 * U, '다른 사람 보기', () => { V.spectate++; }, { color: '#e7f5ff', size: 15 * U });
   const wait = NET.status === 'room' && !netIsHost();
@@ -1617,7 +1635,7 @@ function drawLobby(x, y, w, h) {
   const st = { connecting: '서버에 연결 중…', open: '서버에 연결 중…', fail: '서버에 연결하지 못했어요 · 혼자 할 수 있어요', full: '방이 가득 찼어요 (16명) · 혼자 할 수 있어요', closed: '서버 연결이 끊겼어요 · 혼자 할 수 있어요' }[NET.status];
   if (NET.status !== 'room' || !NET.lobby) { txt(st || '온라인', x + w / 2, y + h / 2, 12 * U, NET.status === 'connecting' || NET.status === 'open' ? '#1c7ed6' : '#e03131', 'center', 900); return; }
   const L = NET.lobby;
-  txt(`온라인 방 「${L.room}」 · 사람 ${L.players.length}/${L.max}` + (L.state === 'play' ? ' · 판 진행 중 (다음 판부터)' : ''), x + 10 * U, y + 14 * U, 12 * U, '#1c7ed6', 'left', 900);
+  txt(`온라인 방 「${L.room}」 · 사람 ${L.players.length}/${L.max}` + (L.state === 'play' ? ' · 판 진행 중 (관전 → 다음 판부터)' : L.state === 'end' ? ' · 판 끝 (방장이 곧 다음 판)' : ''), x + 10 * U, y + 14 * U, 12 * U, '#1c7ed6', 'left', 900);
   ctx.save(); ctx.beginPath(); ctx.rect(x + 6 * U, y, w - 12 * U, h); ctx.clip();
   const names = L.players.map(p => (p.id === L.host ? '★' : '') + p.name + (p.id === NET.id ? '(나)' : '')).join(' · ');
   txt(names, x + 10 * U, y + 34 * U, 11 * U, '#3a2e2a', 'left', 800);
@@ -1628,7 +1646,7 @@ function drawEnd() {
   ctx.fillStyle = 'rgba(20,20,40,0.45)'; ctx.fillRect(0, 0, W, H);
   const pw = Math.min(W - 24 * U, 430 * U), ph = Math.min(H - 24 * U, 560 * U), px = (W - pw) / 2, py = (H - ph) / 2;
   panel(px, py, pw, ph, 24 * U);
-  txtO(myWin ? '최후의 4인! 우승!' : `${myPlace}위`, W / 2, py + 36 * U, 28 * U, myWin ? '#e8590c' : '#5c7cfa', '#fff');
+  txtO(me.spectator ? '관전한 판' : myWin ? '최후의 4인! 우승!' : `${myPlace}위`, W / 2, py + 36 * U, 28 * U, myWin ? '#e8590c' : '#5c7cfa', '#fff');
   txt(r.winners.length ? `우승: ${r.winners.map(p => p.name).join(' · ')}${r.last ? ` (${r.last.name})` : ''}` : '아무도 살아남지 못했어요', W / 2, py + 66 * U, 12 * U, '#7a6a60', 'center', 800);
   const rowH = Math.min(26 * U, (ph - 190 * U) / 16);
   r.ranking.forEach((p, i) => {
@@ -1636,13 +1654,20 @@ function drawEnd() {
     if (p.human) { ctx.fillStyle = '#fff0f6'; rr(x - 4 * U, y, w + 8 * U, rowH - 2 * U, 8 * U); ctx.fill(); }
     ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(x + 34 * U, y + rowH / 2, rowH * 0.3, 0, TAU); ctx.fill();
     txt(`${p.place}위`, x + 4 * U, y + rowH / 2, 11 * U, p.place === 1 ? '#f59f00' : '#868e96', 'left', 900);
-    txt(p.name, x + 46 * U, y + rowH / 2, 12 * U, p.human ? '#d6336c' : '#3a2e2a', 'left', 900);
+    txt(p.name, x + 46 * U, y + rowH / 2, 12 * U, p.human ? '#d6336c' : p.remote ? '#1971c2' : '#3a2e2a', 'left', 900); // 온라인: 다른 사람은 파란 이름
     txt(`펫 ${p.petN} · 트레이너 ${p.trnN} · 승 ${p.wins} · Lv${p.petLv}`, x + w, y + rowH / 2, 10 * U, '#8a7060', 'right', 700);
   });
-  const rec = V.rec;
-  if (rec) txt(`지금까지 ${rec.plays}판 · 우승 ${rec.wins || 0}번 · 최고 ${rec.best}위`, W / 2, py + ph - 82 * U, 11 * U, '#9a8a80', 'center', 700);
-  const wait = NET.status === 'room' && !netIsHost();
-  button('again2', px + 30 * U, py + ph - 68 * U, pw - 60 * U, 52 * U, wait ? '방장이 다시 시작하길 기다려요' : '한 판 더', () => startGame(), { color: '#ff8fab', textCol: '#fff', size: (wait ? 15 : 20) * U, disabled: G.endT < 0.8 || wait });
+  const rec = V.rec, res = V.net && V.net.res;
+  // 온라인: 서버가 보낸 확정 결과가 왔는지 (2-4)
+  const info = V.net ? (res ? `서버 결과 확정 ✓ · ${res.sec}초 판` : '서버 결과 기다리는 중…') : rec ? `지금까지 ${rec.plays}판 · 우승 ${rec.wins || 0}번 · 최고 ${rec.best}위` : '';
+  if (info) txt(info, W / 2, py + ph - 82 * U, 11 * U, V.net ? (res ? '#2b8a3e' : '#1c7ed6') : '#9a8a80', 'center', 700);
+  const online = NET.status === 'room' && V.net, host = online && netIsHost(), wait = NET.status === 'room' && !netIsHost();
+  if (host) {
+    // 방장: 바로 한 판 더 (같은 사람들 + 판 도중 들어온 사람) 또는 대기실로 돌아가 사람을 더 기다리기
+    const bw = (pw - 72 * U) / 2;
+    button('lobby2', px + 30 * U, py + ph - 68 * U, bw, 52 * U, '대기실로', () => netSend({ t: 'lobby' }), { color: '#e7f5ff', textCol: '#1c7ed6', size: 16 * U, disabled: G.endT < 0.8 });
+    button('again2', px + 42 * U + bw, py + ph - 68 * U, bw, 52 * U, '한 판 더', () => startGame(), { color: '#ff8fab', textCol: '#fff', size: 18 * U, disabled: G.endT < 0.8 });
+  } else button('again2', px + 30 * U, py + ph - 68 * U, pw - 60 * U, 52 * U, wait ? '방장이 다시 시작하길 기다려요' : '한 판 더', () => startGame(), { color: '#ff8fab', textCol: '#fff', size: (wait ? 15 : 20) * U, disabled: G.endT < 0.8 || wait });
 }
 
 // ---------------------------------------------------------------- 메인 루프

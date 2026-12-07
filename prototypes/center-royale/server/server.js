@@ -11,7 +11,9 @@
 //  - (2-3) 서버 판 전체 스냅샷('ss', 15Hz · 판이 끝나면 1Hz)을 방 전체에 보냄 → 클라는 자기 규칙을 멈추고 이걸로 그림
 //    (정원·마감 탈락·붕괴·자기장·봇·도전 배틀 모두 서버 판 하나. 사람끼리 도전 배틀에 같이 끌려감)
 //  - (2-4 첫 조각) 규칙 이벤트(토스트·소리·피드·배틀 글자)를 받을 자리에만 'ev' 로 보냄
-// 아직 안 하는 일 (README 로드맵 하위 항목): 판 끝·다음 판 흐름 정리(2-4 나머지), 지연 보정(4단계)
+//  - (2-4 판 끝 흐름) 서버 판이 끝나면 방 상태 'end' + 확정 결과 'result' 를 한 번. 방장은 「한 판 더」(바로 시작) 또는 「대기실로」('lobby')
+//    판 도중에 들어온 사람은 관전자(c.spec): 같은 시드의 'start'(spec) 를 받고 스냅샷·피드로 보기만, 다음 판부터 자리를 받음
+// 아직 안 하는 일 (README 로드맵 하위 항목): 1단계 위치 중계 정리, 지연 보정(4단계)
 'use strict';
 const http = require('http');
 const fs = require('fs');
@@ -50,8 +52,9 @@ function startRound(r, o = {}) {
   // 사람 자리: 0~15 중 무작위로 (봇 자리와 섞이게)
   const slots = [...Array(MAX).keys()];
   for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
-  r.clients.forEach((c, i) => { c.slot = slots[i]; c.st = null; c.inRound = true; });
+  r.clients.forEach((c, i) => { c.slot = slots[i]; c.st = null; c.inRound = true; c.spec = false; });
   startSim(r);
+  bcast(r, lobbyMsg(r)); // 방 상태 'play' (대기실 글자용)
   bcast(r, { t: 'start', seed: r.seed, round: r.round, fast: r.fast, humans: r.clients.map(c => ({ id: c.id, name: c.name, slot: c.slot })) });
 }
 
@@ -74,9 +77,24 @@ function simTick(r) {
   const G = r.sim.G;
   while (r.simAcc >= SIM_DT) { r.simAcc -= SIM_DT; r.sim.update(SIM_DT); }
   if (r.evq.length) flushEvents(r);
-  if (G.state === 'end' && !r.endAt) { r.endAt = now; r.result = { winners: G.result.winners.map(p => p.id), t: Math.round(G.t) }; }
+  if (G.state === 'end' && !r.endAt) endRound(r, now);
   r.ssT -= 1 / SIM_HZ;
   if (r.ssT <= 0) { r.ssT = G.state === 'end' ? 1 : 1 / SS_HZ; bcast(r, ssMsg(r)); }
+}
+// 2-4: 서버 판 끝 → 방 상태 'end', 확정 결과를 모두에게 한 번 (클라 화면의 결과보다 이게 기준)
+function endRound(r, now) {
+  const G = r.sim.G, who = p => ({ slot: p.id, name: p.name, place: p.place });
+  r.endAt = now; r.state = 'end';
+  r.result = { round: r.round, sec: Math.round(G.t), winners: G.result.winners.map(who), ranking: G.result.ranking.map(who),
+    humans: r.clients.filter(c => c.inRound).map(c => ({ id: c.id, slot: c.slot, place: G.players[c.slot].place })) };
+  bcast(r, { t: 'result', ...r.result });
+  bcast(r, lobbyMsg(r));
+}
+// 판 도중에 들어온 사람: 같은 시드로 섬을 만들게 시작 정보를 주고 관전 (스냅샷 'ss' 는 bcast 로 같이 받음)
+function joinAsSpectator(r, c) {
+  c.spec = true;
+  send(c, { t: 'start', spec: true, seed: r.seed, round: r.round, fast: r.fast, humans: r.clients.filter(k => k.inRound).map(k => ({ id: k.id, name: k.name, slot: k.slot })) });
+  send(c, ssMsg(r));
 }
 // 2-4 (첫 조각): 규칙 이벤트를 받을 사람에게만 — 토스트는 그 자리, 소리는 들을 자리들, 피드는 모두, 배틀 글자·이펙트는 그 배틀에 있는 사람
 // 배틀·펫 참조는 id(배틀 id · 편)로 바꿔 보냄. 'end' 는 클라가 스냅샷으로 앎
@@ -94,6 +112,9 @@ function flushEvents(r) {
   }
   r.evq = [];
   for (const c of r.clients) { const l = c.inRound && out.get(c.slot); if (l && l.length) send(c, { t: 'ev', round: r.round, e: l }); }
+  // 관전자는 피드만 (토스트·소리·배틀 글자는 그 자리 사람 것)
+  const fe = all.length ? out.get(all[0]).filter(e => e[0] === 'feed') : [];
+  if (fe.length) for (const c of r.clients) if (c.spec) send(c, { t: 'ev', round: r.round, e: fe });
 }
 // 2-3: 판 전체 스냅샷 (형식은 index.html 규칙 코드의 snapshot() — 클라가 applySnapshot() 으로 그대로 채움)
 function ssMsg(r) { return { t: 'ss', round: r.round, s: r.sim.snapshot() }; }
@@ -110,11 +131,13 @@ function onMessage(c, raw) {
     rm.clients.push(c); if (!rm.host) rm.host = c;
     send(c, { t: 'welcome', id: c.id, room: rm.name });
     bcast(rm, lobbyMsg(rm));
+    if (rm.state === 'play' && rm.sim) joinAsSpectator(rm, c); // 2-4: 판 도중이면 관전
+    else if (rm.state === 'end' && rm.result) send(c, { t: 'result', ...rm.result });
     return;
   }
   if (!r) return;
   if (m.t === 'start') { if (r.host === c) startRound(r, { fast: !!m.fast, seed: typeof m.seed === 'number' ? m.seed : 0 }); return; }
-  if (m.t === 'lobby') { if (r.host === c) { r.state = 'lobby'; r.sim = null; for (const k of r.clients) { k.inRound = false; k.slot = -1; } bcast(r, lobbyMsg(r)); } return; }
+  if (m.t === 'lobby') { if (r.host === c) { r.state = 'lobby'; r.sim = null; for (const k of r.clients) { k.inRound = false; k.slot = -1; k.spec = false; } bcast(r, lobbyMsg(r)); } return; }
   if (m.t === 'st') {
     if (!c.inRound) return;
     const n = v => (typeof v === 'number' && isFinite(v) ? Math.round(v * 100) / 100 : 0);
@@ -148,7 +171,7 @@ setInterval(() => { for (const r of rooms.values()) if (r.sim) { try { simTick(r
 // 10Hz 위치 중계 (1단계). 2-3 부터 클라는 첫 서버 스냅샷('ss')을 받기 전까지만 이걸 씀 (받으면 'st' 를 안 보냄)
 setInterval(() => {
   for (const r of rooms.values()) {
-    if (r.state !== 'play') continue;
+    if (r.state !== 'play') continue; // 판 끝('end')·대기실에선 안 보냄
     const p = r.clients.filter(c => c.inRound && c.st).map(c => c.st);
     if (p.length) bcast(r, { t: 'snap', p });
   }
@@ -167,7 +190,7 @@ const server = http.createServer((req, res) => {
 });
 server.on('upgrade', (req, socket) => {
   const conn = accept(req, socket); if (!conn) return;
-  const c = { id: nextCid++, conn, room: null, name: '', slot: -1, st: null, inRound: false };
+  const c = { id: nextCid++, conn, room: null, name: '', slot: -1, st: null, inRound: false, spec: false };
   conn.onmessage = raw => onMessage(c, raw);
   conn.onclose = () => onClose(c);
 });
