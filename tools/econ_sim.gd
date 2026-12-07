@@ -1,6 +1,8 @@
 extends SceneTree
 ## 경제 시뮬레이터 (로드맵 F1, docs/밸런스-기준.md) — 헤드리스로 「하루 판 N번 + 방치」 플레이어를 며칠 돌려 젤리 곡선을 봐요.
-## godot --headless --path . --script res://tools/econ_sim.gd -- [실력 0.6] [날 수 7] [하루 무한 판 5] [하루 접속 3] [runs.txt] [씨앗 1]
+## godot --headless --path . --script res://tools/econ_sim.gd -- [실력 0.6] [날 수 7] [하루 무한 판 5] [하루 접속 3] [runs.txt] [씨앗 1] [실험 JSON]
+##   실험 JSON (F8 비교 실험, 게임 기본값은 안 바꿈): {"growth": {growth.json 키 덮어쓰기}, "economy": {economy.json 절 덮어쓰기},
+##     "puzzle": {"per_throw": 판 한 번에 던진 수당 추가 젤리, "cap": 판당 상한}}  예: '{"growth":{"farm_tier":0.5}}' 
 ##   runs.txt = tools/balance_bot.gd 출력(RUN| 줄)을 저장한 파일. 없으면 아래 PROFILE(2026-12-07 측정)을 써요.
 ## 수식은 게임과 똑같이 scripts/save.gd 함수(stage_jelly·endless_jelly·dex_reward·mol_need·mol_cost·farm_rate·mol_bonus)를
 ## data/economy.json · data/growth.json 값으로 불러 써요. 저장 파일은 건드리지 않아요(Save 를 따로 만들어 d 만 바꿈, save() 안 부름).
@@ -34,6 +36,7 @@ var PROFILE := [
 	[0.90, 244, 48429, 11, {1: 32, 2: 41, 3: 52, 4: 53, 5: 48, 6: 33, 7: 22, 8: 14, 9: 6, 10: 3, 11: 1}],
 ]
 
+var puzzle := {}      # F8 실험 B: 판 보상 더하기 {per_throw, cap}
 var S                 # scripts/save.gd 인스턴스 (트리에 안 붙임 → _ready·저장 없음)
 var t_h := 0.0        # 설치 뒤 지난 시간
 var play_min := 0.0   # 실제로 판을 한 분
@@ -55,12 +58,33 @@ func _initialize() -> void:
 	if a.size() > 4 and a[4] != "-" and FileAccess.file_exists(a[4]):
 		_load_runs(a[4])
 	seed(int(a[5]) if a.size() > 5 else 1)
+	var exp_json: Dictionary = {}
+	if a.size() > 6 and a[6] != "-":
+		var pj = JSON.parse_string(a[6])
+		if pj is Dictionary:
+			exp_json = pj
 	var pool := PROFILE.filter(func(p): return absf(float(p[0]) - skill) < 0.11)
 	if pool.is_empty():
 		pool = PROFILE
 	S = load("res://scripts/save.gd").new()
 	S._load_growth()
 	S._load_economy()
+	# F8 비교 실험: 게임 파일은 그대로, 이 시뮬레이터 안에서만 덮어써요
+	if exp_json.get("growth") is Dictionary:
+		for k in exp_json["growth"]:
+			S.growth[k] = exp_json["growth"][k]
+		S.MOL_LV_MAX = int(S.growth.get("lv_max", S.MOL_LV_MAX))
+		S.FARM_CAP_H = float(S.growth.get("farm_cap_h", S.FARM_CAP_H))
+	if exp_json.get("economy") is Dictionary:
+		for sec in exp_json["economy"]:
+			var cur = S.economy.get(sec, {})
+			if cur is Dictionary and exp_json["economy"][sec] is Dictionary:
+				for k in exp_json["economy"][sec]:
+					cur[k] = exp_json["economy"][sec][k]
+				S.economy[sec] = cur
+	puzzle = exp_json.get("puzzle", {}) if exp_json.get("puzzle") is Dictionary else {}
+	if not exp_json.is_empty():
+		print("EXP|%s" % JSON.stringify(exp_json))
 	S.d["dex"] = {}
 	S.d["boxmol"] = {}
 	print("SIM|실력 %.1f|%d일|하루 무한 %d판|하루 접속 %d번|판 표본 %d개|시작 젤리 %d" % [skill, days, games, checkins, pool.size(), int(S.d["jelly"])])
@@ -100,6 +124,8 @@ func _initialize() -> void:
 				if paid_left > 0:
 					paid_left -= 1
 					_add("endless", int(S.endless_jelly(int(r[2])) * (1.0 + S.mol_bonus("jelly") / 100.0)), day)
+					if not puzzle.is_empty():      # 실험 B: 던진 수 비례 추가(상한) — 하루 보상 판 안에서만
+						_add("endless", mini(int(puzzle.get("cap", 0)), int(round(float(puzzle.get("per_throw", 0.0)) * int(r[1])))), day)
 				_made_run(r, 1.0, day)
 				_play(int(r[1]) * THROW_SEC / 60.0, day)
 			endless_left -= n_en
