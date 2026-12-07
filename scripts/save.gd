@@ -499,6 +499,35 @@ func econ_i(sec: String, k: String, def: int) -> int:
 	return int(o.get(k, def)) if o is Dictionary else def
 
 
+## 상점 「재화」 탭: 보석 → 젤리 교환 (로드맵 F4, 스위치 gem_exchange, 수치 economy.json gem_exchange) [자동 결정 2026-12-08]
+## 받는 젤리 = max(min, 섬 시간당 × hours) — 섬이 클수록 같은 보석이 더 많은 젤리가 돼요(늘 「섬 몇 시간치」로 쓸모 있게)
+const GEM_EXCHANGE_DEF := [{"gem": 10, "hours": 2, "min": 100}, {"gem": 30, "hours": 6, "min": 350}, {"gem": 80, "hours": 16, "min": 1000}]
+
+
+func gem_exchange_list() -> Array:
+	var o = economy.get("gem_exchange")
+	return o if o is Array and not (o as Array).is_empty() else GEM_EXCHANGE_DEF
+
+
+func gem_exchange_jelly(i: int) -> int:
+	var e: Dictionary = gem_exchange_list()[i]
+	return maxi(int(e.get("min", 0)), int(round(farm_rate() * float(e.get("hours", 0)))))
+
+
+## 보석을 내고 젤리를 받아요. 받은 젤리 수(보석 모자라면 0)
+func gem_exchange(i: int) -> int:
+	var L := gem_exchange_list()
+	if i < 0 or i >= L.size():
+		return 0
+	var cost := int(L[i].get("gem", 0))
+	if cost <= 0 or gem() < cost:
+		return 0
+	var j := gem_exchange_jelly(i)
+	d["gem"] = gem() - cost
+	add_jelly(j)      # 저장까지
+	return j
+
+
 ## 상자 희귀·전설 확률 (%) — 상점 안내 글용
 func box_odds() -> Array:
 	var sum: float = RARITY_W[0] + RARITY_W[1] + RARITY_W[2]

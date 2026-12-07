@@ -1710,13 +1710,87 @@ func _shop_fill(v: VBoxContainer) -> void:
 			_shop_paid(pay[1])
 			v.add_child(pay[0])
 		"cur":
-			v.add_child(_pop_grid("젤리", "coral", 3, 3, "젤리 --", "가격"))
-			v.add_child(_pop_grid("보석", "blue", 3, 3, "보석 --", "가격"))
+			if Save.feat("gem_exchange", true):      # data/features.json — 끄면 예전 빈 칸 틀
+				_shop_cur(v)
+			else:
+				v.add_child(_pop_grid("젤리", "coral", 3, 3, "젤리 --", "가격"))
+				v.add_child(_pop_grid("보석", "blue", 3, 3, "보석 --", "가격"))
 		_:
 			v.add_child(_shop_banner())
 			var sec := _pop_section("인기 아이템", "coral")
 			sec[1].add_child(_shop_tile_grid(list.slice(0, 3), prog))
 			v.add_child(sec[0])
+
+
+## 재화 탭 [자동 결정 2026-12-08] — 보석 → 젤리 교환 3칸 + 보석 얻는 곳 안내 (빈 「가격」 칸 대신, 로드맵 F4 「보석 교환」)
+func _shop_cur(v: VBoxContainer) -> void:
+	var sec := _pop_section("보석 → 젤리 교환", "coral")
+	var g := GridContainer.new()
+	g.columns = 3
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 10)
+	var L: Array = Save.gem_exchange_list()
+	for i in L.size():
+		g.add_child(_gem_ex_tile(i, L[i]))
+	sec[1].add_child(g)
+	var tip := Mol.lbl("섬이 클수록 같은 보석으로 젤리를 더 많이 받아요.", 20, POP_INK, "m")
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sec[1].add_child(tip)
+	v.add_child(sec[0])
+	var gs := _pop_section("보석은 어디서 받나요?", "blue")
+	var gl := Mol.lbl("퀘스트 보상 · 주간 리그 결과 · 오늘의 판 7일 연속에서 받아요.", 20, POP_INK, "m")
+	gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	gl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	gs[1].add_child(gl)
+	var qb := Mol.btn("퀘스트 보기", "sec", 22)
+	qb.custom_minimum_size = Vector2(320, 64)
+	qb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	qb.pressed.connect(func(): menus.open_quests())
+	gs[1].add_child(qb)
+	v.add_child(gs[0])
+
+
+func _gem_ex_tile(i: int, e: Dictionary) -> Control:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Mol.panel_tex("cream", Vector2(10, 14)))
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var c := VBoxContainer.new()
+	c.alignment = BoxContainer.ALIGNMENT_CENTER
+	c.add_theme_constant_override("separation", 4)
+	p.add_child(c)
+	var ic := TextureRect.new()
+	ic.texture = Mol.art("cur_jelly", 88)
+	ic.custom_minimum_size = Vector2(88, 72 + i * 8)
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.add_child(ic)
+	var j: int = Save.gem_exchange_jelly(i)
+	var nl := Mol.lbl("젤리 " + _comma(j), 24, Mol.CREAM_TEXT, "b")
+	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(nl)
+	var sub := Mol.lbl("섬 %d시간치" % int(e.get("hours", 0)) if Save.farm_rate() > 0 else "섬이 크면 더 많이", Mol.T_CAPTION, Color(Mol.CREAM_TEXT, 0.65), "m")
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(sub)
+	var cost := int(e.get("gem", 0))
+	var b := Mol.btn(str(cost), "primary", 20)
+	b.icon = gem_icon()
+	b.add_theme_constant_override("icon_max_width", 26)
+	b.custom_minimum_size = Vector2(0, 64)
+	b.disabled = Save.gem() < cost
+	b.set_meta("snd", "none")
+	b.pressed.connect(func():
+		var got: int = Save.gem_exchange(i)
+		if got <= 0:
+			_toast("보석이 모자라요")
+			return
+		_toast("젤리 %s 받았어요!" % _comma(got))
+		Snd.sfx("ui_buy")
+		hud_t = 0
+		_open_shop())
+	c.add_child(b)
+	return p
 
 
 ## 상품 묶음 판(흰 칸 + 머리 딱지). [판, 안쪽 VBox]

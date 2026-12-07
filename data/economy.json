@@ -23,6 +23,9 @@
   "gem_note": "보석 쓰는 곳: 스테이지 하루 입장을 다 쓴 뒤 1번 더 = stage_entry",
   "gem": {"stage_entry": 10},
 
+  "gem_exchange_note": "상점 「재화」 탭 보석 → 젤리 교환 (스위치 features.gem_exchange). 받는 젤리 = max(min, 섬 시간당 × hours). 보석은 퀘스트·리그·오늘의 판 7일 연속에서만 생겨서 드물어요 — 최소값은 아이템 1개(100)~상자 5개(1000) 크기, 시간은 오프라인 2배(보석 10~40 → 12시간치)보다 덜 이득이게(30보석 → 6시간치) — 2배 받기가 늘 더 좋은 쓰임. [자동 결정 2026-12-08 02시]",
+  "gem_exchange": [{"gem": 10, "hours": 2, "min": 100}, {"gem": 30, "hours": 6, "min": 350}, {"gem": 80, "hours": 16, "min": 1000}],
+
   "offline_note": "오프라인 보상 창(스위치 offline_popup): 섬을 min_away_min 분 넘게 비우고 앱을 다시 켜면 뜸. 「2배 받기」 보석 = x2_gem_base + 받을 젤리 / x2_gem_per (최대 x2_gem_max), 하루 x2_per_day 번까지(보석을 다 2배에 몰아 섬 비중이 더 커지지 않게). 받는 젤리 자체는 섬 농장과 같은 돈(growth.json). [자동 결정 2026-12-07 05시]",
   "offline": {"min_away_min": 30, "x2_gem_base": 10, "x2_gem_per": 100, "x2_gem_max": 40, "x2_per_day": 1},
 

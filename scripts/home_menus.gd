@@ -857,7 +857,7 @@ func _cta(text: String, ic: String, cb: Callable, kind := "primary") -> Button:
 		b.add_theme_constant_override("icon_max_width", 48)
 		b.add_theme_constant_override("h_separation", 14)
 		b.add_theme_color_override("icon_normal_color", Mol.ORANGE_TEXT if kind == "primary" else Mol.MINT_TEXT)
-		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT      # CENTER 면 아이콘이 글자 한가운데 겹쳐 그려져요 (12-08 QA)
 	b.pressed.connect(cb)
 	return b
 
