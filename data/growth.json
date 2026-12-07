@@ -8,9 +8,9 @@
   "cost_base": 80,
   "cost_pow": 1.5,
   "cost_tier": 0.15,
-  "farm_note": "[미정] 시간당 젤리 = 각성한 몰랑이마다 레벨 × (farm_base + 단계 × farm_tier), farm_cap_h 시간치까지 쌓임",
-  "farm_base": 2,
-  "farm_tier": 1,
+  "farm_note": "[미정] 시간당 젤리 = 각성한 몰랑이마다 레벨 × (farm_base + 단계 × farm_tier), farm_cap_h 시간치까지 쌓임. 2026-12-07 F8: 2·1 → 0.5·0.25 (¼, GPT #19 승인 — 되돌리려면 2·1)",
+  "farm_base": 0.5,
+  "farm_tier": 0.25,
   "farm_cap_h": 12,
   "abil_note": "[미정] 숫자 단계별 능력 [종류, 레벨당 값, 설명]. 종류: score(최종 점수 %) · jelly(무한 젤리 %) · farm(농장 %) · shiny(반짝이 %p) · x2·shake·hammer·undo·tilt(판 시작 때 +1 확률 %)",
   "abil": {

@@ -1,8 +1,12 @@
 extends SceneTree
 ## 경제 시뮬레이터 (로드맵 F1, docs/밸런스-기준.md) — 헤드리스로 「하루 판 N번 + 방치」 플레이어를 며칠 돌려 젤리 곡선을 봐요.
 ## godot --headless --path . --script res://tools/econ_sim.gd -- [실력 0.6] [날 수 7] [하루 무한 판 5] [하루 접속 3] [runs.txt] [씨앗 1] [실험 JSON]
-##   실험 JSON (F8 비교 실험, 게임 기본값은 안 바꿈): {"growth": {growth.json 키 덮어쓰기}, "economy": {economy.json 절 덮어쓰기},
-##     "puzzle": {"per_throw": 판 한 번에 던진 수당 추가 젤리, "cap": 판당 상한}}  예: '{"growth":{"farm_tier":0.5}}' 
+##   실험 JSON (F8 비교 실험, 게임 파일은 안 바꿈): {"growth": {growth.json 키 덮어쓰기}, "economy": {economy.json 절 덮어쓰기},
+##     "features": {features.json 스위치 덮어쓰기}, "puzzle": {"per_throw": 던진 수당 추가, "cap": 판당 상한} (옛 실험 B),
+##     "x2": true = 오프라인 보상 하루 1번 보석 2배(보석 수입은 모형에 없음 — 쓴 보석만 셈), "plan": "full"|"endless_only"|"some"}
+##     plan: full = 매일 스테이지 5·오늘의 판 1·무한 N / endless_only = 무한만 / some = 스테이지·오늘의 판은 이틀에 한 번
+##   2026-12-07 GPT 검수(#19 06:25) 반영: 판 보상·만든 횟수는 판이 끝난 시각에 지급, 판 표본 RNG 와 상자 RNG 분리,
+##   상자 중복 환급도 날별 합에 넣고 따로 표시(비중 분모 = 모든 번 젤리), 30·90일 기준 시각, END 에 최종 상태, 실제 플레이 10·30·60분 기준 줄(P|)
 ##   runs.txt = tools/balance_bot.gd 출력(RUN| 줄)을 저장한 파일. 없으면 아래 PROFILE(2026-12-07 측정)을 써요.
 ## 수식은 게임과 똑같이 scripts/save.gd 함수(stage_jelly·endless_jelly·dex_reward·mol_need·mol_cost·farm_rate·mol_bonus)를
 ## data/economy.json · data/growth.json 값으로 불러 써요. 저장 파일은 건드리지 않아요(Save 를 따로 만들어 d 만 바꿈, save() 안 부름).
@@ -11,7 +15,7 @@ extends SceneTree
 ## - 하루 16시간 깨어 있고, 접속 C번을 고르게(첫 접속 = 설치 시각). 접속마다: 섬 젤리 받기 → 그날 할 판 나눠 하기 → 젤리 쓰기 → 섬 받기
 ## - 그날 할 판: 스테이지 입장 하루 5번(안 깬 단계부터, 봇 측정상 1~10 모두 1판에 깸, 다 깨면 다시 하기) · 오늘의 판 1번 · 무한 N판(보상은 하루 5판까지)
 ## - 판 하나 = PROFILE 에서 무작위 한 판(던진 수·점수·단계별 만든 횟수). 판 시간 = 던진 수 × THROW_SEC. 스테이지 판은 만든 횟수 × STAGE_MADE(STAGE_MAX_T 단계까지), 시간 STAGE_MIN 분
-## - 젤리 쓰기: ⓪ 처음 상자 BOX_FIRST 개는 먼저 ① 레벨 업 할 수 있는 몰랑이 중 가장 싼 것부터 계속 ② 레벨 업이 젤리 말고 다른 이유로 막혔고 젤리 ≥ 상자 값이면 상자 1개(중복이면 젤리 돌려받음)
+## - 젤리 쓰기(판이 끝날 때마다 + 접속 끝): ⓪ 처음 상자 BOX_FIRST 개는 먼저 ① 레벨 업 할 수 있는 몰랑이 중 가장 싼 것부터 계속 ② 레벨 업이 젤리 말고 다른 이유로 막혔고 젤리 ≥ 상자 값이면 상자 1개(중복이면 젤리 돌려받음)
 ## - 둥지판(F3)·연구(F5)·오늘의 미션(F6)은 아직 없어서 0 — 생기면 여기에 더해요
 
 const WAKE_H := 16.0          # 하루 깨어 있는 시간
@@ -41,11 +45,20 @@ var S                 # scripts/save.gd 인스턴스 (트리에 안 붙임 → _
 var t_h := 0.0        # 설치 뒤 지난 시간
 var play_min := 0.0   # 실제로 판을 한 분
 var farm_t := 0.0     # 섬 젤리 마지막으로 받은 시각(시간)
-var earn := {"stage": 0, "endless": 0, "daily": 0, "dex": 0, "farm": 0, "box_dup": 0}
+var earn := {"stage": 0, "endless": 0, "bonus": 0, "daily": 0, "dex": 0, "farm": 0, "box_dup": 0}
 var spent := {"lvup": 0, "box": 0}
 var boxes := 0
 var day_earn := {}    # 날 → {합, 섬}
-var marks := [1.0 / 6.0, 0.5, 1.0, 24.0, 72.0, 168.0]
+var marks := [1.0 / 6.0, 0.5, 1.0, 24.0, 72.0, 168.0, 720.0, 2160.0]
+var play_marks := [10.0, 30.0, 60.0]   # 실제 플레이 분 기준 (판이 끝난 시점에 확인)
+var play_marks_done := {}
+var rng_run := RandomNumberGenerator.new()   # 판 표본 고르기
+var rng_box := RandomNumberGenerator.new()   # 상자 뽑기 (지출이 달라도 판 순서가 같게)
+var x2 := false
+var plan := "full"
+var gem_spent := 0
+var x2_day := -1
+var last_away_h := 0.0
 var marks_done := {}
 
 
@@ -57,7 +70,10 @@ func _initialize() -> void:
 	var checkins := maxi(1, int(a[3]) if a.size() > 3 else 3)
 	if a.size() > 4 and a[4] != "-" and FileAccess.file_exists(a[4]):
 		_load_runs(a[4])
-	seed(int(a[5]) if a.size() > 5 else 1)
+	var sd := int(a[5]) if a.size() > 5 else 1
+	seed(sd)
+	rng_run.seed = sd * 7919 + 1
+	rng_box.seed = sd * 104729 + 3
 	var exp_json: Dictionary = {}
 	if a.size() > 6 and a[6] != "-":
 		var pj = JSON.parse_string(a[6])
@@ -82,52 +98,67 @@ func _initialize() -> void:
 				for k in exp_json["economy"][sec]:
 					cur[k] = exp_json["economy"][sec][k]
 				S.economy[sec] = cur
+	if exp_json.get("features") is Dictionary:
+		for k in exp_json["features"]:
+			S.features[k] = exp_json["features"][k]
 	puzzle = exp_json.get("puzzle", {}) if exp_json.get("puzzle") is Dictionary else {}
+	x2 = bool(exp_json.get("x2", false))
+	plan = str(exp_json.get("plan", "full"))
 	if not exp_json.is_empty():
 		print("EXP|%s" % JSON.stringify(exp_json))
 	S.d["dex"] = {}
 	S.d["boxmol"] = {}
-	print("SIM|실력 %.1f|%d일|하루 무한 %d판|하루 접속 %d번|판 표본 %d개|시작 젤리 %d" % [skill, days, games, checkins, pool.size(), int(S.d["jelly"])])
-	print("열|시각|플레이 분|젤리|번 젤리 합(판·스테·오늘·도감·섬)|쓴 젤리(레벨·상자)|각성|레벨 합|섬 시간당|상자")
+	print("SIM|실력 %.1f|%d일|하루 무한 %d판|하루 접속 %d번|판 표본 %d개|시작 젤리 %d|plan %s|보석 2배 %s|보너스 %s|씨앗 %d" % [skill, days, games, checkins, pool.size(), int(S.d["jelly"]), plan, "하루 1번" if x2 else "안 씀", "켬" if S.feat("endless_bonus", false) else "끔", sd])
+	print("열|시각|플레이 분|젤리|번 젤리 합(판+보너스·스테·오늘·도감·섬)|쓴 젤리(레벨·상자)|각성|레벨 합|섬 시간당|상자")
 	var prog := 0
 	var gap := WAKE_H / checkins
 	for day in days:
-		day_earn[day] = {"all": 0, "farm": 0}
-		var stage_left := 5
-		var daily_left := 1
+		day_earn[day] = {"all": 0, "farm": 0, "box_dup": 0}
+		var play_side := plan == "full" or (plan == "some" and day % 2 == 0)
+		var stage_left := 5 if play_side else 0
+		var daily_left := 1 if play_side else 0
 		var endless_left := games
 		var paid_left: int = S.ENDLESS_PAID
 		for c in checkins:
 			_advance(day * 24.0 + c * gap)
-			_collect(day)
+			_collect(day, true)
 			# 이번 접속에 할 판 (남은 걸 남은 접속 수로 나눔, 첫 접속에 스테이지·오늘의 판 먼저)
 			var left_c := checkins - c
 			var n_st := stage_left if c == 0 else 0
 			var n_dy := daily_left if c == 0 else 0
 			var n_en := int(ceil(float(endless_left) / left_c))
 			for i in n_st:
+				# 판을 먼저 하고(시간), 끝난 시각에 보상·만든 횟수
+				_play(STAGE_MIN, day)
 				var first := prog < 10
 				var j: int = S.stage_jelly(prog if first else 9, first)
 				if first: prog += 1
 				_add("stage", j, day)
 				_made(pool, STAGE_MADE, day)
-				_play(STAGE_MIN, day)
+				_spend()      # 판이 끝날 때마다 젤리 쓰기 (12-07 GPT 검수: 첫 30분 실제 플레이 기준)
+				_check_play_marks()
 			stage_left -= n_st
 			for i in n_dy:
-				var r: Array = pool[randi() % pool.size()]
+				var r: Array = pool[rng_run.randi() % pool.size()]
+				_play(DAILY_MIN, day)
 				_add("daily", S.econ_i("daily", "base", 30) + S.endless_jelly(int(r[2])), day)
 				_made_run(r, 1.0, day)
-				_play(DAILY_MIN, day)
+				_spend()      # 판이 끝날 때마다 젤리 쓰기 (12-07 GPT 검수: 첫 30분 실제 플레이 기준)
+				_check_play_marks()
 			daily_left -= n_dy
 			for i in n_en:
-				var r: Array = pool[randi() % pool.size()]
+				var r: Array = pool[rng_run.randi() % pool.size()]
+				_play(int(r[1]) * THROW_SEC / 60.0, day)
 				if paid_left > 0:
 					paid_left -= 1
 					_add("endless", int(S.endless_jelly(int(r[2])) * (1.0 + S.mol_bonus("jelly") / 100.0)), day)
-					if not puzzle.is_empty():      # 실험 B: 던진 수 비례 추가(상한) — 하루 보상 판 안에서만
-						_add("endless", mini(int(puzzle.get("cap", 0)), int(round(float(puzzle.get("per_throw", 0.0)) * int(r[1])))), day)
+					# 게임과 같은 「끝까지 한 판」 보너스 (봇 판은 모두 정상 종료)
+					_add("bonus", S.endless_bonus(int(r[2]), int(r[1])), day)
+					if not puzzle.is_empty():      # 옛 실험 B: 던진 수 비례 추가(상한)
+						_add("bonus", mini(int(puzzle.get("cap", 0)), int(round(float(puzzle.get("per_throw", 0.0)) * int(r[1])))), day)
 				_made_run(r, 1.0, day)
-				_play(int(r[1]) * THROW_SEC / 60.0, day)
+				_spend()      # 판이 끝날 때마다 젤리 쓰기 (12-07 GPT 검수: 첫 30분 실제 플레이 기준)
+				_check_play_marks()
 			endless_left -= n_en
 			_spend()
 			_collect(day)
@@ -136,9 +167,13 @@ func _initialize() -> void:
 	for k in earn: tot += int(earn[k])
 	for day in day_earn:
 		var de: Dictionary = day_earn[day]
-		print("DAY|%d일째|번 젤리 %d|섬 %d (%d%%)" % [day + 1, de["all"], de["farm"], roundi(100.0 * de["farm"] / maxf(1.0, de["all"]))])
-	print("END|번 젤리 %d|판 %d · 스테이지 %d · 오늘의 판 %d · 도감 %d · 섬 %d · 상자 중복 %d|레벨 업 %d · 상자 %d개 %d|남은 젤리 %d|플레이 %.0f분" % [
-		tot, earn["endless"], earn["stage"], earn["daily"], earn["dex"], earn["farm"], earn["box_dup"], spent["lvup"], boxes, spent["box"], int(S.d["jelly"]), play_min])
+		# 섬 비중 분모 = 그날 번 젤리 − 상자 중복 환급 (환급은 쓴 젤리가 돌아온 것이라 수입에서 뺌)
+		print("DAY|%d일째|번 젤리 %d|섬 %d (%d%%)|상자 환급 %d" % [day + 1, de["all"], de["farm"], roundi(100.0 * de["farm"] / maxf(1.0, de["all"] - de["box_dup"])), de["box_dup"]])
+	var lvs := 0
+	for k in S.dex(): lvs += int(S.dex()[k].get("lv", 0))
+	print("END|번 젤리 %d|판 %d · 보너스 %d · 스테이지 %d · 오늘의 판 %d · 도감 %d · 섬 %d · 상자 환급 %d|레벨 업 %d · 상자 %d개 %d|남은 젤리 %d|플레이 %.0f분" % [
+		tot, earn["endless"], earn["bonus"], earn["stage"], earn["daily"], earn["dex"], earn["farm"], earn["box_dup"], spent["lvup"], boxes, spent["box"], int(S.d["jelly"]), play_min])
+	print("FINAL|%d일|잔액 %d|각성 %d|레벨 합 %d|섬 시간당 %d|상자 %d개|보석 2배에 쓴 보석 %d|누적 섬 비중 %d%%" % [days, int(S.d["jelly"]), S.mol_awake_count(), lvs, S.farm_rate(), boxes, gem_spent, roundi(100.0 * earn["farm"] / maxf(1.0, tot - earn["box_dup"]))])
 	S.free()
 	quit()
 
@@ -174,12 +209,12 @@ func _hname(h: float) -> String:
 	return "%d일" % roundi(h / 24.0)
 
 
-func _row(tag: String) -> void:
+func _row(tag: String, kind := "T") -> void:
 	var lv := 0
 	for k in S.dex(): lv += int(S.dex()[k].get("lv", 0))
 	var tot := 0
 	for k in earn: tot += int(earn[k])
-	print("T|%s|%.0f|%d|%d (%d·%d·%d·%d·%d)|%d·%d|%d|%d|%d|%d" % [tag, play_min, int(S.d["jelly"]), tot, earn["endless"], earn["stage"], earn["daily"], earn["dex"], earn["farm"],
+	print("%s|%s|%.0f|%d|%d (%d·%d·%d·%d·%d)|%d·%d|%d|%d|%d|%d" % [kind, tag, play_min, int(S.d["jelly"]), tot, earn["endless"] + earn["bonus"], earn["stage"], earn["daily"], earn["dex"], earn["farm"],
 		spent["lvup"], spent["box"], S.mol_awake_count(), lv, S.farm_rate(), boxes])
 
 
@@ -194,6 +229,7 @@ func _add(src: String, n: int, day: int) -> void:
 	S.d["jelly"] = int(S.d["jelly"]) + n
 	day_earn[day]["all"] += n
 	if src == "farm": day_earn[day]["farm"] += n
+	if src == "box_dup": day_earn[day]["box_dup"] += n
 
 
 func _made_run(r: Array, mul: float, day: int, max_t := 99) -> void:
@@ -211,14 +247,29 @@ func _made_run(r: Array, mul: float, day: int, max_t := 99) -> void:
 
 
 func _made(pool: Array, mul: float, day: int) -> void:
-	_made_run(pool[randi() % pool.size()], mul, day, STAGE_MAX_T)
+	_made_run(pool[rng_run.randi() % pool.size()], mul, day, STAGE_MAX_T)
+
+
+## 실제 플레이 10·30·60분이 지난 판이 끝날 때 한 줄 (판 보상은 끝난 뒤라 앞당겨 보이지 않음)
+func _check_play_marks() -> void:
+	for pm in play_marks:
+		if not play_marks_done.has(pm) and play_min >= pm:
+			play_marks_done[pm] = true
+			_row("플레이%d분(실제 %.0f분·경과 %s)" % [pm, play_min, _hname(t_h)], "P")
 
 
 ## 섬(농장) 젤리 받기: 시간당 × 지난 시간(상한 farm_cap_h)
-func _collect(day: int) -> void:
-	var h := clampf(t_h - farm_t, 0.0, S.FARM_CAP_H)
+func _collect(day: int, arrive := false) -> void:
+	var away := t_h - farm_t
+	var h := clampf(away, 0.0, S.FARM_CAP_H)
 	farm_t = t_h
-	_add("farm", int(S.farm_rate() * h), day)
+	var n := int(S.farm_rate() * h)
+	# 보석 2배 (게임: 30분 넘게 비우고 돌아왔을 때 하루 1번, 보석 = 10 + n/100, 최대 40)
+	if x2 and arrive and x2_day != day and away * 60.0 >= float(S.econ_i("offline", "min_away_min", 30)) and n > 0:
+		x2_day = day
+		gem_spent += mini(S.econ_i("offline", "x2_gem_max", 40), S.econ_i("offline", "x2_gem_base", 10) + n / maxi(1, S.econ_i("offline", "x2_gem_per", 100)))
+		n *= 2
+	_add("farm", n, day)
 
 
 func _spend() -> void:
@@ -272,11 +323,10 @@ func _collect_at_rate() -> void:
 
 func _box_one() -> void:
 	var w: Array = S.RARITY_W
-	var v: float = randf() * (float(w[0]) + float(w[1]) + float(w[2]))
+	var v: float = rng_box.randf() * (float(w[0]) + float(w[1]) + float(w[2]))
 	var rr: int = 2 if v > float(w[0]) + float(w[1]) else (1 if v > float(w[0]) else 0)
 	var pool: Array = S.BOX_MOLS.filter(func(m): return int(m["r"]) == rr)
-	var m: Dictionary = pool[randi() % pool.size()]
+	var m: Dictionary = pool[rng_box.randi() % pool.size()]
 	if int(S.boxmol().get(m["id"], 0)) > 0:
-		earn["box_dup"] += S.BOX_DUP_JELLY
-		S.d["jelly"] = int(S.d["jelly"]) + S.BOX_DUP_JELLY
+		_add("box_dup", S.BOX_DUP_JELLY, mini(int(t_h / 24.0), day_earn.size() - 1))
 	S.boxmol()[m["id"]] = int(S.boxmol().get(m["id"], 0)) + 1

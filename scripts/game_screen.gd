@@ -1068,6 +1068,9 @@ func _game_over(reason: String) -> void:
 		elif Save.endless_paid_left() > 0:
 			Save.d["erew_rid"] = core.run_id      # 같은 판 보상은 한 번만 (홈·목록·이어 하기 어디로 나가도)
 			j = int(Save.endless_jelly(core.score) * (1.0 + Save.mol_bonus("jelly") / 100.0))
+			# 끝까지 한 판 보너스 (정상 종료 + 발사 20번·1,000점 이상, 같은 하루 5판·판당 1번 안에서) [GPT #19 승인 2026-12-07]
+			var jb: int = Save.endless_bonus(core.score, core.thrown)
+			j += jb
 			var e: Dictionary = Save.d["erew"]
 			if e.get("day", "") != Save.kst_day():
 				e = {"day": Save.kst_day(), "n": 0}
@@ -1075,7 +1078,7 @@ func _game_over(reason: String) -> void:
 			Save.d["erew"] = e
 			Save.add_jelly(j)
 			Save.d["last_reward"] = j
-			reward = "무한 모드 보상 젤리 +%d" % j if j > 0 else ""
+			reward = ("무한 모드 보상 젤리 +%d" % j + (" (끝까지 한 판 +%d 포함)" % jb if jb > 0 else "")) if j > 0 else ""
 		else:
 			reward = "오늘 보상 판(%d번)을 다 썼어요" % Save.ENDLESS_PAID
 		Save.save()

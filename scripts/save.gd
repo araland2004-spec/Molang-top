@@ -319,6 +319,17 @@ func endless_jelly(sc: int) -> int:
 	return econ_i("endless", "per10k", 5) * k * (k + 1) / 2 + econ_i("endless", "per10k_lin", 5) * k + econ_i("endless", "per100k", 150) * m * (m + 1) / 2
 
 
+## 무한 모드 「끝까지 한 판」 보너스 (GPT 기획실 #19 F8 승인 2026-12-07 06:32, 스위치 endless_bonus)
+## 정상 종료(판이 끝남) + 실제 발사 min_throws 번 이상 + 점수 min_score 이상이면 min(cap, base + ⌊점수 / div⌋).
+## 하루 보상 판 한도·판당 1번 정산은 부르는 쪽(game_screen._game_over · erew_rid)이 지켜요. 자발 이탈·새 판·이어 하기 중엔 부르지 않음.
+func endless_bonus(sc: int, throws: int) -> int:
+	if not feat("endless_bonus", false):
+		return 0
+	if throws < econ_i("endless", "bonus_min_throws", 20) or sc < econ_i("endless", "bonus_min_score", 1000):
+		return 0
+	return mini(econ_i("endless", "bonus_cap", 150), econ_i("endless", "bonus_base", 30) + sc / maxi(1, econ_i("endless", "bonus_div", 300)))
+
+
 func add_jelly(n: int) -> void:
 	d["jelly"] = int(d["jelly"]) + n
 	save()
