@@ -69,7 +69,9 @@ func setup(m):
 	refresh()
 
 func _fit():
-	var k:=minf(size.x/842,size.y/1868)
+	var ratio:=size.x/maxf(size.y,1)
+	var gutter:=8.0 if ratio<0.49 else (16.0 if ratio<0.7 else 28.0)
+	var k:=minf(size.x/(842+2*gutter),size.y/(1868+2*gutter))
 	col.scale=Vector2.ONE*k
 	col.position=(size-col.size*k)*0.5
 	queue_redraw()

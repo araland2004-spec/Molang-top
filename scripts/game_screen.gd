@@ -302,6 +302,8 @@ func _layout() -> void:
 	board_area.position = hud.canvas.position + Vector2((412*k-bw)/2, 216*k)
 	board_area.size = Vector2(bw,bh)
 	core.scale = Vector2.ONE * board_scale
+	frame.rim = hud.rim
+	frame.queue_redraw()
 	frame.scale = core.scale
 	frame.sync(core)
 	hint_lbl.position = board_area.position + Vector2(0, bh * 0.38)

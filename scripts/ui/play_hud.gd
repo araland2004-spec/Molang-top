@@ -10,24 +10,41 @@ var tilt:=[]
 const GameCore=preload("res://scripts/game_core.gd")
 var dialog_id:=-1
 
-# Fit the real content height, including the item strip, on compact and unfolded screens.
+var header:=Control.new()
+var rim:=1.0
+
 func fit():
-	var span:=Vector2(412,848)
-	canvas.scale=Vector2.ONE*minf(size.x/span.x,size.y/span.y)
-	canvas.position=(size-span*canvas.scale)*0.5
+	if size.y<=0: return
+	var ratio:=size.x/size.y
+	var landscape:=ratio>=1.15
+	var inset:=6.0 if ratio<0.49 else (12.0 if ratio<0.7 else 18.0)
+	rim=0.86 if ratio<0.49 else (1.0 if ratio<0.7 else 1.12)
+	var k:=minf(size.x/(384+2*inset),size.y/(828+2*inset))
+	if landscape:
+		k=minf(size.x/888.0,size.y/548.0)
+	canvas.scale=Vector2.ONE*k
+	canvas.position=size/2-Vector2(206,472 if landscape else 419)*k
+	header.scale=Vector2.ONE*(0.56 if landscape else 1.0)
+	header.position=Vector2(-233,412) if landscape else Vector2.ZERO
+	var i:=0
+	for slot in slots.values():
+		slot[0].position=Vector2(432,244+i*94) if landscape else Vector2(14+i*78,737)
+		i+=1
 	queue_redraw()
 
 func setup(g):
 	game=g
-	var pause:=hit(canvas,"일시정지",10,14,62,62,show_dialog.bind(0))
+	header.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	canvas.add_child(header)
+	var pause:=hit(header,"일시정지",10,14,62,62,show_dialog.bind(0))
 	art(pause,"pause",7,7,48,48)
-	label(canvas,"몰랑탑",80,12,252,62,42)
-	round_button(canvas,"도움말","?",347,21,show_dialog.bind(4))
-	art(canvas,"toolbar",14,84,384,72)
-	art(canvas,"mint",21,94,132,52)
-	mode=label(canvas,"",21,94,132,52,23,DARK)
-	fields=[label(canvas,"",155,90,128,23,16,Color("#d5d1ff")),label(canvas,"",155,111,128,41,29),label(canvas,"",282,90,108,23,16,Color("#fbd4ae")),label(canvas,"",282,111,108,41,26)]
-	bonus=label(canvas,"",14,164,384,40,18)
+	label(header,"몰랑탑",80,12,252,62,42)
+	round_button(header,"도움말","?",347,21,show_dialog.bind(4))
+	art(header,"toolbar",14,84,384,72)
+	art(header,"mint",21,94,132,52)
+	mode=label(header,"",21,94,132,52,23,DARK)
+	fields=[label(header,"",155,90,128,23,16,Color("#d5d1ff")),label(header,"",155,111,128,41,29),label(header,"",282,90,108,23,16,Color("#fbd4ae")),label(header,"",282,111,108,41,26)]
+	bonus=label(header,"",14,164,384,40,18)
 	for i in 5:
 		var k:String=game.ITEM_NAMES.keys()[i]
 		var b:=hit(canvas,game.ITEM_NAMES[k],14+i*78,737,70,86,use.bind(k))
@@ -46,6 +63,7 @@ func setup(g):
 		b.button_up.connect(func(): game.core.tilt_btn=0)
 		tilt.append(b)
 		b.hide()
+	fit()
 
 func refresh():
 	var c=game.core

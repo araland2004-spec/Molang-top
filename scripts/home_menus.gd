@@ -76,6 +76,12 @@ func _page(title: String, tab: String, icon: String) -> VBoxContainer:
 	var r: Rect2 = main.page_rect()
 	var p := PanelContainer.new()
 	var st := Mol.sb(Color("#302864"),Color("#9385db"),40,Vector2(22,24),3)
+	var adapt:=func():
+		var gap:float=main.page_inset()
+		st.set_border_width_all(2 if gap<16 else (3 if gap==16 else 4))
+		st.content_margin_left=gap+6
+		st.content_margin_right=gap+6
+	adapt.call()
 	st.content_margin_top = 56
 	p.add_theme_stylebox_override("panel", st)
 	p.position = r.position
@@ -119,6 +125,7 @@ func _page(title: String, tab: String, icon: String) -> VBoxContainer:
 	(func():
 		rb.position = Vector2(r.position.x + (r.size.x - rb.size.x) / 2, r.position.y - rb.size.y * 0.45)).call_deferred()
 	root.resized.connect(func():
+		adapt.call()
 		var rect:Rect2=main.page_rect()
 		p.custom_minimum_size=rect.size
 		p.size=rect.size

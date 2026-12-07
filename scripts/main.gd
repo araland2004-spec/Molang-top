@@ -1003,11 +1003,17 @@ func _dock_style(b: Button, on: bool) -> void:
 
 
 ## 페이지 영역: 위 프로필·재화 줄 아래부터 아래 탭 바로 위까지 (ui_root 기준)
+func page_inset() -> float:
+	var vs:=get_viewport().get_visible_rect().size
+	var ratio:=vs.x/maxf(1,vs.y)
+	return 12.0 if ratio<0.49 else (16.0 if ratio<0.7 else 24.0)
+
 func page_rect() -> Rect2:
 	var top := 300.0
 	# The dock has not completed its first container layout when a page opens.
 	var bottom: float = ui_root.size.y + hud_bot.offset_bottom - dock_btns["dex"].custom_minimum_size.y - 26.0
-	return Rect2(16, top, ui_root.size.x - 32, maxf(400, bottom - top))
+	var gap:=page_inset()
+	return Rect2(gap, top, ui_root.size.x - 2*gap, maxf(400, bottom - top))
 
 
 func refresh_names() -> void:
@@ -1093,10 +1099,11 @@ func _build_hud() -> void:
 	ui_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ui_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(ui_root)
-	# 폴더블(펼친 화면)처럼 넓으면 가운데 780 폭으로 모아요
+	# 폴더블(펼친 화면)처럼 넓으면 가운데 최대 960 폭으로 모아요
 	var fit := func():
 		var w := get_viewport().get_visible_rect().size.x
-		var m := maxf(0.0, (w - 780.0) / 2.0)
+		var limit:=960.0 if page_inset()>16 else 780.0
+		var m := maxf(0.0, (w - limit) / 2.0)
 		ui_root.offset_left = m
 		ui_root.offset_right = -m
 	get_viewport().size_changed.connect(fit)
@@ -1473,9 +1480,9 @@ func _layout_hud() -> void:
 	if hud_bot == null:
 		return
 	var vs := get_viewport().get_visible_rect().size
-	# hud_bot 은 ui_root(넓은 화면에선 가운데 780 폭) 안에 있어서, 화면 폭이 아니라 그 열의 폭으로 판단해요.
+	# hud_bot 은 ui_root(넓은 화면에선 가운데 최대 960 폭) 안에 있어서, 화면 폭이 아니라 그 열의 폭으로 판단해요.
 	# (화면 폭으로 판단하면 가로 화면에서 아래 묶음만 열 안 오른쪽으로 밀려 위 프로필 줄과 어긋났음)
-	var col_w := minf(vs.x, 780.0)
+	var col_w := ui_root.size.x
 	var wide := col_w > HUD_COL_W + 112 + 260 and col_w > vs.y * 1.1
 	hud_bot.anchor_left = 1.0 if wide else 0.0
 	hud_bot.offset_left = (-18 - HUD_COL_W) if wide else 18.0
@@ -2318,7 +2325,7 @@ func open_stage_popup(cur: int, goal := "") -> void:
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.55)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.offset_left = -2000      # 폴더블: 가운데 780 폭 밖까지 어둡게
+	dim.offset_left = -2000      # 폴더블: 가운데 최대 960 폭 밖까지 어둡게
 	dim.offset_right = 2000
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	dim.gui_input.connect(func(ev):

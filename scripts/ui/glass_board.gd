@@ -1,5 +1,6 @@
 extends Node2D
 ## Render in the same units as the simulation. Static glass only redraws when the map changes.
+var rim:=1.0
 var width := 0.0
 var height := 0.0
 var cut := -1.0
@@ -25,6 +26,7 @@ func configure(w:float,h:float,c:float):
 	queue_redraw()
 
 func contour(d:float) -> PackedVector2Array:
+	d*=rim
 	var a := 12.0 - d*0.41421356
 	var b := cut - d*0.41421356
 	var w := width
@@ -40,15 +42,15 @@ func _draw():
 	var colors := PackedColorArray()
 	for p in pts: colors.append(Color("#0d0c38").lerp(Color("#29206c"),p.y/height))
 	draw_polygon(pts,colors)
-	draw_polyline(contour(7),Color("#ae97ff",0.18),17,true)
-	draw_polyline(contour(5),Color("#3e338b"),10,true)
+	draw_polyline(contour(7),Color("#ae97ff",0.18),17*rim,true)
+	draw_polyline(contour(5),Color("#3e338b"),10*rim,true)
 	for j in 8:
 		var hi := Color(["#dfdbff","#9382fa","#b2a6ff","#7568d2","#e3dfff","#9985fa","#cebcff","#f5f1ff"][j])
 		var face := PackedVector2Array([outer[j],outer[j+1],inner[j+1],inner[j]])
 		draw_polygon(face,PackedColorArray([hi,hi.darkened(0.12),Color("#504694"),Color("#7566c9")]))
 		draw_line(outer[j],inner[j],Color.WHITE,0.65,true)
 	for layer in [[10.8,"#eeeaff",1.2],[9.2,"#bfbaff",1.0],[4.0,"#9183df",1.4],[0.3,"#d9d4ff",0.85]]:
-		draw_polyline(contour(layer[0]),Color(layer[1]),layer[2],true)
+		draw_polyline(contour(layer[0]),Color(layer[1]),layer[2]*rim,true)
 
 	for i in 2:
 		meter(self,-5.0 if i==0 else width+5.0,sensor,levels[i],safe_mode)
