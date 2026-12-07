@@ -43,6 +43,7 @@ func _p(name: String, fallback: float) -> float:
 
 
 func _ready() -> void:
+	add_to_group("creature_companion")
 	_rng.randomize()
 	body = Node3D.new()
 	add_child(body)

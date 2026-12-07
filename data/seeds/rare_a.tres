@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="SeedData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/seed_data.gd" id="1_seed"]
+
+[resource]
+script = ExtResource("1_seed")
+id = &"rare_a"
+display_name = "희귀 꽃 (이름 미정)"
+description = "물길 건너 작은 섬에서 찾은 종자. 물기를 좋아해요. [제안 임시 글]"
+is_special = true
+minutes_to_sprout = 4320.0
+minutes_to_bud = 4320.0
+minutes_to_bloom = 5760.0
+season_multipliers = PackedFloat32Array(1.0, 1.2, 1.0, 0.5)
+plant_seasons = PackedInt32Array(0, 1, 2)
+seeds_on_harvest = 1
+flowers_on_harvest = 1
+sprout_item = "Plant_Sprout_DarkGreen_01"
+bud_item = "Plant_Rosette_Coral_01"
+bloom_item = "Flower_Stem_White_01"
+bloom_scale = 1.8
+tint = Color(0.86, 0.9, 0.98, 1)
+preferred_soil = &"water"

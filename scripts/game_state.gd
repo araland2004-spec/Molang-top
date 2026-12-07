@@ -45,6 +45,8 @@ var rules: CareRules
 ## 월드(생태계) 성장 단계 — 규칙은 data/rules/eco_stages.tres, 지금 단계 번호(0 = 황무지)는 저장돼요. 내려가지 않아요
 var eco_rules: EcoRules
 var eco_stage := 0
+## 열린 생명체 물길 id -> true (scripts/creature_crossing.gd)
+var crossings := {}
 
 
 func _ready() -> void:
@@ -510,6 +512,7 @@ func to_dict() -> Dictionary:
 		"hotbar_order": hotbar_order.map(func(k): return String(k)),
 		"year_log": year_log.duplicate(true),
 		"eco_stage": eco_stage,
+		"crossings": crossings.keys().map(func(k): return String(k)),
 	}
 
 
@@ -539,6 +542,9 @@ func from_dict(d: Dictionary) -> void:
 		items[String(k)] = int(it[k])
 	year_log = (d.get("year_log", {}) as Dictionary).duplicate(true)
 	eco_stage = int(d.get("eco_stage", 0))
+	crossings = {}
+	for k in d.get("crossings", []):
+		crossings[StringName(k)] = true
 	hotbar_order = []
 	for k in d.get("hotbar_order", []):
 		hotbar_order.append(StringName(k))

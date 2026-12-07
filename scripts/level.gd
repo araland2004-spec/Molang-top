@@ -162,6 +162,17 @@ func build_colliders() -> void:
 		props.add_child(col)
 
 
+## 게임 중 땅 블록이 바뀌었을 때(생명체 물길이 열림 등) 충돌·걷는 칸·길 그래프를 다시 만들어요
+func rebuild_colliders() -> void:
+	for n in ["AutoWalls", "AutoProps", "AutoFloor"]:
+		var old := get_node_or_null(n)
+		if old:
+			remove_child(old)
+			old.queue_free()
+	_nav = null
+	build_colliders()
+
+
 ## 예전 방식 호환: `Rocks` 노드(메시 복사 + block_radius 메타)의 큰 돌은 막혀요.
 ## 시작 거주지는 2026-12-06 에 `Props` 의 자연물 씬으로 옮겨서 지금은 `Rocks` 가 없어요
 ## (bake_start_settlement.gd 로 다시 구우면 `Rocks` 가 다시 생겨요).

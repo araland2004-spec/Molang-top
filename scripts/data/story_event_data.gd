@@ -25,7 +25,8 @@ extends Resource
 @export_group("어떻게")
 ## wake = 그 날 아침 잠에서 깰 때 · npc = 그 시각에 그 사람에게 말 걸면 평소 대사 대신
 ## place = 그 시각에 그 장소(레벨 EventPlaces 의 EventPlace)에 들어가면 저절로
-@export_enum("wake", "npc", "place") var trigger := "wake"
+## sleep = 그 날 잠들 때 (잠자리에서 자거나 새벽 2시에 쓰러질 때, 시각 범위는 안 봐요 — 플로레의 '잠들 때' 이벤트, 2026-12-08)
+@export_enum("wake", "npc", "place", "sleep") var trigger := "wake"
 ## trigger 가 npc 일 때 말 거는 사람 (Npc.npc_id: elder · shop · neighbor …)
 @export var npc_id: StringName = &""
 ## trigger 가 place 일 때 장소 (EventPlace.place_id: plaza · north_ruins …)

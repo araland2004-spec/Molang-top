@@ -60,6 +60,7 @@ var indoors := false
 var _ground_pv := {}
 var _done_queue: Array = []
 var activities: Activities
+var weather: Weather
 var _fish_pv := {}
 const INTERIOR_POS := Vector3(400, 0, 400)
 const NPC_PATH := "res://data/npcs.json"
@@ -83,6 +84,9 @@ func _ready() -> void:
 	clock.add_to_group("game_clock")
 	add_child(clock)
 	clock.day_ended.connect(_on_day_ended)
+	weather = Weather.new()
+	weather.name = "Weather"
+	add_child(weather)
 	# 화단은 게임 속 시간으로 자라요 (실시간 흐름 + 행동에 든 시간)
 	clock.time_advanced.connect(func(m: float):
 		get_tree().call_group("flower_plot", "advance_time", m)
@@ -159,6 +163,7 @@ func _ready() -> void:
 	events.state = state
 	add_child(events)
 	events.changed.connect(_refresh_event_marks)
+	notebook.events = events
 	clock.minute_changed.connect(func(m):
 		if int(m / 60) != _event_hour:
 			_event_hour = int(m / 60)
@@ -231,6 +236,7 @@ func _start_new_game() -> void:
 	quests.start_new()
 	events.start_new()
 	state.coins = 30   # 처음 가진 돈 [임시값]
+	weather.set_today(weather.roll(clock.year, clock.day_index, clock.season()))
 	_enter_play()
 	dialogue.show_lines(quests.intro, "", func():
 		hud.toast("%s — 빛나는 것을 찾아보세요" % clock.date_text(), 4.0))
@@ -524,6 +530,8 @@ func _on_interact() -> void:
 		event = "seed_picked"
 		data["seed"] = String(target.get("seed_id"))
 		_taken_seeds.append(String(target.name))
+	elif target is CreatureCrossing:
+		event = "crossing_opened"
 	elif target is WaterSource:
 		event = "water_refilled"
 	var act_kind := _anim_kind(event)
@@ -657,13 +665,13 @@ func _play_npc_event(npc: Npc) -> bool:
 	return true
 
 
-func _play_event(ev: StoryEventData, default_title := "") -> void:
+func _play_event(ev: StoryEventData, default_title := "", on_done := Callable()) -> void:
 	events.mark_seen(ev, clock)
 	quests.report("story_event", {"event": String(ev.id)})
 	var title := ev.speaker if ev.speaker != "" else default_title
 	if ev.title != "" and ev.speaker == "":
 		title = ev.title
-	dialogue.show_lines(StoryEvents.lines_of(ev), title)
+	dialogue.show_lines(StoryEvents.lines_of(ev), title, on_done)
 
 
 ## 그 시각에 이야기 장소(레벨 EventPlaces)에 들어가면 저절로 이야기가 일어나요 (꽃밭의 플로레처럼).
@@ -809,6 +817,7 @@ func _use_door(door: Door) -> void:
 			Sfx.play("click")
 			hud.sleep_transition(func():
 				indoors = true
+				weather.set_indoors(true)
 				player.global_position = interior.spawn_point()
 				player.velocity = Vector3.ZERO
 				camera_rig.global_position = player.global_position
@@ -818,6 +827,7 @@ func _use_door(door: Door) -> void:
 			var outside := level.get_node_or_null("Doors/Door_home") as Node3D
 			hud.sleep_transition(func():
 				indoors = false
+				weather.set_indoors(false)
 				if outside:
 					var fwd := outside.global_transform.basis.z
 					player.global_position = outside.global_position + fwd * 0.9 + Vector3(0, 0.1, 0)
@@ -895,11 +905,18 @@ func _on_day_ended(forced: bool) -> void:
 	Sfx.play("sleep")
 	if forced:
 		hud.toast("너무 늦었어요… 그 자리에서 잠들었어요", 3.0)
+	# 잠들 때 이야기 (플로레의 '잠들 때' 이벤트) — 보고 나서 잠들어요
+	var ev := events.pick_sleep(clock, quests)
+	if ev:
+		_play_event(ev, clock.date_text(), func(): hud.sleep_transition(_wake_up))
+		return
 	hud.sleep_transition(_wake_up)
 
 
 func _wake_up() -> void:
 	var skipped := clock.start_next_day()   # 게임 속 분
+	# 오늘 날씨 (비면 밤새 내린 비로 화단이 젖어 있어요)
+	weather.set_today(weather.roll(clock.year, clock.day_index, clock.season()))
 	activities.on_new_day()
 	var new_year := clock.day_index == 0 and clock.year > 1
 	# 잠든 동안 꽃이 자라요 (시들거나 죽지는 않아요)
@@ -919,7 +936,9 @@ func _wake_up() -> void:
 		msg = "%s — 새해가 밝았어요" % clock.date_text()
 	elif clock.day_of_season() == 1 and clock.day_index > 0:
 		msg = "%s — %s이 왔어요" % [clock.date_text(), clock.season_name()]
-	hud.toast(msg, 3.5)
+	if weather.is_raining():
+		msg += " · 비가 와요 — 오늘은 바깥 화단에 물을 안 줘도 돼요"
+	hud.toast(msg, 4.0 if weather.is_raining() else 3.5)
 	var summary: Array = []
 	if new_year:
 		var pct := state.year_bloom_percent(habitat_plot_count())
@@ -1001,6 +1020,7 @@ func save_game() -> bool:
 		"ground": ground_tools.to_dict(),
 		"activities": activities.to_dict(),
 		"indoors": indoors,
+		"weather": weather.today,
 	}
 	return SaveFile.write(SAVE_PATH, data)
 
@@ -1028,7 +1048,12 @@ func load_game() -> bool:
 		if plots.has(String(p.name)):
 			p.call("from_dict", plots[String(p.name)])
 	verdance.from_dict(data.get("verdance", {}))
+	for cr in get_tree().get_nodes_in_group("creature_crossing"):
+		cr.call("restore", state)
 	indoors = bool(data.get("indoors", false))
+	# 날씨 (예전 저장엔 없음 → 그날 시드로)
+	weather.set_today(String(data.get("weather", weather.roll(clock.year, clock.day_index, clock.season()))))
+	weather.set_indoors(indoors)
 	var pp: Array = data.get("player", [])
 	if pp.size() == 3:
 		player.global_position = Vector3(pp[0], pp[1], pp[2])
@@ -1049,14 +1074,18 @@ func _apply_daylight() -> void:
 		return
 	var day := clock.daylight()
 	var dusk := clampf(clock.dusk(), 0.0, 1.0)
-	_sun.light_energy = lerpf(0.05, 0.4, day)
+	var wl := weather.light_factor() if weather else 1.0
+	if wl < 1.0:
+		dusk *= wl   # 비·흐림이면 노을도 옅게
+	_sun.light_energy = lerpf(0.05, 0.4, day) * wl
 	_sun.light_color = Color(1.0, 0.96, 0.9).lerp(Color(1.0, 0.68, 0.45), dusk * 0.8)
 	_sun.rotation_degrees = Vector3(lerpf(-20.0, -55.0, day), -35, 0)
-	_env.ambient_light_energy = lerpf(0.1, 0.24, day)
+	_env.ambient_light_energy = lerpf(0.1, 0.24, day) * lerpf(1.0, wl, 0.5)
+	_env.fog_density = 0.012 if wl >= 1.0 else lerpf(0.03, 0.012, wl)
 	_env.ambient_light_color = Color(0.88, 0.88, 0.9).lerp(Color(0.55, 0.62, 0.85), 1.0 - day)
 	var night_top := Color(0.08, 0.1, 0.2)
 	var night_hor := Color(0.2, 0.22, 0.32)
-	_sky_mat.sky_top_color = night_top.lerp(Color(0.6, 0.72, 0.84), day)
+	_sky_mat.sky_top_color = night_top.lerp(Color(0.6, 0.72, 0.84).lerp(Color(0.62, 0.65, 0.7), 1.0 - wl), day)
 	_sky_mat.sky_horizon_color = night_hor.lerp(Color(0.88, 0.9, 0.9), day).lerp(Color(0.98, 0.75, 0.6), dusk * 0.5)
 	_sky_mat.ground_horizon_color = _sky_mat.sky_horizon_color
 	_env.fog_light_color = Color(0.25, 0.28, 0.38).lerp(Color(0.86, 0.88, 0.88), day).lerp(Color(0.95, 0.78, 0.66), dusk * 0.4)

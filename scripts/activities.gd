@@ -13,6 +13,10 @@ const ORE_COUNT := 12
 const FORAGE_PER_DAY := 8
 const ORE_RESPAWN_DAYS := 3
 const REQUESTS_PER_DAY := 3
+## 채집물은 마을 밖에만 생겨요 (꽃밭의 플로레처럼 재료는 마을 밖에서 — 2026-12-08 사용자 결정, 거리는 [제안] 임시값)
+## 마을 광장(어르신)에서 이 거리(m) 안은 마을, 주인공 집 둘레도 이 거리(m) 안은 피해요
+const FORAGE_VILLAGE_RADIUS := 13.0
+const FORAGE_HOME_RADIUS := 6.0
 const REQUESTS_PATH := "res://data/requests.json"
 ## 낚시로 낚이는 것 [아이템 id, 가중치]
 const FISH_TABLE := [["murk_minnow", 50], ["stone_loach", 25], ["glass_eel", 6], ["fiber", 10], ["seedpod", 6], ["old_shard", 3]]
@@ -202,7 +206,7 @@ func _spawn_forage(used: Dictionary) -> void:
 	while n < FORAGE_PER_DAY and tries < 800 and not _cells.is_empty():
 		tries += 1
 		var k: Vector2i = _cells[rng.randi() % _cells.size()]
-		if used.has(k):
+		if used.has(k) or not is_outside_village(k):
 			continue
 		_mark(used, k)
 		var v := "pebble"
@@ -219,6 +223,15 @@ func _spawn_forage(used: Dictionary) -> void:
 		if forage_taken.has(id) or busy.has(k):
 			continue
 		_spawn(id, "forage", v, k)
+
+
+## 마을 밖 칸인가 (채집물 자리)
+func is_outside_village(k: Vector2i) -> bool:
+	var p := _pos(k)
+	var town := _town_pos()
+	var home := _home_pos()
+	return Vector2(p.x - town.x, p.z - town.z).length() > FORAGE_VILLAGE_RADIUS \
+		and Vector2(p.x - home.x, p.z - home.z).length() > FORAGE_HOME_RADIUS
 
 
 ## 지금 밭(괭이로 간 칸)이나 다른 게임 물체가 있는 칸 — 처음 칸 목록을 만든 뒤에 생긴 것까지

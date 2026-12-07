@@ -238,7 +238,10 @@ func _tick(minutes: float, sleeping: bool) -> void:
 		return
 	# 수분
 	var drain := minutes / maxf(r.minutes_to_dry, 0.1) * (soil.drain_multiplier if soil else 1.0)
+	drain *= _creature_keep()   # 물을 머금는 생명체가 곁에 있으면 덜 말라요
 	moisture = maxf(0.0, moisture - drain)
+	if _raining():
+		moisture = 1.0   # 비 오는 날엔 젖어 있어요 (날씨 [제안])
 	if stage == Stage.BLOOM:
 		bloom_age += minutes
 		if r.minutes_bloom_to_wither > 0.0 and bloom_age >= r.minutes_bloom_to_wither:
@@ -262,6 +265,34 @@ func _tick(minutes: float, sleeping: bool) -> void:
 		if _timer >= _stage_time():
 			_timer = 0.0
 			_set_stage(stage + 1)
+
+
+## 오늘 비가 와서 이 화단이 젖는지 (집 안 화단은 없어요 — 모두 바깥)
+func _raining() -> bool:
+	if not is_inside_tree():
+		return false
+	var w := get_tree().get_first_node_in_group("weather")
+	return w != null and bool(w.call("is_raining")) and bool(w.rules.rain_waters_plots)
+
+
+## 곁에 있는 생명체의 '물 머금기'로 마르는 빠르기 배율 (1 = 보통). CreatureData 「능력」 값
+func _creature_keep() -> float:
+	if not is_inside_tree():
+		return 1.0
+	var best := 1.0
+	for c in get_tree().get_nodes_in_group("creature_companion"):
+		var cd = c.get("data")
+		if cd == null or float(cd.moisture_keep_radius) <= 0.0:
+			continue
+		var off: Vector3 = (c as Node3D).global_position - global_position
+		if Vector2(off.x, off.z).length() <= float(cd.moisture_keep_radius):
+			best = minf(best, float(cd.moisture_keep_factor))
+	return best
+
+
+## 생명체가 곁에서 물기를 지켜 주는 중인지 (안내 글용)
+func creature_keeping() -> bool:
+	return stage != Stage.EMPTY and _creature_keep() < 1.0
 
 
 ## 성장 속도 배율 (흙 궁합 × 잡초)
@@ -682,6 +713,10 @@ func interact_label(state: GameState) -> String:
 				tag += " · 철이 아니에요"
 			if verdance() >= 0.3:
 				tag += " · 푸른 땅"
+			if _raining():
+				tag += " · 비에 젖었어요"
+			elif creature_keeping():
+				tag += " · 생명체가 물기를 지켜 줘요"
 			return "%s 자라는 중 %d%%%s" % [_short(planted.display_name), int(progress() * 100), tag]
 		"fixed_soil":
 			return "지정 화단 · %s (환경 고정)" % soil_nm

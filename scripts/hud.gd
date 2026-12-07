@@ -258,7 +258,8 @@ func _box(c: Color, radius: int) -> StyleBoxFlat:
 
 
 func _refresh_clock() -> void:
-	_date.text = _clock.date_text()
+	var w := get_tree().get_first_node_in_group("weather") if is_inside_tree() else null
+	_date.text = _clock.date_text() + ("  · %s" % w.call("display_name") if w else "")
 	var left := _clock.minutes_left()
 	var warn := "  · 곧 잠들 시간" if left <= 120 else ""
 	_time.text = _clock.time_text() + warn

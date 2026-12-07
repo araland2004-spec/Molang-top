@@ -31,6 +31,14 @@ extends Resource
 ## 걸을 때 콩콩 뛰는 높이 (m)
 @export_range(0.0, 0.4, 0.01) var hop_height := 0.09
 
+@export_group("능력 [제안 2026-12-08]")
+## 물 머금기(자동): 이 반경(m) 안의 화단은 덜 말라요. 0 이면 이 능력 없음
+@export_range(0.0, 8.0, 0.1) var moisture_keep_radius := 0.0
+## 그때 마르는 빠르기 배율 (0.5 = 절반 빠르기)
+@export_range(0.0, 1.0, 0.05) var moisture_keep_factor := 1.0
+## 물길 건너기(시키기): 이 능력 이름이 맞는 '생명체 물길'(scenes/creature_crossing.tscn)을 열 수 있어요. 비우면 없음
+@export var crossing_ability: StringName = &""
+
 @export_group("모습 (임시 더미)")
 @export var body_color := Color(0.45, 0.78, 0.70)
 @export var sprout_color := Color(0.79, 0.90, 0.68)

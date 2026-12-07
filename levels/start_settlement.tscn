@@ -10,6 +10,7 @@
 [ext_resource type="Script" path="res://scripts/door.gd" id="9_ycbkb"]
 [ext_resource type="PackedScene" path="res://scenes/flower_plot.tscn" id="99_habitat"]
 [ext_resource type="PackedScene" path="res://scenes/event_place.tscn" id="99_event_place"]
+[ext_resource type="PackedScene" path="res://scenes/creature_crossing.tscn" id="99_crossing"]
 [ext_resource type="PackedScene" path="res://scenes/props/prop_boulder.tscn" id="99_prop_boulder"]
 [ext_resource type="PackedScene" path="res://scenes/props/prop_flower.tscn" id="99_prop_flower"]
 [ext_resource type="PackedScene" path="res://scenes/props/prop_grass.tscn" id="99_prop_grass"]
@@ -137,6 +138,11 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22.5, 1, 0.5)
 script = ExtResource("4_chk1d")
 seed_id = &"basic_b"
 
+[node name="Seed_islet_rare_a" type="Node3D" parent="SeedSpots" unique_id=1928374651 instance=ExtResource("3_hmtl8")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -30.5, 0, 6.5)
+script = ExtResource("4_chk1d")
+seed_id = &"rare_a"
+
 [node name="WaterSources" type="Node3D" parent="." unique_id=1702000634]
 
 [node name="Water_0" type="Node3D" parent="WaterSources" unique_id=104538593 instance=ExtResource("5_l464c")]
@@ -206,6 +212,13 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 1, -14.5)
 place_id = &"north_ruins"
 display_name = "북쪽 옛 구조물"
 radius = 4.0
+
+[node name="Crossings" type="Node3D" parent="." unique_id=1573920846]
+
+[node name="Crossing_west_islet" type="Node3D" parent="Crossings" unique_id=1203948576 instance=ExtResource("99_crossing")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -27.5, 0, 7.5)
+crossing_id = &"west_islet"
+cells = Array[Vector2i]([Vector2i(-30, 7), Vector2i(-29, 7)])
 
 [node name="PlayerSpawn" type="Marker3D" parent="." unique_id=137256749]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.5, 0.2, 4.5)

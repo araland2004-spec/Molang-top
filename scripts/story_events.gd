@@ -43,6 +43,26 @@ func pick_wake(clock: GameClock, quests: QuestManager) -> StoryEventData:
 	return _pick("wake", &"", clock, quests)
 
 
+## 잠들 때 보여 줄 이벤트 (없으면 null). 시각은 안 보고 날짜·조건만
+func pick_sleep(clock: GameClock, quests: QuestManager) -> StoryEventData:
+	return _pick("sleep", &"", clock, quests)
+
+
+## 수첩 달력에 미리 보여 줄 '이야기가 있는 날' — 날짜가 정해진(계절·날) 이벤트 중 아직 안 본 것.
+## 반환: {"계절:날": true}. 해가 정해진 이벤트는 그 해에만 [제안 2026-12-08]
+func event_days(clock: GameClock) -> Dictionary:
+	var out := {}
+	for ev: StoryEventData in defs:
+		if ev.season < 0 or ev.day <= 0:
+			continue
+		if ev.year > 0 and ev.year != clock.year:
+			continue
+		if ev.once and seen.has(String(ev.id)):
+			continue
+		out["%d:%d" % [ev.season, ev.day]] = true
+	return out
+
+
 ## 지금 이 사람에게 말 걸면 보여 줄 이벤트 (없으면 null)
 func pick_npc(npc_id: StringName, clock: GameClock, quests: QuestManager) -> StoryEventData:
 	return _pick("npc", npc_id, clock, quests)
@@ -79,12 +99,12 @@ func _pick(trigger: String, who: StringName, clock: GameClock, quests: QuestMana
 			continue
 		if trigger == "place" and ev.place_id != who:
 			continue
-		if _ready_now(ev, clock, quests):
+		if _ready_now(ev, clock, quests, trigger == "sleep"):
 			return ev
 	return null
 
 
-func _ready_now(ev: StoryEventData, clock: GameClock, quests: QuestManager) -> bool:
+func _ready_now(ev: StoryEventData, clock: GameClock, quests: QuestManager, any_hour := false) -> bool:
 	var id := String(ev.id)
 	if ev.once and seen.has(id):
 		return false
@@ -94,7 +114,8 @@ func _ready_now(ev: StoryEventData, clock: GameClock, quests: QuestManager) -> b
 		return false
 	if ev.requires_event != &"" and not seen.has(String(ev.requires_event)):
 		return false
-	if not ev.matches_time(clock.year, clock.season(), clock.day_of_season(), clock.minutes / 60.0):
+	var hr := float(ev.hour_from) if any_hour else clock.minutes / 60.0
+	if not ev.matches_time(clock.year, clock.season(), clock.day_of_season(), hr):
 		return false
 	return bed_condition_ok(ev)
 

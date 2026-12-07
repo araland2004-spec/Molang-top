@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="StoryEventData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/story_event_data.gd" id="1_sev"]
+
+[resource]
+script = ExtResource("1_sev")
+id = &"sleep_spring1"
+title = "첫날 밤"
+note = "[제안] 임시 글 — '잠들 때' 이벤트 구조 확인용 예시 (플로레의 잠들 때 이벤트 자리). 내용은 사용자가 정해요."
+year = 1
+season = 0
+day = 1
+trigger = "sleep"
+lines = PackedStringArray("첫날이 저물었어요. 낯선 터전의 밤은 조용해요.", "내일은 무엇을 해 볼까요.")

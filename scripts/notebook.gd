@@ -24,6 +24,7 @@ var _bag_filter := "all"
 var _bag_detail_key: StringName = &""
 var _cal_season := -1
 var quests: QuestManager
+var events: StoryEvents   # 달력의 '이야기가 있는 날' 표시
 
 
 func setup(state: GameState, clock: GameClock, level: Level, player: Node3D, hud: Hud) -> void:
@@ -772,6 +773,8 @@ func _build_calendar() -> void:
 	col.add_child(grid)
 	var days := _clock.rules.days_per_season
 	var today_index := _clock.day_index
+	var ev_days: Dictionary = events.event_days(_clock) if events else {}
+	var wthr := get_tree().get_first_node_in_group("weather")
 	for d in days:
 		var idx := season * days + d
 		var cell := PanelContainer.new()
@@ -798,12 +801,15 @@ func _build_calendar() -> void:
 			var nl := _label(note, 11, fc)
 			nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			v.add_child(nl)
+		if ev_days.has("%d:%d" % [season, d + 1]) and idx >= today_index:
+			v.add_child(_label("★ 이야기", 11, Color(1, 0.95, 0.7) if idx == today_index else Color(0.75, 0.45, 0.2)))
 		if idx == today_index:
-			v.add_child(_label("오늘", 11, fc))
+			v.add_child(_label("오늘" + (" · %s" % wthr.call("display_name") if wthr else ""), 11, fc))
 		grid.add_child(cell)
 
 	var left := _clock.minutes_left()
 	col.add_child(_label("오늘 %s  ·  %s  ·  잠들 때까지 %d시간 %d분" % [_clock.date_text(), _clock.time_text(), int(left / 60), left % 60], 14))
+	col.add_child(_label("★ 이야기 = 무슨 일이 있을 것 같은 날 (아직 안 본 이야기)", 12, Color(0.75, 0.45, 0.2)))
 	var tip := _label("하루는 오전 6시에 시작해서 새벽 2시가 되면 그 자리에서 잠들어요. 잠자리에서 일찍 잘 수도 있어요. 잠든 동안에도 꽃은 자라요. 심기·물 주기 같은 행동에도 시간이 들어요.", 12, INK_SOFT)
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(tip)
