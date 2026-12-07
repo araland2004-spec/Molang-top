@@ -49,6 +49,7 @@ var dragging := false
 var drag_start := Vector2.ZERO
 var acc := 0.0
 var board_scale := 1.0
+var board_zoom := 1.0     # 판을 HUD 보다 얼마나 크게 그리나 (물리 좌표는 그대로 — 그림만 확대)
 
 
 var input_guard := 0.0
@@ -291,6 +292,9 @@ func _overlay(col: Color) -> Control:
 const COL_W := 760.0
 
 
+const BOARD_ZOOM_MAX := 1.1
+
+
 func _layout() -> void:
 	var full := size
 	var cw := minf(full.x, COL_W)
@@ -299,10 +303,19 @@ func _layout() -> void:
 	var mx := 44.0
 	hud.fit()
 	var k := hud.canvas.scale.x
-	board_scale = k
+	# [사용자 요청 2026-12-08] 판을 조금 더 크게: 정보 줄이 한 칸 줄어 생긴 위쪽 자리 + 남는 가로 폭만큼 (아이템 줄·기울이기 버튼 위 바닥선 684 는 그대로)
+	# 물리(GameCore.W·H)는 안 바뀌고 그리는 배율만 커져요. 세로 화면만, 가로 화면은 예전 그대로.
+	var landscape := size.x / maxf(1.0, size.y) >= 1.15
+	board_zoom = 1.0
+	if not landscape:
+		var vis_w := size.x / k                              # 화면에 보이는 HUD 캔버스 폭
+		var edge := 10.0 * hud.rim                          # 판 테두리가 판 밖으로 나오는 두께
+		board_zoom = clampf(minf((vis_w - 8.0) / (GameCore.W + 2.0 * edge), BOARD_ZOOM_MAX), 1.0, BOARD_ZOOM_MAX)      # (판 + 양쪽 테두리) × 배율 ≤ 보이는 폭 − 양옆 4
+	board_scale = k * board_zoom
 	var bw := GameCore.W * board_scale
 	var bh := GameCore.H * board_scale
-	board_area.position = hud.canvas.position + Vector2((412*k-bw)/2, 216*k)
+	var top := 216.0 if landscape else 684.0 - GameCore.H * board_zoom
+	board_area.position = hud.canvas.position + Vector2((412*k-bw)/2, top*k)
 	board_area.size = Vector2(bw,bh)
 	core.scale = Vector2.ONE * board_scale
 	frame.rim = hud.rim
@@ -621,7 +634,7 @@ func _board_input(e: InputEvent, from_tut := false) -> void:
 					pass
 				_paint_items()
 	elif e is InputEventMouseMotion and dragging:
-		var dv: Vector2 = (e.position - drag_start) / board_scale
+		var dv: Vector2 = (e.position - drag_start) / (board_scale / board_zoom)     # 판이 커져도 손가락 당기는 거리 느낌은 예전 그대로
 		var l := dv.length()
 		core.pull = minf(1, maxf(0, l - 12) / 150.0)
 		if l > 12:

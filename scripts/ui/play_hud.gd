@@ -2,6 +2,7 @@ extends "res://scripts/ui/jelly.gd"
 var game
 var bonus:Label
 var mode:Label
+var title:Label
 var fields:=[ ]
 var slots:={}
 var modal:Control
@@ -38,13 +39,20 @@ func setup(g):
 	canvas.add_child(header)
 	var pause:=hit(header,"일시정지",10,14,62,62,show_dialog.bind(0))
 	art(pause,"pause",7,7,48,48)
-	label(header,"몰랑탑",80,12,252,62,42)
+	# [사용자 요청 2026-12-08] 맨 위 제목 = 지금 모드 (무한 모드 · 스테이지 N · 오늘의 판)
+	title=label(header,"무한 모드",80,12,252,62,40)
+	mode=title
 	round_button(header,"도움말","?",347,21,show_dialog.bind(4))
-	art(header,"toolbar",14,84,384,72)
-	art(header,"mint",21,94,132,52)
-	mode=label(header,"",21,94,132,52,23,DARK)
-	fields=[label(header,"",155,90,128,23,16,Color("#d5d1ff")),label(header,"",155,111,128,41,29),label(header,"",282,90,108,23,16,Color("#fbd4ae")),label(header,"",282,111,108,41,26)]
-	bonus=label(header,"",14,164,384,40,18)
+	# 정보 판 두 줄: 윗줄 점수 | 최고 기록 (가로), 아랫줄 가운데 연속·기세
+	art(header,"toolbar",14,80,384,76)
+	fields=[label(header,"",22,88,87,34,16,Color("#d5d1ff")),label(header,"",117,86,88,38,27),
+		label(header,"",207,88,87,34,16,Color("#fbd4ae")),label(header,"",302,86,88,38,25)]
+	for i in [0,2]: fields[i].horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	for i in [1,3]: fields[i].horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	var sep:=ColorRect.new()
+	sep.color=Color(1,1,1,0.18)
+	place(header,sep,205,92,2,28)
+	bonus=label(header,"",22,122,368,28,18,Color("#fff18a"))
 	for i in 5:
 		var k:String=game.ITEM_NAMES.keys()[i]
 		var b:=hit(canvas,game.ITEM_NAMES[k],14+i*78,737,70,86,use.bind(k))
@@ -73,9 +81,11 @@ func refresh():
 	elif c.mode=="daily":
 		values=["오늘의 판","오늘의 규칙",str(Save.league.rule()["n"]),"현재 점수",GameCore.score_text(c.score)]
 		if c.limited(): values[2]="남은 발사 %d" % c.throws_left
-	set_label(mode,values[0],23)
-	set_label(bonus,game._bonus_str().trim_prefix(" · "),18)
-	for i in 4: set_label(fields[i],values[i+1],[16,29,16,26][i])
+	set_label(title,values[0],40)
+	var b:String=game._bonus_str().trim_prefix(" · ")
+	set_label(bonus,b if b!="" else "합치면 연속 · 기세 보너스",18)
+	bonus.modulate.a=1.0 if b!="" else 0.45
+	for i in 4: set_label(fields[i],values[i+1],[16,27,16,25][i])
 	refresh_items()
 
 func refresh_items():
