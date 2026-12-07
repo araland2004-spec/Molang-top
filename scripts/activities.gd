@@ -4,7 +4,7 @@ extends Node3D
 ##  · 채집: 매일 아침 섬 곳곳에 줍는 것(조약돌·이끼·섬유·꼬투리)이 새로 생겨요
 ##  · 개간: 마을 둘레 잔해 더미를 괭이·삽(큰 것은 곡괭이)으로 치워요. 치운 곳은 다시 안 생겨요
 ##  · 광석: 회색 돌 언덕의 광석 바위를 곡괭이로 캐요. 사흘 뒤 다시 생겨요
-##  · 낚시: 낚싯대를 들고 물가에서. 찌가 「!」 하면 바로 Space
+##  · 낚시: 낚싯대를 들고 물가에서. 찌가 「!」 하면 바로 상호작용 키
 ##  · 의뢰 게시판: 광장 게시판에 매일 의뢰 3개
 ## 수치·확률은 전부 [제안] 임시값.
 
@@ -183,6 +183,7 @@ func _spawn_forage(used: Dictionary) -> void:
 		forage_taken = {}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 991 + day_key() * 31
+	var busy := _busy_cells()
 	var n := 0
 	var tries := 0
 	while n < FORAGE_PER_DAY and tries < 800 and not _cells.is_empty():
@@ -201,9 +202,25 @@ func _spawn_forage(used: Dictionary) -> void:
 			v = "pebble" if r < 0.45 else ("seedpod" if r < 0.75 else "moss")
 		var id := "f_%d_%d_%d" % [day_key(), k.x, k.y]
 		n += 1
-		if forage_taken.has(id):
+		# 나중에 만든 밭·시설이 있는 칸엔 놓지 않아요 (고르는 순서는 그대로 → 같은 날 다시 불러와도 같은 id)
+		if forage_taken.has(id) or busy.has(k):
 			continue
 		_spawn(id, "forage", v, k)
+
+
+## 지금 밭(괭이로 간 칸)이나 다른 게임 물체가 있는 칸 — 처음 칸 목록을 만든 뒤에 생긴 것까지
+func _busy_cells() -> Dictionary:
+	var busy := {}
+	for n in get_tree().get_nodes_in_group("interactable"):
+		if not (n is Node3D) or _holder.is_ancestor_of(n):
+			continue
+		var p: Vector3 = (n as Node3D).global_position
+		busy[Vector2i(floori(p.x), floori(p.z))] = true
+	var gt = main.get("ground_tools") if main else null
+	if gt:
+		for k in gt.tilled:
+			busy[k] = true
+	return busy
 
 
 func _spawn(id: String, kind: String, variant: String, k: Vector2i) -> void:
@@ -271,7 +288,7 @@ func start_fishing(pv: Dictionary) -> String:
 	_bobber.global_position = Vector3(k.x + 0.5, -0.32, k.y + 0.5)
 	player.play_action("reach", _bobber.global_position)
 	Sfx.play("water", 1.3)
-	return "찌를 던졌어요… 「!」 가 뜨면 바로 Space"
+	return "찌를 던졌어요… 「!」 가 뜨면 바로 %s" % InputHints.key("interact")
 
 
 func _process(delta: float) -> void:

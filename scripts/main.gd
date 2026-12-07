@@ -626,7 +626,7 @@ func _talk(npc: Npc) -> void:
 				_talk_random(npc)
 		"neighbor":
 			if not state.tools.has("rod") and state.tools.has("shovel"):
-				_give_tool_talk(npc, "rod", _npc_text("neighbor", "rod"), "낚싯대를 받았어요 — 물가에서 들고 Space")
+				_give_tool_talk(npc, "rod", _npc_text("neighbor", "rod"), "낚싯대를 받았어요 — 물가에서 들고 %s" % InputHints.key("interact"))
 			else:
 				_talk_random(npc)
 		"shop":

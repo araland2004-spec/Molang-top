@@ -194,7 +194,7 @@
           "event": "cleared",
           "count": 2,
           "text": "잔해 더미 2개 치우기",
-          "hint": "괭이나 삽을 들고 잔해 앞에서 Space 두 번. 큰 잔해는 곡괭이로."
+          "hint": "괭이나 삽을 들고 잔해 앞에서 {interact} 두 번. 큰 잔해는 곡괭이로."
         }
       ],
       "on_complete": [
@@ -239,7 +239,7 @@
           "event": "fished",
           "count": 1,
           "text": "물고기 한 마리 낚기",
-          "hint": "낚싯대를 들고 물가를 보고 Space. 찌 위에 「!」 가 뜨면 바로 Space."
+          "hint": "낚싯대를 들고 물가를 보고 {interact}. 찌 위에 「!」 가 뜨면 바로 {interact}."
         }
       ],
       "on_complete": [
@@ -292,7 +292,7 @@
           "key": "fertilizer",
           "count": 1,
           "text": "밭에 비료 주기",
-          "hint": "핫바에서 비료를 들고 심은 밭에서 Space. 사흘 동안 1.5배 빨리 자라요."
+          "hint": "핫바에서 비료를 들고 심은 밭에서 {interact}. 사흘 동안 1.5배 빨리 자라요."
         }
       ],
       "on_complete": [

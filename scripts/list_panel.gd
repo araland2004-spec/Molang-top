@@ -87,6 +87,8 @@ func close() -> void:
 func _redraw() -> void:
 	# 다시 그린 뒤에도 같은 줄에 포커스가 남게 (게임패드·키보드로 연달아 사기)
 	var keep := -1
+	# 닫기 키 안내를 지금 입력 장치에 맞춰요 (키보드 Esc · 게임패드 B · 폰은 글자만)
+	_close_btn.text = "닫기" if (DisplayServer.is_touchscreen_available() and not InputHints.pad) else "닫기 (%s)" % InputHints.key("cancel")
 	var fo := get_viewport().gui_get_focus_owner()
 	var old_buttons: Array = []
 	for row in _rows.get_children():
