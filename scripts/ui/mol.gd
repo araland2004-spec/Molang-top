@@ -101,12 +101,19 @@ static func is_day() -> bool:
 # ── 탭(여러 개 중 하나 고르기): 고른 것만 민트 테두리·옅은 민트 바탕. 등불색(주 버튼)은 쓰지 않아요 (빛은 한 화면에 하나)
 ## 지금 페이지 테마 ("" 기본 청록 · dex 크림 정원 · shop 캔디 · rank 스카이 민트) — home_menus._page 가 정해요
 static var page_theme := ""
-const TAB_THEME := {
-	"dex": {"on": "cg_tab_on", "off": "cg_tab", "on_fg": "#FFFFFF", "fg": "#5A4632"},
-	"shop": {"on": "cp_tab_on", "off": "cp_tab", "on_fg": "#FFFFFF", "fg": "#5A4632"},
-	"rank": {"on": "sm_tab_on", "off": "sm_tab", "on_fg": "#16514F", "fg": "#F2FFFD"},
-	"quests": {"on": "sm_tab_on", "off": "sm_tab", "on_fg": "#16514F", "fg": "#F2FFFD"},
-}
+static func jelly_tab(on: bool) -> StyleBoxFlat:
+	var fill := Color("#65efd2") if on else Color("#7155c7")
+	var edge := Color("#238b89") if on else Color("#402d88")
+	var st := bevel(sb(fill,Color.WHITE,32,Vector2(10,10)),edge)
+	st.border_width_left = 2
+	st.border_width_right = 2
+	st.border_width_bottom = 1
+	st.shadow_offset.y = 4
+	return st
+
+
+static func jelly_sheet() -> StyleBoxFlat:
+	return sb(Color("#302864"),Color("#aa9bf5"),42,Vector2(44,40),3)
 
 
 static func tabs(items: Array, selected: String, cb: Callable) -> HBoxContainer:
@@ -123,20 +130,12 @@ static func tabs(items: Array, selected: String, cb: Callable) -> HBoxContainer:
 		b.custom_minimum_size.y = H_BTN_S
 		b.add_theme_font_override("font", font("b" if on else "m"))
 		b.add_theme_font_size_override("font_size", T_LABEL)
-		var fg := MINT_TEXT if on else CREAM
-		var tt: Dictionary = TAB_THEME.get(page_theme, {})
-		if not tt.is_empty():
-			fg = Color(str(tt["on_fg"] if on else tt["fg"]))
-		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
-			b.add_theme_color_override(c, fg)
-		if tt.is_empty():
-			skin(b, "mint" if on else "teal", Vector2(16, 10))
-		else:
-			b.add_theme_font_override("font", font("b"))
-			var tst := tex9("kit:" + str(tt["on"] if on else tt["off"]), 36, 34, 36, 40, Vector2(14, 10))
-			tst.content_margin_bottom = 16
-			for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
-				b.add_theme_stylebox_override(k, tst)
+		var fg := Color("#063e46") if on else Color.WHITE
+		for c in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_hover_pressed_color"]:
+			b.add_theme_color_override(c,fg)
+		var st := jelly_tab(on)
+		for k in ["normal","hover","focus","pressed","hover_pressed"]:
+			b.add_theme_stylebox_override(k,st)
 		b.pressed.connect(func(): cb.call(key))
 		press(b, "soft")
 		row.add_child(b)

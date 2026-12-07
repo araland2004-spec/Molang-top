@@ -834,7 +834,7 @@ func _over_ui(pos: Vector2) -> bool:
 	if (shop_panel != null and is_instance_valid(shop_panel)) or stage_pop != null:
 		return true
 	for c in hud_blocks:
-		if c == island_home and island_home.exploring and not island_home.back.get_global_rect().has_point(pos):
+		if c == island_home and island_home.world_rect().has_point(pos):
 			continue
 		if c.is_visible_in_tree() and c.get_global_rect().has_point(pos):
 			return true
@@ -927,10 +927,9 @@ func _apply_page() -> void:
 		if k == "home":
 			b.visible = not home
 		var on: bool = (k == page_tab) or (k == "home" and home)
-		var lift: bool = on and page_tab == "shop"      # 시안: 누른 탭이 위로 올라와요
-		b.pivot_offset = Vector2(b.size.x / 2, b.size.y) if lift else b.size / 2
+		b.pivot_offset = b.size / 2
 		var tw := b.create_tween()
-		tw.tween_property(b, "scale", Vector2.ONE * (1.16 if lift else (1.06 if on else 1.0)), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(b, "scale", Vector2.ONE * (1.06 if on else 1.0), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		_dock_style(b, on)
 
 
@@ -941,7 +940,7 @@ var icon_chips := {}
 var dock_ic := {}
 var dock_lb := {}
 var _hud_light := {}      # 밝은 화면용 원래 모양 (처음 한 번 저장)
-const PAGE_BG := {"": "tw_bg", "dex": "cg_bg", "shop": "cp_bg", "rank": "sm_bg", "quests": "sm_bg"}
+const PAGE_BG := {"": "tw_bg", "dex": "tw_bg", "shop": "tw_bg", "rank": "tw_bg", "quests": "tw_bg"}
 
 
 ## Twilight Opal 플레이 카드 (오팔 · 청록 유리)
@@ -954,7 +953,7 @@ func _tw_card(b: Button, tex: String) -> void:
 
 ## 화면 테마: 홈 = Twilight Opal(남색 유리) · 페이지 = 밝은 시안(크림/캔디/민트). 배경 그림과 위 줄·아래 탭을 바꿔요.
 func _apply_theme() -> void:
-	var dark := page_tab == ""
+	var dark: bool = PAGE_BG.get(page_tab, "tw_bg") == "tw_bg"
 	if sky_pic:
 		sky_pic.texture = load("res://assets/ui/kit/%s.jpg" % PAGE_BG.get(page_tab, "tw_bg"))
 		sky_pic.modulate.a = 1.0
@@ -998,15 +997,7 @@ func _apply_theme() -> void:
 
 
 func _dock_style(b: Button, on: bool) -> void:
-	var st: StyleBoxTexture
-	if page_tab == "":
-		st = Mol.tw("nav_on" if on else "glass", Vector2(4, 10))      # 홈: 남색 유리 칸
-	elif page_tab == "shop":
-		st = Mol.tex9("kit:pop_nav_on" if on else "kit:pop_nav", 38, 38, 38, 46, Vector2(4, 10))      # 상점: 흰 칸 · 누른 탭은 금빛으로 솟아요
-	elif on and page_tab == "dex":
-		st = Mol.tex9("kit:cg_nav_on", 38, 38, 38, 46, Vector2(4, 10))      # 도감: 초록 칸
-	else:
-		st = Mol.tex9("nav_gold", 52, 52, 52, 60, Vector2(4, 10)) if on else Mol.panel_tex("cream", Vector2(4, 10))
+	var st := Mol.tw("nav_on" if on else "glass", Vector2(4, 10))
 	for k in ["normal", "hover", "focus", "pressed", "hover_pressed", "disabled"]:
 		b.add_theme_stylebox_override(k, st)
 
@@ -1014,10 +1005,8 @@ func _dock_style(b: Button, on: bool) -> void:
 ## 페이지 영역: 위 프로필·재화 줄 아래부터 아래 탭 바로 위까지 (ui_root 기준)
 func page_rect() -> Rect2:
 	var top := 300.0
-	var bottom := ui_root.size.y - 200.0
-	if dock_btns.has("dex") and is_instance_valid(dock_btns["dex"]):
-		var d: Control = dock_btns["dex"]
-		bottom = d.global_position.y - ui_root.global_position.y - 18
+	# The dock has not completed its first container layout when a page opens.
+	var bottom: float = ui_root.size.y + hud_bot.offset_bottom - dock_btns["dex"].custom_minimum_size.y - 26.0
 	return Rect2(16, top, ui_root.size.x - 32, maxf(400, bottom - top))
 
 
@@ -1677,7 +1666,6 @@ func _open_shop() -> void:
 	var v: VBoxContainer = menus._page("상점", "shop", "art:shop")
 	shop_panel = menus.sheet
 	v.add_theme_constant_override("separation", 20)
-	v.add_child(_pop_header())
 	v.add_child(_pop_tabs())
 	if Save.feat("shop_fill", true):      # data/features.json — 끄면 아래 빈 칸 틀(12-06 시안) 그대로
 		_shop_fill(v)
@@ -1855,7 +1843,7 @@ func _pop_tabs() -> Control:
 		b.focus_mode = Control.FOCUS_NONE
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size = Vector2(0, 84)
-		var st := Mol.tex9("kit:cp_tab_on" if on else "kit:cp_tab", 36, 34, 36, 42, Vector2(6, 6))
+		var st := Mol.jelly_tab(on)
 		for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
 			b.add_theme_stylebox_override(k, st)
 		var bh := HBoxContainer.new()
@@ -1866,7 +1854,7 @@ func _pop_tabs() -> Control:
 		bh.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(bh)
 		bh.add_child(_pop_pic("res://assets/ui/kit/pop_ic_%s%s.png" % [d[2], "_on" if on else ""], 30))
-		bh.add_child(Mol.lbl(d[1], 25, Color.WHITE if on else POP_INK, "b"))
+		bh.add_child(Mol.lbl(d[1], 25, Color("#063e46") if on else Color.WHITE, "b"))
 		Mol.press(b, "icon")
 		var key: String = d[0]
 		b.pressed.connect(func():
@@ -2266,7 +2254,7 @@ func open_stage_popup(cur: int, goal := "") -> void:
 	stage_pop = dim
 	hud_blocks.append(dim)
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Mol.popup())
+	p.add_theme_stylebox_override("panel", Mol.jelly_sheet())
 	p.anchor_left = 0.5; p.anchor_right = 0.5; p.anchor_top = 0.5; p.anchor_bottom = 0.5
 	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	p.grow_vertical = Control.GROW_DIRECTION_BOTH

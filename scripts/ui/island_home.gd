@@ -14,8 +14,7 @@ var daily_state:Label
 var farm:Button
 var farm_state:Label
 var dot:Label
-var back:Button
-var exploring:=false
+
 
 func part(parent:Control,r:Rect2,pos:Vector2,dimensions:Vector2):
 	var a:=AtlasTexture.new()
@@ -41,7 +40,7 @@ func setup(m):
 	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 	main=m
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	mouse_filter=MOUSE_FILTER_STOP
+	mouse_filter=MOUSE_FILTER_IGNORE
 	UI.place(self,col,0,0,842,1868)
 	var profile:=button("프로필",18,14,558,145,func():main.menus.open_profile())
 	part(profile,Rect2(162,35,5,97),Vector2(152,21),Vector2(348,97))
@@ -53,8 +52,6 @@ func setup(m):
 	gems=value(button("보석 퀘스트",316,168,281,98,func():main.menus.open_quests()),101,204,104,19,57,36)
 	button("친구",606,166,106,104,func():main.menus.open_friends())
 	button("공유",718,166,105,104,main.share_game)
-	var island:=button("내 섬 둘러보기",0,271,842,831,_explore)
-	island.set_meta("snd","none")
 	farm=button("젤리 모으기",12,1105,818,143,_collect)
 	farm_state=value(farm,615,735,605,42,56,42,Color("#003439"))
 	var d:=button("오늘의 판",12,1252,818,125,main.open_daily_or_rank)
@@ -67,8 +64,6 @@ func setup(m):
 	button("상점",423,1597,203,238,main._open_shop)
 	var q:=button("퀘스트",628,1597,207,238,func():main.menus.open_quests())
 	dot=UI.label(q,"●",146,0,52,58,41,Color("#ff506c"))
-	back=UI.action(self,"홈으로","violet",0,0,180,62,_explore)
-	back.hide()
 	resized.connect(_fit)
 	_fit()
 	refresh()
@@ -77,18 +72,20 @@ func _fit():
 	var k:=minf(size.x/842,size.y/1868)
 	col.scale=Vector2.ONE*k
 	col.position=(size-col.size*k)*0.5
-	back.position=Vector2((size.x-180)/2,36)
 	queue_redraw()
+
+func world_rect() -> Rect2:
+	var k := col.scale.x
+	return Rect2(col.global_position + Vector2(0,271)*k, Vector2(842,831)*k)
 
 func _draw():
-	if not exploring: draw_rect(Rect2(Vector2.ZERO,size),Color("#15123f"))
-
-func _explore():
-	exploring=not exploring
-	col.visible=not exploring
-	back.visible=exploring
-	mouse_filter=MOUSE_FILTER_IGNORE if exploring else MOUSE_FILTER_STOP
-	queue_redraw()
+	# Keep the existing interactive 3D scene visible between the two HUD strips.
+	var r := world_rect()
+	var ink := Color("#15123f")
+	draw_rect(Rect2(0,0,size.x,r.position.y),ink)
+	draw_rect(Rect2(0,r.end.y,size.x,size.y-r.end.y),ink)
+	draw_rect(Rect2(0,r.position.y,r.position.x,r.size.y),ink)
+	draw_rect(Rect2(r.end.x,r.position.y,maxf(0,size.x-r.end.x),r.size.y),ink)
 
 func _stage():
 	main.open_stage_popup(mini(int(Save.d.get("prog",0)),Save.data["stages"].size()-1),"")

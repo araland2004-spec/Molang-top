@@ -66,38 +66,18 @@ func _page(title: String, tab: String, icon: String) -> VBoxContainer:
 	if bot:
 		ui.move_child(root, bot.get_index())
 	sheet = root
-	if tab == "shop":      # 상점은 큰 판이 없어서, 뒤의 섬이 비치지 않게 배경 그림을 한 장 깔아요
-		var bgp := TextureRect.new()
-		bgp.texture = load("res://assets/ui/kit/cp_bg.jpg")
-		bgp.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		bgp.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		bgp.set_anchors_preset(Control.PRESET_FULL_RECT)
-		bgp.mouse_filter = Control.MOUSE_FILTER_STOP
-		# 위 프로필·재화 줄보다 밑에 깔아요 (그 줄은 계속 보이고 눌려요)
-		var first: Control = main.hud_groups[0] if not main.hud_groups.is_empty() else null
-		if is_instance_valid(first) and first.get_parent() == ui:
-			ui.add_child(bgp)
-			ui.move_child(bgp, first.get_index())
-			root.tree_exited.connect(func():
-				if is_instance_valid(bgp):
-					bgp.queue_free())
-		else:
-			root.add_child(bgp)
+	# Backdrop behind the existing profile and tab controls, above the island.
+	var bg := preload("res://scripts/ui/jelly.gd").new()
+	ui.add_child(bg)
+	ui.move_child(bg,0)
+	bg.offset_left = -ui.global_position.x
+	bg.offset_right = ui.global_position.x
+	root.tree_exited.connect(bg.queue_free)
 	var r: Rect2 = main.page_rect()
 	var p := PanelContainer.new()
-	# 시안별 판: 도감 = 크림(Spring Cream Garden) · 상점 = 크림 핑크(Candy Pop) · 랭킹·퀘스트 = 민트(Sky Mint Jelly)
-	var pk: String = PAGE_PANEL.get(tab, "")
-	var st: StyleBoxTexture = Mol.tex9("kit:" + pk, 52, 52, 52, 66) if pk != "" else Mol.card(40)
-	st.content_margin_top = 58
-	st.content_margin_left = 26
-	st.content_margin_right = 26
-	st.content_margin_bottom = 34
+	var st := Mol.sb(Color("#302864"),Color("#9385db"),40,Vector2(22,24),3)
+	st.content_margin_top = 56
 	p.add_theme_stylebox_override("panel", st)
-	if tab == "shop":      # 상점 새 시안: 큰 판 없이 배경 위에 바로 (차양·탭·칸은 main._open_shop 이 그려요)
-		var none := StyleBoxEmpty.new()
-		none.content_margin_left = 8
-		none.content_margin_right = 8
-		p.add_theme_stylebox_override("panel", none)
 	p.position = r.position
 	p.size = r.size
 	p.custom_minimum_size = r.size
@@ -120,10 +100,9 @@ func _page(title: String, tab: String, icon: String) -> VBoxContainer:
 	mg.add_child(v)
 	# 리본 제목 (판 위 가장자리에 걸쳐요)
 	var rb := PanelContainer.new()
-	var rsb := Mol.bevel(Mol.sb(Color("#0E2C31"), Color(0, 0, 0, 0), 999, Vector2(34, 10)), Color(0.02, 0.08, 0.09, 0.6), Color(0.494, 0.941, 0.784, 0.7))
-	var rcol: Array = PAGE_RIBBON.get(tab, [])
-	if not rcol.is_empty():
-		rsb = Mol.bevel(Mol.sb(Color(str(rcol[0])), Color(1, 1, 1, 0.9), 999, Vector2(34, 10), 3), Color(str(rcol[1])), Color(1, 1, 1, 0.8))
+	var rsb := Mol.jelly_tab(false)
+	rsb.content_margin_left = 32
+	rsb.content_margin_right = 32
 	rb.add_theme_stylebox_override("panel", rsb)
 	rb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var rh := HBoxContainer.new()
@@ -135,11 +114,8 @@ func _page(title: String, tab: String, icon: String) -> VBoxContainer:
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	ic.custom_minimum_size = Vector2(44, 44)
 	rh.add_child(ic)
-	rh.add_child(Mol.lbl(title, 34, Color(str(rcol[2])) if not rcol.is_empty() else Mol.CREAM, "b"))
+	rh.add_child(Mol.lbl(title, 34, Color.WHITE, "b"))
 	root.add_child(rb)
-	rb.visible = tab != "shop"
-	if pk != "" and tab != "shop":
-		_ink_later(v)
 	(func():
 		rb.position = Vector2(r.position.x + (r.size.x - rb.size.x) / 2, r.position.y - rb.size.y * 0.45)).call_deferred()
 	# 피그마 03·04·07: 페이지엔 닫기 X 가 없어요 → 아래 「홈」 탭으로 돌아가요
@@ -151,46 +127,12 @@ func _page(title: String, tab: String, icon: String) -> VBoxContainer:
 	return v
 
 
-## 피그마 팝업(16~47 프레임): 가운데 제목 · 오른쪽 위 둥근 X · 내용 가운데 정렬 · 버튼은 가운데 알약(폭 516)
-## 페이지별 판 그림 · 리본 색 [바탕, 아래 턱, 글자]
-const PAGE_PANEL := {"dex": "cg_panel", "shop": "cp_panel", "rank": "sm_panel", "quests": "sm_panel"}
-const PAGE_RIBBON := {"dex": ["#FFF3DC", "#D9B98A", "#6B4A2B"], "shop": ["#FF7F92", "#D8405F", "#FFFFFF"], "rank": ["#7FE3D0", "#3FA99A", "#16514F"], "quests": ["#7FE3D0", "#3FA99A", "#16514F"]}
-const INK := {"dex": "#5A4632", "shop": "#5A4632", "rank": "#1D5560", "quests": "#1D5560"}
-const INK_ACCENT := {"dex": "#C2760E", "shop": "#E0486A", "rank": "#B8780A", "quests": "#B8780A"}
-const INK_MINT := {"dex": "#2F8F5F", "shop": "#2F8F7F", "rank": "#167F6F", "quests": "#167F6F"}
-
-
-## 밝은 판 위에 바로 놓인 글자(카드·버튼 안이 아닌 것)를 어두운 글자로 바꿔요. 내용이 다 붙은 뒤 한 번.
-func _ink_later(v: Control) -> void:
-	var theme := page_tab
-	(func():
-		if is_instance_valid(v) and INK.has(theme):
-			_ink(v, theme)).call_deferred()
-
-
-func _ink(n: Node, theme: String) -> void:
-	for c in n.get_children():
-		if c is Button or c is PanelContainer or c is Panel or c is LineEdit:
-			continue      # 자기 바탕이 있는 것은 그대로
-		if c is Label:
-			var col: Color = (c as Label).get_theme_color("font_color")
-			if col.get_luminance() > 0.6:
-				var to := Color(str(INK[theme]))
-				if col.is_equal_approx(Mol.AMBER) or col.is_equal_approx(Mol.STAR):
-					to = Color(str(INK_ACCENT[theme]))
-				elif col.is_equal_approx(Mol.MINT):
-					to = Color(str(INK_MINT[theme]))
-				to.a = maxf(col.a, 0.75)
-				(c as Label).add_theme_color_override("font_color", to)
-		_ink(c, theme)
-
-
 func _sheet(title: String, width := 636, closable := true) -> VBoxContainer:
 	if sheet == null:
 		Snd.sfx("ui_open")
 	close_sheet()
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.45)
+	dim.color = Color(0.045, 0.03, 0.16, 0.68)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.offset_left = -2000      # 폴더블: 가운데 780 폭 밖까지 어둡게
 	dim.offset_right = 2000
@@ -201,7 +143,7 @@ func _sheet(title: String, width := 636, closable := true) -> VBoxContainer:
 	if main.empty_hint:
 		main.empty_hint.visible = false   # 섬 빈 안내 글이 어두운 막 위로 떠서 창 뒤에 비치던 것 (닫으면 refresh_ui 가 다시 켬)
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Mol.popup())
+	p.add_theme_stylebox_override("panel", Mol.jelly_sheet())
 	p.set_anchors_preset(Control.PRESET_CENTER)
 	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	p.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -813,7 +755,7 @@ func open_rank(tab := "") -> void:
 	var v := _page("랭킹", "rank", "art:ranking")
 	v.add_child(Mol.tabs([["week", "주간 리그"], ["friends", "친구"], ["daily", "오늘의 판"]], rank_tab, func(k: String): open_rank(k)))
 	if not L.online() and rank_tab != "friends":
-		v.add_child(_wrap("연습 리그 · 랭킹 서버를 연결하기 전이라 이 기기의 연습 상대와 겨뤄요", Mol.T_CAPTION, Mol.TEXT_DIM))
+		v.add_child(_wrap("연습 리그 · 랭킹 서버를 연결하기 전이라 이 기기의 연습 상대와 겨뤄요", Mol.T_CAPTION, Color("#d9d2ff")))
 	if rank_tab == "week":
 		await L.refresh_week()
 		if sheet == null or not is_instance_valid(v):
