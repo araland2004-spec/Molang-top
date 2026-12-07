@@ -8,6 +8,8 @@ GPT 의견은 GitHub Issue(라벨 `gpt-review`)가 기본 통로예요. GPT 가 
 
 | 날짜 시각 | 업무 | 보냄 → 받음 | 상태 | 내용 |
 |---|---|---|---|---|
-| 2026-12-07 | ST-261207-01 | Claude Code → 새벽 개발 예약 | DEV_DONE | 협업 시스템 v2.1(자율 개발) 문서 main 반영, 새벽 개발 예약을 Sonnet·v2.1 프롬프트로 수정. 12-08 06시 첫 아침 보고서 |
+| 2026-12-07 | ST-261207-01 | Claude Code → 새벽 개발 예약 | DEV_DONE | 모델 정책 개정 반영: 새벽 개발은 Opus 유지, Fable 은 고도화 카드로, GPT 예약 시간(기획실 02·04·06·UI QA실 03·05) 반영. 지시문은 디렉터가 예약 화면에서 교체 |
+| 2026-12-07 | HANDOFF-20261207-01 (#18) | GPT 기획실 ↔ Claude Code | VERIFIED | Issue 양방향 인계 PASS (CLAUDE_ACK 댓글 7469270470 → GPT_ACK). 예약 환경 자동 인계는 첫 새벽 실행에서 확인 |
+| 2026-12-07 | ST-261207-01 | Claude Code → 새벽 개발 예약 | DEV_DONE | 협업 시스템 v2.1(자율 개발) 문서 main 반영. 12-08 06시 첫 아침 보고서 |
 | 2026-12-07 | MT-261207-01 | Claude Code → GPT UI QA실 | READY | 인계 테스트: 결과 카드 「섬 수입」 줄 기획·디자인 검수 → `gpt-review` Issue 로 |
 | 2026-12-07 | ST-261207-01 | Claude Code → 사용자 | QA_PENDING | 협업 시스템 v2 초안 작성, 결정 필요 항목은 SETUP_PLAN_v2.md |
