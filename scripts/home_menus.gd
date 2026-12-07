@@ -1323,6 +1323,23 @@ func _box_dex(v: VBoxContainer) -> void:
 		var l2 := Mol.lbl(Save.RARITY[int(m["r"])] + ((" · %d" % n) if n > 0 else ""), Mol.T_MICRO, rc, "r")
 		l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cell.add_child(l2)
+		if n > 0 and Save.feat("boxmol_view", true):
+			# [12-08 05시] 피그마 15 오팔몰랑 감상: 모은 몰랑이 칸을 누르면 큰 그림 창 (도감 칸처럼 끌면 스크롤, 누른 자리에서 뗄 때만)
+			cell.mouse_filter = Control.MOUSE_FILTER_PASS
+			var mm: Dictionary = m
+			var nn := n
+			var down := {"at": Vector2.INF}
+			cell.gui_input.connect(func(ev: InputEvent):
+				if not (ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT):
+					return
+				if ev.pressed:
+					down["at"] = ev.global_position
+				else:
+					var near: bool = down["at"] != Vector2.INF and ev.global_position.distance_to(down["at"]) < 16.0
+					down["at"] = Vector2.INF
+					if near:
+						Snd.sfx("ui_tap")
+						load("res://scripts/ui/boxmol_view.gd").open(self, mm, nn))
 		grid.add_child(cell)
 	var go: Button = main._px_btn("상점에서 상자 열기", main.C_YELLOW, 22)
 	go.pressed.connect(func():

@@ -3,6 +3,8 @@ extends RefCounted
 ## 홈 섬 왼쪽 위 「둥지」 버튼(nest_button) → 창(open): 4×3 칸에 몰랑 알, 끌어서 겹치면 합치기,
 ## 누르고 다른 칸을 눌러도 옮겨져요(한 손·작은 화면용). 아래 「젤리 N 받기」.
 ## [자동 결정 2026-12-08 03시] 알 그림은 코드로 그린 알 + 숫자 몰랑이 색 + 숫자(로드맵 F3-4 에서 다듬기)
+## [자동 결정 2026-12-08 05시] 로드맵 F3-4 (스위치 `nest_fx`, 끄면 03시 알 그림 그대로): 단계별 무늬(점 → 띠 → 왕관 별),
+##   그림자·숨쉬듯 말랑, 알을 고르면 같은 단계 짝 칸이 반짝, 합칠 때 꾹 눌렸다 통 튀는 연출 + 조각 + 「빈칸 +1」(egg_mul 이 2 보다 크면 「+N/시간」)
 
 const NEST := preload("res://scripts/nest.gd")
 const MOL := preload("res://scripts/ui/mol.gd")
@@ -121,10 +123,14 @@ class Grid extends Control:
 	var pops := {}         # 칸 → 남은 통통 시간
 	var font: Font
 	var _t := 0.0
+	var fx := true         # 스위치 nest_fx (끄면 03시 그림)
+	var bits := []         # 합칠 때 튀는 조각 {p, v, col, life}
+	var floats := []       # 「+N/시간」 떠오르는 글 {p, txt, life}
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		font = MOL.font("num")
+		fx = Save.feat("nest_fx", true)
 		set_process(true)
 
 	func _process(dt: float) -> void:
@@ -135,8 +141,41 @@ class Grid extends Control:
 			if float(pops[k]) <= 0.0:
 				pops.erase(k)
 			any = true
+		if fx:
+			for b in bits:
+				b["life"] = float(b["life"]) - dt
+				b["v"] = Vector2(b["v"]) + Vector2(0, 900.0 * dt)
+				b["p"] = Vector2(b["p"]) + Vector2(b["v"]) * dt
+			bits = bits.filter(func(b): return float(b["life"]) > 0.0)
+			for f in floats:
+				f["life"] = float(f["life"]) - dt
+				f["p"] = Vector2(f["p"]) + Vector2(0, -60.0 * dt)
+			floats = floats.filter(func(f): return float(f["life"]) > 0.0)
+			# 숨쉬듯 말랑: 판이 보일 때만 계속 다시 그려요(칸 12개라 가벼움)
+			if is_visible_in_tree():
+				queue_redraw()
+			return
 		if any or sel >= 0:
 			queue_redraw()
+
+	func _burst(i: int, t: int) -> void:
+		if not fx:
+			return
+		var r := cell_rect(i)
+		var c := r.get_center()
+		var col: Color = GC.tier_color(t)
+		for j in 10:
+			var a := TAU * j / 10.0 + randf_range(-0.2, 0.2)
+			var sp := randf_range(180.0, 320.0) * (r.size.x / 130.0)
+			bits.append({"p": c, "v": Vector2(cos(a), sin(a) - 0.6) * sp,
+				"col": col.lightened(0.25) if j % 2 == 0 else Color(1, 1, 1, 0.95), "life": 0.55, "r": r.size.x * randf_range(0.035, 0.06)})
+		# 알 두 개 → 한 개: 시간당 젤리는 그대로(egg_mul 2), 빈칸이 하나 생겨 새 알이 와요 → 그걸 알려 줘요
+		var cc := NEST.conf(Save)
+		var gain := NEST.egg_rate(cc, t) - 2.0 * NEST.egg_rate(cc, t - 1)
+		var txt := "빈칸 +1"
+		if gain > 0.01:
+			txt = "+%s/시간" % (("%.1f" % gain).trim_suffix(".0") if gain < 10.0 else GC.big_text(int(round(gain))))
+		floats.append({"p": c + Vector2(0, -r.size.y * 0.05), "txt": txt, "life": 1.1})
 
 	func pop_cells(cells: Array) -> void:
 		for c in cells:
@@ -222,6 +261,7 @@ class Grid extends Control:
 			"merge":
 				pops[b] = 0.4
 				var t := int(Save.d["nest"]["cells"][b])
+				_burst(b, t)
 				if main and main.has_method("sfx_tone"):
 					main.sfx_tone("pl_merge_s", 520 + t * 40, 780 + t * 40, 0.09, 0.1)
 				Save.buzz(15)
@@ -236,6 +276,9 @@ class Grid extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
+		if fx:
+			_draw_fx()
+			return
 		var n: Dictionary = Save.d.get("nest", {})
 		var cl: Array = n.get("cells", [])
 		var cs := cell_size()
@@ -254,6 +297,124 @@ class Grid extends Control:
 			egg(r.get_center(), cs * 0.36 * k, t)
 		if sel >= 0 and dragging and drag_pos != Vector2.INF and sel < cl.size() and int(cl[sel]) > 0:
 			egg(drag_pos, cs * 0.42, int(cl[sel]))
+
+	## [12-08 05시] 다듬은 그림 (스위치 nest_fx)
+	func _draw_fx() -> void:
+		var n: Dictionary = Save.d.get("nest", {})
+		var cl: Array = n.get("cells", [])
+		var cs := cell_size()
+		var st := int(cl[sel]) if sel >= 0 and sel < cl.size() else 0
+		var top := NEST.max_tier(Save)
+		var pulse := 0.5 + 0.5 * sin(_t * 6.0)
+		for i in cl.size():
+			var r := cell_rect(i).grow(-5)
+			var t := int(cl[i])
+			var slot := MOL.sb(Color(1, 1, 1, 0.10), Color(1, 1, 1, 0.18), int(cs * 0.22), Vector2.ZERO, 2)
+			if i == sel:
+				slot = MOL.sb(Color(1, 0.86, 0.45, 0.22), MOL.STAR, int(cs * 0.22), Vector2.ZERO, 4)
+			elif st > 0 and t == st and st < top:
+				# 같은 단계 짝: 반짝이는 테두리 (여기에 놓으면 합쳐져요)
+				slot = MOL.sb(Color(1, 0.86, 0.45, 0.10 + 0.12 * pulse), Color(MOL.STAR, 0.55 + 0.45 * pulse), int(cs * 0.22), Vector2.ZERO, 3)
+			draw_style_box(slot, r)
+			if t <= 0 or (i == sel and dragging):
+				continue
+			var c := r.get_center()
+			var R := cs * 0.36
+			# 숨쉬기: 칸마다 박자를 조금씩 다르게
+			var br := sin(_t * 2.2 + i * 0.9) * 0.025
+			var kx := 1.0 + br
+			var ky := 1.0 - br
+			if pops.has(i):
+				# 꾹 눌렸다(넓적) → 통 튀어 오름(길쭉) → 제자리
+				var u := 1.0 - clampf(float(pops[i]) / 0.4, 0.0, 1.0)
+				var sq := sin(u * PI * 2.0) * (1.0 - u)
+				kx += 0.30 * sq
+				ky -= 0.30 * sq
+				c.y -= sin(u * PI) * R * 0.25
+			egg2(c, R, t, kx, ky, true)
+		if sel >= 0 and dragging and drag_pos != Vector2.INF and sel < cl.size() and int(cl[sel]) > 0:
+			egg2(drag_pos + Vector2(0, -cs * 0.08), cs * 0.42, int(cl[sel]), 1.0, 1.0, true)
+		for b in bits:
+			var a := clampf(float(b["life"]) / 0.55, 0.0, 1.0)
+			var col: Color = b["col"]
+			draw_circle(b["p"], float(b["r"]) * (0.5 + 0.5 * a), Color(col, a))
+		for f in floats:
+			var a := clampf(float(f["life"]) / 0.5, 0.0, 1.0)
+			var fs := maxi(20, int(cs * 0.2))
+			var txt: String = f["txt"]
+			var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+			var p: Vector2 = Vector2(f["p"]) - Vector2(tw.x / 2.0, 0)
+			draw_string_outline(font, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 6, Color(0.16, 0.10, 0.30, a))
+			draw_string(font, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(MOL.STAR, a))
+
+	## 다듬은 알: 그림자 + 단계별 무늬(3~ 점, 6~ 지그재그 띠, 9~ 왕관 별) + 숫자. kx·ky 는 말랑 늘임
+	func egg2(c: Vector2, R: float, t: int, kx: float, ky: float, shadow: bool) -> void:
+		var col: Color = GC.tier_color(t)
+		if shadow:
+			var sh := PackedVector2Array()
+			for j in 20:
+				var a := TAU * j / 20.0
+				sh.append(c + Vector2(cos(a) * R * 0.70 * kx, R * 0.86 + sin(a) * R * 0.14))
+			draw_colored_polygon(sh, Color(0.05, 0.03, 0.15, 0.30))
+		var pts := PackedVector2Array()
+		for j in 40:
+			var a := TAU * j / 40.0
+			var y := sin(a)
+			var rx := R * (0.80 if y < 0 else 0.92) * kx
+			var ry := R * (1.08 if y < 0 else 0.86) * ky
+			# 아래를 바닥에 붙여서 늘어나도 떠 보이지 않게
+			pts.append(c + Vector2(cos(a) * rx, y * ry + R * 0.06 + R * 0.86 * (1.0 - ky)))
+		draw_colored_polygon(pts, col)
+		var cy := c.y + R * 0.86 * (1.0 - ky)
+		var lite := col.lightened(0.35)
+		var dark := col.darkened(0.18)
+		# 아래쪽 그늘
+		var low := PackedVector2Array()
+		for j in 21:
+			var a := PI * j / 20.0
+			low.append(Vector2(c.x + cos(a) * R * 0.86 * kx, cy + R * 0.06 + sin(a) * R * 0.80 * ky))
+		low.append(Vector2(c.x - R * 0.86 * kx, cy + R * 0.36))
+		draw_colored_polygon(low, Color(dark, 0.35))
+		if t >= 3:
+			# 점무늬
+			for d in [Vector2(0.42, -0.30), Vector2(0.18, -0.70), Vector2(-0.50, 0.30), Vector2(0.55, 0.42)]:
+				draw_circle(Vector2(c.x + d.x * R * kx, cy + d.y * R * ky), R * 0.09, Color(lite, 0.75))
+		if t >= 6:
+			# 지그재그 띠 (깨질 듯한 금)
+			var zz := PackedVector2Array()
+			for j in 9:
+				var x := -0.78 + 1.56 * j / 8.0
+				zz.append(Vector2(c.x + x * R * kx, cy + R * (-0.12 if j % 2 == 0 else 0.02) * ky))
+			draw_polyline(zz, Color(1, 1, 1, 0.55), maxf(2.0, R * 0.07), true)
+		if t >= 9:
+			# 머리 위 작은 별 세 개
+			for j in 3:
+				var sx := (j - 1) * R * 0.34
+				var sy := -R * 1.10 * ky - (R * 0.08 if j == 1 else 0.0)
+				_star(Vector2(c.x + sx, cy + sy), R * (0.16 if j == 1 else 0.11))
+		var ol := pts.duplicate()
+		ol.append(pts[0])
+		draw_polyline(ol, Color(0.16, 0.12, 0.22, 0.85), maxf(2.0, R * 0.06), true)
+		draw_circle(Vector2(c.x - R * 0.32 * kx, cy - R * 0.42 * ky), R * 0.16, Color(1, 1, 1, 0.6))
+		draw_circle(Vector2(c.x - R * 0.12 * kx, cy - R * 0.62 * ky), R * 0.07, Color(1, 1, 1, 0.5))
+		var txt := GC.num_text(t)
+		var fs := int(R * (0.78 if txt.length() <= 2 else (0.62 if txt.length() == 3 else 0.5)))
+		fs = maxi(fs, 18)
+		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+		var p := Vector2(c.x - tw.x / 2.0, cy + R * 0.30)
+		draw_string_outline(font, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, maxi(3, fs / 5), Color(1, 1, 1, 0.85))
+		draw_string(font, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#382430"))
+
+	func _star(c: Vector2, r: float) -> void:
+		var pts := PackedVector2Array()
+		for j in 10:
+			var a := -PI / 2.0 + TAU * j / 10.0
+			var rr := r if j % 2 == 0 else r * 0.45
+			pts.append(c + Vector2(cos(a), sin(a)) * rr)
+		draw_colored_polygon(pts, MOL.STAR)
+		var ol := pts.duplicate()
+		ol.append(pts[0])
+		draw_polyline(ol, Color(0.35, 0.22, 0.05, 0.8), maxf(1.5, r * 0.18), true)
 
 	## 알: 아래가 넓은 달걀 모양 + 숫자 몰랑이 색 + 숫자
 	func egg(c: Vector2, R: float, t: int) -> void:
