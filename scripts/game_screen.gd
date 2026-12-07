@@ -98,6 +98,8 @@ func _ready() -> void:
 	_build_ui()
 	core.score_changed.connect(func(s):
 		score_lbl.text = GameCore.score_text(s)
+		if core.mode == "daily" and not core.over:
+			Save.league.note_daily(s)      # 오늘의 판: 중간에 앱을 닫아도 그때까지 점수는 남게 (12-03 QA)
 		_paint_info())
 	core.buzz.connect(func(ms: int): Save.buzz(ms))
 	core.info_changed.connect(_paint_info)
