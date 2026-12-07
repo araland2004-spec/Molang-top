@@ -29,5 +29,8 @@
   "offline_note": "오프라인 보상 창(스위치 offline_popup): 섬을 min_away_min 분 넘게 비우고 앱을 다시 켜면 뜸. 「2배 받기」 보석 = x2_gem_base + 받을 젤리 / x2_gem_per (최대 x2_gem_max), 하루 x2_per_day 번까지(보석을 다 2배에 몰아 섬 비중이 더 커지지 않게). 받는 젤리 자체는 섬 농장과 같은 돈(growth.json). [자동 결정 2026-12-07 05시]",
   "offline": {"min_away_min": 30, "x2_gem_base": 10, "x2_gem_per": 100, "x2_gem_max": 40, "x2_per_day": 1},
 
+  "nest_note": "몰랑 둥지판 (로드맵 F3, 스위치 features.nest, 규칙 scripts/nest.gd). cols×rows 칸, spawn_min 분마다 빈칸에 1단계 알(칸이 다 차면 멈춤), 처음 알 start_eggs 개. 알 하나 시간당 젤리 = egg_rate × egg_mul^(단계−1) — egg_mul 2 = 합쳐도 시간당은 그대로, 칸이 비어 새 알이 오는 게 이득. 모인 젤리는 cap_h 시간치까지(섬 농장 12시간보다 짧게 — 자주 들러 합치기). 가장 큰 알 = 판에서 만든 가장 큰 숫자(최소 max_tier_min, 최대 max_tier_cap). 값은 econ_sim 7일 실력 0.3·0.6·0.9 로 정함: 첫 주 누적 방치 비중(섬+둥지) 40~44% → 46~51%, 7일째 하루 54% → 61~72% (목표 30~50% — 7일째가 넘는 건 둥지 업그레이드·연구로 젤리 쓸 곳을 만들어 잡기) — 밸런스-기준 12-08 03시. [자동 결정 2026-12-08 03시]",
+  "nest": {"cols": 4, "rows": 3, "spawn_min": 30, "start_eggs": 4, "egg_rate": 0.15, "egg_mul": 2.0, "cap_h": 6, "max_tier_min": 3, "max_tier_cap": 14},
+
   "farm_note": "섬 농장(각성 몰랑이 시간당 젤리·상한)은 data/growth.json 의 farm_base · farm_tier · farm_cap_h"
 }
