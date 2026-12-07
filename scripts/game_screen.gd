@@ -17,21 +17,14 @@ const SECTIONS := {0: "기본", 5: "6단계부터 · 위로 던져서 합치기"
 	55: "56단계부터 · 새 아이템 「기울이기」", 60: "61단계부터 · 장애물 + 기울이기", 70: "71단계부터 · 새 아이템 「×2 별」", 75: "76단계부터 · 모두 함께",
 	85: "86단계부터 · 판 모양 섞기", 100: "101단계부터 · 2048 도전", 150: "151단계부터 · 마지막 구간"}
 
+var hud := preload("res://scripts/ui/play_hud.gd").new()
 var core: GameCore
 var synth: Node
 var font_num: Font
 var font_txt: Font
 var font_bold: Font
 
-var score_lbl: Label
-var info_lbl: Label
-var restart_btn: Button
-var mute_btn: Button
 var board_area: Control
-var items_box: HBoxContainer
-var item_btns := {}
-var tilt_l: Button
-var tilt_r: Button
 var hint_lbl: Label
 var toast_lbl: Label
 var toast_t := 0.0
@@ -50,7 +43,6 @@ var menu: Control
 var menu_grid_box: VBoxContainer
 var guide: Control
 var guide_done: Callable
-var armed_t := 0.0
 
 var dragging := false
 var drag_start := Vector2.ZERO
@@ -69,13 +61,7 @@ func _ready() -> void:
 	font_num = Mol.font("num")
 	font_txt = Mol.font("r")
 	font_bold = Mol.font("b")
-	var bg := TextureRect.new()
-	bg.texture = load("res://assets/ui/hd/sky_day.jpg")      # 피그마 게임 배경: 구름 낀 하늘
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bg)
+	add_child(hud)
 	synth = Synth.new()
 	add_child(synth)
 	synth.muted = bool(Save.d.get("muted", false))
@@ -96,10 +82,11 @@ func _ready() -> void:
 	core.shiny_p = (Save.SHINY_P + Save.mol_bonus("shiny") / 100.0) if Save.shiny_on() else 0.0     # 반짝이는 고비를 넘은 뒤부터 (+ 몰랑이 능력)
 	core.made.connect(_on_made)
 	_build_ui()
+	hud.setup(self)
+	hint_lbl.add_theme_color_override("font_color",Color.WHITE)
 	core.score_changed.connect(func(s):
-		score_lbl.text = GameCore.score_text(s)
 		if core.mode == "daily" and not core.over:
-			Save.league.note_daily(s)      # 오늘의 판: 중간에 앱을 닫아도 그때까지 점수는 남게 (12-03 QA)
+			Save.league.note_daily(s)
 		_paint_info())
 	core.buzz.connect(func(ms: int): Save.buzz(ms))
 	core.info_changed.connect(_paint_info)
@@ -126,15 +113,8 @@ func _ready() -> void:
 
 # ───────────────────────── UI 만들기 (UI 리뉴얼 v4) ─────────────────────────
 
-const ITEM_ICON := {"shake": "item_shake", "undo": "item_undo", "hammer": "item_hammer", "tilt": "tilt_right", "x2": "item_x2star"}
-var stage_lbl: Label
-var throws_lbl: Label
-var goal_row: Control
-var goal_name: Label
-var goal_val: Label
-var goal_bar: Control
-var goal_frac := 0.0
-var item_badges := {}
+var goal_name := ""
+var goal_val := ""
 var card_head: Label
 var card_chips: HBoxContainer
 var card_idle := ""      # 보상 칩 아래 작은 줄 「섬 수입 약 N분치」 — _show_card 가 쓰고 비워요 (F2-3)
@@ -154,153 +134,7 @@ func _lbl(text: String, size: int, col := Mol.TEXT, font: Font = null) -> Label:
 	return l
 
 
-class GoalBar extends Control:
-	var frac := 0.0
-	var tk: Texture2D = preload("res://assets/ui/hd/gp_track.png")
-	var fl: Texture2D = preload("res://assets/ui/hd/gp_fill.png")
-	var star: Texture2D = preload("res://assets/ui/hd/gp_star.png")
-	var stars := true
-	func _draw() -> void:
-		# 피그마 02 「목표 진행」: 청록 유리 트랙 + 금색 채움 + 별 3개
-		var h := size.y + 20
-		var r0 := Rect2(0, -10, size.x, h)
-		draw_style_box(_nine(tk, 24, 20), r0)
-		var f := clampf(frac, 0, 1)
-		var inner := Rect2(r0.position + Vector2(9, 9), r0.size - Vector2(18, 20))
-		if f > 0.001:
-			draw_style_box(_nine(fl, 14, 12), Rect2(inner.position, Vector2(maxf(28, inner.size.x * f), inner.size.y)))
-		if stars:
-			var ss := h * 1.25
-			for t in [0.22, 0.56, 0.88]:
-				draw_texture_rect(star, Rect2(Vector2(size.x * t - ss / 2, r0.position.y + h / 2 - ss / 2 - 2), Vector2(ss, ss)), false)
-	func _nine(t: Texture2D, mx: int, my: int) -> StyleBoxTexture:
-		var sbx := StyleBoxTexture.new()
-		sbx.texture = t
-		sbx.texture_margin_left = mx
-		sbx.texture_margin_right = mx
-		sbx.texture_margin_top = my
-		sbx.texture_margin_bottom = my
-		return sbx
-	func _old() -> void:
-		return
-		var r := Rect2(0, 0, size.x, size.y)
-		draw_rect(r, Color(0.494, 0.941, 0.784, 0.10))
-		var w := size.x * clampf(frac, 0, 1)
-		if w > 0:
-			for k in 8:
-				var t0 := float(k) / 8
-				var c := Color("#4CC6B1").lerp(Color("#7EF0C8"), t0)
-				draw_rect(Rect2(w * t0, 0, w / 8 + 1, size.y), c)
-			draw_rect(Rect2(0, -3, w, size.y + 6), Color(0.494, 0.941, 0.784, 0.12))
-		for k in [1, 2, 3]:
-			var x: float = size.x * k / 4.0
-			draw_line(Vector2(x, -6), Vector2(x, size.y + 6), Color(0.494, 0.941, 0.784, 0.35), 2)
-
-
 func _build_ui() -> void:
-	# 위: 점수 + 아이콘 버튼
-	var top := HBoxContainer.new()
-	top.name = "Top"
-	top.add_theme_constant_override("separation", 12)
-	add_child(top)
-	# 시안: 점수는 딥틸 알약 카드 (크림 글자)
-	var sp := PanelContainer.new()
-	sp.name = "ScorePill"
-	# 피그마 02 「점수 182,340」: 청록 유리 알약 안에 한 줄 (흰 글씨)
-	var ssb := Mol.tex9("gp_pill_big", 74, 46, 74, 46, Vector2(36, 18))
-	sp.add_theme_stylebox_override("panel", ssb)
-	sp.custom_minimum_size.y = 96
-	sp.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	sp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(sp)
-	var sv := HBoxContainer.new()
-	sv.add_theme_constant_override("separation", 12)
-	sv.alignment = BoxContainer.ALIGNMENT_CENTER
-	sp.add_child(sv)
-	sv.add_child(Mol.lbl("점수", 26, Color.WHITE, "b"))
-	score_lbl = Mol.lbl("0", 34, Color.WHITE, "b")
-	score_lbl.custom_minimum_size.x = 70
-	score_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	sv.add_child(score_lbl)
-	var gap := Control.new()
-	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(gap)
-	mute_btn = Mol.square_icon("sound", true)
-	mute_btn.modulate.a = 0.4 if synth.muted else 1.0
-	mute_btn.pressed.connect(func():
-		synth.muted = not synth.muted
-		Save.d["muted"] = synth.muted
-		Save.save()
-		mute_btn.modulate.a = 0.4 if synth.muted else 1.0
-		_toast("효과음 꺼짐" if synth.muted else "효과음 켜짐"))
-	top.add_child(mute_btn)
-	var hb := Mol.square_icon("home", true)
-	hb.pressed.connect(go_home)
-	top.add_child(hb)
-	var mb := Mol.square_icon("pause", true)
-	mb.pressed.connect(func():
-		persist()
-		show_menu())
-	top.add_child(mb)
-	# 피그마 02 「Ⅱ」: 청록 유리 동그라미 + 밝은 아이콘
-	for rb in [mb, hb, mute_btn]:
-		var rst := StyleBoxTexture.new()
-		rst.texture = load("res://assets/ui/hd/gp_round.png")
-		for m in ["content_margin_left", "content_margin_right", "content_margin_top"]:
-			rst.set(m, 24)
-		rst.content_margin_bottom = 28
-		for st in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
-			rb.add_theme_stylebox_override(st, rst)
-		rb.custom_minimum_size = Vector2(94, 94)
-	mb.icon = Mol.icon("pause", false)
-	hb.icon = Mol.icon("home", false)
-	mute_btn.icon = Mol.icon("sound", false)
-	# 시안 배치: 왼쪽 일시정지·홈·소리, 오른쪽 점수
-	top.move_child(mb, 0)
-	top.move_child(hb, 1)
-	top.move_child(mute_btn, 2)
-	top.move_child(sp, top.get_child_count() - 1)
-	restart_btn = Mol.btn("새 판", "sec", 24)     # 단계 목록 안에서 씀
-	restart_btn.pressed.connect(_on_restart)
-	# 한 줄 정보: 「45단계 · 고비 ‑‑ 던지기 31 남음」
-	var info := HBoxContainer.new()
-	info.name = "Info"
-	info.add_theme_constant_override("separation", 16)
-	info.alignment = BoxContainer.ALIGNMENT_CENTER
-	add_child(info)
-	stage_lbl = Mol.lbl("", 26, Mol.CREAM, "b")
-	stage_lbl.add_theme_color_override("font_color", Color.WHITE)
-	stage_lbl.custom_minimum_size.y = 64
-	stage_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	stage_lbl.add_theme_stylebox_override("normal", Mol.tex9("gp_pill", 46, 30, 46, 30, Vector2(40, 8)))      # 피그마 02 「STAGE 13」 알약
-	info.add_child(stage_lbl)
-	var dl := Mol.DashLine.new(Color(0.07, 0.21, 0.24, 0.35))
-	dl.custom_minimum_size = Vector2(56, 4)
-	dl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	info.add_child(dl)
-	throws_lbl = Mol.lbl("", 28, Color("#143F47"), "b")
-	info.add_child(throws_lbl)
-	info_lbl = Label.new()      # 예전 코드 호환용 (보이지 않음)
-	info_lbl.visible = false
-	add_child(info_lbl)
-	# 목표 막대
-	goal_row = VBoxContainer.new()
-	goal_row.name = "Goal"
-	goal_row.add_theme_constant_override("separation", 10)
-	add_child(goal_row)
-	var gh := HBoxContainer.new()
-	goal_row.add_child(gh)
-	goal_name = Mol.lbl("목표 점수", 26, Color("#143F47"), "b")
-	goal_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	gh.add_child(goal_name)
-	goal_val = Mol.lbl("", 28, Color("#12363C"), "num")
-	gh.add_child(goal_val)
-	goal_bar = GoalBar.new()
-	goal_bar.custom_minimum_size.y = 24
-	goal_row.add_child(goal_bar)
-
 	# 판
 	board_area = Control.new()
 	# 웹 원본처럼 판 밖(아래 빈 곳 등) 어디를 눌러도 손가락과 가장 가까운 대기 숫자를 잡아요.
@@ -308,39 +142,6 @@ func _build_ui() -> void:
 	board_area.mouse_filter = Control.MOUSE_FILTER_PASS
 	add_child(board_area)
 	board_area.add_child(core)
-
-	# 아래: ◀ · 아이템(아이콘 + 이름 + 개수 배지) · ▶
-	items_box = HBoxContainer.new()
-	items_box.add_theme_constant_override("separation", 12)
-	add_child(items_box)
-	tilt_l = Mol.icon_btn("tilt_left", "", false, 148)
-	_glass_item(tilt_l, "tilt_left")
-	tilt_l.button_down.connect(func(): core.tilt_btn = -1)
-	tilt_l.button_up.connect(func(): core.tilt_btn = 0)
-	items_box.add_child(tilt_l)
-	for k in ["shake", "undo", "hammer", "tilt", "x2"]:
-		var b := Mol.icon_btn(ITEM_ICON[k], ITEM_NAMES[k], false, 148)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var kk: String = k
-		b.set_meta("snd", "none")      # 아이템 소리(it_*)는 판에서 울려요
-		b.pressed.connect(func(): _use_item(kk))
-		var badge := Mol.lbl("1", 24, Color("#3a2408"), "num")
-		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		badge.add_theme_stylebox_override("normal", Mol.sb(Mol.STAR, Color(0, 0, 0, 0), 999, Vector2(6, 0)))
-		badge.custom_minimum_size = Vector2(44, 44)
-		badge.position = Vector2(0, 8)
-		b.add_child(badge)
-		item_badges[k] = badge
-		b.resized.connect(func(): badge.position = Vector2(b.size.x * 0.5 + 14, 8))
-		_glass_item(b, ITEM_ICON[k])
-		items_box.add_child(b)
-		item_btns[k] = b
-	tilt_r = Mol.icon_btn("tilt_right", "", false, 148)
-	_glass_item(tilt_r, "tilt_right")
-	tilt_r.button_down.connect(func(): core.tilt_btn = 1)
-	tilt_r.button_up.connect(func(): core.tilt_btn = 0)
-	items_box.add_child(tilt_r)
 
 	hint_lbl = Mol.lbl("위에 있는 숫자 하나를 골라\n끌었다 놓으면 그 방향으로 날아가요.\n같은 숫자끼리 닿으면 합쳐져요.\n양쪽 반원이 납작해지면 끝나요.", 26, Color("#2F5F68"), "r")
 	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -444,22 +245,6 @@ func _build_ui() -> void:
 	guide = _overlay(Color(0.01, 0.04, 0.05, 0.72))
 
 
-## 피그마 02 아래 알약(「다음」·대기줄)처럼: 청록 유리 알약 + 밝은 아이콘·글씨
-func _glass_item(b: Button, ic_name: String) -> void:
-	var st := Mol.tex9("gp_pill_big", 74, 60, 74, 60, Vector2(10, 10))
-	for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
-		b.add_theme_stylebox_override(k, st)
-	var ds := Mol.tex9("gp_pill_big", 74, 60, 74, 60, Vector2(10, 10))
-	ds.modulate_color = Color(1, 1, 1, 0.5)
-	b.add_theme_stylebox_override("disabled", ds)
-	var ic: TextureRect = b.find_child("Icon", true, false)
-	if ic:
-		ic.texture = Mol.icon(ic_name, false)      # 밝은 선 아이콘
-	var tx: Label = b.find_child("Text", true, false)
-	if tx:
-		tx.add_theme_color_override("font_color", Mol.CREAM)
-
-
 func _bg_tex() -> GradientTexture2D:
 	var g := Gradient.new()
 	# 시안: 밝은 하늘 (판은 그대로 딥틸이라 숫자는 잘 보여요)
@@ -499,29 +284,14 @@ func _layout() -> void:
 	var x0 := (full.x - cw) / 2.0
 	var vs := Vector2(cw, full.y)
 	var mx := 44.0
-	var top: Control = get_node("Top")
-	top.position = Vector2(x0 + mx, 36)
-	top.size = Vector2(vs.x - mx * 2, 104)
-	var info: Control = get_node("Info")
-	info.position = Vector2(x0 + mx, 162)      # 위 버튼(아래 끝 157)과 「무한 모드」 알약이 5 겹치던 것 → 띄움
-	info.size = Vector2(vs.x - mx * 2, 40)
-	var goal: Control = get_node("Goal")
-	goal.position = Vector2(x0 + mx, 216)
-	goal.size = Vector2(vs.x - mx * 2, 60)
-	# 판을 크게: 좌우 여백은 작게(12), 위는 정보 줄 바로 아래, 아래는 아이템 줄 바로 위에 붙여요 (남는 칸은 위로)
-	# 판은 글자 기둥(COL_W)에 묶지 않고 화면 폭·높이 안에서 최대로 (폴드처럼 넓은 화면에서도 크게)
-	# 위는 목표 막대 바로 아래(+12), 아래 버튼과는 32 띄움. 남는 칸은 위 1/3 · 아래 2/3
-	var top_h := (280.0 if goal_row.visible else 204.0) + 26.0
-	var bottom_h := (188.0 if items_box.visible else 28.0) + 32.0
-	var avail := Vector2((full.x - 8) / 1.1, full.y - top_h - bottom_h)    # 양옆 반원이 판 밖으로 4%쯤 튀어나와서 그만큼 남김
-	board_scale = minf(avail.x / GameCore.W, avail.y / GameCore.H)
+	hud.fit()
+	var k := hud.canvas.scale.x
+	board_scale = k * 1.035
 	var bw := GameCore.W * board_scale
 	var bh := GameCore.H * board_scale
-	board_area.position = Vector2((full.x - bw) / 2, top_h + maxf(0, avail.y - bh) * 0.33)
-	board_area.size = Vector2(bw, bh)
+	board_area.position = hud.canvas.position + Vector2((412*k-bw)/2, 200*k)
+	board_area.size = Vector2(bw,bh)
 	core.scale = Vector2.ONE * board_scale
-	items_box.position = Vector2(x0 + mx, vs.y - 180)
-	items_box.size = Vector2(vs.x - mx * 2, 148)
 	hint_lbl.position = board_area.position + Vector2(0, bh * 0.38)
 	hint_lbl.size = Vector2(bw, 0)
 	mission.position = Vector2(x0 + vs.x * 0.1, board_area.position.y + 120)
@@ -543,41 +313,22 @@ func _bonus_str() -> String:
 
 
 func _paint_info() -> void:
-	if core.mode == "daily":
-		stage_lbl.text = "오늘의 판 · " + str(Save.league.rule()["n"])
-		throws_lbl.text = (("던지기 %d 남음" % core.throws_left) if core.limited() else "던진 %d번" % core.thrown) + _bonus_str()
-		goal_row.visible = false
-	elif core.mode != "stage":
-		stage_lbl.text = "무한 모드"
-		throws_lbl.text = "던진 %d번 · 최고 %s" % [core.thrown, GameCore.score_text(core.best)] + _bonus_str()
-		# 무한 모드는 목표 게이지·아이템 보상 없음 (아이템이 너무 빨리 쌓였음 → 아이템은 스테이지에서)
-		goal_row.visible = false
-	else:
-		var i: int = core.stage_idx
-		var st: Dictionary = core.stages[i]
-		var jump := i >= 24 and (i + 1) % 5 == 0
-		stage_lbl.text = "%d단계%s" % [i + 1, " · 고비" if jump else ""]
-		throws_lbl.text = (("던지기 %d 남음" % core.throws_left) if int(st["throws"]) else "던지기 무제한") + _bonus_str()
-		goal_row.visible = true
+	if core.mode == "stage":
+		var st: Dictionary = core.stages[core.stage_idx]
 		match str(st["goal"]):
 			"score":
-				goal_name.text = "목표 점수"
-				goal_val.text = "%s / %s" % [GameCore.score_text(core.score), GameCore.score_text(int(st["v"]))]
-				goal_frac = float(core.score) / maxf(1.0, float(st["v"]))
+				goal_name = "목표 점수"
+				goal_val = "%s / %s" % [GameCore.score_text(core.score), GameCore.score_text(int(st["v"]))]
 			"tier":
-				goal_name.text = "목표 · " + GameCore.num_text(int(st["t"])) + " 만들기"
-				goal_val.text = "%s / %s" % [GameCore.num_text(maxi(0, core.board_tier)), GameCore.num_text(int(st["t"]))]
-				goal_frac = pow(2.0, core.board_tier - int(st["t"]))
+				goal_name = "목표 · " + GameCore.num_text(int(st["t"])) + " 만들기"
+				goal_val = "%s / %s" % [GameCore.num_text(maxi(0, core.board_tier)), GameCore.num_text(int(st["t"]))]
 			"up":
-				goal_name.text = "목표 · 대기줄 합치기"
-				goal_val.text = "%d / %d" % [mini(core.up_count, int(st["v"])), int(st["v"])]
-				goal_frac = float(core.up_count) / maxf(1.0, float(st["v"]))
+				goal_name = "목표 · 대기줄 합치기"
+				goal_val = "%d / %d" % [mini(core.up_count, int(st["v"])), int(st["v"])]
 			_:
-				goal_name.text = "목표 · 대기줄에서 " + GameCore.num_text(int(st["t"]))
-				goal_val.text = "%s / %s" % [GameCore.num_text(maxi(0, core.up_tier)), GameCore.num_text(int(st["t"]))]
-				goal_frac = pow(2.0, core.up_tier - int(st["t"]))
-		goal_bar.frac = goal_frac
-		goal_bar.queue_redraw()
+				goal_name = "목표 · 대기줄에서 " + GameCore.num_text(int(st["t"]))
+				goal_val = "%s / %s" % [GameCore.num_text(maxi(0, core.up_tier)), GameCore.num_text(int(st["t"]))]
+	hud.refresh()
 	_layout()
 
 
@@ -603,7 +354,6 @@ func start_endless(resume := true) -> void:
 	else:
 		core.new_game()
 		_mol_items()
-	restart_btn.text = "새 판"
 	_close_overlays()
 	_paint_info()
 	hint_lbl.visible = not bool(Save.d["seen_hint"])
@@ -659,7 +409,6 @@ func start_daily() -> void:
 	core.daily_rule = str(Save.league.rule()["id"])
 	core.daily_left = Save.league.rule_items()
 	core.new_game()
-	restart_btn.text = "새 판"
 	_close_overlays()
 	_paint_info()
 	hint_lbl.visible = false
@@ -696,7 +445,6 @@ func start_stage(i: int) -> void:
 	Save.next_items = []
 	Save.save()
 	core.new_game()
-	restart_btn.text = "다시"
 	_close_overlays()
 	_paint_info()
 	var st: Dictionary = core.stages[i]
@@ -721,21 +469,6 @@ func _close_overlays() -> void:
 	card.visible = false
 	menu.visible = false
 	guide.visible = false
-
-
-func _on_restart() -> void:
-	if core.mode == "daily" and not core.over:
-		_toast("오늘의 판은 하루 한 번이에요 · 끝까지 가 봐요!")
-		return
-	if core.over:
-		_restart_same()
-		return
-	if armed_t > 0:
-		armed_t = 0
-		_restart_same()
-		return
-	armed_t = 2.5
-	restart_btn.text = "정말요?"
 
 
 func _restart_same() -> void:
@@ -797,39 +530,10 @@ func _toast(text: String) -> void:
 	toast_t = 1.65
 
 
-var _item_sb := {}
 
 
 func _paint_items() -> void:
-	var any := false
-	for k in item_btns:
-		var b: Button = item_btns[k]
-		var open: bool = core.item_open(k)
-		# 무한 모드: 오늘 횟수를 다 써서 0개여도 버튼이 사라지지 않게 (스테이지에서 한 번 연 아이템은 늘 보임, 0개면 꺼짐)
-		if core.mode == "endless" and int(Save.d.get("prog", 0)) + 1 >= int(core.item_at.get(k, 9999)):
-			open = true
-		b.visible = open
-		any = any or open
-		var left: int = {"shake": core.shake_left, "undo": core.undo_left, "hammer": core.hammer_left, "tilt": core.tilt_left, "x2": core.x2_left}[k]
-		item_badges[k].text = str(left)
-		item_badges[k].visible = left > 0
-		b.disabled = left <= 0 and not (k == "hammer" and core.hammer_armed) and not (k == "x2" and core.x2_armed)
-		var on: bool = (k == "hammer" and core.hammer_armed) or (k == "x2" and core.x2_armed) or (k == "tilt" and core.tilt_t > 0)
-		if not _item_sb.has(on):
-			_item_sb[on] = Mol.tex("gold", Vector2(10, 10)) if on else Mol.tex9("gp_pill_big", 74, 60, 74, 60, Vector2(10, 10))
-		for sk in ["normal", "hover", "focus"]:
-			b.add_theme_stylebox_override(sk, _item_sb[on])
-		var tl: Label = b.find_child("Text", true, false)
-		if tl:
-			# 기울이는 동안엔 「N초」만 (「기울이기 N초」는 칸을 넘쳐 옆 버튼 글자와 겹쳤음)
-			tl.text = ("%d초" % ceili(core.tilt_t)) if (k == "tilt" and core.tilt_t > 0) else ITEM_NAMES[k]
-			tl.clip_text = true
-	var tilting: bool = core.tilt_t > 0
-	tilt_l.visible = tilting
-	tilt_r.visible = tilting
-	if items_box.visible != any:
-		items_box.visible = any
-		_layout()
+	hud.refresh_items()
 
 
 func _use_item(k: String) -> void:
@@ -863,7 +567,7 @@ func _gui_input(e: InputEvent) -> void:
 
 ## e.position 은 화면(이 Control) 좌표
 func _board_input(e: InputEvent) -> void:
-	if input_guard > 0:
+	if input_guard > 0 or hud.modal or card.visible or guide.visible or menu.visible:
 		return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		var lp: Vector2 = (board_area.get_transform().affine_inverse() * e.position) / board_scale     # 기울여 돌아간 판도 정확히
@@ -925,6 +629,7 @@ var sim_ms := 0.0      # 물리 한 번에 걸리는 시간 (평균)
 
 
 func _process(delta: float) -> void:
+	if hud.modal: return
 	if input_guard > 0:
 		input_guard -= delta
 	var dt := minf(0.05, delta)
@@ -962,10 +667,6 @@ func _process(delta: float) -> void:
 		mission.modulate.a = clampf(mission_t * 2, 0, 1)
 		if mission_t <= 0:
 			mission.visible = false
-	if armed_t > 0:
-		armed_t -= delta
-		if armed_t <= 0:
-			restart_btn.text = "다시" if core.mode == "stage" else "새 판"
 
 
 # ───────────────────────── 무한 모드 목표 게이지 ─────────────────────────
@@ -1057,7 +758,7 @@ func _game_over(reason: String) -> void:
 		if mb > 0:
 			core.score += mb
 			core.best = maxi(core.best, core.score)
-			score_lbl.text = GameCore.score_text(core.score)
+			hud.refresh()
 		Save.league.submit_week(core.score)
 		Save.d["best"] = maxi(int(Save.d["best"]), core.best)
 		# 징글: 최고 기록이면 jg_new_record (파일이 있을 때만 소리)
@@ -1087,6 +788,7 @@ func _game_over(reason: String) -> void:
 		card_idle = IdleLink.text(j)
 		_show_card(reason, GameCore.score_text(core.score), "최고 기록 %s · 가장 큰 숫자 %s%s" % [GameCore.score_text(core.best), GameCore.num_text(core.max_tier), ("\n몰랑이 보너스 +%s" % GameCore.score_text(mb)) if mb > 0 else ""], reward, "다시 하기", false)
 		card_act = "retry"
+		if core.score > prev_best: hud.show_dialog(6,GameCore.score_text(core.score))
 
 
 func _stage_clear() -> void:
@@ -1240,7 +942,7 @@ func show_menu() -> void:
 	if _flush_clear():
 		return      # 클리어 카드를 먼저 보여 줌
 	if core and core.mode == "daily" and not core.over:
-		Save.league.finish_daily(core.score)      # 오늘의 판 도중 「목록」: 그때 점수로 기록 (안 하면 0점으로 잠겼어요, 11-30 QA)
+		Save.league.finish_daily(core.score)
 	core.over = true
 	Save.home_popup = "stage"
 	get_tree().change_scene_to_file("res://scenes/main.tscn")

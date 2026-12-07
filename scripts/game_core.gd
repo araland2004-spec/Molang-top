@@ -2219,12 +2219,6 @@ func _draw() -> void:
 		shake *= 0.86
 	draw_set_transform(off)
 	_cur_off = off
-	draw_rect(Rect2(0, 0, W, H), WELL)
-	# 위는 살짝 밝고 아래로 어두워지는 바닥 (판이 깊어 보이게)
-	draw_polygon(PackedVector2Array([Vector2(0, SHELF_BOT), Vector2(W, SHELF_BOT), Vector2(W, H), Vector2(0, H)]),
-		PackedColorArray([Color(1, 1, 1, 0.35), Color(1, 1, 1, 0.35), Color(0.18, 0.45, 0.55, 0.22), Color(0.18, 0.45, 0.55, 0.22)]))
-	draw_colored_polygon(PackedVector2Array([Vector2(0, H - chamfer), Vector2(chamfer, H), Vector2(0, H)]), FRAME)
-	draw_colored_polygon(PackedVector2Array([Vector2(W, H - chamfer), Vector2(W - chamfer, H), Vector2(W, H)]), FRAME)
 	for w in bars:
 		var a := Vector2(w[0], w[1])
 		var b := Vector2(w[2], w[3])
@@ -2251,17 +2245,16 @@ func _draw() -> void:
 	for p in pegs:
 		draw_circle(Vector2(p[0], p[1]), p[2], FRAME)
 		draw_circle(Vector2(p[0] - p[2] * 0.3, p[1] - p[2] * 0.3), p[2] * 0.25, FRAME_HI)
-	draw_rect(Rect2(0, SHELF_TOP - 4, W, SHELF_BOT - SHELF_TOP + 8), Color(0.18, 0.43, 0.47, 0.12))
 	if rocks_on():
 		for k in MISS_LIMIT:
 			draw_circle(Vector2(W / 2 - 16 + k * 16, SHELF_BOT + 15), 4.5, Color("#e2574c") if k < miss_count else Color(0, 0, 0, 0.15))
-	var mem := Color("#4fc36b") if shake_safe > 0 else FRAME
+	var mem := Color("#36eac4") if shake_safe > 0 else Color("#8977ec")
 	for i in 2:
 		var cxm: float = W + MEM_TRAVEL * gauge[i] if i == 1 else -MEM_TRAVEL * gauge[i]
 		var el := PackedVector2Array()
 		for k in 24:
 			var a := TAU * k / 24
-			el.append(Vector2(cxm + cos(a) * MEM_A, sensor_y + sin(a) * MEM_B))
+			el.append(Vector2(clampf(cxm + cos(a) * MEM_A, 0.0, W), sensor_y + sin(a) * MEM_B))
 		draw_colored_polygon(el, mem)
 	for b: Blob in blobs:
 		if not b.row:
@@ -2298,13 +2291,8 @@ func _draw() -> void:
 		fk.append(f)
 	floaters = fk
 	draw_set_transform(Vector2.ZERO)
-	# 테두리 (웹 버전 6px 프레임)
-	draw_rect(Rect2(-4, -4, W + 8, H + 8), Color("#FFF5E5"), false, 8)
-	# 게이지: 반원 옆 프레임 안 세로 막대
+	# Match each gauge to the live pressure sensor.
 	for i in 2:
-		var gx := -10.0 if i == 0 else W + 6
-		var r := Rect2(gx, sensor_y - 28, 4, 56)
-		draw_rect(r, Color("#1f4a2b") if shake_safe > 0 else Color("#1e1e20"))
-		var g: float = gauge[i]
-		var gc := Color("#4fc36b") if shake_safe > 0 else (Color("#ff4034") if g > 0.7 else MILK)
-		draw_rect(Rect2(gx, sensor_y + 28 - 56 * g, 4, 56 * g), gc)
+		var gx := 4.0 if i == 0 else W-4
+		draw_texture_rect(preload("res://assets/ui/jelly26/gauge.png"),Rect2(gx-13,sensor_y-53,26,114),false)
+		draw_line(Vector2(gx,sensor_y+48),Vector2(gx,sensor_y+48-96*gauge[i]),Color("#42ffcc") if shake_safe>0 else Color("#ff4052"),7,true)

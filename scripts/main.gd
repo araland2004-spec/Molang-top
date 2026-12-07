@@ -60,6 +60,7 @@ static var _blob_mesh: QuadMesh
 
 var synth: Node
 var menus: HomeMenus
+var island_home
 var ui_root: Control
 var hud_blocks: Array[Control] = []
 var hud_groups: Array = []
@@ -114,6 +115,11 @@ func _ready() -> void:
 	menus = HomeMenus.new()
 	add_child(menus)
 	menus.setup(self, ui_root)
+	island_home = preload("res://scripts/ui/island_home.gd").new()
+	ui_root.get_parent().add_child(island_home)
+	ui_root.get_parent().move_child(island_home, ui_root.get_index())
+	island_home.setup(self)
+	hud_blocks.append(island_home)
 	spawn_molangs()
 	refresh_names()
 	_restore_view()
@@ -828,6 +834,8 @@ func _over_ui(pos: Vector2) -> bool:
 	if (shop_panel != null and is_instance_valid(shop_panel)) or stage_pop != null:
 		return true
 	for c in hud_blocks:
+		if c == island_home and island_home.exploring and not island_home.back.get_global_rect().has_point(pos):
+			continue
 		if c.is_visible_in_tree() and c.get_global_rect().has_point(pos):
 			return true
 	return false
@@ -901,10 +909,14 @@ func set_page(tab: String) -> void:
 
 func _apply_page() -> void:
 	var home := page_tab == ""
+	if island_home:
+		island_home.visible = home
+		for group in hud_groups: group.visible = not home
+		empty_hint.hide()
 	_apply_theme()
 	for n in [logo_node, daily_btn, crow_node]:
 		if is_instance_valid(n):
-			n.visible = home
+			n.visible = home and island_home == null
 	if empty_hint and not home:
 		empty_hint.visible = false
 	_paint_farm()
@@ -1037,6 +1049,7 @@ func sfx_tone(id: String, f0: float, f1: float, dur: float, vol: float) -> void:
 
 
 func _paint_hud() -> void:
+	if island_home: island_home.refresh()
 	gem_btn.text = _cur_text(Save.gem())
 	quest_dot.visible = Save.quest_ready()
 	var jn := int(Save.d.get("jelly", 0))

@@ -1,0 +1,221 @@
+extends "res://scripts/ui/jelly.gd"
+var game
+var bonus:Label
+var mode:Label
+var fields:=[ ]
+var slots:={}
+var modal:Control
+var help_return:=-1
+var tilt:=[]
+const GameCore=preload("res://scripts/game_core.gd")
+var dialog_id:=-1
+
+func setup(g):
+	game=g
+	var pause:=hit(canvas,"일시정지",17,21,48,48,show_dialog.bind(0))
+	art(pause,"pause",0,0,48,48)
+	label(canvas,"몰랑탑",80,12,252,62,42)
+	action(canvas,"?","violet",347,21,48,48,show_dialog.bind(4))
+	art(canvas,"toolbar",14,84,384,72)
+	art(canvas,"mint",21,94,132,52)
+	mode=label(canvas,"",21,94,132,52,23,DARK)
+	fields=[label(canvas,"",155,90,128,23,16,Color("#d5d1ff")),label(canvas,"",155,111,128,41,29),label(canvas,"",282,90,108,23,16,Color("#fbd4ae")),label(canvas,"",282,111,108,41,26)]
+	bonus=label(canvas,"",14,164,384,40,18)
+	art(canvas,"toolbar",14,213,384,76)
+	art(canvas,"field",14,296,384,396)
+	for i in 5:
+		var k:String=game.ITEM_NAMES.keys()[i]
+		var b:=hit(canvas,game.ITEM_NAMES[k],14+i*78,737,70,86,use.bind(k))
+		art(b,"slot",0,0,70,86)
+		art(b,k,10,6,50,47)
+		var desc:=label(b,game.ITEM_NAMES[k],0,53,70,26,16)
+		var badge:=label(b,"",46,-5,26,22,15,INK)
+		var sb:=StyleBoxFlat.new()
+		sb.bg_color=Color("#fff4ce")
+		sb.set_corner_radius_all(10)
+		badge.add_theme_stylebox_override("normal",sb)
+		slots[k]=[b,desc,badge]
+	for sign_ in [-1,1]:
+		var b:=action(canvas,"◀" if sign_<0 else "▶","violet",18 if sign_<0 else 338,683,56,48,func():pass)
+		b.button_down.connect(func(): game.core.tilt_btn=sign_)
+		b.button_up.connect(func(): game.core.tilt_btn=0)
+		tilt.append(b)
+		b.hide()
+
+func refresh():
+	var c=game.core
+	var values:=["무한 모드","현재 점수",GameCore.score_text(c.score),"최고 기록",GameCore.score_text(c.best)]
+	if c.mode=="stage":
+		values=["스테이지 %d" % (c.stage_idx+1),game.goal_name.trim_prefix("목표 · "),game.goal_val.replace(" ",""),"남은 발사" if c.limited() else "현재 점수",str(c.throws_left) if c.limited() else GameCore.score_text(c.score)]
+	elif c.mode=="daily":
+		values=["오늘의 판","오늘의 규칙",str(Save.league.rule()["n"]),"현재 점수",GameCore.score_text(c.score)]
+		if c.limited(): values[2]="남은 발사 %d" % c.throws_left
+	set_label(mode,values[0],23)
+	set_label(bonus,game._bonus_str().trim_prefix(" · "),18)
+	for i in 4: set_label(fields[i],values[i+1],[16,29,16,26][i])
+	refresh_items()
+
+func refresh_items():
+	var c=game.core
+	for k in slots:
+		var left:int=c.get(k+"_left")
+		var active:bool=(k=="hammer" and c.hammer_armed) or (k=="x2" and c.x2_armed) or (k=="tilt" and c.tilt_t>0)
+		var a=slots[k]
+		a[0].disabled=c.mode=="daily" and not c.item_open(k)
+		a[0].modulate=Color(1,1,1,0.44) if left<=0 and not active else Color.WHITE
+		a[1].text=("%d초" % ceili(c.tilt_t) if k=="tilt" else "선택 중") if active else game.ITEM_NAMES[k]
+		a[1].add_theme_color_override("font_color",Color("#fff18a") if active else Color.WHITE)
+		a[2].visible=left>0
+		a[2].text=str(left)
+	for b in tilt: b.visible=c.tilt_t>0
+
+func use(k:String):
+	var c=game.core
+	if modal or c.over: return
+	if c.mode=="daily" and not c.item_open(k): return
+	if c.get(k+"_left")<=0:
+		if not c.item_open(k) and not (c.mode=="endless" and c.prog+1>=c.item_at[k]):
+			var condition:String=("스테이지 %d부터" % c.item_at[k]) if c.mode=="stage" else ("진행도 %d부터" % c.endless_at[k])
+			show_dialog(7,condition+"\n"+game.ITEM_NAMES[k]+" 사용 가능")
+		else:
+			show_dialog(5,game.ITEM_NAMES[k]+" 잔량이 없어요.",k)
+		return
+	game._use_item(k)
+
+func close():
+	if modal:
+		modal.hide()
+		modal.queue_free()
+		modal=null
+	dialog_id=-1
+	game.input_guard=0.18
+
+func show_dialog(id:int,body:="",icon:="hammer"):
+	if game.dragging or game.core.sel:
+		game.core.release(false)
+		game.dragging=false
+	game.core.tilt_btn=0
+	close()
+	dialog_id=id
+	modal=Control.new()
+	game.add_child(modal)
+	modal.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	modal.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+	var dim:=ColorRect.new()
+	dim.color=Color("#070421",0.72)
+	place(modal,dim,0,0,game.size.x,game.size.y)
+	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var p:=Control.new()
+	place(modal,p,0,0,412,915)
+	var align:=func():
+		p.scale=canvas.scale
+		p.position=canvas.position
+	align.call()
+	modal.resized.connect(align)
+	if id==12:
+		var bg:=preload("res://scripts/ui/jelly.gd").new()
+		modal.add_child(bg)
+		settings(bg.canvas)
+		return
+	var d=Layout.DIALOGS[id]
+	var box:=panel(p,d[0],d[1])
+	if id==4:
+		for x in [46,143,241]:
+			var v:="4" if x==241 else "2"
+			art(box,"jelly_"+v,x,61,66,66)
+			label(box,v,x,62,66,66,32)
+		label(box,"+",110,72,34,42,25,INK)
+		label(box,"→",207,72,34,42,25,INK)
+	elif id in [5,6]:
+		art(box,"crown" if id==6 else icon,105,53,141,117)
+	if id!=0:
+		label(box,body if body!="" else d[2][0],12,140 if id==4 else (171 if id in [5,6] else 49),326,130 if id==4 else 107,d[2][1],INK)
+	for a in d[3]:
+		if id==0 and a[0]=="다시 시작" and game.core.mode=="daily": continue
+		var y:int=a[2]
+		if id==0 and game.core.mode=="daily": y={"계속하기":88,"설정":173,"홈으로":258}[a[0]]
+		action(box,a[0],a[5],a[1],y,a[3],a[4],choose.bind(id,a[0]),a[6])
+
+func choose(id:int,txt:String):
+	if dialog_id!=id: return
+	if id==0:
+		match txt:
+			"계속하기": close()
+			"다시 시작": show_dialog(1)
+			"설정": show_dialog(12)
+			"홈으로":
+				match game.core.mode:
+					"daily": show_dialog(3)
+					"stage": show_dialog(10)
+					_:
+						if int(Save.d.get("erew_rid",-1))==game.core.run_id: show_dialog(10,"이미 보상을 받아 저장할 수 없어요.\n홈으로 갈까요?")
+						else: show_dialog(2)
+	elif txt=="취소" and id==1: show_dialog(0)
+	elif txt=="다시 시작":
+		close()
+		game._restart_same()
+	elif txt in ["기록하고 종료","저장 후 홈","홈으로"]:
+		close()
+		game.go_home()
+	elif id==4 and help_return==12:
+		help_return=-1
+		show_dialog(12)
+	else: close()
+
+func settings(p:Control):
+	var box:=panel(p,"설정",650)
+	action(box,"×","violet",292,10,48,48,show_dialog.bind(0))
+	var states:=[Bgm.is_on(),not bool(Save.d.get("muted",false)),bool(Save.d.get("vibe",true))]
+	for i in 3:
+		var y:int=[72,200,332][i]
+		var name_:String=["배경 음악","효과음","진동"][i]
+		label(box,name_,14,y-2,133 if i<2 else 94,40,23,INK)
+		var b:=hit(box,name_,248,y-6,70,46,toggle.bind(i))
+		art(b,"switch_on" if states[i] else "switch_off",4,6,62,34)
+		if i==2: continue
+		var s:=HSlider.new()
+		s.min_value=0
+		s.max_value=100
+		s.step=1
+		s.value=round(100*(Snd.vol_bgm() if i==0 else Snd.vol_sfx()))
+		var pct:=label(box,"%d%%" % s.value,257,y+44,70,46,21,INK)
+		art(box,"track",30,y+59,224,18)
+		var fill:=art(box,"progress",30,y+59,224,18)
+		var knob:=Panel.new()
+		var style:=StyleBoxFlat.new()
+		style.set_corner_radius_all(14)
+		style.bg_color=Color.WHITE
+		style.border_color=Color("#afa6ff")
+		style.set_border_width_all(1)
+		style.shadow_size=3
+		style.shadow_offset=Vector2(0,2)
+		knob.add_theme_stylebox_override("panel",style)
+		place(box,knob,16,y+54,28,28)
+		var paint:=func(v):
+			fill.visible=v>0
+			fill.size.x=28+448*v/100.0
+			knob.position.x=16+224*v/100.0
+		paint.call(s.value)
+		s.value_changed.connect(paint)
+		s.modulate.a=0
+		place(box,s,23,y+46,238,46)
+		s.mouse_filter=MOUSE_FILTER_STOP
+		s.value_changed.connect(func(v):
+			pct.text="%d%%" % v
+			Save.d["vol_bgm" if i==0 else "vol_sfx"]=v/100.0
+			if i==0: Bgm.apply_volume()
+			Save.save())
+	action(box,"게임 도움말","violet",33,405,284,54,func(): help_return=12; show_dialog(4))
+	label(box,"몰랑탑",20,503,310,56,34,INK)
+	label(box,"v"+str(ProjectSettings.get_setting("application/config/version")),20,560,310,36,18,Color("#746799"))
+
+func toggle(i:int):
+	if i==0: Bgm.toggle()
+	if i==1:
+		game.synth.muted=not game.synth.muted
+		Save.d["muted"]=game.synth.muted
+	if i==2:
+		Save.d["vibe"]=not bool(Save.d.get("vibe",true))
+		Save.buzz(20)
+	Save.save()
+	show_dialog(12)
