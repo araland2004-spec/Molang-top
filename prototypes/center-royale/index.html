@@ -308,7 +308,8 @@ function create() {
     const origin = { x: c.x + dir.x * (CENTER_R + 8), z: c.z + dir.z * (CENTER_R + 8) };
     const parts = [...A, ...D];
     const human = parts.some(p => p.human);
-    const b = { id: ++bid, c, dir, origin, teams: [], time: 0, intro: human ? 2.0 : 0.8, limit: BATTLE_LIMIT, tele: [], over: false, endT: 0, winner: -1, shake: 0, parts, human };
+    const firstTime = parts.some(p => p.human && p.battlesN <= 1); // 사람의 첫 배틀은 설명을 읽게 길게
+    const b = { id: ++bid, c, dir, origin, teams: [], time: 0, intro: human ? (firstTime ? 4.5 : 2.4) : 0.8, limit: BATTLE_LIMIT, tele: [], over: false, endT: 0, winner: -1, shake: 0, parts, human };
     const t0 = makeTeam(b, 0, rA, makePetF(rA.pet, 0, { x: dir.x * 95, y: dir.z * 95 }));
     const t1 = makeTeam(b, 1, rD, makePetF(rD.pet, 1, { x: -dir.x * 95, y: -dir.z * 95 }));
     b.teams = [t0, t1];
@@ -1495,10 +1496,11 @@ function drawPlayHUD() {
   // 처음 안내
   if (G.t < 9 && G.phase === 0) {
     const a = clamp((9 - G.t) / 2, 0, 1); ctx.globalAlpha = a;
-    const pw = Math.min(W - 40 * U, 330 * U); panel(W / 2 - pw / 2, H * 0.36, pw, 70 * U, 16 * U);
+    const pw = Math.min(W - 40 * U, 330 * U); panel(W / 2 - pw / 2, H * 0.36, pw, 88 * U, 16 * U);
     txt('마감 전에 파란 센터에 들어가세요 (정원 4명)', W / 2, H * 0.36 + 18 * U, 13 * U, '#1c7ed6', 'center', 900);
     txt('센터 밖에 있으면 탈락 · 센터는 하나씩 사라져요', W / 2, H * 0.36 + 37 * U, 12 * U, '#3a2e2a', 'center', 800);
     txt('가득 찬 빨간 센터는 「도전」으로 자리를 뺏어요', W / 2, H * 0.36 + 55 * U, 12 * U, '#7048e8', 'center', 800);
+    txt('보급 상자를 주우면 펫 레벨↑ · 배틀에서 강해져요', W / 2, H * 0.36 + 73 * U, 12 * U, '#2b8a3e', 'center', 800);
     ctx.globalAlpha = 1;
   }
 }
@@ -1550,7 +1552,9 @@ function drawBattleHUD() {
   bar(ex + 12 * U, ey + 38 * U, (ew - 110 * U) * 0.5, 4 * U, en.gauge / 100, '#fcc419');
   txt(`${Math.max(0, Math.ceil(b.limit - b.time))}초`, ex + ew - 12 * U, ey + 15 * U, 12 * U, '#7a6a60', 'right', 900);
   txt(G.timeLeft <= 0 ? '판정 대기' : `마감 ${fmtT(G.timeLeft)}`, ex + ew - 12 * U, ey + 33 * U, 11 * U, G.timeLeft < 15 ? '#e03131' : '#7a6a60', 'right', 900);
-  txtO(`${b.c.name} 자리를 걸고 ${b.mySide === 0 ? '도전' : '방어'}!`, ex + ew / 2, ey + eh + 14 * U, 13 * U, b.mySide === 0 ? '#7048e8' : '#1c7ed6', '#fff');
+  const leftT = b.limit - b.time;
+  if (!b.over && b.intro <= 0 && leftT <= 8) { const ahead = my.pet.hp / my.pet.maxHp >= en.pet.hp / en.pet.maxHp; txtO(`${Math.ceil(leftT)}초 뒤 체력 비교 · 지금 ${ahead ? '우리가 앞서요' : '상대가 앞서요!'}`, ex + ew / 2, ey + eh + 14 * U, 13 * U, ahead ? '#2b8a3e' : '#e03131', '#fff'); }
+  else txtO(`${b.c.name} 자리를 걸고 ${b.mySide === 0 ? '도전' : '방어'}!`, ex + ew / 2, ey + eh + 14 * U, 13 * U, b.mySide === 0 ? '#7048e8' : '#1c7ed6', '#fff');
   // 지시 배너
   if (b.humanRole === 'pet' && my.cmd && my.trainer && !b.over) {
     const c = my.cmd, bw = Math.min(W - 60 * U, 300 * U), bh = 44 * U, bxx = (b.ctrl.land ? b.ctrl.x : W) / 2 - bw / 2, byy = ey + eh + 30 * U;
@@ -1565,14 +1569,27 @@ function drawBattleHUD() {
     const partner = b.humanRole === 'pet' ? my.trainer : my.petP;
     txtO(`즉석 팀! 너는 ${role}!`, W / 2, H * 0.34, 30 * U, b.humanRole === 'pet' ? '#f08c00' : '#1c7ed6', '#fff');
     txtO(partner && !partner.human ? `${b.humanRole === 'pet' ? '트레이너' : '펫'}: ${partner.name}` : '혼자 싸워요', W / 2, H * 0.34 + 40 * U, 16 * U, '#fff', 'rgba(40,30,50,0.85)');
-    txtO(b.humanRole === 'pet' ? '직접 움직여 싸워요 · 지시를 따르면 보너스' : '지시·아이템으로 도와요 · 친밀도가 높을수록 말을 잘 들어요', W / 2, H * 0.34 + 66 * U, 13 * U, '#fff', 'rgba(40,30,50,0.85)');
-    txtO(b.intro > 0.6 ? '준비…' : '시작!', W / 2, H * 0.34 + 110 * U, 28 * U, '#fff', '#e8590c');
+    // 처음 하는 사람이 '뭘로 이기는지' 알 수 있게: 승리 조건 + 내 역할의 할 일
+    txtO('펫끼리 싸워요 · 상대 펫 체력을 0으로!', W / 2, H * 0.34 + 68 * U, 15 * U, '#ffd43b', 'rgba(40,30,50,0.85)');
+    txtO(`${b.limit}초가 끝나면 체력이 더 많이 남은 쪽이 이겨요`, W / 2, H * 0.34 + 90 * U, 12 * U, '#fff', 'rgba(40,30,50,0.85)');
+    if (b.humanRole === 'pet') {
+      txtO('물기로 공격 · 노란 줄(필살)은 구르기로 피하기', W / 2, H * 0.34 + 112 * U, 12 * U, '#fff', 'rgba(40,30,50,0.85)');
+      txtO(my.trainer ? '트레이너 말대로 하면 데미지 1.5배' : '트레이너 없이 혼자 · 게이지가 차면 필살(L)', W / 2, H * 0.34 + 130 * U, 12 * U, '#fff', 'rgba(40,30,50,0.85)');
+    } else {
+      txtO('「공격!」 지시를 따르면 데미지 1.5배 · 게이지가 차면 「필살기!」', W / 2, H * 0.34 + 112 * U, 12 * U, '#fff', 'rgba(40,30,50,0.85)');
+      txtO('펫이 딴짓할 수도 있어요 · 회복 젤리로 버티기', W / 2, H * 0.34 + 130 * U, 12 * U, '#fff', 'rgba(40,30,50,0.85)');
+    }
+    txtO(b.intro > 0.6 ? '준비…' : '시작!', W / 2, H * 0.34 + 168 * U, 28 * U, '#fff', '#e8590c');
   }
   if (b.over) {
     ctx.fillStyle = 'rgba(30,20,40,0.3)'; ctx.fillRect(0, 0, W, H);
     const won = b.winner === b.mySide;
     txtO(won ? '승리!' : '패배…', W / 2, H * 0.38, 44 * U, won ? '#ffd43b' : '#a5d8ff', 'rgba(50,30,30,0.9)');
     txtO(b.mySide === 0 ? (won ? `${b.c.name} 자리 차지!` : '기절… 잠깐 못 움직여요') : (won ? '자리를 지켰어요!' : '센터에서 밀려나요…'), W / 2, H * 0.38 + 48 * U, 16 * U, '#fff', 'rgba(40,30,50,0.85)');
+    // 판정 이유: 체력 0 이었는지, 시간 끝 체력 비교였는지
+    const mp = my.pet, ep = en.pet, pct = f => Math.round(Math.max(0, f.hp) / f.maxHp * 100);
+    const why = mp.hp > 0 && ep.hp > 0 ? `시간 끝 · 남은 체력 비교 (우리 ${pct(mp)}% · 상대 ${pct(ep)}%)` : won ? '상대 펫 체력 0!' : '우리 펫 체력 0…';
+    txtO(why, W / 2, H * 0.38 + 74 * U, 13 * U, '#ffe8a3', 'rgba(40,30,50,0.85)');
   }
 }
 function drawBattleControls(b, my) {
@@ -1620,7 +1637,7 @@ function drawTitle() {
     ['마감 때 센터 밖에 있으면 탈락', ''],
     ['센터는 하나씩 사라지고 섬이 좁아져요', ''],
     ['가득 찬 센터엔 「도전」', '근처 사람과 즉석 2인 1조'],
-    ['한 명은 펫, 한 명은 트레이너로 2:2', '이기면 자리를 차지'],
+    ['한 명은 펫, 한 명은 트레이너로 2:2', '펫끼리 싸우고 트레이너는 지시 · 이기면 자리 차지'],
     ['마지막 센터에 남은 4명이 우승', ''],
   ];
   lines.forEach(([a, b2], i) => { const y = py + 108 * U + i * 36 * U; ctx.fillStyle = '#e7f5ff'; ctx.beginPath(); ctx.arc(px + 30 * U, y + 4 * U, 10 * U, 0, TAU); ctx.fill(); txt(String(i + 1), px + 30 * U, y + 5 * U, 12 * U, '#1c7ed6', 'center', 900); txt(a, px + 48 * U, y + (b2 ? -1 : 5) * U, 13 * U, '#3a2e2a', 'left', 900); if (b2) txt(b2, px + 48 * U, y + 13 * U, 11 * U, '#8a7060', 'left', 700); });
