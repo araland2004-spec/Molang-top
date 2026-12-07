@@ -2208,8 +2208,8 @@ func draw_arrow() -> void:
 		o + Vector2(ux * neck + uy * 9, uy * neck - ux * 9)]), col)
 
 
+const GlassBoard = preload("res://scripts/ui/glass_board.gd")
 var draw_tick := 0
-
 
 func _draw() -> void:
 	draw_tick += 1
@@ -2248,14 +2248,8 @@ func _draw() -> void:
 	if rocks_on():
 		for k in MISS_LIMIT:
 			draw_circle(Vector2(W / 2 - 16 + k * 16, SHELF_BOT + 15), 4.5, Color("#e2574c") if k < miss_count else Color(0, 0, 0, 0.15))
-	var mem := Color("#36eac4") if shake_safe > 0 else Color("#8977ec")
 	for i in 2:
-		var cxm: float = W + MEM_TRAVEL * gauge[i] if i == 1 else -MEM_TRAVEL * gauge[i]
-		var el := PackedVector2Array()
-		for k in 24:
-			var a := TAU * k / 24
-			el.append(Vector2(clampf(cxm + cos(a) * MEM_A, 0.0, W), sensor_y + sin(a) * MEM_B))
-		draw_colored_polygon(el, mem)
+		GlassBoard.dome(self,0 if i==0 else W,sensor_y,1 if i==0 else -1,MEM_A,MEM_B,MEM_TRAVEL*gauge[i],shake_safe>0)
 	for b: Blob in blobs:
 		if not b.row:
 			draw_blob(b)
@@ -2291,8 +2285,3 @@ func _draw() -> void:
 		fk.append(f)
 	floaters = fk
 	draw_set_transform(Vector2.ZERO)
-	# Match each gauge to the live pressure sensor.
-	for i in 2:
-		var gx := 4.0 if i == 0 else W-4
-		draw_texture_rect(preload("res://assets/ui/jelly26/gauge.png"),Rect2(gx-13,sensor_y-53,26,114),false)
-		draw_line(Vector2(gx,sensor_y+48),Vector2(gx,sensor_y+48-96*gauge[i]),Color("#42ffcc") if shake_safe>0 else Color("#ff4052"),7,true)

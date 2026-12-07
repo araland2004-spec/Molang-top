@@ -2,6 +2,7 @@ extends Control
 ## UI units follow the editable Figma page at 412 × 915.
 const Layout = preload("res://scripts/ui/jelly_layout.gd")
 const FONT = preload("res://assets/fonts/Jua-Regular.ttf")
+static var symbol_font: Font
 const INK = Color("#302566")
 const DARK = Color("#004854")
 const ROOT = "res://assets/ui/jelly26/"
@@ -9,6 +10,11 @@ var canvas := Control.new()
 
 func _ready():
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	if not symbol_font:
+		var fallback := FontVariation.new()
+		fallback.base_font=FONT
+		fallback.fallbacks=[preload("res://assets/fonts/Poppins-Regular.ttf"),preload("res://assets/fonts/NotoSansKR-Medium-ui.otf")]
+		symbol_font=fallback
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	canvas.mouse_filter = MOUSE_FILTER_IGNORE
@@ -20,6 +26,7 @@ func _ready():
 func fit():
 	canvas.scale = Vector2.ONE * minf(size.x/412, size.y/915)
 	canvas.position = (size - canvas.size * canvas.scale)/2
+	queue_redraw()
 
 var sky: GradientTexture2D
 func _draw():
@@ -66,7 +73,7 @@ static func art(p:Node,key:String,x:float,y:float,w:float,h:float) -> Control:
 static func label(p:Node,txt:String,x:float,y:float,w:float,h:float,sz:int,col:=Color.WHITE) -> Label:
 	var l := Label.new()
 	l.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	l.add_theme_font_override("font",FONT)
+	l.add_theme_font_override("font",symbol_font if symbol_font else FONT)
 	l.add_theme_color_override("font_color",col)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -108,7 +115,53 @@ static func action(p:Node,txt:String,key:String,x:float,y:float,w:float,h:float,
 static func panel(p:Node,title:String,h:int) -> Control:
 	var box := Control.new()
 	place(p,box,31,round((915-h)*0.5),350,h)
-	art(box,"popup",0,0,350,h)
+	var sheet:=Panel.new()
+	var style:=StyleBoxFlat.new()
+	style.bg_color=Color("#2a215e")
+	style.border_color=Color("#b6aaff")
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(24)
+	style.shadow_color=Color("#0b042e",0.52)
+	style.shadow_size=10
+	style.shadow_offset=Vector2(0,5)
+	sheet.add_theme_stylebox_override("panel",style)
+	place(box,sheet,0,0,350,h)
 	art(box,"violet",41,-24,268,58)
 	label(box,title,41,-24,268,58,23)
 	return box
+
+
+class Orb extends Control:
+	var help_mark:=true
+	func _draw():
+		var c:=size*0.5
+		var r:=minf(c.x,c.y)-2
+		draw_circle(c+Vector2(0,2),r+1,Color("#29205f"),true,-1,true)
+		draw_circle(c,r,Color("#e6dcff"),true,-1,true)
+		for j in 20:
+			var t:=j/20.0
+			draw_circle(c-Vector2(0,7*t),(r-1)*(1-t),Color("#5741b2").lerp(Color("#b4a6ff"),t),true,-1,true)
+		draw_arc(c,r-3,3.75,5.28,24,Color(1,1,1,0.70),1.4,true)
+
+		if help_mark:
+			var path:=PackedVector2Array()
+			for j in 25:
+				var t:=lerpf(PI*1.04,TAU+1.12,j/24.0)
+				path.append(c+Vector2(6*cos(t),5.6*sin(t)-5))
+			path.append(c+Vector2(0,2))
+			path.append(c+Vector2(0,4))
+			draw_polyline(path,Color.WHITE,3.5,true)
+			draw_circle(path[0],1.75,Color.WHITE,true,-1,true)
+			draw_circle(path[-1],1.75,Color.WHITE,true,-1,true)
+			draw_circle(c+Vector2(0,10),2.25,Color.WHITE,true,-1,true)
+		else:
+			for sign_ in [-1,1]:
+				var v:=Vector2(6,6*sign_)
+				draw_line(c-v,c+v,Color.WHITE,3.4,true)
+
+static func round_button(p:Node,description:String,mark:String,x:float,y:float,cb:Callable):
+	var b:=hit(p,description,x-5,y-5,58,58,cb)
+	var orb:=Orb.new()
+	orb.help_mark=mark=="?"
+	place(b,orb,5,5,48,48)
+	return b

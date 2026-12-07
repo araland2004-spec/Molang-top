@@ -25,6 +25,7 @@ var font_txt: Font
 var font_bold: Font
 
 var board_area: Control
+var frame := preload("res://scripts/ui/glass_board.gd").new()
 var hint_lbl: Label
 var toast_lbl: Label
 var toast_t := 0.0
@@ -94,6 +95,7 @@ func _ready() -> void:
 	core.items_changed.connect(_paint_items)
 	core.finished.connect(_on_finished)
 	resized.connect(_layout)
+	hud.resized.connect(_layout)
 	_layout()
 	var nm := Save.next_mode
 	Save.next_mode = ""
@@ -141,9 +143,16 @@ func _build_ui() -> void:
 	# 판도 PASS 라서 눌림이 화면 전체(_gui_input)로 올라가 한곳에서 처리돼요.
 	board_area.mouse_filter = Control.MOUSE_FILTER_PASS
 	add_child(board_area)
-	board_area.add_child(core)
+	board_area.add_child(frame)
+	var crop:=Control.new()
+	crop.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	crop.clip_contents=true
+	board_area.add_child(crop)
+	crop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	crop.add_child(core)
+	core.draw.connect(func(): frame.sync(core))
 
-	hint_lbl = Mol.lbl("위에 있는 숫자 하나를 골라\n끌었다 놓으면 그 방향으로 날아가요.\n같은 숫자끼리 닿으면 합쳐져요.\n양쪽 반원이 납작해지면 끝나요.", 26, Color("#2F5F68"), "r")
+	hint_lbl = Mol.lbl("위에 있는 숫자 하나를 골라\n끌었다 놓으면 그 방향으로 날아가요.\n같은 숫자끼리 닿으면 합쳐져요.\n양쪽 반원이 납작해지면 끝나요.", 26, Color("#dad6ff"), "r")
 	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_lbl.visible = false
 	add_child(hint_lbl)
@@ -170,7 +179,7 @@ func _build_ui() -> void:
 		mvb.add_child(l)
 
 	# 결과 카드 (반지름 24, 위 테두리 민트 하이라이트, 점선 구분선, 주 버튼만 발광)
-	card = _overlay(Color(0.01, 0.04, 0.05, 0.72))
+	card = _overlay(Color("#080528",0.72))
 	var cp := PanelContainer.new()
 	cp.add_theme_stylebox_override("panel", Mol.popup(Vector2(44, 44)))
 	cp.custom_minimum_size = Vector2(636, 0)
@@ -192,12 +201,13 @@ func _build_ui() -> void:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.x = 520
 		cv.add_child(l)
+	Mol.ribbon(card_title)
 	card_chips = HBoxContainer.new()
 	card_chips.alignment = BoxContainer.ALIGNMENT_CENTER
 	card_chips.add_theme_constant_override("separation", 14)
 	cv.add_child(card_chips)
 	card_reward = Mol.lbl("", 30, Mol.JELLY, "num")   # 칩 안 글자
-	card_main = Mol.btn("다시 하기", "primary", 32)
+	card_main = Mol.btn("다시 하기", "glow", 32)
 	card_main.custom_minimum_size = Vector2(516, 100)
 	card_main.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	card_main.pressed.connect(_on_card_main)
@@ -242,15 +252,15 @@ func _build_ui() -> void:
 	sc.add_child(menu_grid_box)
 
 	# 가이드 카드
-	guide = _overlay(Color(0.01, 0.04, 0.05, 0.72))
+	guide = _overlay(Color("#080528",0.72))
 
 
 func _bg_tex() -> GradientTexture2D:
 	var g := Gradient.new()
 	# 시안: 밝은 하늘 (판은 그대로 딥틸이라 숫자는 잘 보여요)
-	g.set_color(0, Color("#8FCDEB"))
-	g.add_point(0.5, Color("#CDEBF8"))
-	g.set_color(g.get_point_count() - 1, Color("#9AD3E6"))
+	g.set_color(0, Color("#110e36"))
+	g.add_point(0.5, Color("#2c2563"))
+	g.set_color(g.get_point_count() - 1, Color("#462c98"))
 	var t := GradientTexture2D.new()
 	t.gradient = g
 	t.fill_from = Vector2(0.5, 0.0)
@@ -286,16 +296,18 @@ func _layout() -> void:
 	var mx := 44.0
 	hud.fit()
 	var k := hud.canvas.scale.x
-	board_scale = k * 1.035
+	board_scale = k
 	var bw := GameCore.W * board_scale
 	var bh := GameCore.H * board_scale
-	board_area.position = hud.canvas.position + Vector2((412*k-bw)/2, 200*k)
+	board_area.position = hud.canvas.position + Vector2((412*k-bw)/2, 216*k)
 	board_area.size = Vector2(bw,bh)
 	core.scale = Vector2.ONE * board_scale
+	frame.scale = core.scale
+	frame.sync(core)
 	hint_lbl.position = board_area.position + Vector2(0, bh * 0.38)
 	hint_lbl.size = Vector2(bw, 0)
-	mission.position = Vector2(x0 + vs.x * 0.1, board_area.position.y + 120)
 	mission.size = Vector2(vs.x * 0.8, 0)
+	mission.position = Vector2((size.x-mission.size.x)*0.5, board_area.position.y + 120)
 	if menu_sc:
 		menu_sc.offset_left = x0 + 40
 		menu_sc.offset_right = -(x0 + 40)
@@ -515,6 +527,8 @@ func _show_mission(i: int) -> void:
 		if i + 1 >= int(core.item_at[k]):
 			has_items = true
 	labels[2].text = ("던지기 %d번" % int(st["throws"]) if int(st["throws"]) else "던지기 무제한") + (" · 아이템 각 1번" if has_items else "")
+	mission.reset_size()
+	mission.position.x=(size.x-mission.size.x)*0.5
 	mission.visible = true
 	mission.modulate.a = 1
 	mission_t = 2.9
@@ -971,6 +985,7 @@ func show_guide(k: String, done: Callable) -> void:
 	tt.custom_minimum_size.y = 64
 	tt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	v.add_child(tt)
+	Mol.ribbon(tt)
 	var rib := Mol.lbl(str(g.get("rib", "")), 24, Mol.MINT, "b")
 	rib.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(rib)
@@ -987,7 +1002,7 @@ func show_guide(k: String, done: Callable) -> void:
 		sl.custom_minimum_size.x = 480
 		sp.add_child(sl)
 		v.add_child(sp)
-	var ok := Mol.btn("해 볼게요!", "primary", 30)
+	var ok := Mol.btn("해 볼게요!", "glow", 30)
 	ok.custom_minimum_size = Vector2(516, 96)
 	ok.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	ok.pressed.connect(func():

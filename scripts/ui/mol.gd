@@ -112,8 +112,21 @@ static func jelly_tab(on: bool) -> StyleBoxFlat:
 	return st
 
 
-static func jelly_sheet() -> StyleBoxFlat:
-	return sb(Color("#302864"),Color("#aa9bf5"),42,Vector2(44,40),3)
+static func jelly_sheet(pad:=Vector2(44,40)) -> StyleBoxFlat:
+	var st:=sb(Color("#2a215e"),Color("#b6aaff"),42,pad,3)
+	st.border_width_top=5
+	st.shadow_color=Color("#0b042e",0.55)
+	st.shadow_size=15
+	st.shadow_offset=Vector2(0,9)
+	return st
+
+
+static func ribbon(l:Label):
+	l.add_theme_stylebox_override("normal",jelly_tab(false))
+	l.add_theme_color_override("font_color",Color.WHITE)
+	l.add_theme_font_override("font",preload("res://assets/fonts/Jua-Regular.ttf"))
+	l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	l.custom_minimum_size.y=72
 
 
 static func tabs(items: Array, selected: String, cb: Callable) -> HBoxContainer:
@@ -144,7 +157,7 @@ static func tabs(items: Array, selected: String, cb: Callable) -> HBoxContainer:
 
 # ── 알림(토스트): 홈·게임 공통. 어두운 알약 + 옅은 민트 테두리 (가이드: docs/아트-UI-가이드.md)
 static func toast_sb() -> StyleBoxFlat:
-	return sb(Color(0.03, 0.09, 0.1, 0.92), Color(0.494, 0.941, 0.784, 0.22), 999, Vector2(32, 14))
+	return sb(Color("#28205a",0.97), Color("#bfb0ff",0.8), 999, Vector2(32, 14))
 
 
 # ── 스타일박스
@@ -375,18 +388,12 @@ static func tw(kind: String, pad := Vector2(18, 10)) -> StyleBoxTexture:
 	return s
 
 
-## 팝업 판: 피그마 「일시정지 패널」 그림 (청록 유리 판 + 아래 턱)
-static func popup(pad := Vector2(44, 40)) -> StyleBoxTexture:
-	var s := tex9("panel_teal", 70, 70, 70, 96, pad)
-	s.content_margin_bottom = pad.y + 22
-	return s
+static func popup(pad := Vector2(44,40)) -> StyleBoxFlat:
+	return jelly_sheet(pad)
 
 
-## 페이지 판 (도감·랭킹·상점·퀘스트): 같은 청록 유리 판
 static func card(_radius := 40) -> StyleBox:
-	var s := tex9("panel_teal", 70, 70, 70, 96, Vector2(40, 36))
-	s.content_margin_bottom = 58
-	return s
+	return jelly_sheet(Vector2(40,36))
 
 
 static func chip(day := false) -> StyleBoxFlat:

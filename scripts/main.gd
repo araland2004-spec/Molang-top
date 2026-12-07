@@ -617,7 +617,7 @@ func open_daily_popup() -> void:
 	var v: VBoxContainer = menus._sheet("오늘의 판", 672)
 	var rule: Dictionary = Save.league.rule()
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", Mol.tex9("panel_pink", 56, 56, 56, 66, Vector2(30, 34)))
+	card.add_theme_stylebox_override("panel", Mol.sb(Color("#ede6ff"),Color("#c9baff"),32,Vector2(30,34),3))
 	v.add_child(card)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 14)
@@ -642,7 +642,7 @@ func open_daily_popup() -> void:
 	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	c.add_child(t2)
-	var go := _px_btn("도전하기  ▶", C_YELLOW, 34)
+	var go := Mol.btn("도전하기", "glow", 34)
 	go.set_meta("wide", true)
 	go.custom_minimum_size.y = 116
 	go.pressed.connect(func():
@@ -2344,10 +2344,11 @@ func open_stage_popup(cur: int, goal := "") -> void:
 	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	t.custom_minimum_size.y = 64
 	v.add_child(t)
+	Mol.ribbon(t)
 	var x := Mol.close_btn(60)
 	x.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	x.offset_left = -56
-	x.offset_right = 4
+	x.offset_left = -68
+	x.offset_right = -8
 	x.offset_top = -30
 	x.offset_bottom = 30
 	x.pressed.connect(_close_stage_popup)
@@ -2429,7 +2430,7 @@ func open_stage_popup(cur: int, goal := "") -> void:
 						toast("오늘 입장 +1")
 						open_stage_popup(cur, goal)))
 			v.add_child(ab)
-	var go := Mol.btn("스테이지 %d 입장" % (cur + 1), "primary_solid" if false else "primary", 30)
+	var go := Mol.btn("스테이지 %d 입장" % (cur + 1), "glow", 30)
 	go.custom_minimum_size = Vector2(minf(516.0, p.custom_minimum_size.x - 80), 96)
 	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	go.disabled = not free_now and left <= 0

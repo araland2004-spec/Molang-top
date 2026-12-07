@@ -10,19 +10,24 @@ var tilt:=[]
 const GameCore=preload("res://scripts/game_core.gd")
 var dialog_id:=-1
 
+# Fit the real content height, including the item strip, on compact and unfolded screens.
+func fit():
+	var span:=Vector2(412,848)
+	canvas.scale=Vector2.ONE*minf(size.x/span.x,size.y/span.y)
+	canvas.position=(size-span*canvas.scale)*0.5
+	queue_redraw()
+
 func setup(g):
 	game=g
-	var pause:=hit(canvas,"일시정지",17,21,48,48,show_dialog.bind(0))
-	art(pause,"pause",0,0,48,48)
+	var pause:=hit(canvas,"일시정지",10,14,62,62,show_dialog.bind(0))
+	art(pause,"pause",7,7,48,48)
 	label(canvas,"몰랑탑",80,12,252,62,42)
-	action(canvas,"?","violet",347,21,48,48,show_dialog.bind(4))
+	round_button(canvas,"도움말","?",347,21,show_dialog.bind(4))
 	art(canvas,"toolbar",14,84,384,72)
 	art(canvas,"mint",21,94,132,52)
 	mode=label(canvas,"",21,94,132,52,23,DARK)
 	fields=[label(canvas,"",155,90,128,23,16,Color("#d5d1ff")),label(canvas,"",155,111,128,41,29),label(canvas,"",282,90,108,23,16,Color("#fbd4ae")),label(canvas,"",282,111,108,41,26)]
 	bonus=label(canvas,"",14,164,384,40,18)
-	art(canvas,"toolbar",14,213,384,76)
-	art(canvas,"field",14,296,384,396)
 	for i in 5:
 		var k:String=game.ITEM_NAMES.keys()[i]
 		var b:=hit(canvas,game.ITEM_NAMES[k],14+i*78,737,70,86,use.bind(k))
@@ -108,8 +113,8 @@ func show_dialog(id:int,body:="",icon:="hammer"):
 	var p:=Control.new()
 	place(modal,p,0,0,412,915)
 	var align:=func():
-		p.scale=canvas.scale
-		p.position=canvas.position
+		p.scale=Vector2.ONE*minf(modal.size.x/412.0,modal.size.y/848.0)
+		p.position=(modal.size-p.size*p.scale)*0.5
 	align.call()
 	modal.resized.connect(align)
 	if id==12:
@@ -124,12 +129,12 @@ func show_dialog(id:int,body:="",icon:="hammer"):
 			var v:="4" if x==241 else "2"
 			art(box,"jelly_"+v,x,61,66,66)
 			label(box,v,x,62,66,66,32)
-		label(box,"+",110,72,34,42,25,INK)
-		label(box,"→",207,72,34,42,25,INK)
+		label(box,"+",110,72,34,42,25,Color.WHITE)
+		label(box,"→",207,72,34,42,25,Color.WHITE)
 	elif id in [5,6]:
 		art(box,"crown" if id==6 else icon,105,53,141,117)
 	if id!=0:
-		label(box,body if body!="" else d[2][0],12,140 if id==4 else (171 if id in [5,6] else 49),326,130 if id==4 else 107,d[2][1],INK)
+		label(box,body if body!="" else d[2][0],12,140 if id==4 else (171 if id in [5,6] else 49),326,130 if id==4 else 107,d[2][1],Color.WHITE)
 	for a in d[3]:
 		if id==0 and a[0]=="다시 시작" and game.core.mode=="daily": continue
 		var y:int=a[2]
@@ -164,12 +169,12 @@ func choose(id:int,txt:String):
 
 func settings(p:Control):
 	var box:=panel(p,"설정",650)
-	action(box,"×","violet",292,10,48,48,show_dialog.bind(0))
+	round_button(box,"닫기","×",292,10,show_dialog.bind(0))
 	var states:=[Bgm.is_on(),not bool(Save.d.get("muted",false)),bool(Save.d.get("vibe",true))]
 	for i in 3:
 		var y:int=[72,200,332][i]
 		var name_:String=["배경 음악","효과음","진동"][i]
-		label(box,name_,14,y-2,133 if i<2 else 94,40,23,INK)
+		label(box,name_,14,y-2,133 if i<2 else 94,40,23,Color.WHITE)
 		var b:=hit(box,name_,248,y-6,70,46,toggle.bind(i))
 		art(b,"switch_on" if states[i] else "switch_off",4,6,62,34)
 		if i==2: continue
@@ -178,7 +183,7 @@ func settings(p:Control):
 		s.max_value=100
 		s.step=1
 		s.value=round(100*(Snd.vol_bgm() if i==0 else Snd.vol_sfx()))
-		var pct:=label(box,"%d%%" % s.value,257,y+44,70,46,21,INK)
+		var pct:=label(box,"%d%%" % s.value,257,y+44,70,46,21,Color.WHITE)
 		art(box,"track",30,y+59,224,18)
 		var fill:=art(box,"progress",30,y+59,224,18)
 		var knob:=Panel.new()
@@ -206,8 +211,8 @@ func settings(p:Control):
 			if i==0: Bgm.apply_volume()
 			Save.save())
 	action(box,"게임 도움말","violet",33,405,284,54,func(): help_return=12; show_dialog(4))
-	label(box,"몰랑탑",20,503,310,56,34,INK)
-	label(box,"v"+str(ProjectSettings.get_setting("application/config/version")),20,560,310,36,18,Color("#746799"))
+	label(box,"몰랑탑",20,503,310,56,34,Color.WHITE)
+	label(box,"v"+str(ProjectSettings.get_setting("application/config/version")),20,560,310,36,18,Color("#d6ceff"))
 
 func toggle(i:int):
 	if i==0: Bgm.toggle()

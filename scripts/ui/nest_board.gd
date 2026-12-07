@@ -373,7 +373,6 @@ class Grid extends Control:
 		for j in 21:
 			var a := PI * j / 20.0
 			low.append(Vector2(c.x + cos(a) * R * 0.86 * kx, cy + R * 0.06 + sin(a) * R * 0.80 * ky))
-		low.append(Vector2(c.x - R * 0.86 * kx, cy + R * 0.36))
 		draw_colored_polygon(low, Color(dark, 0.35))
 		if t >= 3:
 			# 점무늬

@@ -118,6 +118,14 @@ func _page(title: String, tab: String, icon: String) -> VBoxContainer:
 	root.add_child(rb)
 	(func():
 		rb.position = Vector2(r.position.x + (r.size.x - rb.size.x) / 2, r.position.y - rb.size.y * 0.45)).call_deferred()
+	root.resized.connect(func():
+		var rect:Rect2=main.page_rect()
+		p.custom_minimum_size=rect.size
+		p.size=rect.size
+		p.position=rect.position
+		rb.position=Vector2(rect.get_center().x-rb.size.x/2,rect.position.y-rb.size.y*0.45)
+		bg.offset_left=-ui.global_position.x
+		bg.offset_right=ui.global_position.x)
 	# 피그마 03·04·07: 페이지엔 닫기 X 가 없어요 → 아래 「홈」 탭으로 돌아가요
 	p.modulate.a = 0.0
 	p.position.y += 30
@@ -152,16 +160,17 @@ func _sheet(title: String, width := 636, closable := true) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	p.add_child(v)
-	var tl := Mol.lbl(title, 36, Mol.CREAM, "b")
+	var tl := Mol.lbl(title if not title.is_empty() else "몰랑이 감상", 36, Mol.CREAM, "b")
 	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tl.custom_minimum_size.y = 64
 	tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	v.add_child(tl)
+	Mol.ribbon(tl)
 	if closable:
 		var x := Mol.close_btn(60)
 		x.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-		x.offset_left = -56
-		x.offset_right = 4
+		x.offset_left = -68
+		x.offset_right = -8
 		x.offset_top = -30
 		x.offset_bottom = 30
 		x.pressed.connect(close_sheet)
@@ -299,15 +308,14 @@ func say(lines: Array, done: Callable) -> void:
 	if main.empty_hint:
 		main.empty_hint.visible = false
 	var p := PanelContainer.new()
-	var st := Mol.sb(Mol.PANEL_SOLID, Color(0.494, 0.941, 0.784, 0.22), 36, Vector2(26, 24))
+	var st := Mol.jelly_sheet(Vector2(26,24))
 	st.shadow_color = Color(0, 0, 0, 0.35)
 	st.shadow_size = 24
 	p.add_theme_stylebox_override("panel", st)
-	var w := ui.get_viewport_rect().size.x
-	p.anchor_left = 0.5 if w > 900 else 0.0
-	p.anchor_right = 0.5 if w > 900 else 1.0
-	p.offset_left = -380 if w > 900 else 16
-	p.offset_right = 380 if w > 900 else -16
+	p.anchor_left = 0.0
+	p.anchor_right = 1.0
+	p.offset_left = 16
+	p.offset_right = -16
 	p.anchor_top = 1.0
 	p.anchor_bottom = 1.0
 	p.offset_bottom = -40
@@ -1128,7 +1136,7 @@ func open_music() -> void:
 	for it in [["켜짐" if Bgm.is_on() else "꺼짐", Bgm.is_on(), func(): Bgm.toggle()], ["차례대로 듣기" if Bgm.seq() else "한 곡만 듣기", Bgm.seq(), func(): Bgm.set_seq(not Bgm.seq())]]:
 		var sb_: Button = Mol.btn(str(it[0]), "sec", 22)
 		var on: bool = it[1]
-		var st := Mol.sb(Color("#8FF5D8") if on else Color("#2F6A6E"), Color(0, 0, 0, 0), 22, Vector2(16, 12), 0)
+		var st := Mol.sb(Color("#8FF5D8") if on else Color("#644ca6"), Color(0, 0, 0, 0), 22, Vector2(16, 12), 0)
 		for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
 			sb_.add_theme_stylebox_override(k, st)
 		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
@@ -1391,16 +1399,10 @@ func open_box(n: int) -> void:
 	ui.add_child(dim)
 	main.hud_blocks.append(dim)
 	sheet = dim
-	# Sunset Peach & Gold: 상자 열기 배경 (노을 + 금빛 햇살)
-	var sbg := TextureRect.new()
-	sbg.texture = load("res://assets/ui/kit/ss_bg.jpg")
-	sbg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	sbg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	sbg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	sbg.offset_left = 2000
-	sbg.offset_right = -2000
-	sbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sbg:=preload("res://scripts/ui/jelly.gd").new()
 	dim.add_child(sbg)
+	sbg.offset_left=2000
+	sbg.offset_right=-2000
 	if main.empty_hint:
 		main.empty_hint.visible = false
 	# 가운데 기둥 (화면 폭 안)
@@ -1410,7 +1412,7 @@ func open_box(n: int) -> void:
 	col.offset_right = -2000
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dim.add_child(col)
-	var vs := ui.get_viewport_rect().size
+	var vs := col.size
 	var W := minf(vs.x, 720.0)
 	var cy := vs.y * 0.44
 	var halo := Halo.new()
@@ -1434,7 +1436,7 @@ func open_box(n: int) -> void:
 	out.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(out)
 	var tag := Mol.lbl("상자를 잡고 옆으로 돌려 보세요", 30, Color.WHITE, "b")
-	tag.add_theme_color_override("font_outline_color", Color("#7A3B4E"))
+	tag.add_theme_color_override("font_outline_color", Color("#24194e"))
 	tag.add_theme_constant_override("outline_size", 8)
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1442,7 +1444,7 @@ func open_box(n: int) -> void:
 	tag.position = Vector2((vs.x - W) / 2 + 30, cy + 250)
 	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(tag)
-	var sub := Mol.lbl("세게 휙 돌리면 뚜껑이 열려요 · 젤리 %s개" % main._comma(price), 22, Color("#4A2A33"), "b")
+	var sub := Mol.lbl("세게 휙 돌리면 뚜껑이 열려요 · 젤리 %s개" % main._comma(price), 22, Color("#e0daff"), "b")
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sub.size = Vector2(W - 60, 60)
@@ -1455,6 +1457,17 @@ func open_box(n: int) -> void:
 	btns.size = Vector2(W - 60, 88)
 	btns.position = Vector2((vs.x - W) / 2 + 30, vs.y - 150)
 	col.add_child(btns)
+	var align_box:=func():
+		var mid:=col.size.x*0.5
+		var y:=col.size.y*0.44
+		halo.position=Vector2(mid-310,y-460)
+		gb.position=Vector2(mid-W/2,y-280)
+		out.position=Vector2(mid-W/2+20,y-580)
+		tag.position=Vector2(mid-W/2+30,y+250)
+		sub.position=Vector2(mid-W/2+30,y+300)
+		btns.position=Vector2(mid-W/2+30,col.size.y-150)
+	col.resized.connect(align_box)
+	align_box.call()
 	var quit: Button = main._px_btn("그만두기", main.C_CREAM, 22)
 	quit.custom_minimum_size = Vector2(240, 80)
 	quit.set_meta("snd", "ui_close")
@@ -1493,7 +1506,7 @@ func open_box(n: int) -> void:
 			var sp := ColorRect.new()
 			sp.color = Color(["#ffd45c", "#fff0a0", "#ff8fb1"][i % 3]) if fresh else Color(["#ffffff", "#dfe8f5"][i % 2])
 			sp.size = Vector2(12, 12)
-			sp.position = Vector2(vs.x / 2 - 6, cy - 40)
+			sp.position = Vector2(col.size.x / 2 - 6, col.size.y*0.44 - 40)
 			sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			col.add_child(sp)
 			var a := randf() * TAU
