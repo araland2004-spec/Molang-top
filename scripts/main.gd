@@ -6,6 +6,7 @@ extends Node3D
 ## - 수첩(Tab): 가방·마을·달력·도감. 열려 있으면 시간이 멈춰요.
 ## - 타이틀(새로 하기·이어하기·설정) → 이야기 시작 → 튜토리얼·이야기 퀘스트 (data/quests/quests.json)
 ## - 저장: 잠들 때 자동 저장, 일시정지(Esc) 메뉴에서 저장하고 타이틀로. user://save_slot1.json
+##   (scripts/save_file.gd: 임시 파일에 다 쓴 뒤 바꿔 넣고, 한 번 전 저장 .bak 을 남겨 깨지면 그걸로)
 ## - 구름: 하늘 높이 떠서 그림자만 지나가요.
 
 const LEVEL_SCENE := "res://levels/start_settlement.tscn"
@@ -30,6 +31,7 @@ var _env: Environment
 var _sky_mat: ProceduralSkyMaterial
 var _sleeping := false
 var _restoring := false
+var _loaded_from_backup := false
 var companion: Node3D
 const COMPANION_SCRIPT := preload("res://scripts/bloom_companion.gd")
 var player: Player
@@ -192,7 +194,7 @@ func set_pause(reason: String, on: bool) -> void:
 
 func _enter_title() -> void:
 	mode = "title"
-	menus.has_save = FileAccess.file_exists(SAVE_PATH)
+	menus.has_save = SaveFile.exists(SAVE_PATH)
 	menus.show_title()
 	hud.set_hud_visible(false)
 	player.visible = false
@@ -225,8 +227,7 @@ func _enter_play() -> void:
 
 
 func _start_new_game() -> void:
-	if FileAccess.file_exists(SAVE_PATH):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+	SaveFile.remove(SAVE_PATH)
 	quests.start_new()
 	events.start_new()
 	state.coins = 30   # 처음 가진 돈 [임시값]
@@ -240,8 +241,14 @@ func _continue_game() -> void:
 		hud.toast("저장된 진행을 불러오지 못했어요")
 		quests.start_new()
 		events.start_new()
+		_enter_play()
+		return
 	_enter_play()
-	hud.toast("이어서 — %s %s" % [clock.date_text(), clock.time_text()], 3.5)
+	if _loaded_from_backup:
+		# 최근 저장이 깨져서 한 번 전 저장(보통 하루 전 아침)으로 이어함 [제안 문장]
+		hud.toast("최근 저장을 못 읽어 한 번 전 저장(%s)으로 이어해요" % clock.date_text(), 5.0)
+	else:
+		hud.toast("이어서 — %s %s" % [clock.date_text(), clock.time_text()], 3.5)
 
 
 func _resume_from_pause() -> void:
@@ -250,7 +257,10 @@ func _resume_from_pause() -> void:
 
 
 func _save_and_title() -> void:
-	save_game()
+	if not save_game():
+		# 저장 못 했는데 타이틀로 가면 진행이 사라지므로 그대로 머묾
+		hud.toast("저장하지 못했어요 — 다시 해 보세요", 4.0)
+		return
 	_pause_reasons.clear()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
@@ -914,7 +924,8 @@ func _wake_up() -> void:
 	if new_year:
 		var pct := state.year_bloom_percent(habitat_plot_count())
 		summary = _year_summary(clock.year - 1, state.take_year_log(), pct)
-	save_game()
+	if not save_game():
+		hud.toast("%s — 자동 저장을 하지 못했어요" % msg, 5.0)
 	quests.report("slept")
 	var morning := events.pick_wake(clock, quests)
 	var play_morning := func():
@@ -991,20 +1002,14 @@ func save_game() -> bool:
 		"activities": activities.to_dict(),
 		"indoors": indoors,
 	}
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if f == null:
-		push_warning("저장 실패: " + SAVE_PATH)
-		return false
-	f.store_string(JSON.stringify(data, "  "))
-	return true
+	return SaveFile.write(SAVE_PATH, data)
 
 
 func load_game() -> bool:
-	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if f == null:
-		return false
-	var data = JSON.parse_string(f.get_as_text())
-	if typeof(data) != TYPE_DICTIONARY:
+	var res := SaveFile.read(SAVE_PATH)
+	var data: Dictionary = res.data
+	_loaded_from_backup = bool(res.from_backup)
+	if data.is_empty():
 		return false
 	_restoring = true
 	state.from_dict(data.get("state", {}))
