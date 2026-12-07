@@ -214,11 +214,14 @@ func _step_minutes(minutes: float, sleeping: bool) -> void:
 func _tick(minutes: float, sleeping: bool) -> void:
 	var r := _rules()
 	var hours := minutes / 60.0
-	# 잡초
-	if not has_weed and not _swapping and stage != Stage.BLOOM and randf() < r.weed_chance_per_hour * hours:
+	fert_left = maxf(0.0, fert_left - minutes)
+	herb_left = maxf(0.0, herb_left - minutes)
+	guard_left = maxf(0.0, guard_left - minutes)
+	# 잡초 (잡초 막이를 줬으면 안 나요)
+	if herb_left <= 0.0 and not has_weed and not _swapping and stage != Stage.BLOOM and randf() < r.weed_chance_per_hour * hours:
 		_set_weed(true)
-	# 벌레 (심은 화단만)
-	if not has_pest and stage != Stage.EMPTY and stage != Stage.BLOOM:
+	# 벌레 (심은 화단만, 벌레 쫓는 물을 줬으면 안 와요)
+	if guard_left <= 0.0 and not has_pest and stage != Stage.EMPTY and stage != Stage.BLOOM:
 		var chance := r.pest_chance_per_hour * (2.0 if has_weed else 1.0)
 		if randf() < chance * hours:
 			_set_pest(true)
@@ -275,6 +278,58 @@ func verdance() -> float:
 	return float(v.call("value_at", global_position)) if v else 0.0
 
 
+## 화단에 쓰는 아이템 (이끼 비료 · 잡초 막이 · 벌레 쫓는 물) — data/items.json
+const FERT_MULT := 1.5
+const ITEM_MINUTES := {"fertilizer": 4320.0, "herbicide": 7200.0, "pest_spray": 7200.0}
+var fert_left := 0.0
+var herb_left := 0.0
+var guard_left := 0.0
+
+
+func can_use_item(id: String) -> bool:
+	if not ITEM_MINUTES.has(id):
+		return false
+	if id == "fertilizer":
+		return planted != null and stage != Stage.BLOOM
+	return true
+
+
+## 아이템 쓰기 → 안내 글 (못 쓰면 "")
+func use_item(id: String) -> String:
+	if not can_use_item(id):
+		return ""
+	var mins: float = ITEM_MINUTES[id]
+	match id:
+		"fertilizer":
+			fert_left = mins
+			Fx.burst(self, global_position + Vector3(0, 0.3, 0), "leaf", 0.8)
+			return "이끼 비료를 줬어요 — 사흘 동안 빨리 자라요"
+		"herbicide":
+			herb_left = mins
+			if has_weed:
+				_set_weed(false)
+			Fx.burst(self, global_position + Vector3(0, 0.2, 0), "dust", 0.8)
+			return "잡초 막이를 뿌렸어요 — 닷새 동안 잡초가 안 나요"
+		"pest_spray":
+			guard_left = mins
+			if has_pest:
+				_set_pest(false)
+			Fx.burst(self, global_position + Vector3(0, 0.4, 0), "water", 0.8)
+			return "벌레 쫓는 물을 뿌렸어요 — 닷새 동안 벌레가 안 와요"
+	return ""
+
+
+func care_tags() -> String:
+	var t := PackedStringArray()
+	if fert_left > 0.0:
+		t.append("비료")
+	if herb_left > 0.0:
+		t.append("잡초 막이")
+	if guard_left > 0.0:
+		t.append("벌레 막이")
+	return " · ".join(t)
+
+
 func growth_multiplier() -> float:
 	var r := _rules()
 	if r == null or planted == null:
@@ -287,6 +342,8 @@ func growth_multiplier() -> float:
 		m = r.mismatched_soil_multiplier
 	if has_weed:
 		m *= r.weed_growth_multiplier
+	if fert_left > 0.0:
+		m *= FERT_MULT
 	# 푸르러진 땅일수록 더 잘 자라요
 	var v := get_tree().get_first_node_in_group("verdance") if is_inside_tree() else null
 	if v:
@@ -732,6 +789,9 @@ func to_dict() -> Dictionary:
 		"weed": has_weed,
 		"pest": has_pest,
 		"bloom_age_min": bloom_age,
+		"fert": fert_left,
+		"herb": herb_left,
+		"guard": guard_left,
 	}
 
 
@@ -750,6 +810,9 @@ func from_dict(d: Dictionary) -> void:
 		soil = sd
 	_set_weed(bool(d.get("weed", false)))
 	_set_pest(bool(d.get("pest", false)))
+	fert_left = float(d.get("fert", 0.0))
+	herb_left = float(d.get("herb", 0.0))
+	guard_left = float(d.get("guard", 0.0))
 	var seed_id := StringName(d.get("seed", ""))
 	planted = _state.get_def(seed_id) if seed_id != &"" else null
 	var st := int(d.get("stage", Stage.EMPTY))

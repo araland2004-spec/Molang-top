@@ -14,8 +14,10 @@ const SOIL_PREFIX := "soil:"
 const TOOL_PREFIX := "tool:"
 const RECIPES_PATH := "res://data/recipes.json"
 ## 도구 표시 이름 (삽·괭이는 마을 어르신이, 곡괭이는 다른 지역을 열면)
-const TOOL_NAMES := {"shovel": "삽", "hoe": "괭이", "pickaxe": "곡괭이"}
-const TOOL_ORDER := ["shovel", "hoe", "pickaxe"]
+const TOOL_NAMES := {"shovel": "삽", "hoe": "괭이", "pickaxe": "곡괭이", "rod": "낚싯대"}
+const TOOL_ORDER := ["shovel", "hoe", "rod", "pickaxe"]
+const ITEM_PREFIX := "item:"
+const ITEMS_PATH := "res://data/items.json"
 
 var seeds := {}        # 종자 id -> 개수
 var soils := {}        # 흙 id -> 개수
@@ -28,6 +30,8 @@ var selected: StringName = &""
 var tools := {}        # 도구 id -> true
 var coins := 0         # 재화
 var products := {}     # 만든 음식·음료 id -> 개수
+var items := {}        # 재료·물고기·광석·쓰는 아이템 id -> 개수 (data/items.json)
+var item_defs := {}
 ## 플레이어가 정한 핫바(가방 줄) 순서 — 고르기용 키 목록. 여기 없는 것은 기본 순서(도구 → 종자 → 흙)로 뒤에 붙어요.
 ## 다 써서 없어진 것도 자리를 기억해서, 다시 얻으면 같은 칸으로 돌아와요.
 var hotbar_order: Array = []
@@ -54,6 +58,11 @@ func _ready() -> void:
 	eco_rules = load(EcoRules.PATH) as EcoRules
 	if eco_rules == null:
 		eco_rules = EcoRules.new()
+	var fi := FileAccess.open(ITEMS_PATH, FileAccess.READ)
+	if fi:
+		var idata = JSON.parse_string(fi.get_as_text())
+		if typeof(idata) == TYPE_DICTIONARY:
+			item_defs = idata.get("items", {})
 	var f := FileAccess.open(RECIPES_PATH, FileAccess.READ)
 	if f:
 		var data = JSON.parse_string(f.get_as_text())
@@ -189,6 +198,9 @@ func _default_keys() -> Array:
 	for t in TOOL_ORDER:
 		if tools.has(t):
 			keys.append(StringName(TOOL_PREFIX + t))
+	for iid in ["fertilizer", "herbicide", "pest_spray"]:
+		if int(items.get(iid, 0)) > 0:
+			keys.append(StringName(ITEM_PREFIX + iid))
 	var s: Array = seeds.keys()
 	s.sort_custom(name_less)
 	for id in s:
@@ -206,6 +218,8 @@ func count_of(key: StringName) -> int:
 	var k := String(key)
 	if k.begins_with(TOOL_PREFIX):
 		return 1 if tools.has(k.trim_prefix(TOOL_PREFIX)) else 0
+	if k.begins_with(ITEM_PREFIX):
+		return int(items.get(k.trim_prefix(ITEM_PREFIX), 0))
 	if k.begins_with(SOIL_PREFIX):
 		return int(soils.get(StringName(k.trim_prefix(SOIL_PREFIX)), 0))
 	return int(seeds.get(key, 0))
@@ -367,18 +381,22 @@ func total_flowers() -> int:
 	return n
 
 
-## 만들 수 있나요? needs: {"any": 2} 또는 {"basic_a": 1, ...}
+## 만들 수 있나요? needs: 꽃 id / "any"(아무 꽃) / "m:재료 id"
 func can_craft(r: Dictionary) -> bool:
 	var needs: Dictionary = r.get("needs", {})
 	var any_need := int(needs.get("any", 0))
 	var pool := total_flowers()
 	for k in needs:
+		var n := int(needs[k])
 		if k == "any":
 			continue
-		var have := int(flowers.get(StringName(k), 0))
-		if have < int(needs[k]):
+		if String(k).begins_with("m:"):
+			if item_count(String(k).substr(2)) < n:
+				return false
+			continue
+		if int(flowers.get(StringName(k), 0)) < n:
 			return false
-		pool -= int(needs[k])
+		pool -= n
 	return pool >= any_need
 
 
@@ -387,19 +405,26 @@ func craft(r: Dictionary) -> bool:
 		return false
 	var needs: Dictionary = r.get("needs", {})
 	for k in needs:
-		if k != "any":
+		if k == "any":
+			continue
+		if String(k).begins_with("m:"):
+			take_item(String(k).substr(2), int(needs[k]))
+		else:
 			_take_flowers(StringName(k), int(needs[k]))
 	var left := int(needs.get("any", 0))
 	var ks := flowers.keys()
-	ks.sort_custom(name_less)
+	ks.sort()
 	for k in ks:
 		if left <= 0:
 			break
 		var take := mini(left, int(flowers[k]))
 		_take_flowers(k, take)
 		left -= take
-	var pid := String(r.get("id", ""))
-	products[pid] = int(products.get(pid, 0)) + int(r.get("makes", 1))
+	if r.has("item"):
+		add_item(String(r["item"]), int(r.get("makes", 1)))
+	else:
+		var pid := String(r.get("id", ""))
+		products[pid] = int(products.get(pid, 0)) + int(r.get("makes", 1))
 	changed.emit()
 	return true
 
@@ -408,6 +433,42 @@ func _take_flowers(id: StringName, n: int) -> void:
 	flowers[id] = int(flowers.get(id, 0)) - n
 	if int(flowers[id]) <= 0:
 		flowers.erase(id)
+
+
+# ---- 재료 · 물고기 · 광석 ----
+
+func item_def(id: String) -> Dictionary:
+	return item_defs.get(id, {})
+
+
+func item_name(id: String) -> String:
+	return String(item_def(id).get("name", id))
+
+
+func item_count(id: String) -> int:
+	return int(items.get(id, 0))
+
+
+func add_item(id: String, n := 1) -> void:
+	items[id] = item_count(id) + n
+	changed.emit()
+
+
+func take_item(id: String, n := 1) -> bool:
+	if item_count(id) < n:
+		return false
+	items[id] = item_count(id) - n
+	if int(items[id]) <= 0:
+		items.erase(id)
+		if String(selected) == ITEM_PREFIX + id:
+			selected = &""
+	changed.emit()
+	return true
+
+
+func selected_item() -> String:
+	var k := String(selected)
+	return k.trim_prefix(ITEM_PREFIX) if k.begins_with(ITEM_PREFIX) else ""
 
 
 ## 판매대에 올린 걸 모두 팔아요 → 번 돈
@@ -445,6 +506,7 @@ func to_dict() -> Dictionary:
 		"tools": tools.keys(),
 		"coins": coins,
 		"products": products.duplicate(),
+		"items": items.duplicate(),
 		"hotbar_order": hotbar_order.map(func(k): return String(k)),
 		"year_log": year_log.duplicate(true),
 		"eco_stage": eco_stage,
@@ -471,6 +533,10 @@ func from_dict(d: Dictionary) -> void:
 		tools[String(t)] = true
 	coins = int(d.get("coins", 0))
 	products = {}
+	items = {}
+	var it: Dictionary = d.get("items", {})
+	for k in it:
+		items[String(k)] = int(it[k])
 	year_log = (d.get("year_log", {}) as Dictionary).duplicate(true)
 	eco_stage = int(d.get("eco_stage", 0))
 	hotbar_order = []

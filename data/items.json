@@ -1,0 +1,20 @@
+{
+  "_설명": "재료·물고기·광석·쓰는 아이템 [제안 임시값]. kind: material(재료) / fish(물고기) / ore(광석) / relic(옛 물건) / usable(화단에 쓰는 것). price = 상점에 팔 때 한 개 값. color = 아이콘 색.",
+  "items": {
+    "pebble":        {"name": "조약돌",        "kind": "material", "price": 4,  "color": [0.72, 0.7, 0.66], "desc": "어디에나 굴러다니는 작은 돌."},
+    "moss":          {"name": "돌 틈 이끼",    "kind": "material", "price": 8,  "color": [0.5, 0.66, 0.42], "desc": "그늘진 돌 틈에서만 자라는 이끼. 비료 재료."},
+    "fiber":         {"name": "떠밀려 온 섬유", "kind": "material", "price": 6,  "color": [0.82, 0.74, 0.56], "desc": "물가로 떠밀려 온 질긴 섬유."},
+    "seedpod":       {"name": "마른 꼬투리",    "kind": "material", "price": 10, "color": [0.7, 0.55, 0.38], "desc": "바람에 굴러온 꼬투리. 가끔 안에 종자가 있어요."},
+    "old_shard":     {"name": "옛 조각",       "kind": "relic",    "price": 30, "color": [0.62, 0.66, 0.74], "desc": "누가 만들었는지 모를 매끈한 조각."},
+    "coal":          {"name": "석탄",          "kind": "ore",      "price": 12, "color": [0.25, 0.24, 0.24], "desc": "검은 돌. 불을 피울 때 써요."},
+    "yellow_crystal":{"name": "노란 결정",     "kind": "ore",      "price": 28, "color": [0.95, 0.85, 0.3],  "desc": "빛을 머금은 결정."},
+    "red_crystal":   {"name": "붉은 결정",     "kind": "ore",      "price": 38, "color": [0.92, 0.5, 0.48],  "desc": "따뜻한 기운이 도는 결정."},
+    "cyan_crystal":  {"name": "청록 결정",     "kind": "ore",      "price": 50, "color": [0.45, 0.85, 0.88], "desc": "물기를 머금은 듯한 결정."},
+    "murk_minnow":   {"name": "흐림송사리",    "kind": "fish",     "price": 14, "color": [0.6, 0.68, 0.7],   "desc": "탁한 물에서도 사는 작은 물고기."},
+    "stone_loach":   {"name": "돌미꾸리",      "kind": "fish",     "price": 22, "color": [0.55, 0.5, 0.42],  "desc": "바닥 돌 틈에 숨어 사는 물고기."},
+    "glass_eel":     {"name": "유리뱀장어",    "kind": "fish",     "price": 48, "color": [0.8, 0.92, 0.95],  "desc": "속이 비치는 귀한 물고기."},
+    "fertilizer":    {"name": "이끼 비료",     "kind": "usable",   "price": 15, "color": [0.45, 0.6, 0.35],  "desc": "화단에 주면 사흘 동안 1.5배 빨리 자라요."},
+    "herbicide":     {"name": "잡초 막이",     "kind": "usable",   "price": 15, "color": [0.75, 0.7, 0.45],  "desc": "화단에 주면 닷새 동안 잡초가 안 나요."},
+    "pest_spray":    {"name": "벌레 쫓는 물",  "kind": "usable",   "price": 15, "color": [0.55, 0.7, 0.8],   "desc": "화단에 주면 닷새 동안 벌레가 안 와요. 있던 벌레도 쫓아요."}
+  }
+}

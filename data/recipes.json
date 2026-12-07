@@ -1,8 +1,94 @@
 {
-  "_설명": "꽃으로 만드는 음식·음료 [제안 임시값]. needs: 꽃 종류 id 별 개수, any 는 아무 꽃. price 는 판매대에서 한 개 값.",
+  "_설명": "꽃·재료로 만드는 것 [제안 임시값]. needs: 꽃 종류 id / any(아무 꽃) / m:재료 id. 결과: id 는 판매대에서 파는 음식·음료(products), item 이 있으면 그 아이템을 가방에. price 는 판매대 한 개 값.",
   "recipes": [
-    {"id": "petal_tea", "name": "꽃잎차", "desc": "아무 꽃 한 송이를 말려 우린 차.", "needs": {"any": 1}, "makes": 1, "price": 20},
-    {"id": "flower_syrup", "name": "꽃 시럽", "desc": "꽃 A 를 졸여 만든 달큰한 시럽.", "needs": {"basic_a": 2}, "makes": 1, "price": 55},
-    {"id": "bloom_cookie", "name": "꽃잎 쿠키", "desc": "꽃 B·C 를 한 송이씩 넣어 구운 쿠키.", "needs": {"basic_b": 1, "basic_c": 1}, "makes": 2, "price": 35}
+    {
+      "id": "petal_tea",
+      "name": "꽃잎차",
+      "desc": "아무 꽃 한 송이를 말려 우린 차.",
+      "needs": {
+        "any": 1
+      },
+      "makes": 1,
+      "price": 20
+    },
+    {
+      "id": "flower_syrup",
+      "name": "꽃 시럽",
+      "desc": "꽃 A 를 졸여 만든 달큰한 시럽.",
+      "needs": {
+        "basic_a": 2
+      },
+      "makes": 1,
+      "price": 55
+    },
+    {
+      "id": "bloom_cookie",
+      "name": "꽃잎 쿠키",
+      "desc": "꽃 B·C 를 한 송이씩 넣어 구운 쿠키.",
+      "needs": {
+        "basic_b": 1,
+        "basic_c": 1
+      },
+      "makes": 2,
+      "price": 35
+    },
+    {
+      "id": "fish_soup",
+      "name": "맑은 생선국",
+      "desc": "흐림송사리 두 마리와 이끼로 끓인 국.",
+      "needs": {
+        "m:murk_minnow": 2,
+        "m:moss": 1
+      },
+      "makes": 1,
+      "price": 60
+    },
+    {
+      "id": "loach_skewer",
+      "name": "돌미꾸리 꼬치",
+      "desc": "돌미꾸리를 노릇하게 구운 꼬치.",
+      "needs": {
+        "m:stone_loach": 1,
+        "m:coal": 1
+      },
+      "makes": 1,
+      "price": 55
+    },
+    {
+      "id": "make_fertilizer",
+      "name": "이끼 비료",
+      "desc": "이끼 둘, 조약돌 하나. 화단 성장 1.5배(사흘).",
+      "needs": {
+        "m:moss": 2,
+        "m:pebble": 1
+      },
+      "makes": 2,
+      "item": "fertilizer",
+      "price": 0
+    },
+    {
+      "id": "make_herbicide",
+      "name": "잡초 막이",
+      "desc": "섬유와 석탄으로 만든 가루. 잡초 막기(닷새).",
+      "needs": {
+        "m:fiber": 2,
+        "m:coal": 1
+      },
+      "makes": 2,
+      "item": "herbicide",
+      "price": 0
+    },
+    {
+      "id": "make_pest_spray",
+      "name": "벌레 쫓는 물",
+      "desc": "이끼와 노란 결정을 우린 물. 벌레 막기(닷새).",
+      "needs": {
+        "m:moss": 1,
+        "m:yellow_crystal": 1
+      },
+      "makes": 2,
+      "item": "pest_spray",
+      "price": 0
+    }
   ]
 }

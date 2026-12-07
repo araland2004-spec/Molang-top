@@ -57,6 +57,8 @@ var npc_lines := {}
 var indoors := false
 var _ground_pv := {}
 var _done_queue: Array = []
+var activities: Activities
+var _fish_pv := {}
 const INTERIOR_POS := Vector3(400, 0, 400)
 const NPC_PATH := "res://data/npcs.json"
 
@@ -117,6 +119,9 @@ func _ready() -> void:
 	ground_tools.setup(level, state, player)
 	ground_tools.plot_created.connect(func(plot): plot.connect("stage_changed", _on_plot_stage))
 	verdance.skip_cells = ground_tools.edits
+	activities = Activities.new()
+	activities.name = "Activities"
+	add_child(activities)
 	hud = Hud.new()
 	hud.name = "Hud"
 	add_child(hud)
@@ -167,6 +172,8 @@ func _ready() -> void:
 	menus.continue_pressed.connect(_continue_game)
 	menus.resume_pressed.connect(_resume_from_pause)
 	menus.save_and_title_pressed.connect(_save_and_title)
+	activities.setup(self)
+	activities.spawn_all()
 	_enter_title()
 
 
@@ -421,7 +428,17 @@ func _update_focus() -> void:
 			_focus = null
 			best = null
 		ground_tools.update_highlight(_ground_pv)
-	if not _ground_pv.is_empty() and bool(_ground_pv.get("ok", false)):
+	_fish_pv = {}
+	if best == null and _ground_pv.is_empty() and activities:
+		_fish_pv = activities.fish_preview()
+	if activities and activities.is_fishing():
+		hud.set_prompt("릴 감기 (「!」 가 뜨면)", true)
+	elif not _fish_pv.is_empty():
+		hud.set_prompt(String(_fish_pv["text"]), true)
+	elif best is FlowerPlot and state.selected_item() != "" and (best as FlowerPlot).can_use_item(state.selected_item()):
+		hud.set_prompt("쓰기: %s" % state.item_name(state.selected_item()), true)
+		hud.set_marker(best.global_position)
+	elif not _ground_pv.is_empty() and bool(_ground_pv.get("ok", false)):
 		hud.set_prompt(String(_ground_pv["text"]), true)
 		hud.set_marker(Vector3(_ground_pv["cell"].x + 0.5, player.global_position.y, _ground_pv["cell"].y + 0.5))
 	elif best == null:
@@ -437,6 +454,12 @@ func _update_focus() -> void:
 func _on_interact() -> void:
 	if _sleeping:
 		return
+	if activities and activities.is_fishing():
+		activities.reel()
+		return
+	if (_focus == null or not is_instance_valid(_focus)) and not _fish_pv.is_empty():
+		hud.toast(activities.start_fishing(_fish_pv))
+		return
 	if (_focus == null or not is_instance_valid(_focus)) and not _ground_pv.is_empty():
 		_ground_action()
 		return
@@ -450,6 +473,22 @@ func _on_interact() -> void:
 		return
 	if _focus is Station:
 		_use_station(_focus as Station)
+		return
+	if _focus is RequestBoard:
+		_open_panel(activities.board_builder)
+		return
+	if _focus is ResourceNode:
+		_hit_resource(_focus as ResourceNode)
+		return
+	if _focus is FlowerPlot and state.selected_item() != "" and (_focus as FlowerPlot).can_use_item(state.selected_item()):
+		var iid := state.selected_item()
+		var um := (_focus as FlowerPlot).use_item(iid)
+		if um != "":
+			state.take_item(iid)
+			hud.toast(um)
+			player.play_action("water", _focus.global_position)
+			clock.advance_minutes(5)
+			quests.report("used_item", {"item": iid})
 		return
 	if not _focus.call("can_interact", state):
 		return
@@ -495,6 +534,36 @@ func _on_interact() -> void:
 			quests.report(event, data)
 
 
+# ---------------- 채집 · 개간 · 광석 ----------------
+
+func _hit_resource(node: ResourceNode) -> void:
+	if not node.can_interact(state):
+		hud.toast(node.interact_label(state))
+		Sfx.play("deny")
+		return
+	var kind := node.kind
+	var tpos := node.global_position
+	var mins := node.action_minutes(state)
+	var res := node.hit(state)
+	player.play_action("harvest" if kind == "forage" else "reach", tpos)
+	clock.advance_minutes(mins)
+	if not bool(res.get("done", false)):
+		return
+	hud.toast(String(res.get("msg", "")))
+	activities.on_node_done(node)
+	var drops: Dictionary = res.get("drops", {})
+	var ev: String = {"forage": "foraged", "debris": "cleared", "ore": "mined"}[kind]
+	quests.report(ev, {"item": String(drops.keys()[0]) if not drops.is_empty() else ""})
+	# 마른 꼬투리는 가끔 종자가 들어 있어요
+	if drops.has("seedpod") and randf() < 0.4:
+		var pool := [&"basic_a", &"basic_b", &"basic_c"]
+		var sid: StringName = pool[randi() % pool.size()]
+		state.take_item("seedpod")
+		state.add_seeds(sid, 1)
+		var sd := state.get_def(sid)
+		hud.toast("꼬투리 안에 종자가 있었어요 — %s" % (sd.display_name.split(" (")[0] if sd else String(sid)), 3.5)
+
+
 # ---------------- 도구로 땅 · 마을 사람 · 문 · 집 안 ----------------
 
 func _ground_action() -> void:
@@ -538,12 +607,30 @@ func _talk(npc: Npc) -> void:
 					hud.toast("삽과 괭이를 받았어요 — 핫바 1·2 번", 4.0)
 					quests.report("got_tool", {"tool": "shovel"})
 					quests.report("got_tool", {"tool": "hoe"}))
+			elif not state.tools.has("pickaxe") and quests.completed.has("q_farm"):
+				# 첫 밭을 일구면 곡괭이 (돌 언덕의 광석 캐기)
+				_give_tool_talk(npc, "pickaxe", _npc_text("elder", "pickaxe"), "곡괭이를 받았어요 — 회색 돌 언덕의 광석을 캐요")
+			else:
+				_talk_random(npc)
+		"neighbor":
+			if not state.tools.has("rod") and state.tools.has("shovel"):
+				_give_tool_talk(npc, "rod", _npc_text("neighbor", "rod"), "낚싯대를 받았어요 — 물가에서 들고 Space")
 			else:
 				_talk_random(npc)
 		"shop":
 			dialogue.show_lines(_npc_text("shop", "greet"), npc.display_name, _open_store)
 		_:
 			_talk_random(npc)
+
+
+func _give_tool_talk(npc: Npc, tool: String, lines: Array, toast: String) -> void:
+	dialogue.show_lines(lines, npc.display_name, func():
+		state.give_tool(tool)
+		state.selected = StringName(GameState.TOOL_PREFIX + tool)
+		state.changed.emit()
+		Sfx.play("quest")
+		hud.toast(toast, 4.0)
+		quests.report("got_tool", {"tool": tool}))
 
 
 ## 지금 이 사람에게 날짜 이야기 이벤트가 있으면 평소 대사 대신 보여 줘요.
@@ -634,7 +721,26 @@ func _open_store() -> void:
 						state._take_flowers(&"basic_b", 1)
 						state.add_seeds(&"special_a", 1)
 						Sfx.play("pickup")})
-		return {"title": "상점", "sub": "가진 돈 %d 코인" % state.coins, "rows": rows})
+		# 주운 것·낚은 것·캔 것 팔기
+		var ids := state.items.keys()
+		ids.sort()
+		for iid in ids:
+			var def := state.item_def(String(iid))
+			var price := int(def.get("price", 0))
+			if price <= 0:
+				continue
+			var cnt := state.item_count(String(iid))
+			var sid := String(iid)
+			rows.append({"text": "팔기: %s ×%d" % [state.item_name(sid), cnt], "sub": "개당 %d 코인 · 모두 %d 코인" % [price, price * cnt],
+				"button": "모두 팔기", "enabled": cnt > 0,
+				"do": func():
+					var c := state.item_count(sid)
+					if state.take_item(sid, c):
+						state.coins += price * c
+						state.changed.emit()
+						Sfx.play("harvest")
+						quests.report("sold_item", {"item": sid})})
+		return {"title": "상점", "sub": "가진 돈 %d 코인 · 종자 사기 / 주운 것 팔기" % state.coins, "rows": rows})
 
 
 func _use_station(st: Station) -> void:
@@ -647,11 +753,15 @@ func _use_station(st: Station) -> void:
 				for k in needs:
 					if k == "any":
 						parts.append("아무 꽃 %d" % int(needs[k]))
+					elif String(k).begins_with("m:"):
+						var mid := String(k).substr(2)
+						parts.append("%s %d/%d" % [state.item_name(mid), state.item_count(mid), int(needs[k])])
 					else:
 						var d := state.get_def(StringName(k))
 						parts.append("%s %d" % [d.display_name.split(" (")[0] if d else k, int(needs[k])])
 				var rr: Dictionary = r
-				rows.append({"text": "%s  (%d 코인)" % [r.get("name", ""), int(r.get("price", 0))],
+				var price_txt := ("가방에 %d개" % int(r.get("makes", 1))) if r.has("item") else ("%d 코인" % int(r.get("price", 0)))
+				rows.append({"text": "%s  (%s)" % [r.get("name", ""), price_txt],
 					"sub": "%s — %s" % [", ".join(parts), r.get("desc", "")],
 					"button": "만들기", "enabled": state.can_craft(r),
 					"do": func():
@@ -778,6 +888,7 @@ func _on_day_ended(forced: bool) -> void:
 
 func _wake_up() -> void:
 	var skipped := clock.start_next_day()   # 게임 속 분
+	activities.on_new_day()
 	var new_year := clock.day_index == 0 and clock.year > 1
 	# 잠든 동안 꽃이 자라요 (시들거나 죽지는 않아요)
 	for p in get_tree().get_nodes_in_group("flower_plot"):
@@ -875,6 +986,7 @@ func save_game() -> bool:
 		"taken_seeds": _taken_seeds,
 		"verdance": verdance.to_dict(),
 		"ground": ground_tools.to_dict(),
+		"activities": activities.to_dict(),
 		"indoors": indoors,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
@@ -903,6 +1015,7 @@ func load_game() -> bool:
 		if spot:
 			spot.free()
 	ground_tools.from_dict(data.get("ground", {}))
+	activities.from_dict(data.get("activities", {}))
 	var plots: Dictionary = data.get("plots", {})
 	for p in get_tree().get_nodes_in_group("flower_plot"):
 		if plots.has(String(p.name)):

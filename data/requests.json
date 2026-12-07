@@ -1,0 +1,15 @@
+{
+  "_설명": "마을 의뢰 게시판 [제안 임시값]. 매일 아침 이 중에서 3개가 붙어요. want: m:재료 / p:음식·음료 / f:꽃 종류(any=아무 꽃). reward: coins, seed(종자 id), item(아이템 id).",
+  "requests": [
+    {"from": "이웃", "text": "집 앞 길에 깔 조약돌이 필요해.", "want": "m:pebble", "n": 5, "coins": 30},
+    {"from": "어르신", "text": "약초 대신 이끼라도… 몸에 좋다더구나.", "want": "m:moss", "n": 3, "coins": 40},
+    {"from": "상점 주인", "text": "끈을 꼬을 섬유 좀 모아 줄래?", "want": "m:fiber", "n": 3, "coins": 30, "seed": "basic_c"},
+    {"from": "이웃", "text": "저녁거리로 흐림송사리 두 마리만!", "want": "m:murk_minnow", "n": 2, "coins": 45},
+    {"from": "상점 주인", "text": "석탄이 다 떨어졌어. 난로를 못 피워.", "want": "m:coal", "n": 2, "coins": 50},
+    {"from": "어르신", "text": "옛 조각을 하나 보고 싶구나. 기억나는 게 있을지도 몰라.", "want": "m:old_shard", "n": 1, "coins": 60},
+    {"from": "이웃", "text": "꽃잎차 한 잔 마셔 보고 싶어.", "want": "p:petal_tea", "n": 1, "coins": 45},
+    {"from": "상점 주인", "text": "꽃 한 송이 가게에 장식하고 싶어.", "want": "f:any", "n": 1, "coins": 35, "seed": "basic_a"},
+    {"from": "어르신", "text": "노란 결정 하나만. 등불에 넣으려고.", "want": "m:yellow_crystal", "n": 1, "coins": 55},
+    {"from": "이웃", "text": "돌미꾸리 꼬치 먹고 싶다…", "want": "p:loach_skewer", "n": 1, "coins": 80}
+  ]
+}

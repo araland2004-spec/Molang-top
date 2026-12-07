@@ -321,6 +321,11 @@ func refresh_inventory() -> void:
 ## 아이템 표시 정보 (핫바·수첩 공용)
 func item_info(key: StringName) -> Dictionary:
 	var k := String(key)
+	if k.begins_with(GameState.ITEM_PREFIX):
+		var iid := k.trim_prefix(GameState.ITEM_PREFIX)
+		var cc: Array = _state.item_def(iid).get("color", [0.7, 0.7, 0.7])
+		var nm := _state.item_name(iid)
+		return {"name": nm, "short": nm.split(" ")[-1], "tint": Color(cc[0], cc[1], cc[2]), "soil": true}
 	if k.begins_with(GameState.TOOL_PREFIX):
 		var tn: String = GameState.TOOL_NAMES.get(k.trim_prefix(GameState.TOOL_PREFIX), k)
 		return {"name": tn, "short": tn, "tint": Color(0.62, 0.55, 0.48), "soil": true, "tool": true}

@@ -1,5 +1,5 @@
 {
-  "_설명": "퀘스트 v2 (해결하는 대로 완료). 단계는 순서 없음, 게임 시작부터 쌓인 기록으로 판정 — 퀘스트가 열리기 전에 한 일도 인정돼요. event: talked(key=npc id), got_tool(key=shovel/hoe/pickaxe), seed_picked/planted/bloomed/harvested(key=종자 id), watered, weeded, pest_removed, tilled, dug/placed(key=green 이면 초록 흙), crafted, sold, bought, water_refilled, slept, entered_home. requires 에 적은 퀘스트를 모두 마치면 열려요. 글은 전부 [제안] 임시 문장.",
+  "_설명": "퀘스트 v2 (해결하는 대로 완료). 단계는 순서 없음, 게임 시작부터 쌓인 기록으로 판정 — 퀘스트가 열리기 전에 한 일도 인정돼요. event: talked(key=npc id), got_tool(key=shovel/hoe/pickaxe), seed_picked/planted/bloomed/harvested(key=종자 id), watered, weeded, pest_removed, tilled, dug/placed(key=green 이면 초록 흙), crafted, sold, bought, water_refilled, slept, entered_home. requires 에 적은 퀘스트를 모두 마치면 열려요. 글은 전부 [제안] 임시 문장. 추가 event: foraged/cleared/mined(key=아이템), fished(key=아이템), request_done, used_item(key=아이템), sold_item, crafted(key=조리법 id).",
   "intro": [
     "이 땅은 늘 이랬다.\n바랜 흙, 바람에 굴러다니는 돌멩이.",
     "나는 마을 끝자락, 작은 집에서 산다.\n이상할 것 없는, 평범한 아침이다.",
@@ -174,6 +174,129 @@
         "꽃잎이 천천히 열렸다.",
         "물기를 머금은 꽃 속에서 작은 생명체가 움직였다.",
         "이 땅에서 새로운 생명이 태어났다."
+      ]
+    },
+    {
+      "id": "q_forage",
+      "title": "섬 둘러보기",
+      "kind": "tutorial",
+      "requires": [
+        "q_tools"
+      ],
+      "steps": [
+        {
+          "event": "foraged",
+          "count": 3,
+          "text": "땅에 떨어진 것 3개 줍기",
+          "hint": "반짝이는 조약돌·이끼·섬유·꼬투리. 매일 아침 새로 생겨요."
+        },
+        {
+          "event": "cleared",
+          "count": 2,
+          "text": "잔해 더미 2개 치우기",
+          "hint": "괭이나 삽을 들고 잔해 앞에서 Space 두 번. 큰 잔해는 곡괭이로."
+        }
+      ],
+      "on_complete": [
+        "주머니가 조금 무거워졌다.\n이 땅에도 쓸 만한 것들이 굴러다닌다."
+      ]
+    },
+    {
+      "id": "q_board",
+      "title": "마을 의뢰",
+      "kind": "story",
+      "requires": [
+        "q_tools"
+      ],
+      "steps": [
+        {
+          "event": "request_done",
+          "count": 1,
+          "text": "광장 게시판 의뢰 하나 끝내기",
+          "hint": "어르신 옆 게시판. 매일 아침 의뢰 3개가 바뀌어요."
+        }
+      ],
+      "on_complete": [
+        "\"고마워! 덕분에 살았어.\"\n작은 일이라도, 누군가에겐 큰 도움이다."
+      ]
+    },
+    {
+      "id": "q_fish",
+      "title": "탁한 물의 송사리",
+      "kind": "tutorial",
+      "requires": [
+        "q_tools"
+      ],
+      "steps": [
+        {
+          "event": "got_tool",
+          "key": "rod",
+          "count": 1,
+          "text": "이웃에게 낚싯대 받기",
+          "hint": "광장 남쪽 이웃에게 말 걸기."
+        },
+        {
+          "event": "fished",
+          "count": 1,
+          "text": "물고기 한 마리 낚기",
+          "hint": "낚싯대를 들고 물가를 보고 Space. 찌 위에 「!」 가 뜨면 바로 Space."
+        }
+      ],
+      "on_complete": [
+        "작은 송사리가 손바닥에서 파닥였다.\n이 물에도 사는 것들이 있다."
+      ]
+    },
+    {
+      "id": "q_mine",
+      "title": "돌 언덕의 결정",
+      "kind": "story",
+      "requires": [
+        "q_farm"
+      ],
+      "steps": [
+        {
+          "event": "got_tool",
+          "key": "pickaxe",
+          "count": 1,
+          "text": "어르신에게 곡괭이 받기",
+          "hint": "첫 밭을 일군 뒤 어르신에게 다시 말 걸기."
+        },
+        {
+          "event": "mined",
+          "count": 3,
+          "text": "광석 바위 3개 캐기",
+          "hint": "회색 돌 언덕의 반짝이는 바위. 곡괭이를 들고 세 번씩."
+        }
+      ],
+      "on_complete": [
+        "손끝에 결정 가루가 반짝인다.\n땅 밑에는, 위에서 보이지 않던 색이 숨어 있었다."
+      ]
+    },
+    {
+      "id": "q_care",
+      "title": "이끼 비료",
+      "kind": "tutorial",
+      "requires": [
+        "q_forage"
+      ],
+      "steps": [
+        {
+          "event": "crafted",
+          "key": "make_fertilizer",
+          "count": 1,
+          "text": "조리대에서 이끼 비료 만들기",
+          "hint": "이끼 2 + 조약돌 1. 집 안 조리대."
+        },
+        {
+          "event": "used_item",
+          "key": "fertilizer",
+          "count": 1,
+          "text": "밭에 비료 주기",
+          "hint": "핫바에서 비료를 들고 심은 밭에서 Space. 사흘 동안 1.5배 빨리 자라요."
+        }
+      ],
+      "on_complete": [
+        "어르신 말이 떠올랐다.\n\"땅도 배가 고프단다.\""
       ]
     }
   ]

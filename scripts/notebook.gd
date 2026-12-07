@@ -403,6 +403,13 @@ func _bag_items() -> Array:
 			var is_tool := String(key).begins_with(GameState.TOOL_PREFIX)
 			if _bag_filter == "all" or (not is_tool and (_bag_filter == "soil") == is_soil):
 				out.append(key)
+	if _bag_filter in ["all", "item"]:
+		var iids: Array = _state.items.keys()
+		iids.sort()
+		for iid in iids:
+			var kind := String(_state.item_def(String(iid)).get("kind", ""))
+			if int(_state.items[iid]) > 0 and (kind != "usable" or _bag_filter == "item"):
+				out.append(StringName("mat:" + String(iid)))
 	if _bag_filter in ["all", "flower"]:
 		var ids: Array = _state.flowers.keys()
 		ids.sort_custom(GameState.name_less)
@@ -432,7 +439,7 @@ func _build_bag() -> void:
 	var filters := HBoxContainer.new()
 	filters.add_theme_constant_override("separation", 4)
 	left.add_child(filters)
-	for f in [["all", "전체"], ["seed", "종자"], ["soil", "흙"], ["flower", "꽃"]]:
+	for f in [["all", "전체"], ["seed", "종자"], ["soil", "흙"], ["flower", "꽃"], ["item", "재료"]]:
 		var b := Button.new()
 		b.text = f[1]
 		b.focus_mode = Control.FOCUS_NONE
@@ -577,12 +584,22 @@ func _elem_name(el: StringName) -> String:
 
 
 func _info(key: StringName) -> Dictionary:
+	var ks := String(key)
+	if ks.begins_with("mat:") or ks.begins_with(GameState.ITEM_PREFIX):
+		var iid := ks.trim_prefix("mat:").trim_prefix(GameState.ITEM_PREFIX)
+		var def := _state.item_def(iid)
+		var cc: Array = def.get("color", [0.7, 0.7, 0.7])
+		var kt: String = {"material": "재료", "fish": "물고기", "ore": "광석", "relic": "옛 물건", "usable": "화단에 쓰는 것"}.get(String(def.get("kind", "")), "재료")
+		var nm0 := _state.item_name(iid)
+		return {"kind": "item", "kind_text": kt, "name": nm0, "short": nm0, "count": _state.item_count(iid),
+			"tint": Color(cc[0], cc[1], cc[2]), "lines": [String(def.get("desc", "")), "상점에 팔면 %d 코인" % int(def.get("price", 0))]}
 	if String(key).begins_with(GameState.TOOL_PREFIX):
 		var tid := String(key).trim_prefix(GameState.TOOL_PREFIX)
 		var tn: String = GameState.TOOL_NAMES.get(tid, tid)
 		var use: String = {"shovel": "초록 흙을 퍼서 가방에 담아요. 퍼 담은 흙은 원하는 곳에 깔 수 있어요.",
 			"hoe": "초록 땅을 갈아 밭으로 만들어요. 밭에 종자를 심어요.",
-			"pickaxe": "광석을 캐요 (다른 지역에서)."}.get(tid, "")
+			"pickaxe": "회색 돌 언덕의 광석 바위와 큰 잔해를 깨요.",
+			"rod": "물가를 보고 던져요. 찌 위에 「!」 가 뜨면 바로 당겨요."}.get(tid, "")
 		return {"kind": "tool", "kind_text": "도구", "name": tn, "short": tn, "count": 1,
 			"tint": Color(0.62, 0.55, 0.48), "lines": [use]}
 	var k := String(key)
