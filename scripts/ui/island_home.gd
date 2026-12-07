@@ -14,6 +14,7 @@ var daily_state:Label
 var farm:Button
 var farm_state:Label
 var dot:Label
+var nav
 
 
 func part(parent:Control,r:Rect2,pos:Vector2,dimensions:Vector2):
@@ -64,6 +65,10 @@ func setup(m):
 	button("상점",423,1597,203,238,main._open_shop)
 	var q:=button("퀘스트",628,1597,207,238,func():main.menus.open_quests())
 	dot=UI.label(q,"●",146,0,52,58,41,Color("#ff506c"))
+	# 분화 섬 넘기기 (화살표·점·이름) — 섬이 둘 이상일 때만 보여요
+	nav=preload("res://scripts/ui/isle_nav.gd").new()
+	col.add_child(nav)
+	nav.setup(main,Rect2(0,271,842,831))
 	resized.connect(_fit)
 	_fit()
 	refresh()
@@ -111,3 +116,4 @@ func refresh():
 	farm_state.text="도감" if Save.farm_rate()<=0 else ("받기" if Save.farm_pending()>0 else "모으는 중")
 	UI.set_label(farm_state,farm_state.text,42)
 	dot.visible=Save.quest_ready()
+	if nav: nav.refresh()

@@ -147,6 +147,8 @@ func _greet() -> void:
 		return
 	if menus.show_league_result():
 		return
+	if check_isle_news():      # 분화 섬이 새로 열렸으면 (예전 저장에서 이미 레벨이 찬 경우도 여기서 한 번)
+		return
 	menus.quest_greet()
 
 
@@ -323,7 +325,10 @@ func _decor_part(mesh: Mesh, col: Color, pos: Vector3, rot := Vector3.ZERO, glow
 ## 돔(흰 요람 조각)·산호 가지를 다시 놓고, 몰랑이가 다닐 칸을 정해요. 섬 칸이 바뀔 때마다
 func _decor_rebuild() -> void:
 	walk_cells.clear()
-	if not coral_on():
+	if not coral_on() or isle != "":      # 분화 섬은 그 섬의 블록 그대로 (돔·산호 가지는 처음 섬에만)
+		if decor_root:
+			for n in decor_root.get_children():
+				n.queue_free()
 		walk_cells.append_array(land_cells)
 		return
 	if decor_root == null:
@@ -438,6 +443,110 @@ func _land_noise() -> FastNoiseLite:
 	return n1
 
 
+# ───────────────────────── 분화 섬 (스위치 isles, 규칙 scripts/isles.gd) ─────────────────────────
+const ISLES := preload("res://scripts/isles.gd")
+var isle := ""            # 지금 보고 있는 섬 ("" = 처음 섬)
+var isle_busy := false    # 넘기는 연출 중
+const ISLE_SLIDE := 16.0  # 옆으로 밀려 나가는 거리 (3D 단위)
+
+
+func _isle_blocks(k: String, def: Array) -> Array:
+	var a = ISLES.info(isle).get(k, def) if isle != "" else def
+	if not (a is Array) or a.size() < 3:
+		return def
+	for n in a:
+		if not ResourceLoader.exists(BLOCK_DIR + str(n) + ".glb"):
+			return def
+	return a
+
+
+func _want_cells() -> int:
+	if isle == "":
+		return _land_count_for(_mol_list_count())
+	return _land_count_for(ISLES.residents(Save, isle).size())
+
+
+## 화살표: 옆 섬으로 (dir −1 왼쪽 · +1 오른쪽)
+func isle_step(dir: int) -> void:
+	var ids := ISLES.unlocked(Save)
+	var i := ids.find(isle) + dir
+	if i < 0 or i >= ids.size():
+		return
+	Snd.sfx("ui_tab")
+	switch_isle(ids[i], dir)
+
+
+func _isle_shift(x: float) -> void:
+	land_root.position.x = x
+	mol_root.position.x = x
+	if land_shadow:
+		land_shadow.position.x = x
+	if decor_root:
+		decor_root.position.x = x
+
+
+## 섬 바꾸기: 지금 섬이 옆으로 밀려 나가고 새 섬이 반대쪽에서 미끄러져 들어와요. fresh = 처음 열리는 섬(칸이 쏙쏙 올라옴)
+func switch_isle(id: String, dir: int, fresh := false) -> void:
+	if isle_busy or id == isle or not ISLES.unlocked(Save).has(id):
+		return
+	isle_busy = true
+	var tw := create_tween()
+	tw.tween_method(_isle_shift, 0.0, -dir * ISLE_SLIDE, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	await tw.finished
+	isle = id
+	for c in land_root.get_children():
+		c.free()
+	land_cells.clear()
+	land_set.clear()
+	land_top.clear()
+	if fresh:
+		_isle_shift(0.0)
+		_grow_land(true)
+	else:
+		_grow_land_to(_want_cells())
+		_isle_shift(dir * ISLE_SLIDE)
+	spawn_molangs()
+	_zoom_to(_cam_zoom_for_land())
+	if island_home:
+		island_home.refresh()
+	if not fresh:
+		var tw2 := create_tween()
+		tw2.tween_method(_isle_shift, dir * ISLE_SLIDE, 0.0, 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		await tw2.finished
+	isle_busy = false
+
+
+## 새로 열린 분화 섬 축하(말풍선 → 그 섬으로) 또는 건너간 몰랑이 알림. 뭔가 띄웠으면 true
+func check_isle_news() -> bool:
+	if not ISLES.on(Save) or isle_busy:
+		return false
+	var id := ISLES.next_new(Save)
+	if id != "":
+		var who: Array = ISLES.residents(Save, id)
+		var nm: String = GameCore.num_text(int(who[0])) if not who.is_empty() else ""
+		ISLES.mark_seen(Save, id)
+		Save.save()
+		var inf := ISLES.info(id)
+		menus.say(["%s 몰랑이가 분화했어요!" % nm, "「%s」이 열렸어요.\n%s" % [str(inf.get("name", "")), str(inf.get("life", ""))], "이제 그 섬에서 지내요. 섬 옆 화살표로 구경 가요!"], func():
+			sfx_tone("jg_awaken", 520, 1560, 0.32, 0.1)
+			var ids := ISLES.unlocked(Save)
+			switch_isle(id, 1 if ids.find(id) > ids.find(isle) else -1, true))
+		return true
+	var mv := ISLES.new_movers(Save)
+	if not mv.is_empty():
+		for t in mv:
+			ISLES.mark_moved(Save, int(t))
+		Save.save()
+		var to: String = ISLES.isle_of(int(mv[0]))
+		_toast("%s 몰랑이가 분화해서 「%s」으로 건너갔어요!" % [GameCore.num_text(int(mv[0])), ISLES.name_of(to)])
+		if isle == "" or isle == to:
+			spawn_molangs()
+		if island_home:
+			island_home.refresh()
+		return true
+	return false
+
+
 func _mol_list_count() -> int:
 	var n := 0
 	for t in range(Save.DEX_FROM, Save.DEX_TO + 1):
@@ -453,7 +562,7 @@ func _cam_zoom_for_land() -> float:
 
 ## 칸 수를 맞춰요. 늘어난 칸만 새로 놓고(쏙 올라오는 연출), 줄면(처음부터 새로 등) 다시 지어요. 늘어난 칸 수를 돌려줘요
 func _grow_land(animate: bool) -> int:
-	var want := _land_count_for(_mol_list_count())
+	var want := _want_cells()
 	var order := _order()
 	if want < land_cells.size():
 		for c in land_root.get_children():
@@ -519,30 +628,32 @@ func _land_shadow_rebuild() -> void:
 
 ## 칸 하나: 위 잔디 + 아래로 흙(늘) · 돌(이웃 4칸이 다 땅) · 돌(두 칸 안쪽)
 func _put_column(c: Vector2i, n1: FastNoiseLite, fresh: bool, idx: int) -> void:
-	if coral_on():
+	if coral_on() and isle == "":
 		_put_coral(c, fresh, idx)
 		return
 	var v := n1.get_noise_2d(c.x, c.y)
-	var top: String = GRASS[0]
+	var tops := _isle_blocks("top", GRASS)
+	var unders := _isle_blocks("under", UNDER)
+	var top: String = tops[0]
 	if v > 0.25:
-		top = GRASS[1]
+		top = tops[1]
 	elif absi(hash(c)) % 9 == 0:
-		top = GRASS[2]
+		top = tops[2]
 	var nodes: Array = []
 	nodes.append(_put(top, c.x, 0, c.y))
-	nodes.append(_put(UNDER[0], c.x, -1, c.y))
+	nodes.append(_put(unders[0], c.x, -1, c.y))
 	var inner := 0
 	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 		if land_set.has(c + d):
 			inner += 1
 	if inner >= 4:
-		nodes.append(_put(UNDER[1], c.x, -2, c.y))
+		nodes.append(_put(unders[1], c.x, -2, c.y))
 		var deep := true
 		for d in [Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
 			if not land_set.has(c + d):
 				deep = false
 		if deep:
-			nodes.append(_put(UNDER[2], c.x, -3, c.y))
+			nodes.append(_put(unders[2], c.x, -3, c.y))
 	if fresh:
 		var delay := 0.25 + idx * 0.07
 		for nd in nodes:
@@ -584,7 +695,9 @@ func _grow_land_to(k: int) -> void:
 
 func spawn_molangs() -> void:
 	var added := _grow_land(true)
-	if added > 0:
+	if isle != "":
+		pass      # 분화 섬은 「땅이 넓어졌어요」 알림·land_seen 과 상관없어요
+	elif added > 0:
 		_zoom_to(maxf(zoom, _cam_zoom_for_land()))
 		Save.d["land_seen"] = land_cells.size()
 		Save.save()
@@ -600,14 +713,17 @@ func spawn_molangs() -> void:
 	for t in range(Save.DEX_FROM, Save.DEX_TO + 1):
 		var e: Dictionary = Save.dex().get(str(t), {})
 		if int(e.get("n", 0)) > 0:
-			list.append(["t:%d" % t, false, int(e["n"])])
-			if int(e.get("s", 0)) > 0:
+			# 분화한 몰랑이는 제 생활방식 섬에서 지내요 (반짝이는 처음 섬에 남아요)
+			var away := ISLES.moved(Save, t)
+			if (isle == "" and not away) or (isle != "" and away and ISLES.isle_of(t) == isle):
+				list.append(["t:%d" % t, false, int(e["n"])])
+			if isle == "" and int(e.get("s", 0)) > 0:
 				list.append(["t:%d" % t, true, int(e["s"])])
 	for bm in Save.BOX_MOLS:
 		var n := int(Save.boxmol().get(bm["id"], 0))
-		if n > 0:
+		if n > 0 and isle == "":
 			list.append(["b:" + str(bm["id"]), false, n])
-	if list.is_empty():
+	if list.is_empty() and isle == "":
 		list.append(["t:1", false, 0])
 	if list.size() > 26:
 		list = list.slice(list.size() - 26)       # 너무 많으면 큰 숫자·상자 몰랑이 쪽으로 (가벼움)

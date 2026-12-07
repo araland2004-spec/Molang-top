@@ -753,6 +753,11 @@ func open_dex_detail(t: int, e: Dictionary) -> void:
 					main.sfx_tone("ui_reward", 660, 1320, 0.12, 0.12)
 				main._toast("%s %s! %s" % [num_name(t), "각성" if lv == 0 else "Lv.%d" % (lv + 1), Save.mol_abil_text(t, lv + 1)])
 				main.refresh_ui()
+				# 분화 레벨이 됐으면 창을 닫고 홈에서 새 섬(또는 건너간 알림)을 보여 줘요
+				if main.ISLES.on(Save) and lv + 1 == main.ISLES.evolve_lv() and main.ISLES.isle_of(t) != "":
+					close_sheet()
+					main.check_isle_news.call_deferred()
+					return
 				open_dex_detail(t, Save.dex().get(str(t), e)))
 		v.add_child(ub)
 		if why != "":

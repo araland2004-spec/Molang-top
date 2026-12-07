@@ -1,0 +1,15 @@
+{
+  "note": "분화 섬 (사용자 요청 2026-12-08). 몰랑이가 evolve_lv 레벨이 되면 「분화」해서 그 몰랑이의 생활방식 섬이 열리고 거기서 지내요. 홈에서 섬 양옆 화살표·점으로 넘겨 봐요. 스위치 data/features.json `isles`. 이름·어느 숫자가 어느 섬인지(tiers = 숫자 단계 1=2 … 14=16384)·블록은 [자동 결정] — 여기만 고치면 바뀌어요. 규칙 scripts/isles.gd",
+  "evolve_lv": 5,
+  "main_name": "몰랑이네 섬",
+  "list": [
+    {"id": "sand", "name": "모래 언덕", "life": "볕 쬐며 뒹굴기를 좋아해요", "tiers": [1, 5, 9, 13],
+     "top": ["Block_Sand_01", "Block_Sand_02", "Block_Dirt_Light_01"], "under": ["Block_Dirt_Light_01", "Block_Stone_Light_01", "Block_Stone_Slate_01"]},
+    {"id": "water", "name": "물가 섬", "life": "물장구치며 놀기를 좋아해요", "tiers": [2, 6, 10, 14],
+     "top": ["Block_Sand_02", "Block_Water_Base_01", "Block_Water_Base_02"], "under": ["Block_Dirt_Stony_01", "Block_Stone_Light_01", "Block_Stone_Slate_01"]},
+    {"id": "stone", "name": "돌 유적", "life": "조용한 그늘에서 쉬기를 좋아해요", "tiers": [3, 7, 11],
+     "top": ["Block_StoneBrick_01", "Block_StoneBrick_Moss_01", "Block_StoneBrick_03"], "under": ["Block_StoneBrick_02", "Block_Stone_Light_01", "Block_Stone_Slate_01"]},
+    {"id": "warm", "name": "따뜻한 바위", "life": "따끈한 곳에서 몸 녹이기를 좋아해요", "tiers": [4, 8, 12],
+     "top": ["Block_Brick_Red_01", "Block_Stone_Slate_01", "Block_Lava_Static_01"], "under": ["Block_Dirt_Stony_01", "Block_Stone_Slate_01", "Block_Lava_Base_01"]}
+  ]
+}

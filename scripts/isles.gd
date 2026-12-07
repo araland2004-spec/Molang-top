@@ -1,0 +1,124 @@
+extends RefCounted
+## 분화 섬 — 규칙 (사용자 요청 2026-12-08, 스위치 data/features.json `isles`, 데이터 data/islands.json)
+## 몰랑이를 evolve_lv 레벨까지 키우면 「분화」해요: 그 몰랑이의 생활방식 섬이 열리고(처음 한 마리일 때), 거기로 건너가 지내요.
+## 저장은 새로 만들지 않아요 — 섬이 열렸는지·누가 사는지는 도감 레벨에서 그때그때 계산(예전 저장 그대로 동작).
+## 다만 「새로 열린 걸 축하했는지」만 Save.d["isle_seen"] (섬 id 배열), 「건너간 걸 알렸는지」는 Save.d["isle_moved"] (숫자 단계 배열).
+## s = scripts/save.gd 인스턴스.
+
+const PATH := "res://data/islands.json"
+const DEF := {"evolve_lv": 5, "main_name": "몰랑이네 섬", "list": []}
+static var _conf: Dictionary = {}
+
+
+static func conf() -> Dictionary:
+	if _conf.is_empty():
+		_conf = DEF.duplicate(true)
+		if FileAccess.file_exists(PATH):
+			var o = JSON.parse_string(FileAccess.get_file_as_string(PATH))
+			if o is Dictionary:
+				for k in o:
+					_conf[k] = o[k]
+	return _conf
+
+
+static func on(s) -> bool:
+	return s.feat("isles", false) and not (conf()["list"] as Array).is_empty()
+
+
+static func evolve_lv() -> int:
+	return maxi(1, int(conf()["evolve_lv"]))
+
+
+static func evolved(s, t: int) -> bool:
+	return on(s) and s.mol_lv(t) >= evolve_lv()
+
+
+## 섬 정보 ("" = 처음 섬 → 빈 사전)
+static func info(id: String) -> Dictionary:
+	for e in conf()["list"]:
+		if str(e.get("id", "")) == id:
+			return e
+	return {}
+
+
+static func name_of(id: String) -> String:
+	return str(conf()["main_name"]) if id == "" else str(info(id).get("name", id))
+
+
+## 숫자 단계 t 가 분화하면 가는 섬 id ("" = 정해진 섬 없음 → 처음 섬에 남아요)
+static func isle_of(t: int) -> String:
+	for e in conf()["list"]:
+		for x in e.get("tiers", []):
+			if int(x) == t:
+				return str(e.get("id", ""))
+	return ""
+
+
+## 그 섬에 사는(분화한) 숫자 단계들
+static func residents(s, id: String) -> Array:
+	var out := []
+	if not on(s) or id == "":
+		return out
+	for x in info(id).get("tiers", []):
+		if s.mol_lv(int(x)) >= evolve_lv():
+			out.append(int(x))
+	return out
+
+
+## 처음 섬을 떠난 몰랑이인가 (분화했고 갈 섬이 있음)
+static func moved(s, t: int) -> bool:
+	return evolved(s, t) and isle_of(t) != ""
+
+
+## 열린 섬 id 들 (처음 섬 "" 이 맨 앞, 그 뒤는 data 순서)
+static func unlocked(s) -> Array:
+	var out := [""]
+	if not on(s):
+		return out
+	for e in conf()["list"]:
+		if not residents(s, str(e.get("id", ""))).is_empty():
+			out.append(str(e["id"]))
+	return out
+
+
+## 아직 축하하지 않은 새 섬 (하나씩). 없으면 ""
+static func next_new(s) -> String:
+	var seen = s.d.get("isle_seen", [])
+	for id in unlocked(s):
+		if id != "" and not (seen is Array and seen.has(id)):
+			return id
+	return ""
+
+
+static func mark_seen(s, id: String) -> void:
+	var seen = s.d.get("isle_seen", [])
+	if not (seen is Array):
+		seen = []
+	if not seen.has(id):
+		seen.append(id)
+	s.d["isle_seen"] = seen
+	for t in residents(s, id):
+		mark_moved(s, t)
+
+
+static func mark_moved(s, t: int) -> void:
+	var mv = s.d.get("isle_moved", [])
+	if not (mv is Array):
+		mv = []
+	if not mv.has(t) and not mv.has(float(t)):
+		mv.append(t)
+	s.d["isle_moved"] = mv
+
+
+## 이미 열린 섬으로 새로 건너갔는데 아직 알리지 않은 몰랑이 (숫자 단계들)
+static func new_movers(s) -> Array:
+	var out := []
+	var mv = s.d.get("isle_moved", [])
+	var seen = s.d.get("isle_seen", [])
+	for id in unlocked(s):
+		if id == "" or not (seen is Array and seen.has(id)):
+			continue
+		for t in residents(s, id):
+			if not (mv is Array and (mv.has(t) or mv.has(float(t)))):
+				out.append(t)
+	return out
