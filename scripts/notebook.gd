@@ -727,6 +727,9 @@ func _build_village() -> void:
 		side.add_child(line)
 	side.add_child(_label(" ", 6))
 	for entry2 in [["soil_src", "흙 더미"], ["water_src", "물 뜨는 곳"], ["rest", "잠자리"], ["me", "나"]]:
+		# 흙 더미는 v3 부터 시작 거주지에 없어요 → 레벨에 있을 때만 범례에
+		if entry2[0] == "soil_src" and get_tree().get_nodes_in_group("soil_source").is_empty():
+			continue
 		var line2 := HBoxContainer.new()
 		var sw2 := VillageMap.Swatch.new()
 		sw2.kind = entry2[0]

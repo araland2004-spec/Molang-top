@@ -57,6 +57,18 @@ func day_key() -> int:
 	return clock.year * 100 + clock.day_index
 
 
+## 오늘에서 days 일 뒤의 day_key. 해가 바뀌면 다음 해 날짜로 넘겨요
+## (예전엔 day_key() + days 라서 겨울 끝에 캔 광석이 새해 첫날 바로 다시 생겼어요)
+func day_key_after(days: int) -> int:
+	var y := clock.year
+	var d := clock.day_index + days
+	var dpy := maxi(1, clock.days_per_year())
+	while d >= dpy:
+		d -= dpy
+		y += 1
+	return y * 100 + d
+
+
 # ---------------- 자리 고르기 ----------------
 
 func _collect_cells() -> void:
@@ -167,6 +179,7 @@ func spawn_all() -> void:
 		n += 1
 		if int(ore_back.get(id, 0)) > day_key():
 			continue
+		ore_back.erase(id)   # 다시 생긴 광석 기록은 지워요 (저장에 쌓이지 않게)
 		_spawn(id, "ore", v, k)
 	_spawn_forage(used)
 
@@ -244,7 +257,7 @@ func on_node_done(node: ResourceNode) -> void:
 		"debris":
 			cleared[node.node_id] = true
 		"ore":
-			ore_back[node.node_id] = day_key() + ORE_RESPAWN_DAYS
+			ore_back[node.node_id] = day_key_after(ORE_RESPAWN_DAYS)
 		"forage":
 			forage_taken[node.node_id] = true
 
