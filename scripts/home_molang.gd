@@ -139,7 +139,11 @@ func _build() -> void:
 		var es := SphereMesh.new()
 		es.radius = r * 0.11
 		es.height = r * 0.26
+		# [최적화 12-08] 기본 SphereMesh 는 64×32 칸(삼각형 약 4천 개) — 눈·볼 4개가 몰랑이 한 마리 삼각형의 97% 였어요. 화면에서 몇 픽셀이라 10×5 로
+		es.radial_segments = 10
+		es.rings = 5
 		e.mesh = es
+		e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		e.material_override = em
 		e.position = Vector3(sx * r * 0.36, r * 0.98, r * 0.86)
 		body.add_child(e)
@@ -147,7 +151,10 @@ func _build() -> void:
 		var bs := SphereMesh.new()
 		bs.radius = r * 0.12
 		bs.height = r * 0.08
+		bs.radial_segments = 10
+		bs.rings = 5
 		b.mesh = bs
+		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		b.material_override = bm
 		b.position = Vector3(sx * r * 0.58, r * 0.78, r * 0.76)
 		body.add_child(b)

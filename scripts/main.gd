@@ -299,7 +299,38 @@ func _grow_land(animate: bool) -> int:
 	var n1 := _land_noise()
 	for c in redo:
 		_put_column(c, n1, animate and added.has(c), added.find(c))
+	_land_shadow_rebuild()
 	return added.size()
+
+
+## 칸의 블록 층수 (_put_column 과 같은 규칙: 잔디 + 흙 2층, 이웃 4칸이 다 땅이면 3층, 두 칸 안쪽이면 4층)
+func _col_depth(c: Vector2i) -> int:
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		if not land_set.has(c + d):
+			return 2
+	for d in [Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
+		if not land_set.has(c + d):
+			return 3
+	return 4
+
+
+## [최적화 12-08] 섬 그림자만 드리우는 기둥 상자 묶음 (MultiMesh 하나 = 그리기 1번). 블록은 정확히 1×1×1 이라 모양이 같아요
+var land_shadow: MultiMeshInstance3D
+func _land_shadow_rebuild() -> void:
+	if land_shadow == null:
+		land_shadow = MultiMeshInstance3D.new()
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = BoxMesh.new()
+		land_shadow.multimesh = mm
+		land_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		add_child(land_shadow)
+	var mm2 := land_shadow.multimesh
+	mm2.instance_count = land_cells.size()
+	for i in land_cells.size():
+		var c: Vector2i = land_cells[i]
+		var k := float(_col_depth(c))
+		mm2.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(1, k, 1)), Vector3(c.x, FLOOR_TOP - k * 0.5, c.y)))
 
 
 ## 칸 하나: 위 잔디 + 아래로 흙(늘) · 돌(이웃 4칸이 다 땅) · 돌(두 칸 안쪽)
@@ -359,6 +390,7 @@ func _grow_land_to(k: int) -> void:
 		land_set[order[i]] = true
 	for c in land_cells:
 		_put_column(c, n1, false, 0)
+	_land_shadow_rebuild()
 
 
 func spawn_molangs() -> void:
@@ -2570,6 +2602,8 @@ func apply_pixel_art() -> void:
 
 func _pixel(n: Node) -> void:
 	if n is MeshInstance3D and n.mesh:
+		# [최적화 12-08] 섬 블록은 그림자를 받기만 해요. 드리우는 건 _land_shadow_rebuild 의 기둥 상자 한 묶음(그리기 1번)이 대신 — 블록마다 그림자용으로 한 번씩 더 그리던 것(약 320번)이 없어져요
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for s in n.mesh.get_surface_count():
 			var m: Material = n.mesh.surface_get_material(s)
 			if m is BaseMaterial3D:
