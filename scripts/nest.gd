@@ -112,7 +112,8 @@ static func settle(n: Dictionary, c: Dictionary, now: float) -> void:
 	n["jelly_t"] = now
 
 
-## 알 생기기: 지난 시간만큼(빈칸 수까지). 칸이 다 차면 시계가 멈춰요. 생긴 알 칸 번호들을 돌려줘요
+## 알 생기기(한꺼번에, 젤리 정산 없이): 지난 시간만큼(빈칸 수까지). 칸이 다 차면 시계가 멈춰요. 생긴 알 칸 번호들을 돌려줘요
+## (12-08 04시부터 게임·시뮬레이터는 tick() 이 알마다 끊어 정산해요 — 이건 예전 방식으로 남겨 둔 것)
 static func spawn(n: Dictionary, c: Dictionary, now: float, rng: RandomNumberGenerator = null) -> Array:
 	var per := maxf(1.0, float(c["spawn_min"]) * 60.0)
 	var em := empties(n)
@@ -133,12 +134,32 @@ static func spawn(n: Dictionary, c: Dictionary, now: float, rng: RandomNumberGen
 	return made
 
 
-## 둥지 시간 흘리기(젤리 정산 → 알 생기기). 화면을 열 때·1초마다·받기 전에 불러요
+## 둥지 시간 흘리기(알 생기기 + 젤리 정산). 화면을 열 때·1초마다·받기 전에 불러요
+## [12-08 04시 고침] 앱을 꺼 둔 동안 생긴 알도 생긴 시각부터 젤리를 모아요(예전: 다음에 열 때까지 0).
+## 알이 생기는 시각마다 끊어서 정산 → 그 알을 놓기 → 다음 알 … → 마지막에 지금까지 정산.
 static func tick(s, now: float, rng: RandomNumberGenerator = null) -> Array:
 	var c := conf(s)
 	var n := state(s, now)
+	var per := maxf(1.0, float(c["spawn_min"]) * 60.0)
+	var made := []
+	var guard := 0
+	while guard < 1000:
+		guard += 1
+		var em := empties(n)
+		if em.is_empty():
+			break
+		var t_next := float(n["spawn_t"]) + per
+		if t_next > now:
+			break
+		settle(n, c, maxf(t_next, float(n["jelly_t"])))      # 이 알이 오기 전까지는 예전 알들로
+		var j := (rng.randi() if rng else randi()) % em.size()
+		n["cells"][em[j]] = 1
+		made.append(em[j])
+		n["spawn_t"] = t_next
 	settle(n, c, now)
-	return spawn(n, c, now, rng)
+	if empties(n).is_empty():
+		n["spawn_t"] = now      # 칸이 다 차면 시계가 멈춰요
+	return made
 
 
 ## 다음 알까지 남은 초 (칸이 다 차 있으면 -1)

@@ -73,12 +73,17 @@ static func open(main: Node, menus: Node) -> void:
 		get_b.modulate.a = 1.0 if p > 0 else 0.7
 		g.queue_redraw()
 	g.changed.connect(paint)
+	var last := {"t": -10.0}
 	get_b.pressed.connect(func():
 		var got := NEST.collect(Save, now())
 		if got <= 0:
+			# [12-08 04시] 받은 직전 1.5초 안에 한 번 더 눌림(두 번 들어온 터치) → 「받았어요」 알림을 덮지 않게 조용히
+			if Time.get_ticks_msec() / 1000.0 - float(last["t"]) < 1.5:
+				return
 			if main.has_method("_toast"):
 				main._toast("아직 모인 젤리가 없어요 · 알을 키우면 더 많이 모여요")
 			return
+		last["t"] = Time.get_ticks_msec() / 1000.0
 		Save.add_jelly(got)
 		Save.bump("nest_collect")
 		Save.save()
@@ -279,6 +284,11 @@ class Grid extends Control:
 
 ## 홈 섬 왼쪽 위 버튼: 알 그림 + 「둥지」 + 받을 젤리가 있으면 작은 점
 class NestButton extends Button:
+	const TIP_LINES := [
+		"여기는 몰랑 둥지예요!\n30분마다 빈칸에 알이 하나씩 와요",
+		"같은 알을 끌어서 겹치면\n한 단계 큰 알이 돼요!",
+		"알이 클수록 젤리를 더 모아요.\n가끔 들러서 받아 가요!",
+	]
 	var main: Node
 	var _acc := 0.0
 	var ready_dot := false
@@ -293,7 +303,14 @@ class NestButton extends Button:
 		MOL.press(self, "icon")
 		pressed.connect(func():
 			if main and main.menus:
-				load("res://scripts/ui/nest_board.gd").open(main, main.menus))
+				var nb = load("res://scripts/ui/nest_board.gd")
+				# [자동 결정 2026-12-08 04시] 처음 열 때만 말풍선 두 줄 → 다 읽으면 둥지 창 (저장 nest_tip, 없으면 처음)
+				if not bool(Save.d.get("nest_tip", false)) and main.menus.has_method("say"):
+					Save.d["nest_tip"] = true
+					Save.save()
+					main.menus.say(TIP_LINES, func(): nb.open(main, main.menus))
+				else:
+					nb.open(main, main.menus))
 		_refresh()
 
 	func _process(dt: float) -> void:
