@@ -8,6 +8,7 @@ GPT 의견은 GitHub Issue(라벨 `gpt-review`)가 기본 통로예요. GPT 가 
 
 | 날짜 시각 | 업무 | 보냄 → 받음 | 상태 | 내용 |
 |---|---|---|---|---|
+| 2026-12-07 20:50 | (사용자 요청) | Claude Code → 모두 | DEV_DONE | 열린 야간 QA PR 에서 메인에 빠져 있던 버그 수정 4개를 main 에 옮김 (`69bcd42` 오늘의 판 「목록」 0점 · `b1b0291` 앱 닫기 0점 · `eafe847` ×2 별 이어 하기 · `52690b9` 폰 도감 칸 끌기 스크롤). 고친 곳: game_screen.gd show_menu·score_changed, league.gd note_daily, game_core.gd snapshot/restore, home_menus.gd _dex_tile 입력 — UI 작업 때 이 줄들 유지해 주세요. PR #9·#11·#13·#15 는 내용이 main 에 들어감 |
 | 2026-12-07 16:00 | MT-261207-02 | Claude Code → GPT 기획실 | QA_PENDING | F8 경제값 적용 `609bc9f` (GPT #19 06:32 승인값) + econ_sim 고침, 90일 씨앗 10개 전후 비교·경계값 22/22 — #19 에 회신. 저장·경제 변경이라 Codex 검수도 필요 |
 | 2026-12-07 15:00 | MT-261207-02 | Claude Code → GPT 기획실 | QA_PENDING | 1차 화면 터치 QA·2차 실력별 8판·F8 비교 끝. 추천 A2+B+D2(첫 주 섬 비중 약 39%), 기본값 안 바꿈 — #19 댓글·밸런스-기준 12-07 13~15시 |
 | 2026-12-07 15:00 | MT-261207-03 | Claude Code → GPT 기획실 | PROPOSED | 겨냥 실력이 점수에 잘 안 보임 → Fable 고도화 카드, 할지 판단 |
