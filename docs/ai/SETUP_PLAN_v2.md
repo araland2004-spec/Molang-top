@@ -47,7 +47,7 @@
 | 2. 새벽 개발 모델 | **Sonnet 5.5** 기본. Fable·Opus·Codex 는 고도화·중요 문제에만 |
 | 3. 07시 추가 | **안 함.** 02~06시 그대로, **06시 마지막 회차가 최신 빌드 확인 + 아침 보고서** |
 | 4. GPT → 저장소 통로 | **GitHub 공용 문서 + Issues**(라벨 `gpt-review`). 디렉터 피드백은 `director-feedback`·`morning-report` Issue 댓글 |
-| 5. 로컬 `D:\Molang\Develop` | 이번엔 손대지 않음(복사본 그대로) |
+| 5. 로컬 `D:\Molang\Develop` | **2026-12-07 git 저장소로 바꿈** — 예전 복사본은 `D:\Molang\_archive\Develop_snapshot_20261205` 에 보관(지우지 않음). 몰랑탑 로컬 작업 기준 경로는 `D:\Molang` |
 
 ## 4. 예약 작업에 실제로 바꾼 것
 
@@ -79,7 +79,7 @@
 
 - `CLAUDE.md` 에 한 줄 추가: 공용 지침 `docs/ai/AI_STUDIO_RULES.md` 와 인계 파일. 나머지 줄은 그대로(이 브랜치에 반영됨).
 - `AGENTS.md` 새로(Codex 가 읽음): 독립 검토자 역할, 읽을 문서, 검토 범위와 출력 형식. **코드 수정·push 금지**(이 브랜치에 반영됨).
-- 로컬 `D:\Molang\Develop\AGENTS.md`·`CLAUDE.md`(godot-mcp 표시 안쪽)는 로컬 전용이라 저장소 것과 따로예요. 로컬을 클론으로 바꾸면(결정 5) godot-mcp 가 다시 표시 블록을 넣어요.
+- 로컬 `D:\Molang\Develop` 은 이제 저장소 클론이에요. godot-mcp 도구 파일(`.mcp.json`·`.claude/`·`addons/godot_mcp/`)과 개인 메모 `CLAUDE.local.md` 는 `.git/info/exclude` 로 커밋에서 빠져요. godot-mcp 가 `CLAUDE.md`·`AGENTS.md` 에 표시 블록을 다시 넣거나 `project.godot` 에 플러그인을 켜면 그 변경은 커밋하지 마세요(로컬 전용).
 
 ## 6. GPT 방에 전달할 변경 지침
 
