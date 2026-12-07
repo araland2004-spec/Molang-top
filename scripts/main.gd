@@ -211,6 +211,188 @@ func _block(name: String) -> Node3D:
 	return (blocks[name] as Node3D).duplicate() as Node3D
 
 
+# ───────────────────────── 흰 산호 섬 (스위치 coral_island) ─────────────────────────
+## 세계관(흰 요람 위 이끼·뿌리 섬)에 맞춘 섬: 흰 산호 기둥 + 이끼 윗면, 뒤쪽으로 갈수록 한 층씩 높아지는 계단식 땅,
+## 층 사이 계단, 뒤쪽에 흰 돔(흰 요람) 조각과 산호 가지. 그림 파일 없이 상자·공으로 지어요 — 흰 블록·계단 에셋이 들어오면 _put_coral 의 상자만 바꾸면 돼요.
+const DOME_CELL := Vector2i(-1, -1)
+var land_top := {}                 # Vector2i → 그 칸 윗면 높이 (FLOOR_TOP 기준 +0 / +0.5 계단 / +1 / +2)
+var walk_cells: Array[Vector2i] = []      # 몰랑이가 다니는 칸 (돔·산호 가지 칸 빼고)
+var decor_root: Node3D
+var _coral_mats := {}
+var _coral_box: BoxMesh
+static var _h_noise: FastNoiseLite
+
+
+func coral_on() -> bool:
+	return Save.feat("coral_island", true)
+
+
+## 칸의 층 (0·1·2). 카메라에서 먼 뒤쪽(-x, -z)일수록 높아서 앞을 가리지 않아요. 돔 둘레 3×3 은 늘 1층
+static func _cell_level(c: Vector2i) -> int:
+	if absi(c.x - DOME_CELL.x) <= 1 and absi(c.y - DOME_CELL.y) <= 1:
+		return 1
+	if _h_noise == null:
+		_h_noise = FastNoiseLite.new()
+		_h_noise.seed = 23
+		_h_noise.frequency = 0.17
+	var s := -float(c.x + c.y) * 0.2 + _h_noise.get_noise_2d(c.x, c.y) * 1.1
+	return 2 if s > 1.15 else (1 if s > 0.42 else 0)
+
+
+## 이 칸에 계단을 놓을 방향 (한 층 높은 이웃 쪽). 없으면 ZERO. 낮은 칸 둘 중 하나쯤만
+func _stair_dir(c: Vector2i) -> Vector2i:
+	if absi(hash(c * 131)) % 2 != 0:
+		return Vector2i.ZERO
+	var lv := _cell_level(c)
+	for d in [Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1)]:
+		if land_set.has(c + d) and _cell_level(c + d) == lv + 1:
+			return d
+	return Vector2i.ZERO
+
+
+## (x, z) 자리의 땅 높이 — 몰랑이가 딛는 높이
+func ground_y(x: float, z: float) -> float:
+	return FLOOR_TOP + float(land_top.get(Vector2i(roundi(x), roundi(z)), 0.0))
+
+
+func _coral_mat(mossy: bool) -> ShaderMaterial:
+	if not _coral_mats.has(mossy):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/coral_block.gdshader")
+		m.set_shader_parameter("moss", 1.0 if mossy else 0.0)
+		_coral_mats[mossy] = m
+	return _coral_mats[mossy]
+
+
+func _coral_piece(size: Vector3, pos: Vector3, mossy: bool) -> MeshInstance3D:
+	if _coral_box == null:
+		_coral_box = BoxMesh.new()
+	var mi := MeshInstance3D.new()
+	mi.mesh = _coral_box
+	mi.scale = size
+	mi.position = pos
+	mi.material_override = _coral_mat(mossy)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	land_root.add_child(mi)
+	return mi
+
+
+## 칸 하나: 흰 산호 기둥(층 + 아래 깊이를 상자 하나로) + 계단 칸이면 두 단
+func _put_coral(c: Vector2i, fresh: bool, idx: int) -> void:
+	var lv := _cell_level(c)
+	var k := float(_col_depth(c)) + lv
+	var sd := _stair_dir(c)
+	var bare := sd != Vector2i.ZERO or absi(hash(c * 53)) % 8 == 0
+	var nodes: Array = [_coral_piece(Vector3(1, k, 1), Vector3(c.x, FLOOR_TOP + lv - k * 0.5, c.y), not bare)]
+	land_top[c] = float(lv)
+	if sd != Vector2i.ZERO:
+		var base := FLOOR_TOP + lv
+		nodes.append(_coral_piece(Vector3(1, 0.34, 1), Vector3(c.x, base + 0.17, c.y), false))
+		var half := Vector3(0.5 if sd.x != 0 else 1.0, 0.33, 0.5 if sd.y != 0 else 1.0)
+		nodes.append(_coral_piece(half, Vector3(c.x + sd.x * 0.25, base + 0.34 + 0.165, c.y + sd.y * 0.25), false))
+		land_top[c] = lv + 0.5
+	if fresh:
+		var delay := 0.25 + idx * 0.07
+		for nd in nodes:
+			var y0: float = nd.position.y
+			var s0: Vector3 = nd.scale
+			nd.position.y = y0 - 2.5
+			nd.scale = s0 * 0.3
+			var tw: Tween = nd.create_tween().set_parallel()
+			tw.tween_property(nd, "position:y", y0, 0.45).set_delay(delay).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(nd, "scale", s0, 0.35).set_delay(delay).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _decor_part(mesh: Mesh, col: Color, pos: Vector3, rot := Vector3.ZERO, glow := 0.0) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = 0.85
+	if glow > 0.0:
+		m.emission_enabled = true
+		m.emission = col
+		m.emission_energy_multiplier = glow
+	mi.material_override = m
+	mi.position = pos
+	mi.rotation_degrees = rot
+	decor_root.add_child(mi)
+	return mi
+
+
+## 돔(흰 요람 조각)·산호 가지를 다시 놓고, 몰랑이가 다닐 칸을 정해요. 섬 칸이 바뀔 때마다
+func _decor_rebuild() -> void:
+	walk_cells.clear()
+	if not coral_on():
+		walk_cells.append_array(land_cells)
+		return
+	if decor_root == null:
+		decor_root = Node3D.new()
+		add_child(decor_root)
+	for n in decor_root.get_children():
+		n.queue_free()
+	var blocked := {}
+	# 흰 돔: 둘레 3×3 이 다 생기면 크게, 그 전엔 한 칸짜리 작은 돔
+	if land_set.has(DOME_CELL):
+		var big := true
+		for dx in [-1, 0, 1]:
+			for dz in [-1, 0, 1]:
+				if not land_set.has(DOME_CELL + Vector2i(dx, dz)):
+					big = false
+		var r := 1.2 if big else 0.56
+		var base := Vector3(DOME_CELL.x, ground_y(DOME_CELL.x, DOME_CELL.y), DOME_CELL.y)
+		var sp := SphereMesh.new()
+		sp.radius = r
+		sp.height = r * 1.05
+		sp.is_hemisphere = true
+		sp.radial_segments = 20
+		sp.rings = 8
+		_decor_part(sp, Color("#f1ece4"), base)
+		# 문(따뜻한 빛) — 카메라 쪽(+x, +z)
+		var door := CapsuleMesh.new()
+		door.radius = r * 0.24
+		door.height = r * 0.8
+		_decor_part(door, Color("#ffd9a0"), base + Vector3(r * 0.66, r * 0.2, r * 0.66), Vector3.ZERO, 1.4)
+		# 이끼 덩이 두 개
+		var ms := SphereMesh.new()
+		ms.radius = r * 0.36
+		ms.height = r * 0.4
+		_decor_part(ms, Color("#8fcf63"), base + Vector3(-r * 0.25, r * 0.92, r * 0.3))
+		_decor_part(ms, Color("#7cc257"), base + Vector3(r * 0.5, r * 0.72, -r * 0.45))
+		blocked[DOME_CELL] = true
+		if big:
+			for dx in [-1, 0, 1]:
+				for dz in [-1, 0, 1]:
+					if dx <= 0 or dz <= 0:
+						blocked[DOME_CELL + Vector2i(dx, dz)] = true
+	# 산호 가지: 가장자리 칸 몇 군데 (늘 같은 자리, 최대 6)
+	var made := 0
+	for c in land_cells:
+		if made >= 6 or blocked.has(c) or _stair_dir(c) != Vector2i.ZERO:
+			continue
+		if absi(hash(c * 977)) % 9 != 0 or c.length() < 1.5 or _col_depth(c) > 2:
+			continue
+		var p := Vector3(c.x, ground_y(c.x, c.y), c.y)
+		var col := Color("#f6dfe0") if made % 2 == 0 else Color("#efe9f3")
+		var trunk := CapsuleMesh.new()
+		trunk.radius = 0.09
+		trunk.height = 0.95
+		_decor_part(trunk, col, p + Vector3(0, 0.45, 0))
+		var br := CapsuleMesh.new()
+		br.radius = 0.07
+		br.height = 0.55
+		_decor_part(br, col, p + Vector3(0.17, 0.62, 0), Vector3(0, 0, -38))
+		_decor_part(br, col, p + Vector3(-0.15, 0.78, 0.05), Vector3(0, 0, 34))
+		_decor_part(br, col, p + Vector3(0.02, 0.5, 0.16), Vector3(40, 0, 0))
+		blocked[c] = true
+		made += 1
+	for c in land_cells:
+		if not blocked.has(c):
+			walk_cells.append(c)
+	if walk_cells.is_empty():
+		walk_cells.append_array(land_cells)
+
+
 ## 섬: 모은 몰랑이 한 마리마다 땅이 LAND_PER 칸씩 넓어져요 (처음 LAND_BASE 칸).
 ## 가운데에서 가까운 칸부터 채우되 칸마다 정해진 흔들림을 섞어 울퉁불퉁 자연스러운 모양. 늘 같은 순서라 껐다 켜도 같은 섬.
 ## 아래로는 흙(늘) → 돌(이웃 4칸이 다 땅이면) → 돌(두 칸 안쪽이면): 하늘에 뜬 섬. 새로 생긴 칸은 아래에서 쏙 올라와요.
@@ -300,6 +482,7 @@ func _grow_land(animate: bool) -> int:
 	for c in redo:
 		_put_column(c, n1, animate and added.has(c), added.find(c))
 	_land_shadow_rebuild()
+	_decor_rebuild()
 	return added.size()
 
 
@@ -329,12 +512,16 @@ func _land_shadow_rebuild() -> void:
 	mm2.instance_count = land_cells.size()
 	for i in land_cells.size():
 		var c: Vector2i = land_cells[i]
-		var k := float(_col_depth(c))
-		mm2.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(1, k, 1)), Vector3(c.x, FLOOR_TOP - k * 0.5, c.y)))
+		var top := float(land_top.get(c, 0.0))
+		var k := float(_col_depth(c)) + top
+		mm2.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(1, k, 1)), Vector3(c.x, FLOOR_TOP + top - k * 0.5, c.y)))
 
 
 ## 칸 하나: 위 잔디 + 아래로 흙(늘) · 돌(이웃 4칸이 다 땅) · 돌(두 칸 안쪽)
 func _put_column(c: Vector2i, n1: FastNoiseLite, fresh: bool, idx: int) -> void:
+	if coral_on():
+		_put_coral(c, fresh, idx)
+		return
 	var v := n1.get_noise_2d(c.x, c.y)
 	var top: String = GRASS[0]
 	if v > 0.25:
@@ -385,12 +572,14 @@ func _grow_land_to(k: int) -> void:
 	var n1 := _land_noise()
 	land_cells.clear()
 	land_set.clear()
+	land_top.clear()
 	for i in k:
 		land_cells.append(order[i])
 		land_set[order[i]] = true
 	for c in land_cells:
 		_put_column(c, n1, false, 0)
 	_land_shadow_rebuild()
+	_decor_rebuild()
 
 
 func spawn_molangs() -> void:
@@ -425,12 +614,13 @@ func spawn_molangs() -> void:
 	for it in list:
 		var m := HomeMolang.new()
 		mol_root.add_child(m)
-		m.setup(str(it[0]), bool(it[1]), int(it[2]), land_cells, FLOOR_TOP)
+		m.ground = ground_y
+		m.setup(str(it[0]), bool(it[1]), int(it[2]), walk_cells, FLOOR_TOP)
 		# 섬 안에 서로 떨어지게 자리 잡기 (예전엔 한쪽에 뭉쳐 있었음)
 		var best_p := Vector2.ZERO
 		var best_d := -1.0
 		for tries in 24:
-			var cc: Vector2i = land_cells[randi() % land_cells.size()]
+			var cc: Vector2i = walk_cells[randi() % walk_cells.size()]
 			var p := Vector2(cc.x, cc.y) + Vector2(randf_range(-0.3, 0.3), randf_range(-0.3, 0.3))
 			var dmin := 99.0
 			for o in molangs:
@@ -438,7 +628,7 @@ func spawn_molangs() -> void:
 			if dmin > best_d:
 				best_d = dmin
 				best_p = p
-		m.position = Vector3(best_p.x, FLOOR_TOP, best_p.y)
+		m.position = Vector3(best_p.x, ground_y(best_p.x, best_p.y), best_p.y)
 		molangs.append(m)
 	if empty_hint:
 		empty_hint.visible = Save.dex_count() <= 1
@@ -2599,8 +2789,13 @@ func _setup_pixel_art() -> void:
 	apply_pixel_art()
 
 
+## 도트 화면: 저장에 고른 값이 있으면 그대로, 없으면 흰 산호 섬에선 꺼짐(부드러운 3D)·예전 블록 섬에선 켜짐
+func pixel_on() -> bool:
+	return bool(Save.d.get("pixel_art", not coral_on()))
+
+
 func apply_pixel_art() -> void:
-	var on := bool(Save.d.get("pixel_art", true))
+	var on := pixel_on()
 	pixel_fx.visible = on
 	var vs := get_viewport().get_visible_rect().size
 	pixel_mat.set_shader_parameter("px", maxf(2.0, roundf(minf(vs.x, vs.y) / PIXEL_ROWS)))

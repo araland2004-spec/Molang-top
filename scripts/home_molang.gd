@@ -41,6 +41,17 @@ var body_mat: StandardMaterial3D
 var rare := -1          # 상자 몰랑이 희귀도 (0 보통 · 1 희귀 · 2 전설), 숫자 몰랑이는 -1
 
 
+var ground := Callable()      # (x, z) → 땅 높이. 계단식 섬용 (없으면 floor_y 한 높이)
+
+
+func _gy(p: Vector3) -> float:
+	return float(ground.call(p.x, p.z)) if ground.is_valid() else floor_y
+
+
+func _flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
 func setup(w: String, is_shiny: bool, count: int, walk: Array, fy: float) -> void:
 	who = w
 	if w.begins_with("t:"):
@@ -296,16 +307,22 @@ func _process(dt: float) -> void:
 		hop_t += dt / 0.38
 		var k := minf(hop_t, 1.0)
 		var p := hop_from.lerp(hop_to, k)
-		p.y = floor_y + sin(k * PI) * (0.12 + r * 0.35)
+		var y0 := _gy(hop_from)
+		var y1 := _gy(hop_to)
+		floor_y = maxf(y0, y1) if k < 0.5 else y1      # 그림자는 딛는 쪽 땅에
+		p.y = lerpf(y0, y1, k) + sin(k * PI) * (0.12 + r * 0.35 + absf(y1 - y0) * 0.45)
 		position = p
 		body.scale = Vector3(0.92, 1.12, 0.92) if k < 0.85 else Vector3.ONE
 		if hop_t >= 1.0:
 			hop_t = -1.0
+			floor_y = _gy(position)
 			position.y = floor_y
 			squash = 1.0
-			if position.distance_to(target) < hop_len * 0.6:
+			if _flat(position, target) < hop_len * 0.6:
 				wait = randf_range(1.0, 4.0)
 	else:
+		floor_y = _gy(position)
+		position.y = floor_y
 		if squash > 0.0:
 			squash = maxf(0.0, squash - dt * 5.0)
 		# 숨쉬기: 가만히 있을 때도 말랑말랑
@@ -314,7 +331,7 @@ func _process(dt: float) -> void:
 		body.scale = Vector3(1.0 + sq + br, 1.0 - sq - br, 1.0 + sq + br)
 		wait -= dt
 		if wait <= 0.0:
-			if position.distance_to(target) < hop_len * 0.6 or target == Vector3.ZERO:
+			if _flat(position, target) < hop_len * 0.6 or target == Vector3.ZERO:
 				target = _pick_target()
 			var dir := target - position
 			dir.y = 0

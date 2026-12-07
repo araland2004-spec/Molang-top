@@ -1202,8 +1202,8 @@ func open_settings() -> void:
 		Bgm.toggle()
 		open_settings()))
 	v.add_child(_vol_row("배경 음악 크기", "vol_bgm", Snd.VOL_BGM_DEFAULT, func(): Bgm.apply_volume()))
-	v.add_child(Mol.toggle_row("도트 화면 (섬)", bool(Save.d.get("pixel_art", true)), func():
-		Save.d["pixel_art"] = not bool(Save.d.get("pixel_art", true))
+	v.add_child(Mol.toggle_row("도트 화면 (섬)", main.pixel_on(), func():
+		Save.d["pixel_art"] = not main.pixel_on()
 		Save.save()
 		main.apply_pixel_art()
 		open_settings()))
