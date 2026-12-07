@@ -17,8 +17,7 @@ extends SceneTree
 ## - 그날 할 판: 스테이지 입장 하루 5번(안 깬 단계부터, 실패하면 같은 단계 재시도, 다 깨면 다시 하기) · 오늘의 판 1번 · 무한 N판(보상은 하루 5판까지)
 ## - 판 하나 = PROFILE 에서 무작위 한 판(던진 수·점수·단계별 만든 횟수). 판 시간 = 던진 수 × THROW_SEC. 스테이지 판은 만든 횟수 × STAGE_MADE(STAGE_MAX_T 단계까지), 시간 STAGE_MIN 분
 ## - 젤리 쓰기(판이 끝날 때마다 + 접속 끝): ⓪ 처음 상자 BOX_FIRST 개는 먼저 ① 레벨 업 할 수 있는 몰랑이 중 가장 싼 것부터 계속 ② 레벨 업이 젤리 말고 다른 이유로 막혔고 젤리 ≥ 상자 값이면 상자 1개(중복이면 젤리 돌려받음)
-## - 둥지판(F3, 12-08 03시~): 스위치 nest 가 켜져 있으면 접속마다 scripts/nest.gd 그대로 시간 흘리기 → 합칠 수 있는 짝을 다 합치기 → 둥지 젤리 받기.
-##   「섬 비중」= 섬 농장 + 둥지 (둘 다 방치 수입). 연구(F5)·오늘의 미션(F6)은 아직 없어서 0 — 생기면 여기에 더해요
+## - 「섬 비중」= 섬 농장(방치 수입). (둥지판은 12-08 디렉터 결정으로 지움)
 
 const WAKE_H := 16.0          # 하루 깨어 있는 시간
 const THROW_SEC := 2.5        # 사람 기준 던지기 한 번 (밸런스-기준 판 길이 계산과 같음)
@@ -47,10 +46,7 @@ var S                 # scripts/save.gd 인스턴스 (트리에 안 붙임 → _
 var t_h := 0.0        # 설치 뒤 지난 시간
 var play_min := 0.0   # 실제로 판을 한 분
 var farm_t := 0.0     # 섬 젤리 마지막으로 받은 시각(시간)
-var earn := {"stage": 0, "endless": 0, "bonus": 0, "daily": 0, "dex": 0, "farm": 0, "nest": 0, "box_dup": 0}
-const NEST := preload("res://scripts/nest.gd")
-var rng_nest := RandomNumberGenerator.new()   # 둥지 알 자리 (다른 난수와 분리)
-var nest_merges := 0
+var earn := {"stage": 0, "endless": 0, "bonus": 0, "daily": 0, "dex": 0, "farm": 0, "box_dup": 0}
 var spent := {"lvup": 0, "box": 0}
 var boxes := 0
 var day_earn := {}    # 날 → {합, 섬}
@@ -81,7 +77,6 @@ func _initialize() -> void:
 	rng_run.seed = sd * 7919 + 1
 	rng_box.seed = sd * 104729 + 3
 	rng_stage.seed = sd * 65537 + 7
-	rng_nest.seed = sd * 31337 + 11
 	var exp_json: Dictionary = {}
 	if a.size() > 6 and a[6] != "-":
 		var pj = JSON.parse_string(a[6])
@@ -126,7 +121,7 @@ func _initialize() -> void:
 	var stage_clears := 0
 	var gap := WAKE_H / checkins
 	for day in days:
-		day_earn[day] = {"all": 0, "farm": 0, "nest": 0, "box_dup": 0}
+		day_earn[day] = {"all": 0, "farm": 0, "box_dup": 0}
 		var play_side := plan == "full" or (plan == "some" and day % 2 == 0)
 		var stage_left: int = S.STAGE_DAILY if play_side else 0
 		var daily_left := 1 if play_side else 0
@@ -188,13 +183,13 @@ func _initialize() -> void:
 	for day in day_earn:
 		var de: Dictionary = day_earn[day]
 		# 섬 비중 분모 = 그날 번 젤리 − 상자 중복 환급 (환급은 쓴 젤리가 돌아온 것이라 수입에서 뺌)
-		print("DAY|%d일째|번 젤리 %d|방치(섬+둥지) %d (%d%%)|둥지 %d|상자 환급 %d" % [day + 1, de["all"], de["farm"], roundi(100.0 * de["farm"] / maxf(1.0, de["all"] - de["box_dup"])), de["nest"], de["box_dup"]])
+		print("DAY|%d일째|번 젤리 %d|섬 %d (%d%%)|상자 환급 %d" % [day + 1, de["all"], de["farm"], roundi(100.0 * de["farm"] / maxf(1.0, de["all"] - de["box_dup"])), de["box_dup"]])
 	var lvs := 0
 	for k in S.dex(): lvs += int(S.dex()[k].get("lv", 0))
 	print("STAGE_RESULT|시도 %d|성공 %d|진행 %d" % [stage_attempts, stage_clears, prog])
-	print("END|번 젤리 %d|판 %d · 보너스 %d · 스테이지 %d · 오늘의 판 %d · 도감 %d · 섬 %d · 둥지 %d · 상자 환급 %d|레벨 업 %d · 상자 %d개 %d|남은 젤리 %d|플레이 %.0f분" % [
-		tot, earn["endless"], earn["bonus"], earn["stage"], earn["daily"], earn["dex"], earn["farm"], earn["nest"], earn["box_dup"], spent["lvup"], boxes, spent["box"], int(S.d["jelly"]), play_min])
-	print("FINAL|%d일|잔액 %d|각성 %d|레벨 합 %d|섬 시간당 %d|상자 %d개|보석 2배에 쓴 보석 %d|누적 섬 비중 %d%%|둥지 시간당 %.1f · 합친 %d번 · 알 %s" % [days, int(S.d["jelly"]), S.mol_awake_count(), lvs, S.farm_rate(), boxes, gem_spent, roundi(100.0 * (earn["farm"] + earn["nest"]) / maxf(1.0, tot - earn["box_dup"])), _nest_rate(), nest_merges, str(S.d.get("nest", {}).get("cells", []))])
+	print("END|번 젤리 %d|판 %d · 보너스 %d · 스테이지 %d · 오늘의 판 %d · 도감 %d · 섬 %d · 상자 환급 %d|레벨 업 %d · 상자 %d개 %d|남은 젤리 %d|플레이 %.0f분" % [
+		tot, earn["endless"], earn["bonus"], earn["stage"], earn["daily"], earn["dex"], earn["farm"], earn["box_dup"], spent["lvup"], boxes, spent["box"], int(S.d["jelly"]), play_min])
+	print("FINAL|%d일|잔액 %d|각성 %d|레벨 합 %d|섬 시간당 %d|상자 %d개|보석 2배에 쓴 보석 %d|누적 섬 비중 %d%%" % [days, int(S.d["jelly"]), S.mol_awake_count(), lvs, S.farm_rate(), boxes, gem_spent, roundi(100.0 * earn["farm"] / maxf(1.0, tot - earn["box_dup"]))])
 	S.free()
 	quit()
 
@@ -235,24 +230,9 @@ func _row(tag: String, kind := "T") -> void:
 	for k in S.dex(): lv += int(S.dex()[k].get("lv", 0))
 	var tot := 0
 	for k in earn: tot += int(earn[k])
-	print("%s|%s|%.0f|%d|%d (%d·%d·%d·%d·%d·%d)|%d·%d|%d|%d|%d|%d|%.1f·%d" % [kind, tag, play_min, int(S.d["jelly"]), tot, earn["endless"] + earn["bonus"], earn["stage"], earn["daily"], earn["dex"], earn["farm"], earn["nest"],
-		spent["lvup"], spent["box"], S.mol_awake_count(), lv, S.farm_rate(), boxes, _nest_rate(), _nest_eggs()])
+	print("%s|%s|%.0f|%d|%d (%d·%d·%d·%d·%d)|%d·%d|%d|%d|%d|%d" % [kind, tag, play_min, int(S.d["jelly"]), tot, earn["endless"] + earn["bonus"], earn["stage"], earn["daily"], earn["dex"], earn["farm"],
+		spent["lvup"], spent["box"], S.mol_awake_count(), lv, S.farm_rate(), boxes])
 
-
-func _nest_on() -> bool:
-	return S.feat("nest", false)
-
-
-func _nest_rate() -> float:
-	if not _nest_on() or not S.d.has("nest"):
-		return 0.0
-	return NEST.rate(S.d["nest"], NEST.conf(S))
-
-
-func _nest_eggs() -> int:
-	if not S.d.has("nest"):
-		return 0
-	return S.d["nest"]["cells"].filter(func(t): return int(t) > 0).size()
 
 
 func _play(minutes: float, _day: int) -> void:
@@ -266,9 +246,6 @@ func _add(src: String, n: int, day: int) -> void:
 	S.d["jelly"] = int(S.d["jelly"]) + n
 	day_earn[day]["all"] += n
 	if src == "farm": day_earn[day]["farm"] += n
-	if src == "nest":
-		day_earn[day]["nest"] += n
-		day_earn[day]["farm"] += n      # 「섬 비중」= 방치 수입(섬 + 둥지)
 	if src == "box_dup": day_earn[day]["box_dup"] += n
 
 
@@ -310,13 +287,6 @@ func _collect(day: int, arrive := false) -> void:
 		gem_spent += mini(S.econ_i("offline", "x2_gem_max", 40), S.econ_i("offline", "x2_gem_base", 10) + n / maxi(1, S.econ_i("offline", "x2_gem_per", 100)))
 		n *= 2
 	_add("farm", n, day)
-	# 둥지판: 시간 흘리기 → 다 합치기 → 받기 (스위치 nest)
-	if _nest_on():
-		var now := 1000000.0 + t_h * 3600.0
-		NEST.tick(S, now, rng_nest)
-		nest_merges += NEST.auto_merge(S, now)
-		NEST.tick(S, now, rng_nest)
-		_add("nest", NEST.collect(S, now), day)
 
 
 func _spend() -> void:

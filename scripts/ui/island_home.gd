@@ -14,7 +14,6 @@ var daily_state:Label
 var farm:Button
 var farm_state:Label
 var dot:Label
-var nest_btn:Button     # 몰랑 둥지 (로드맵 F3, 스위치 nest)
 
 
 func part(parent:Control,r:Rect2,pos:Vector2,dimensions:Vector2):
@@ -65,12 +64,6 @@ func setup(m):
 	button("상점",423,1597,203,238,main._open_shop)
 	var q:=button("퀘스트",628,1597,207,238,func():main.menus.open_quests())
 	dot=UI.label(q,"●",146,0,52,58,41,Color("#ff506c"))
-	# 몰랑 둥지 (로드맵 F3): 섬 왼쪽 위 — 스위치를 끄면 없어요
-	if Save.feat("nest", false):
-		nest_btn=preload("res://scripts/ui/nest_board.gd").nest_button(main)
-		UI.place(col,nest_btn,20,290,168,176)
-		nest_btn.mouse_filter=MOUSE_FILTER_STOP
-		main.hud_blocks.append(nest_btn)
 	resized.connect(_fit)
 	_fit()
 	refresh()
@@ -116,5 +109,3 @@ func refresh():
 	farm_state.text="도감" if Save.farm_rate()<=0 else ("받기" if Save.farm_pending()>0 else "모으는 중")
 	UI.set_label(farm_state,farm_state.text,42)
 	dot.visible=Save.quest_ready()
-	if is_instance_valid(nest_btn):
-		nest_btn.visible=str(Save.d.get("onb",""))=="done"
