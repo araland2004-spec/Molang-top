@@ -9,7 +9,10 @@ config_version=5
 config/name="Flora Isle"
 config/description="〈WHITE CANOPY〉 생태 육성 탐험 게임 프로토타입 (꽃밭의 플로레 × 루마섬)"
 run/main_scene="res://scenes/main.tscn"
+config/version="0.1.0"
 config/features=PackedStringArray("4.7", "GL Compatibility")
+config/icon="res://assets/icon/icon.svg"
+config/windows_native_icon="res://assets/icon/icon.ico"
 
 [display]
 

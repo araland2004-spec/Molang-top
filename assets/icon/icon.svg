@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- Flora Isle 임시 아이콘 [제안] — 척박한 유백색 땅에 처음 핀 꽃 한 송이. 정식 아이콘은 아트 단계에서 교체 -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f4f1e8"/>
+      <stop offset="1" stop-color="#dcd8cc"/>
+    </linearGradient>
+    <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a9b98f"/>
+      <stop offset="1" stop-color="#7f9670"/>
+    </linearGradient>
+    <radialGradient id="petal" cx="0.5" cy="0.85" r="0.9">
+      <stop offset="0" stop-color="#fff6fb"/>
+      <stop offset="0.6" stop-color="#f3b9d3"/>
+      <stop offset="1" stop-color="#d98bb6"/>
+    </radialGradient>
+    <radialGradient id="core" cx="0.4" cy="0.35" r="0.7">
+      <stop offset="0" stop-color="#fff3b8"/>
+      <stop offset="1" stop-color="#f0b84f"/>
+    </radialGradient>
+    <clipPath id="round"><rect width="256" height="256" rx="56"/></clipPath>
+  </defs>
+  <g clip-path="url(#round)">
+    <rect width="256" height="256" fill="url(#sky)"/>
+    <circle cx="200" cy="58" r="22" fill="#fffdf6" opacity="0.9"/>
+    <path d="M-10 214 Q70 172 140 190 T270 182 V270 H-10 Z" fill="url(#hill)"/>
+    <path d="M-10 232 Q90 206 170 222 T270 214 V270 H-10 Z" fill="#6d845f" opacity="0.55"/>
+    <path d="M124 198 C122 168 130 140 128 116" stroke="#5f7d4e" stroke-width="9" fill="none" stroke-linecap="round"/>
+    <path d="M126 170 C104 166 88 150 86 132 C106 134 122 148 126 170 Z" fill="#7fa865"/>
+    <path d="M128 156 C146 146 166 148 176 160 C158 168 140 166 128 156 Z" fill="#93b874"/>
+    <g transform="translate(128 98)">
+      <g fill="url(#petal)" stroke="#c97aa6" stroke-width="2" stroke-opacity="0.5">
+        <ellipse cx="0" cy="-30" rx="20" ry="32" opacity="0.92"/>
+        <ellipse cx="0" cy="-30" rx="20" ry="32" opacity="0.92" transform="rotate(72)"/>
+        <ellipse cx="0" cy="-30" rx="20" ry="32" opacity="0.92" transform="rotate(144)"/>
+        <ellipse cx="0" cy="-30" rx="20" ry="32" opacity="0.92" transform="rotate(216)"/>
+        <ellipse cx="0" cy="-30" rx="20" ry="32" opacity="0.92" transform="rotate(288)"/>
+      </g>
+      <circle r="15" fill="url(#core)"/>
+      <circle cx="-4" cy="-5" r="4" fill="#fffbe6" opacity="0.8"/>
+    </g>
+  </g>
+</svg>
