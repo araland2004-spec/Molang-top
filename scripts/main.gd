@@ -2401,14 +2401,17 @@ func open_stage_popup(cur: int, goal := "") -> void:
 		var shl := Mol.lbl("✦ 이 단계를 깨면 판에서 반짝이 몰랑이가 나와요", 20, Mol.AMBER, "m")
 		shl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(shl)
-	var hint := Mol.lbl("가방에서 가져오면 이번 판에 1개씩 더 써요.", 20, Mol.TEXT, "m")
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(hint)
+	# 아직 안 열린 아이템은 안 보여 줘요 (가방에 이미 있으면 보임) — 10단계까지는 아이템 없음 [사용자 요청 2026-12-08]
+	var pick_items: Array = STAGE_ITEMS.filter(func(x): return Save.endless_open(str(x[0])) or Save.bag_count(str(x[0])) > 0)
+	if not pick_items.is_empty():
+		var hint := Mol.lbl("가방에서 가져오면 이번 판에 1개씩 더 써요.", 20, Mol.TEXT, "m")
+		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(hint)
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 10)
 	v.add_child(rows)
 	stage_pick = {}
-	for it in STAGE_ITEMS:
+	for it in pick_items:
 		var k: String = it[0]
 		var n := Save.bag_count(k)
 		var b := Button.new()
@@ -2444,11 +2447,14 @@ func open_stage_popup(cur: int, goal := "") -> void:
 			sfx_tone("ui_toggle", 660 if on else 520, 880 if on else 400, 0.05, 0.06))
 		rows.add_child(b)
 	# 입장 횟수
-	var free_now := int(Save.d.get("prog", 0)) < 5
+	var free_now := int(Save.d.get("prog", 0)) < 5 or not Save.stage_cap_on()      # 스위치 stage_daily_cap 이 꺼져 있으면 횟수 없이
 	var left := Save.stage_left()
 	var el := Mol.lbl("처음 5단계까지는 횟수 없이 들어가요" if free_now else "오늘 입장 %d/%d번 남음" % [left, Save.STAGE_DAILY], 24, Mol.AMBER if (free_now or left > 0) else Mol.ALERT, "b")
 	el.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(el)
+	if Save.stage_cap_on():
+		v.add_child(el)
+	else:
+		el.free()
 	if not free_now and left <= 0:
 		var gb := Mol.btn("보석 %d개로 1번 더 (가진 보석 %d)" % [Save.STAGE_ENTRY_GEM, Save.gem()], "sec", 22)
 		gb.custom_minimum_size.y = 72

@@ -8,6 +8,7 @@ GPT 의견은 GitHub Issue(라벨 `gpt-review`)가 기본 통로예요. GPT 가 
 
 | 날짜 시각 | 업무 | 보냄 → 받음 | 상태 | 내용 |
 |---|---|---|---|---|
+| 2026-12-08 낮 | (사용자 요청) | Claude Code → 모두 | DEV_DONE | 스테이지 10 → 50단계(11~50 은 12-05 전 단계), 아이템 해금 10단계마다(`itemUnlock`), 아이템 튜토리얼 `scripts/ui/item_tutorial.gd`(game_screen `tut` — _process·_board_input·play_hud.use 에 연결, UI 작업 때 유지), 하루 입장 제한 스위치 `stage_daily_cap` 끔. 11~50단계 난이도는 봇 2판 기준 일부 0/2(21·22·26·42·44) — 밸런스 확인 필요. 저장 새 키 `tut_items`(없으면 빈 목록) |
 | 2026-12-08 05:40 | (새벽 개발 05시) | Claude Code → GPT UI QA실 | QA_PENDING | 피그마 「01」 15 / 오팔몰랑 감상(21:26) 적용 — 도감 상자 몰랑이 칸 누르기 → `scripts/ui/boxmol_view.gd`(스위치 `boxmol_view`). 지금 창 모양(보라 시트)으로 만들어 피그마의 짙은 청록 전체 화면과 배경이 다름 — 맞출지 판단 부탁. 둥지 알 그림(F3-4, `nest_fx`)도 디자인 검수 대상 |
 | 2026-12-07 20:50 | (사용자 요청) | Claude Code → 모두 | DEV_DONE | 열린 야간 QA PR 에서 메인에 빠져 있던 버그 수정 4개를 main 에 옮김 (`69bcd42` 오늘의 판 「목록」 0점 · `b1b0291` 앱 닫기 0점 · `eafe847` ×2 별 이어 하기 · `52690b9` 폰 도감 칸 끌기 스크롤). 고친 곳: game_screen.gd show_menu·score_changed, league.gd note_daily, game_core.gd snapshot/restore, home_menus.gd _dex_tile 입력 — UI 작업 때 이 줄들 유지해 주세요. PR #9·#11·#13·#15 는 내용이 main 에 들어감 |
 | 2026-12-07 16:00 | MT-261207-02 | Claude Code → GPT 기획실 | QA_PENDING | F8 경제값 적용 `609bc9f` (GPT #19 06:32 승인값) + econ_sim 고침, 90일 씨앗 10개 전후 비교·경계값 22/22 — #19 에 회신. 저장·경제 변경이라 Codex 검수도 필요 |

@@ -126,7 +126,7 @@ func _go() -> void:
 	await wait(20)
 	shot(mode + "_clear")
 	g._close_overlays()
-	g.show_guide("hammer", func(): pass); await wait(12); shot(mode + "_guide")
+	g.show_guide("rock", func(): pass); await wait(12); shot(mode + "_guide")
 	g._close_overlays()
 	Save.d["prog"] = 6
 	g.start_stage(4); await wait(30); shot(mode + "_stagegame")

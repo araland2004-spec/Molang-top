@@ -54,7 +54,7 @@ func _ready() -> void:
 
 ## 겹치던 단계를 빼서 번호가 당겨졌을 때(stageRev): 깬 단계 수·별 기록을 새 번호로 옮김
 func _migrate_stages() -> void:
-	# 스테이지는 10단계로 줄었어요: 그보다 많이 깬 기록은 「모두 깸」으로
+	# 있는 단계 수보다 많이 깬 기록은 「모두 깸」으로
 	var n_st: int = data.get("stages", []).size()
 	if n_st > 0 and int(d.get("prog", 0)) > n_st:
 		d["prog"] = n_st
@@ -135,8 +135,53 @@ func daily_left(k: String) -> int:
 	return maxi(0, DAILY_MAX - int(dd["used"].get(k, 0)))
 
 
+## 하루 입장 제한을 쓰나 (스위치 data/features.json stage_daily_cap — 꺼져 있으면 횟수 없이 들어가요) [사용자 요청 2026-12-08]
+func stage_cap_on() -> bool:
+	return feat("stage_daily_cap", false)
+
+
+## 입장 제한이 없을 때: 「다시 깨기」 젤리는 하루 STAGE_DAILY 번까지만 (쉬운 단계를 되풀이해 젤리를 끝없이 버는 것 막기)
+func use_replay_reward() -> bool:
+	var sd: Dictionary = d.get("sday", {})
+	if sd.get("day", "") != kst_day():
+		sd = {"day": kst_day(), "n": 0}
+	if int(sd.get("n", 0)) >= STAGE_DAILY:
+		return false
+	sd["n"] = int(sd.get("n", 0)) + 1
+	d["sday"] = sd
+	save()
+	return true
+
+
+## 아이템 튜토리얼(scripts/ui/item_tutorial.gd)을 본 아이템. 키가 없으면 빈 목록
+func tut_seen(k: String) -> bool:
+	var a = d.get("tut_items", [])
+	return a is Array and a.has(k)
+
+
+func tut_mark(k: String) -> void:
+	var a = d.get("tut_items", [])
+	if not (a is Array):
+		a = []
+	if not a.has(k):
+		a.append(k)
+	d["tut_items"] = a
+	save()
+
+
+## 스테이지를 깨서 열린 아이템들 (10·20·30·40·50단계)
+func items_unlocked() -> Array:
+	var out := []
+	for k in ["shake", "hammer", "tilt", "undo", "x2"]:
+		if endless_open(k):
+			out.append(k)
+	return out
+
+
 ## 오늘 남은 스테이지 입장 횟수 (한국 날짜로 매일 다시 5번)
 func stage_left() -> int:
+	if not stage_cap_on():
+		return STAGE_DAILY
 	var sd: Dictionary = d.get("sday", {})
 	if sd.get("day", "") != kst_day():
 		return STAGE_DAILY
@@ -144,6 +189,8 @@ func stage_left() -> int:
 
 
 func use_stage_entry() -> bool:
+	if not stage_cap_on():
+		return true
 	if stage_left() <= 0:
 		return false
 	var sd: Dictionary = d.get("sday", {})
@@ -168,7 +215,7 @@ const QUESTS := [
 	{"id": "awake1", "t": "도감에서 몰랑이 1마리 각성하기", "kind": "awake", "need": 1, "gem": 50},
 	{"id": "daily3", "t": "오늘의 판 3번 하기", "kind": "daily", "need": 3, "gem": 40},
 	{"id": "dex10", "t": "몰랑이 도감 10칸 채우기 (2048 만들기)", "kind": "dex", "need": 10, "gem": 60},
-	{"id": "stage10", "t": "스테이지 10단계 모두 깨기", "kind": "prog", "need": 10, "gem": 50},
+	{"id": "stage10", "t": "스테이지 10단계 깨기", "kind": "prog", "need": 10, "gem": 50},
 	{"id": "dex13", "t": "몰랑이 도감 13칸 채우기 (8192 만들기)", "kind": "dex", "need": 13, "gem": 100},
 	{"id": "awake5", "t": "몰랑이 5마리 각성하기", "kind": "awake", "need": 5, "gem": 80},
 	{"id": "lv20", "t": "몰랑이 레벨 합계 20 만들기", "kind": "lvsum", "need": 20, "gem": 100},
@@ -394,7 +441,7 @@ func home() -> Dictionary:
 const DEX_FROM := 1          # 2 부터
 const DEX_TO := 14           # 16384 까지
 const SHINY_P := 0.01        # 합칠 때 반짝이가 나올 확률 (100번에 한 번쯤) — 열린 뒤에만
-const SHINY_STAGE := 10      # 반짝이가 열리는 고비: 스테이지 10단계(전부)를 깨면 [사용자 결정 12-06: 스테이지로만]
+const SHINY_STAGE := 10      # 반짝이가 열리는 고비: 스테이지 10단계를 깨면 [사용자 결정 12-06: 스테이지로만]
 const SHINY_TIER := 11       # (예전: 2048 을 처음 만들어도 열렸음 — 이미 열린 저장은 그대로)
 
 

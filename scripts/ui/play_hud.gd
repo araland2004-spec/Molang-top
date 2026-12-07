@@ -95,11 +95,11 @@ func refresh_items():
 func use(k:String):
 	var c=game.core
 	if modal or c.over: return
+	if game.tut.blocking(): return
 	if c.mode=="daily" and not c.item_open(k): return
 	if c.get(k+"_left")<=0:
 		if not c.item_open(k) and not (c.mode=="endless" and c.prog+1>=c.item_at[k]):
-			var condition:String=("스테이지 %d부터" % c.item_at[k]) if c.mode=="stage" else ("진행도 %d부터" % c.endless_at[k])
-			show_dialog(7,condition+"\n"+game.ITEM_NAMES[k]+" 사용 가능")
+			show_dialog(7,"스테이지 %d단계를 깨면\n%s 아이템이 열려요" % [int(c.endless_at[k]),game.ITEM_NAMES[k]])
 		else:
 			show_dialog(5,game.ITEM_NAMES[k]+" 잔량이 없어요.",k)
 		return

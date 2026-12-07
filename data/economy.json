@@ -30,5 +30,8 @@
   "offline": {"min_away_min": 30, "x2_gem_base": 10, "x2_gem_per": 100, "x2_gem_max": 40, "x2_per_day": 1},
 
 
+  "item_unlock_note": "아이템이 열려 튜토리얼을 볼 때 가방에 넣어 주는 선물 개수(무한 모드·스테이지 입장 창에서 써요). 튜토리얼에서 써 보는 1번은 따로 공짜 [사용자 요청 2026-12-08 · 개수는 자동 결정]",
+  "item_unlock": {"gift": 2},
+
   "farm_note": "섬 농장(각성 몰랑이 시간당 젤리·상한)은 data/growth.json 의 farm_base · farm_tier · farm_cap_h"
 }

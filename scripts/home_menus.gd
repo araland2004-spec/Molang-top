@@ -456,8 +456,11 @@ func quest_intro(i: int) -> void:
 func _after_claim(q: Dictionary) -> void:
 	var lines: Array = ["보석 %d개를 받았어요!" % int(q.get("gem", 0))]
 	if q["id"] == "stage5":
-		lines.append_array(["보석은 스테이지 입장 횟수를 늘리는 데 써요.",
-			"스테이지는 하루 %d번인데, 보석 %d개로 1번 더 들어갈 수 있어요." % [Save.STAGE_DAILY, Save.STAGE_ENTRY_GEM]])
+		if Save.stage_cap_on():
+			lines.append_array(["보석은 스테이지 입장 횟수를 늘리는 데 써요.",
+				"스테이지는 하루 %d번인데, 보석 %d개로 1번 더 들어갈 수 있어요." % [Save.STAGE_DAILY, Save.STAGE_ENTRY_GEM]])
+		else:
+			lines.append("보석은 상점에서 젤리로 바꾸거나, 자리 비운 보상을 2배로 받을 때 써요.")
 	say(lines, func(): quest_intro(Save.quest_idx()))
 
 

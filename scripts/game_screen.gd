@@ -52,6 +52,7 @@ var board_scale := 1.0
 
 
 var input_guard := 0.0
+var tut := preload("res://scripts/ui/item_tutorial.gd").new()      # 아이템 튜토리얼 (스위치 item_tutorial)
 
 
 func _ready() -> void:
@@ -84,6 +85,8 @@ func _ready() -> void:
 	core.made.connect(_on_made)
 	_build_ui()
 	hud.setup(self)
+	tut.setup(self)
+	add_child(tut)
 	hint_lbl.add_theme_color_override("font_color",Color.WHITE)
 	core.score_changed.connect(func(s):
 		if core.mode == "daily" and not core.over:
@@ -373,6 +376,7 @@ func start_endless(resume := true) -> void:
 	hint_lbl.visible = not bool(Save.d["seen_hint"])
 	if not Save.d["guides"].has("endless"):
 		show_guide("endless", func(): pass)
+	tut.arm()
 
 
 ## 새 무한 판 시작: 각성한 몰랑이 능력으로 아이템 +1 (확률)
@@ -443,7 +447,7 @@ func start_stage(i: int) -> void:
 	i = clampi(i, 0, core.stages.size() - 1)
 	# 하루 입장 횟수 (처음 안내 중인 1단계는 빼고)
 	# 처음 5단계(첫 퀘스트)까지는 횟수를 안 써요
-	if int(Save.d["prog"]) >= 5 and str(Save.d.get("onb", "")) != "stage" and not Save.use_stage_entry():
+	if Save.stage_cap_on() and int(Save.d["prog"]) >= 5 and str(Save.d.get("onb", "")) != "stage" and not Save.use_stage_entry():
 		show_menu()
 		_toast("오늘 입장 %d번을 다 썼어요 · 보석 %d개로 1번 더 들어갈 수 있어요" % [Save.STAGE_DAILY, Save.STAGE_ENTRY_GEM])
 		return
@@ -477,6 +481,7 @@ func start_stage(i: int) -> void:
 		show_guide(g, func(): _show_mission(i))
 	else:
 		_show_mission(i)
+	tut.arm()
 
 
 func _close_overlays() -> void:
@@ -582,8 +587,10 @@ func _gui_input(e: InputEvent) -> void:
 
 
 ## e.position 은 화면(이 Control) 좌표
-func _board_input(e: InputEvent) -> void:
+func _board_input(e: InputEvent, from_tut := false) -> void:
 	if input_guard > 0 or hud.modal or card.visible or guide.visible or menu.visible:
+		return
+	if tut.blocking() and not from_tut:
 		return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		var lp: Vector2 = (board_area.get_transform().affine_inverse() * e.position) / board_scale     # 기울여 돌아간 판도 정확히
@@ -648,6 +655,7 @@ func _process(delta: float) -> void:
 	if hud.modal: return
 	if input_guard > 0:
 		input_guard -= delta
+	tut.tick(delta)
 	var dt := minf(0.05, delta)
 	if core.tilt_t > 0:
 		_read_tilt()
@@ -656,7 +664,7 @@ func _process(delta: float) -> void:
 	var want := deg_to_rad(core.tilt_now * 0.4)
 	if absf(board_area.rotation - want) > 0.0005:
 		board_area.rotation = lerpf(board_area.rotation, want, minf(1.0, dt * 8.0))
-	if not card.visible and not menu.visible and not guide.visible:
+	if not card.visible and not menu.visible and not guide.visible and not tut.blocking():
 		acc += dt
 		# 밀린 시간 따라잡기: 계산이 무거울 땐(숫자가 많을 때) 한 프레임에 한 번만.
 		# 예전엔 최대 3번 → 느린 기기에서 한 프레임이 3배로 길어지고 또 밀려서 점점 뚝뚝 끊겼어요.
@@ -703,8 +711,11 @@ func _check_endless_goal() -> void:
 	if core.mode != "endless" or core.over:
 		return
 	var got := false
+	var pool: Array = GOAL_ITEMS.filter(func(x): return Save.endless_open(x))      # 열린 아이템만
+	if pool.is_empty():
+		return
 	while core.score >= endless_goal(core.got_items) and core.got_items < ENDLESS_GOAL_MAX:
-		var it: String = GOAL_ITEMS[randi() % GOAL_ITEMS.size()]
+		var it: String = pool[randi() % pool.size()]
 		Save.d["bag"][it] = Save.bag_count(it) + 1
 		core.daily_left[it] = int(core.daily_left.get(it, 0)) + 1
 		match it:
@@ -726,10 +737,10 @@ func _check_endless_goal() -> void:
 ## 스테이지 클리어 보상: 무한 모드에서 쓸 아이템을 가방에. 첫 클리어 1개 · 별 3개면 +1 · 다시 깨기는 없음 (밸런스). 70단계부터 ×2 별도 나와요.
 func _stage_items(i: int, first: bool, stars: int) -> Array:
 	var n := (1 if first else 0) + (1 if (first and stars >= 3) else 0)
-	var pool: Array = GOAL_ITEMS.duplicate()
-	if i >= 9:
-		pool.append("x2")
+	var pool: Array = Save.items_unlocked()      # 아직 안 열린 아이템은 안 줘요 (10단계까지는 아이템 없음)
 	var out: Array = []
+	if pool.is_empty():
+		return out
 	for k in n:
 		var it: String = pool[randi() % pool.size()]
 		Save.d["bag"][it] = Save.bag_count(it) + 1
@@ -817,6 +828,10 @@ func _stage_clear() -> void:
 		Save.d["onb"] = "done"     # 처음 안내 끝
 	core.prog = int(Save.d["prog"])
 	var j := Save.stage_jelly(i, first)
+	var replay_out := false
+	if not first and not Save.stage_cap_on() and not Save.use_replay_reward():
+		j = 0      # 입장 제한이 없는 대신 다시 깨기 젤리는 하루 5번까지
+		replay_out = true
 	Save.add_jelly(j)
 	Snd.sfx("jg_stage_clear")
 	var throws0 := int(st["throws"])
@@ -829,7 +844,7 @@ func _stage_clear() -> void:
 		var n := i + 1
 		for k in core.endless_at:
 			if int(core.endless_at[k]) == n:
-				extra += " · 이제 무한 모드에서 %s를 하루 한 번 무료로 쓸 수 있어요!" % ITEM_NAMES[k]
+				extra += "\n새 아이템 「%s」 해금!" % ITEM_NAMES[k]
 	var throws := int(st["throws"])
 	var stars := 3
 	if throws:
@@ -853,7 +868,7 @@ func _stage_clear() -> void:
 		note += "\n퀘스트 완료! 「%s」 · 홈에서 보석을 받아요" % Save.quest_cur()["t"]
 	card_idle = IdleLink.text(j)
 	_show_card("모든 단계를 깼어요!" if last else "클리어!", big, note,
-		("첫 클리어 " if first else "다시 깨기 ") + "젤리 +%d · 아이템 %d개" % [j, gift.size()], "목록으로" if last else "다음 단계 · %d" % (i + 2), not last)
+		("오늘 다시 깨기 보상 %d번을 다 받았어요" % Save.STAGE_DAILY) if replay_out else (("첫 클리어 " if first else "다시 깨기 ") + "젤리 +%d" % j + (" · 아이템 %d개" % gift.size() if gift.size() > 0 else "")), "목록으로" if last else "다음 단계 · %d" % (i + 2), not last)
 	card_act = "menu" if last else "next"
 	card_retry.visible = true
 
