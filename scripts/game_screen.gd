@@ -1237,6 +1237,8 @@ func _flush_clear() -> bool:
 func show_menu() -> void:
 	if _flush_clear():
 		return      # 클리어 카드를 먼저 보여 줌
+	if core and core.mode == "daily" and not core.over:
+		Save.league.finish_daily(core.score)      # 오늘의 판 도중 「목록」: 그때 점수로 기록 (안 하면 0점으로 잠겼어요, 11-30 QA)
 	core.over = true
 	Save.home_popup = "stage"
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
