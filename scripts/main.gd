@@ -154,6 +154,7 @@ func _ready() -> void:
 	# 날짜 이야기 이벤트 (data/events/*.tres)
 	events = StoryEvents.new()
 	events.name = "StoryEvents"
+	events.state = state
 	add_child(events)
 	events.changed.connect(_refresh_event_marks)
 	clock.minute_changed.connect(func(m):
@@ -309,6 +310,7 @@ func _on_plot_stage(plot: Node, stage: int) -> void:
 		hud.toast("새 생명체 발견! %s — 도감에 기록했어요." % born.display_name, 4.0)
 		quests.report("creature_born", {"creature": String(born.id)})
 	_check_eco_stage()
+	_refresh_event_marks()   # 화단 조건 이벤트를 기다리는 사람 머리 위 !
 
 
 ## 월드 성장 단계가 올랐는지 (꽃이 피거나 땅이 푸르러질 때). 오르면 알림 + 저장되는 단계 번호 갱신

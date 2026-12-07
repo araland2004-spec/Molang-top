@@ -12,6 +12,7 @@ const DIR := "res://data/events"
 var defs: Array = []          # StoryEventData, priority 큰 것부터
 var seen: Array = []          # 본 이벤트 id (String)
 var last_day := {}            # once=false 인 이벤트: id -> 마지막으로 본 날(절대 일수)
+var state: GameState          # 화단 조건(피운 꽃·올해 개화 기록)을 볼 때 — main 이 넣어 줘요
 
 
 func _ready() -> void:
@@ -93,7 +94,39 @@ func _ready_now(ev: StoryEventData, clock: GameClock, quests: QuestManager) -> b
 		return false
 	if ev.requires_event != &"" and not seen.has(String(ev.requires_event)):
 		return false
-	return ev.matches_time(clock.year, clock.season(), clock.day_of_season(), clock.minutes / 60.0)
+	if not ev.matches_time(clock.year, clock.season(), clock.day_of_season(), clock.minutes / 60.0):
+		return false
+	return bed_condition_ok(ev)
+
+
+## 화단 조건 (플로레의 '화단의 꽃이 일정만큼 피면' 이벤트) — 조건이 없으면 true
+func bed_condition_ok(ev: StoryEventData) -> bool:
+	if not ev.has_bed_condition():
+		return true
+	if state == null:
+		return false
+	if ev.requires_bloomed_seed != &"" and not state.bloomed.has(ev.requires_bloomed_seed):
+		return false
+	var plots: Array = get_tree().get_nodes_in_group("flower_plot") if is_inside_tree() else []
+	var bloomed_names: Array = state.year_log.get("plots", [])
+	if ev.bed_bloom_count > 0:
+		var n := 0
+		for p in plots:
+			var soil: StringName = p.get("habitat_soil")
+			if soil == &"" or (ev.bed_soil != &"" and soil != ev.bed_soil):
+				continue
+			if bloomed_names.has(String(p.name)):
+				n += 1
+		if n < ev.bed_bloom_count:
+			return false
+	if ev.requires_bloom_percent > 0:
+		var total := 0
+		for p in plots:
+			if p.get("habitat_soil") != &"":
+				total += 1
+		if state.year_bloom_percent(total) < ev.requires_bloom_percent:
+			return false
+	return true
 
 
 func mark_seen(ev: StoryEventData, clock: GameClock) -> void:

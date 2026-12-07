@@ -39,6 +39,18 @@ extends Resource
 ## 같은 때 여러 개가 맞으면 큰 것부터
 @export var priority := 0
 
+@export_group("화단 조건")
+## 꽃밭의 플로레의 '화단 조건 이벤트' 자리 (예: 어느 화단의 꽃이 일정만큼 피면 다음 날 아침).
+## 아래 조건을 모두 채워야 일어나요 (0·빈칸 = 상관없음). trigger 가 wake 면 조건을 채운 다음 날 아침에 일어나요.
+## 이 꽃을 한 번이라도 피워 본 뒤에만 (종자 id: basic_a · basic_b · basic_c · special_a …)
+@export var requires_bloomed_seed: StringName = &""
+## 이 흙의 지정 화단에서 (earth · water · light · fire, 비우면 지정 화단 전부)
+@export var bed_soil: StringName = &""
+## … 올해 꽃을 피운 칸이 이만큼 이상일 때 (0 = 상관없음)
+@export_range(0, 99) var bed_bloom_count := 0
+## 올해 개화도(지정 화단 중 꽃 피운 칸 %)가 이만큼 이상일 때 (0 = 상관없음)
+@export_range(0, 100) var requires_bloom_percent := 0
+
 @export_group("글")
 ## 말하는 사람 (글상자 위 이름, 비우면 그 NPC 이름 / 아침 이벤트는 비워 두면 내레이션)
 @export var speaker := ""
@@ -55,6 +67,11 @@ func matches_time(y: int, s: int, d: int, hour: float) -> bool:
 	if day > 0 and day != d:
 		return false
 	return hour >= hour_from and hour < hour_to
+
+
+## 화단 조건이 하나라도 있는가
+func has_bed_condition() -> bool:
+	return requires_bloomed_seed != &"" or bed_bloom_count > 0 or requires_bloom_percent > 0
 
 
 ## 수첩 등에 보일 때 글자 ("봄 3일 오후" 같은)

@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="StoryEventData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/story_event_data.gd" id="1_sev"]
+
+[resource]
+script = ExtResource("1_sev")
+id = &"bed_earth_bloom"
+title = "집 근처 화단"
+note = "[제안] 임시 글 — 화단 조건 이벤트 구조 확인용 예시. 대지(earth) 지정 화단 2칸에 올해 꽃이 모두 피면, 그다음 아침에 깰 때 한 번. 플로레의 '어느 화단의 꽃이 일정만큼 피면 다음 날 아침' 이벤트 자리를 본뜸. 조건·내용은 사용자가 정해요."
+trigger = "wake"
+bed_soil = &"earth"
+bed_bloom_count = 2
+lines = PackedStringArray("창밖으로 집 근처 화단이 보여요.", "두 칸 모두 꽃이 피어, 아침 햇살에 반짝여요.", "(지나가던 마을 사람이 걸음을 멈추고 바라봐요.)")
