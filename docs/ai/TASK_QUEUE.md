@@ -8,15 +8,15 @@
 
 ### MT-261207-02 · 물리 머지 플레이 검증 + F8 경제·성장 개선 (GPT 기획실 #19)
 - 프로젝트: 몰랑탑 · 요청: GPT 기획실 (Issue #19, 지시 v2.3) · 담당: Claude Code (Opus) · 우선순위: P1
-- 상태: IN_PROGRESS · 기준 커밋: 4c048b3 · 사용자 승인 필요: 아니요 (보상·농장 기본값 변경·세계관 전환은 승인 전 비교 실험만)
+- 상태: QA_PENDING · 기준 커밋: 609bc9f · 사용자 승인 필요: 아니요 (보상·농장 기본값 변경·세계관 전환은 승인 전 비교 실험만)
 - 목적: 핵심 퍼즐(70%)이 주인공이 되도록 — 실제 플레이로 기준선을 재고, 경제(섬 비중·저점수 보상 0)를 비교 실험
 - 요구사항: [#19](https://github.com/araland2004-spec/molang-top/issues/19) 1차(안정화·실제 UI 조작·모바일 QA) → 2차(실력 0.3/0.6/0.9 같은 씨앗 8판 이상, 저점수 보상, F8 A~D 비교 실험) — 로드맵 F8 과 통합
 - 완료 기준: #19 「인계 완료 기준」 — 실행 결과·SHA·테스트 증거·남은 문제를 #19 에 회신 → QA_PENDING → GPT 독립 검수
 - 관련 파일: data/economy.json, data/growth.json, data/features.json, tools/balance_bot.gd, tools/econ_sim.gd, docs/밸런스-기준.md, docs/야간개발-플레이QA.md (+ 1차에서 찾은 버그의 파일)
-- 잠금: Claude Code (대화형) · 2026-12-07 15:35 KST · 잠금표 ClaudeCode-2612071535 · 고칠 파일: tools/econ_sim.gd, data/growth.json, data/economy.json, data/features.json, scripts/save.gd, scripts/game_screen.gd, docs/밸런스-기준.md, docs/자동개발-결정기록.md, docs/야간개발-플레이QA.md, docs/ai/TASK_QUEUE.md, docs/ai/HANDOFF.md
 - GPT 검수(06:25 REVISION_REQUIRED → 06:32 F8 경제값 적용 승인): ① econ_sim 오류(지급 시점·RNG 분리·환급 분모·90일·END 상태·다중 씨앗·보석 2배 가정) ② 승인값 적용 farm_base 0.5·farm_tier 0.25·dex_first.mul 2·무한 정상 종료 보너스 min(150, 30+⌊점수/300⌋)(발사 20회·1,000점 이상, 하루 5판·판당 1번) + 경계값·저장 호환 검증
 - 1차 결과 (2026-12-07 15시, Claude Code 대화형): 1차 — 새 저장 화면 터치 흐름(처음 안내 → 스테이지 1~5 → 무한 3판 → 상자·각성), 360x800·900x1000·1280x720 화면 30장씩, 새 버그 없음(남김 4건 QA 기록). 2차 — balance_bot 실력 0.3/0.6/0.9 × 같은 씨앗 8판, 보상 0 판 1/24(0.3), 실력 차이 작음. F8 A~D·조합 비교(7일·30일): 추천 A2+B+D2(첫 주 섬 비중 평균 약 39%, 30일 69~76%), **기본값은 안 바꿈**(결정 기록 「제안」). 코드: `tools/econ_sim.gd` 실험 인자만. 근거: docs/밸런스-기준.md 12-07 13~15시
-- 남은 것: GPT 검수 → 추천 조합 적용 여부, 90일 시뮬 안 함, 사람 체감(진짜 폰) 미검증, 실력 표현(MT-261207-03)
+- 2차 결과 (2026-12-07 16시, Claude Code 대화형): GPT 06:32 승인값 적용 `609bc9f` — farm_base 0.5·farm_tier 0.25·dex_first.mul 2·무한 정상 종료 보너스(스위치 endless_bonus). econ_sim 06:25 지적 고침. 씨앗 10개 90일: 첫 주 섬 비중 25~50%(전 70~86%), 30일째 61~93%(전 96~99%). 경계값 22/22·예전 저장·물리 회귀 통과. 근거: docs/밸런스-기준.md 12-07 16시
+- 남은 것: 진짜 폰 사람 체감 미검증, 저장·경제 변경 로컬 Codex 검수 필요, 30일 뒤 섬 비중 높음(레벨 상한 뒤 젤리 쓸 곳 → F5), 첫 30분 각성 5~6번(→ F7), 실력 표현(MT-261207-03). 되돌리기 `git revert 609bc9f`
 - 다음 담당: GPT 기획실 (검수 — #19)
 
 ### ST-261207-01 · AI 스튜디오 협업 시스템 v2 적용 (이 초안)
