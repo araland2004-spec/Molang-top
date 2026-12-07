@@ -87,6 +87,8 @@ AI 스튜디오 인계 (v2) — docs/ai/AI_STUDIO_RULES.md 를 읽고 따라.
 결정 1 이 B 이면 「밸런스」 절의 「이미 있는 수치는 한 번에 ±20% 안쪽」을 → 「이미 있는 수치는 바꾸지 말고 측정값과 함께 결정 기록에 `제안` 으로. 사용자가 `확인함` 한 제안만 반영」으로.
 결정 1 이 C 이면 「올리기·되돌리기」 3번을 → 「`night/YYYY-MM-DD` 브랜치에 push, 그 밤 첫 push 때 PR 열기, main 에는 push 하지 않기」로(빌드 확인은 PR 의 Actions).
 
+**적용 전 조건**: 03:17 작업 기록·03:25 야간 QA 를 포함해 켜져 있는 예약 전부를 사용자가 https://claude.ai/code/routines 에서 확인해 1장 표(ID·cron·브랜치·push 하는 곳)에 채운 뒤에만 고쳐요. 고칠 때 이전 cron·모델·프롬프트를 결정 기록에 남겨 바로 되돌릴 수 있게 해요.
+
 03:17 작업 기록·03:25 야간 QA 예약: 목록에서 안 보여 이번엔 계획에서 뺐어요. 확인되면 「야간 QA 는 새벽 개발 02시 QA 와 겹치니 주 2~3번으로 줄이기」를 제안해요.
 
 ## 5. CLAUDE.md·AGENTS.md
@@ -121,7 +123,16 @@ docs/ai/AI_STUDIO_RULES.md, docs/ai/TASK_QUEUE.md, docs/ai/HANDOFF.md, docs/자�
 
 ## 7. Claude ↔ Codex 연결 테스트
 
-(아래에 결과 기록)
+2026-12-07, 이 PC 의 Claude Code 에서 `codex-companion adversarial-review --base main --scope branch` 로 이 브랜치(문서만)를 1회 검토 → **연결 정상**(로그인·스레드 시작·저장소 읽기·결과 회수). 판정 `needs-attention`, 지적 5개:
+
+| 지적 | 처리 |
+|---|---|
+| [high] 잠금 잡기가 원자적이지 않음 | 반영 — 잠금을 `TASK_QUEUE.md` 한 파일·main push 하나로, 거절되면 rebase 없이 다시 확인 (규칙 5장 2) |
+| [high] 만료 잠금에 fencing 없음 | 반영 — 잠금표 + push 직전 확인, 빼앗겼으면 `handoff/` 브랜치로 (5장 4·5) |
+| [high] main 직접 push 와 승인 규칙이 함께 있음 | 반영 — 결정 전엔 지금 규칙이 우선이라고 못박음 (8장). 정책 자체는 결정 필요 1 |
+| [medium] 안 보이는 03:17·03:25 예약 | 반영 — 적용 전 조건으로 (4장) |
+| [medium] 예약 변경 권한·감사 | 일부 반영 — 예약 변경마다 결정 기록에 전→후·승인·되돌리기 (9장). **Review Gate 켜기 권고는 반영 안 함** — 사용자 요청이 「기본 꺼 둠」 |
+
 
 ## 8. 소규모 인계 테스트 계획 (승인 뒤 1회)
 
