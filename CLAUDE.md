@@ -2,6 +2,7 @@
 
 Godot 4.7.2 · 폰 웹(GitHub Pages)으로 플레이 · 사용자는 한국어로 결과를 받아요.
 
+- **AI 협업 공용 지침 (GPT·Claude·Codex)**: [docs/ai/AI_STUDIO_RULES.md](docs/ai/AI_STUDIO_RULES.md) — 역할·업무 카드·인계·모델 올리기·사용자 승인. 시작할 때 [docs/ai/TASK_QUEUE.md](docs/ai/TASK_QUEUE.md) 와 [docs/ai/HANDOFF.md](docs/ai/HANDOFF.md) 최신 줄을 확인해요.
 - **게임 방향과 스스로 결정하는 규칙**: [docs/자동개발-지침.md](docs/자동개발-지침.md) — 「머지 판 + 방치 섬」. 기획 판단은 묻지 말고 정해서 만들고 [docs/자동개발-결정기록.md](docs/자동개발-결정기록.md) 에 남겨요. `[사용자 결정]`·결정 기록의 `확인함`/`바꿈` 은 그대로 따라요.
 - **밸런스**: 감으로 정하지 말고 직접 플레이·봇으로 재서 [docs/밸런스-기준.md](docs/밸런스-기준.md) 의 목표와 방법대로
 - **할 일 순서**: [docs/야간개발-로드맵.md](docs/야간개발-로드맵.md) (F 가 맨 앞)
