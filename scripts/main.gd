@@ -61,6 +61,7 @@ static var _blob_mesh: QuadMesh
 var synth: Node
 var menus: HomeMenus
 var island_home
+var dock26
 var ui_root: Control
 var hud_blocks: Array[Control] = []
 var hud_groups: Array = []
@@ -120,6 +121,14 @@ func _ready() -> void:
 	ui_root.get_parent().move_child(island_home, ui_root.get_index())
 	island_home.setup(self)
 	hud_blocks.append(island_home)
+	# 아래 탭 4칸 (홈·도감·랭킹·상점) — 홈과 페이지에서 같이 써요 [디렉터 시안 2026-12-08]
+	dock26 = preload("res://scripts/ui/dock26.gd").new()
+	# ui_root 안, 예전 아래 줄(hud_bot) 바로 위에: 페이지 판보다 위 · 나중에 뜨는 창보다 아래
+	ui_root.add_child(dock26)
+	ui_root.move_child(dock26, hud_bot.get_index() + 1)
+	dock26.setup(self)
+	for k in dock26.btns:
+		hud_blocks.append(dock26.btns[k]["b"])
 	spawn_molangs()
 	refresh_names()
 	_restore_view()
@@ -480,7 +489,7 @@ func _build_sky() -> void:
 	back.add_child(sky_rect)
 	# 피그마 홈 배경: 구름 낀 하늘 그림 (낮에만 · 밤엔 서서히 사라져요)
 	sky_pic = TextureRect.new()
-	sky_pic.texture = load("res://assets/ui/kit/tw_bg.jpg")
+	sky_pic.texture = load("res://assets/ui/jelly26/home_bg.jpg")
 	sky_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	sky_pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	sky_pic.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -952,12 +961,19 @@ func _apply_page() -> void:
 	if empty_hint and not home:
 		empty_hint.visible = false
 	_paint_farm()
+	if dock26:
+		dock26.set_tab(page_tab)
 	for k in dock_btns:
 		var b: Control = dock_btns[k]
 		if not is_instance_valid(b):
 			continue
 		if k == "home":
 			b.visible = not home
+		if dock26:
+			# 예전 탭 줄은 자리만 지켜요 (그림·터치는 dock26)
+			b.modulate.a = 0.0
+			b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			continue
 		var on: bool = (k == page_tab) or (k == "home" and home)
 		b.pivot_offset = b.size / 2
 		var tw := b.create_tween()
@@ -987,7 +1003,7 @@ func _tw_card(b: Button, tex: String) -> void:
 func _apply_theme() -> void:
 	var dark: bool = PAGE_BG.get(page_tab, "tw_bg") == "tw_bg"
 	if sky_pic:
-		sky_pic.texture = load("res://assets/ui/kit/%s.jpg" % PAGE_BG.get(page_tab, "tw_bg"))
+		sky_pic.texture = load("res://assets/ui/jelly26/home_bg.jpg")      # 시안의 별 하늘 한 장 (홈·페이지 같이) [디렉터 시안 2026-12-08]
 		sky_pic.modulate.a = 1.0
 	var pills: Array = [prof_btn] + chip_btns
 	if _hud_light.is_empty() and is_instance_valid(prof_btn):
@@ -1044,6 +1060,8 @@ func page_rect() -> Rect2:
 	var top := 300.0
 	# The dock has not completed its first container layout when a page opens.
 	var bottom: float = ui_root.size.y + hud_bot.offset_bottom - dock_btns["dex"].custom_minimum_size.y - 26.0
+	if dock26:
+		bottom = dock26.top_y() - 10.0      # 새 아래 탭 바로 위까지
 	var gap:=page_inset()
 	return Rect2(gap, top, ui_root.size.x - 2*gap, maxf(400, bottom - top))
 

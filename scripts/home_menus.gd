@@ -73,6 +73,14 @@ func _page(title: String, tab: String, icon: String) -> VBoxContainer:
 	bg.offset_left = -ui.global_position.x
 	bg.offset_right = ui.global_position.x
 	root.tree_exited.connect(bg.queue_free)
+	# 페이지 배경도 홈과 같은 별 하늘 한 장 [디렉터 시안 2026-12-08]
+	var sky := TextureRect.new()
+	sky.texture = load("res://assets/ui/jelly26/home_bg.jpg")
+	sky.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sky.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	sky.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.add_child(sky)
 	var r: Rect2 = main.page_rect()
 	var p := PanelContainer.new()
 	var st := Mol.sb(Color("#302864"),Color("#9385db"),40,Vector2(22,24),3)

@@ -41,5 +41,8 @@ void fragment() {
 	// 이 칸이 뒤쪽이고 옆 칸이 확 가까우면 = 앞 물체의 바깥 테두리 → 검은 선
 	float edge = step(max(line_abs, d0 * line_rel), d0 - dn);
 	col = mix(col, line_col.rgb, edge * line_col.a);
+	// 하늘(3D 물체가 없는 칸 = 카메라 far 200 근처)은 도트로 찍지 않고 그대로 — 뒤의 별 하늘 그림이 버튼 사이까지 매끈하게 이어져요 [12-08]
+	float sky = step(150.0, d0) * (1.0 - edge);
+	col = mix(col, texture(screen_tex, SCREEN_UV).rgb, sky);
 	ALBEDO = mix(texture(screen_tex, SCREEN_UV).rgb, col, on);
 }
