@@ -27,6 +27,22 @@ static func open(menus: Node, m: Dictionary, n: int) -> void:
 	big.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	big.custom_minimum_size = Vector2(300, 260)
 	cc.add_child(big)
+	var owned:=PackedStringArray()
+	for entry in Save.BOX_MOLS:
+		if int(Save.boxmol().get(entry["id"],0))>0: owned.append(str(entry["id"]))
+	var current:=owned.find(str(m["id"]))
+	if current>=0 and owned.size()>1:
+		for direction in [-1,1]:
+			var arrow:=MOL.btn("‹" if direction<0 else "›","sec",38)
+			arrow.custom_minimum_size=Vector2(80,80)
+			arrow.set_anchors_preset(Control.PRESET_CENTER_LEFT if direction<0 else Control.PRESET_CENTER_RIGHT)
+			stage.add_child(arrow)
+			arrow.offset_left=0 if direction<0 else -80
+			arrow.offset_right=80 if direction<0 else 0
+			arrow.offset_top=-40
+			arrow.offset_bottom=40
+			var target:=owned[posmod(current+direction,owned.size())]
+			arrow.pressed.connect(func(): open(menus,Save.box_mol(target),int(Save.boxmol()[target])))
 	var nl := MOL.lbl(str(m["n"]), 40, MOL.CREAM, "b")
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(nl)

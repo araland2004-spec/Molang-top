@@ -32,6 +32,7 @@ var toast_t := 0.0
 var mission: PanelContainer
 var mission_t := 0.0
 var card: Control
+var card_hero: TextureRect
 var card_title: Label
 var card_stars: Label
 var card_big: Label
@@ -195,6 +196,8 @@ func _build_ui() -> void:
 	cv.add_theme_constant_override("separation", 18)
 	cp.add_child(cv)
 	# 피그마 30~33: 제목(흰) → 모드(민트) → 별 → 큰 숫자(금색) → 설명 → 보상 줄(민트) → 가운데 알약 버튼
+	card_hero=Mol.hero(13,150)
+	cv.add_child(card_hero)
 	card_title = Mol.lbl("", 36, Mol.CREAM, "b")
 	card_head = Mol.lbl("", 24, Mol.MINT, "b")
 	card_stars = Mol.lbl("", 56, Mol.STAR, "b")
@@ -890,6 +893,7 @@ func _show_card(title: String, big: String, note: String, reward: String, main: 
 		card_head.text = "DAILY"
 	else:
 		card_head.text = "ENDLESS"
+	card_hero.texture=Mol.reward(14 if title in ["클리어!","모든 단계를 깼어요!"] else 13)
 	card_title.text = title
 	card_big.text = big
 	card_note.text = note

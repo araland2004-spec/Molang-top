@@ -101,15 +101,48 @@ static func is_day() -> bool:
 # ── 탭(여러 개 중 하나 고르기): 고른 것만 민트 테두리·옅은 민트 바탕. 등불색(주 버튼)은 쓰지 않아요 (빛은 한 화면에 하나)
 ## 지금 페이지 테마 ("" 기본 청록 · dex 크림 정원 · shop 캔디 · rank 스카이 민트) — home_menus._page 가 정해요
 static var page_theme := ""
-static func jelly_tab(on: bool) -> StyleBoxFlat:
-	var fill := Color("#65efd2") if on else Color("#7155c7")
-	var edge := Color("#238b89") if on else Color("#402d88")
-	var st := bevel(sb(fill,Color.WHITE,32,Vector2(10,10)),edge)
-	st.border_width_left = 2
-	st.border_width_right = 2
-	st.border_width_bottom = 1
-	st.shadow_offset.y = 4
+const REWARDS := preload("res://assets/ui/jelly26/rewards.png")
+
+static func reward(index:int) -> AtlasTexture:
+	var img:=AtlasTexture.new()
+	img.atlas=REWARDS
+	var cell:=REWARDS.get_width()/4.0
+	img.region=Rect2(Vector2(index%4,floori(index/4.0))*cell,Vector2.ONE*cell)
+	img.filter_clip=true
+	return img
+
+static func hero(index:int, height:float) -> TextureRect:
+	var pic:=TextureRect.new()
+	pic.texture=reward(index)
+	pic.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	pic.custom_minimum_size=Vector2(height,height)
+	return pic
+
+static func glass(key: String, pad:=Vector2(16,12)) -> StyleBoxTexture:
+	var st:=StyleBoxTexture.new()
+	# Nine-slice borders must fit the smallest 58-unit button without clipping.
+	var cache_key:="glass_"+key
+	if not _tx.has(cache_key):
+		var source:Texture2D=load("res://assets/ui/jelly26/%s.png"%key)
+		if key=="slot":
+			_tx[cache_key]=source
+		else:
+			var img:=source.get_image()
+			if img.is_compressed(): img.decompress()
+			img.resize(roundi(68.0*img.get_width()/img.get_height()),68,Image.INTERPOLATE_LANCZOS)
+			_tx[cache_key]=ImageTexture.create_from_image(img)
+	st.texture=_tx[cache_key]
+	var cut:=40 if key=="slot" else 32
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]:
+		st.set_texture_margin(side,cut)
+		st.set_content_margin(side,pad.x if side in [SIDE_LEFT,SIDE_RIGHT] else pad.y)
+		st.set_expand_margin(side,5 if key=="slot" else 8)
 	return st
+
+static func jelly_tab(on: bool) -> StyleBoxTexture:
+	return glass("mint" if on else "violet",Vector2(10,9))
 
 
 static func jelly_sheet(pad:=Vector2(44,40)) -> StyleBoxFlat:
@@ -237,13 +270,18 @@ static func panel_tex(kind := "cream", pad := Vector2(22, 16)) -> StyleBoxTextur
 
 ## 버튼 하나에 리소스 팩 배경 입히기 (평소·눌림·꺼짐)
 static func skin(b: BaseButton, kind: String, pad := Vector2(30, 16)) -> void:
-	var st := tex(kind, pad)
-	for k in ["normal", "hover", "focus"]:
-		b.add_theme_stylebox_override(k, st)
-	var pr := tex_pressed(kind, pad)
-	b.add_theme_stylebox_override("pressed", pr)
-	b.add_theme_stylebox_override("hover_pressed", pr)
-	b.add_theme_stylebox_override("disabled", tex(kind + "_disabled", pad))
+	var primary:=kind in ["gold","mint"]
+	var key:="mint" if primary else "violet"
+	var st:=glass(key,pad)
+	var down:=glass(key,pad)
+	down.modulate_color=Color(0.80,0.87,0.96)
+	var disabled:=glass("toolbar",pad)
+	disabled.modulate_color=Color(0.78,0.78,0.9,0.8)
+	for k in ["normal","hover","focus","pressed","hover_pressed","disabled"]:
+		b.add_theme_stylebox_override(k,disabled if k=="disabled" else (down if k.contains("pressed") else st))
+	for k in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_hover_pressed_color"]:
+		b.add_theme_color_override(k,MINT_TEXT if primary else Color.WHITE)
+	b.add_theme_color_override("font_disabled_color",Color("#d6cfef"))
 
 
 ## 닫기 X: 글꼴의 ✕ 대신 HD 그림 (크림 둥근 버튼)
@@ -302,20 +340,16 @@ static func row_btn(text: String, value: String, on := false, h := 70) -> Button
 	b.focus_mode = Control.FOCUS_NONE
 	b.set_meta("wide", true)
 	b.custom_minimum_size.y = h
-	var st := sb(Color("#8FF5D8") if on else CREAM, Color(0, 0, 0, 0), 22, Vector2(24, 12), 0)
-	for k in ["normal", "hover", "focus", "disabled"]:
-		b.add_theme_stylebox_override(k, st)
-	var pr := st.duplicate() as StyleBoxFlat
-	pr.bg_color = pr.bg_color.darkened(0.06)
-	for k in ["pressed", "hover_pressed"]:
-		b.add_theme_stylebox_override(k, pr)
+	var st:=glass("mint" if on else "toolbar",Vector2(24,12))
+	for k in ["normal","hover","focus","disabled","pressed","hover_pressed"]:
+		b.add_theme_stylebox_override(k,st)
 	var hb := HBoxContainer.new()
 	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hb.offset_left = 24
 	hb.offset_right = -24
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(hb)
-	var col := MINT_TEXT if on else CREAM_TEXT
+	var col := MINT_TEXT if on else Color.WHITE
 	var a := lbl(text, 22, col, "b")
 	a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	a.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
