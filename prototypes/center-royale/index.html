@@ -270,16 +270,16 @@ function create() {
   function recordRoles(r) { r.pet.petN++; r.pet.roles.push('pet'); r.pet.battlesN++; if (r.trainer) { r.trainer.trnN++; r.trainer.roles.push('trainer'); r.trainer.battlesN++; } }
   function nearFullCenter(p) {
     if (p.center || p.battle || !p.alive) return null;
-    for (const c of aliveCenters()) if (c.occ.size >= CAP && dXZ(p, c) < CENTER_R + 4.5 && [...c.occ].some(q => !q.battle && !q.remote)) return c;
+    for (const c of aliveCenters()) if (c.occ.size >= CAP && dXZ(p, c) < CENTER_R + 4.5 && [...c.occ].some(q => !q.battle)) return c;
     return null;
   }
   function startChallenge(ch, c) {
     if (!ch.alive || ch.battle || ch.center || !c.alive || ch.chalCd > 0 || G.timeLeft <= 0) return false;
-    const freeOcc = [...c.occ].filter(q => q.alive && !q.battle && !q.remote); // 다른 사람(온라인)은 아직 내 화면 배틀에 못 끌어옴
+    const freeOcc = [...c.occ].filter(q => q.alive && !q.battle);
     if (!freeOcc.length) return false;
     const d1 = pick(freeOcc), rest = freeOcc.filter(q => q !== d1);
     const d2 = rest.length ? pick(rest) : null;
-    const outs = G.players.filter(q => q !== ch && q.alive && !q.battle && !q.center && !q.remote && dXZ(q, ch) < 26).sort((a, b) => dXZ(a, ch) - dXZ(b, ch));
+    const outs = G.players.filter(q => q !== ch && q.alive && !q.battle && !q.center && dXZ(q, ch) < 26).sort((a, b) => dXZ(a, ch) - dXZ(b, ch));
     const partner = outs[0] || null;
     const A = [ch, partner].filter(Boolean), D = [d1, d2].filter(Boolean);
     const dn = norm(ch.x - c.x, ch.z - c.z);
@@ -558,8 +558,7 @@ function create() {
   }
 
   // ------------------------------------------------------------ 한 틱
-  // hooks.remote(p, dt): 다른 사람(온라인 1단계) 자리를 화면 쪽에서 움직임
-  function update(dt, hooks = {}) {
+  function update(dt) {
     if (!G) return;
     G.t += dt;
     for (const p of G.players) { p.acts = new Set(p.input.acts); p.input.acts.length = 0; }
@@ -571,7 +570,6 @@ function create() {
       if (!p.alive) { p.deadT += dt; continue; }
       p.chalCd -= dt; p.fullT -= dt;
       if (p.battle) continue;
-      if (p.remote) { if (hooks.remote) hooks.remote(p, dt); continue; }
       let mv = { x: 0, z: 0 };
       if (p.stun > 0) p.stun -= dt;
       else if (p.ai) mv = botMove(p, dt);
@@ -978,7 +976,7 @@ const glowM = new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, 
 // ---------------------------------------------------------------- 화면 상태 (판 상태는 sim.G)
 let G = null;
 // V: 화면에만 있는 것 — 토스트·피드·관전·카메라·메시 (서버로 옮겨도 그대로 남는 쪽)
-const V = { meId: 0, me: null, myBattle: null, toasts: [], feed: [], spectate: 0, snapCam: true, lastTick: 99, rec: null, net: null, netT: 0, round: 0,
+const V = { meId: 0, me: null, myBattle: null, toasts: [], feed: [], spectate: 0, snapCam: true, lastTick: 99, rec: null, net: null, round: 0,
   pm: new Map(), cm: new Map(), crm: new Map(), am: new Map(), zoneMesh: null };
 const humanP = () => V.me;
 function toast(t, col = '#3a2e2a', life = 2.4) { V.toasts.push({ t, col, life, age: 0 }); if (V.toasts.length > 3) V.toasts.shift(); }
@@ -1016,7 +1014,7 @@ function newGame(state = 'play', net = null) {
   const seed = net ? net.seed : SEED ? SEED + (state === 'play' ? V.round++ : 0) : 0;
   G = sim.newGame({ seed, state, fast: net ? !!net.fast : FAST, people: [net ? net.mySlot : 0], auto: AUTO }); // 온라인은 방장의 ?fast 를 따름
   clearMeshes();
-  Object.assign(V, { meId: net ? net.mySlot : 0, myBattle: null, toasts: [], feed: [], spectate: 0, snapCam: true, lastTick: 99, net, netT: 0, netActs: [], netInT: 0, netIn: '' });
+  Object.assign(V, { meId: net ? net.mySlot : 0, myBattle: null, toasts: [], feed: [], spectate: 0, snapCam: true, lastTick: 99, net, netActs: [], netInT: 0, netIn: '' });
   V.me = net && net.spec ? makeSpectator() : G.players.find(p => p.id === V.meId); // 2-4: 판 도중 들어온 사람은 관전자(판에 자리 없음)
   if (net) netAssignSlots(net);
   buildWorld(G.world);
@@ -1069,9 +1067,10 @@ function viewTick(dt) {
   }
 }
 
-// ---------------------------------------------------------------- 온라인 (1단계: 방·대기실·같은 섬·위치 공유)
+// ---------------------------------------------------------------- 온라인 (방·대기실 → 서버 판 스냅샷으로 그리기)
 // ?online (server/server.js 가 내려준 페이지) 또는 ?server=ws://주소:8787 · ?room=이름 · ?name=닉네임
-// 서버가 없거나 연결이 끊기면 그대로 혼자(봇과) 플레이. 판정(정원·탈락·배틀)은 아직 각자 화면에서 → 로드맵 2단계
+// 판정(정원·탈락·붕괴·배틀)은 모두 서버 판. 클라는 입력('in')만 보내고 스냅샷('ss')·이벤트('ev')로 그림
+// 서버가 없거나 연결이 끊기면(또는 서버 판이 멈추면) 그 순간의 판 그대로 혼자(봇과) 플레이
 const NET_URL = Q.get('server') || (Q.has('online') && /^https?:$/.test(location.protocol) ? (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host : null);
 const NET = { url: NET_URL, ws: null, status: NET_URL ? 'connecting' : 'off', id: 0, lobby: null, ping: 0, pingT: 0, room: (Q.get('room') || 'main').slice(0, 20), name: (Q.get('name') || '손님' + (1 + Math.floor(Math.random() * 99))).slice(0, 8) };
 function netSend(m) { if (NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify(m)); }
@@ -1084,9 +1083,14 @@ function netConnect() {
   ws.onerror = () => { if (NET.status === 'connecting') NET.status = 'fail'; };
   ws.onclose = () => {
     NET.status = NET.status === 'connecting' || NET.status === 'fail' ? 'fail' : NET.status === 'full' ? 'full' : 'closed'; NET.ws = null;
-    if (G && V.net) { for (const p of G.players) if (p.remote) p.remote = false; V.net = null; if (G.state === 'play') toast('서버 연결이 끊겼어요 · 봇과 계속해요', '#e03131', 3); } // 남은 사람은 봇이 이어받음
+    netDrop('서버 연결이 끊겼어요 · 봇과 계속해요');
   };
   ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (er) { return; } netOnMessage(m); };
+}
+// 서버 판을 놓음 → 지금 G 그대로 혼자(봇과) 이어서. 다른 사람 자리는 봇이 이어받음
+function netDrop(msg) {
+  if (NET.ws) { const w = NET.ws; NET.ws = null; NET.status = 'closed'; w.onclose = null; try { w.close(); } catch (e) {} }
+  if (G && V.net) { for (const p of G.players) if (p.remote) p.remote = false; V.net = null; if (G.state === 'play') toast(msg, '#e03131', 3); }
 }
 function netOnMessage(m) {
   if (m.t === 'welcome') { NET.id = m.id; NET.status = 'room'; }
@@ -1106,26 +1110,17 @@ function netOnMessage(m) {
     newGame('play', { seed: m.seed, round: m.round, fast: !!m.fast, humans: m.humans, mySlot: me.slot });
     toast(`온라인 시작! 사람 ${m.humans.length}명 + 봇 ${N_PLAYERS - m.humans.length}명`, '#1c7ed6', 2.6);
   }
-  else if (m.t === 'snap') {
-    if (!G || !V.net) return;
-    const now = performance.now();
-    for (const [slot, x, z, yaw, alive, cause, center, battle] of m.p) {
-      const p = G.players.find(q => q.id === slot); if (!p || !p.remote) continue;
-      (p.netBuf || (p.netBuf = [])).push({ t: now, x, z, yaw, alive, cause, center, battle });
-      if (p.netBuf.length > 20) p.netBuf.shift();
-    }
-  }
   else if (m.t === 'left') {
     if (!G || !V.net) return;
     const p = G.players.find(q => q.id === m.slot);
-    if (p && p.remote) { p.remote = false; p.goal = null; p.think = 0; feed(`${p.name} 나감 · 봇이 이어받아요`, '#ced4da'); }
+    if (p && p.remote) { p.remote = false; feed(`${p.name} 나감 · 봇이 이어받아요`, '#ced4da'); }
   }
   else if (m.t === 'ss') {
     // 2-3: 서버 판 스냅샷 → 내 규칙 update 는 멈추고 이걸로 G 를 채워 그림 (첫 스냅샷이 오기 전까지만 내 규칙으로)
     if (!G || !V.net || m.round !== V.net.round || !m.s) return;
     const was = G.state;
     sim.applySnapshot(m.s, { smooth: true });
-    if (!V.net.auth) { V.net.auth = true; for (const p of G.players) if (p.remote) p.netBuf = []; }
+    V.net.auth = true; V.net.ssWait = 0;
     NET.ssN = (NET.ssN || 0) + 1; NET.ssAt = performance.now();
     if (was !== 'end' && G.state === 'end') saveRec();
   }
@@ -1153,36 +1148,14 @@ function netOnMessage(m) {
   }
   else if (m.t === 'pong') { NET.ping = Math.round(performance.now() - m.c); }
 }
-// 서버가 정한 자리(slot)대로: 내 자리는 규칙에서 이미 사람, 다른 사람 자리는 remote (그 사람 화면이 보낸 대로 움직임)
+// 서버가 정한 자리(slot)대로: 내 자리는 규칙에서 이미 사람, 다른 사람 자리는 remote (파란 이름 · 서버 스냅샷대로 움직임, 끊기면 봇)
 function netAssignSlots(net) {
   const me0 = G.players.find(p => p.id === 0); if (net.mySlot !== 0) me0.name = '하루';
   for (const h of net.humans) {
     const p = G.players.find(q => q.id === h.slot); if (!p) continue;
     p.name = h.name;
-    if (h.slot !== net.mySlot) { p.human = false; p.ai = true; p.remote = true; p.netBuf = []; }
+    if (h.slot !== net.mySlot) { p.human = false; p.ai = true; p.remote = true; }
   }
-}
-const NET_DELAY = 120; // ms, 다른 사람 위치는 이만큼 늦게 보간해서 부드럽게
-function netApply(p, dt) {
-  const buf = p.netBuf; if (!buf || !buf.length) return;
-  const rt = performance.now() - NET_DELAY;
-  while (buf.length > 2 && buf[1].t <= rt) buf.shift();
-  const a = buf[0], b = buf[1] || buf[0], k = b.t > a.t ? clamp((rt - a.t) / (b.t - a.t), 0, 1) : 1;
-  const nx = lerp(a.x, b.x, k), nz = lerp(a.z, b.z, k), d = Math.max(dt, 1e-3);
-  p.vx = clamp((nx - p.x) / d, -12, 12); p.vz = clamp((nz - p.z) / d, -12, 12);
-  p.walk += Math.hypot(nx - p.x, nz - p.z); p.x = nx; p.z = nz;
-  let dy = b.yaw - p.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); p.yaw += dy * Math.min(1, dt * 12);
-  const L = buf[buf.length - 1];
-  // 센터: 그 사람 화면의 판정을 믿음 (내 화면에서 가득 찼으면 봇 하나를 밀어냄)
-  const want = L.center >= 0 ? G.centers[L.center] : null;
-  if (want !== p.center) {
-    if (p.center) { p.center.occ.delete(p); p.center = null; }
-    if (want && want.alive) {
-      if (want.occ.size >= CAP) { const bot = [...want.occ].find(q => !q.human && !q.remote && !q.battle); if (bot) { sim.leaveCenter(bot); const n = norm(bot.x - want.x, bot.z - want.z); bot.x = want.x + n.x * (CENTER_R + 1.5); bot.z = want.z + n.y * (CENTER_R + 1.5); bot.goal = null; bot.think = 0; } }
-      if (want.occ.size < CAP) { want.occ.add(p); p.center = want; }
-    }
-  }
-  if (!L.alive && p.alive) sim.eliminate(p, L.cause || '탈락', G.players.filter(q => q.alive).length);
 }
 // 2-2: 서버 sim 에 내 입력 보내기 — 누른 게 있으면 바로, 이동은 바뀌었을 때(최대 30Hz) + 0.5초마다 한 번
 function netSendInput(dt) {
@@ -1191,13 +1164,16 @@ function netSendInput(dt) {
   if (!V.netActs.length && (V.netInT > 0.47 || (k === V.netIn && V.netInT > 0))) return;
   netSend({ t: 'in', x, z, a: V.netActs }); V.netActs = []; V.netIn = k; V.netInT = 0.5;
 }
+// 내 입력(관전자는 없음) + 2초마다 핑. (1단계의 내 위치 보내기 'st'·서버 위치 중계 'snap' 은 2-4 에서 없앰 — 판은 서버 스냅샷만 씀)
 function netSendState(dt) {
-  if (V.me.spectator) { NET.pingT -= dt; if (NET.pingT <= 0) { NET.pingT = 2; netSend({ t: 'ping', c: performance.now() }); } return; }
-  netSendInput(dt);
-  V.netT -= dt; if (V.netT > 0) return; V.netT = 0.1;
-  const me = humanP();
-  if (!V.net.auth) netSend({ t: 'st', x: me.x, z: me.z, yaw: me.yaw, alive: me.alive, cause: me.cause, center: me.center ? me.center.id : null, battle: !!me.battle });
-  NET.pingT -= 0.1; if (NET.pingT <= 0) { NET.pingT = 2; netSend({ t: 'ping', c: performance.now() }); }
+  if (!V.me.spectator) netSendInput(dt);
+  NET.pingT -= dt; if (NET.pingT <= 0) { NET.pingT = 2; netSend({ t: 'ping', c: performance.now() }); }
+}
+// 첫 서버 스냅샷을 기다리는 동안은 판을 멈춰 둠 (보통 0.1초 안). 5초가 넘으면 서버 판을 놓고 혼자(봇과) 시작
+function netWait(dt) {
+  for (const p of G.players) p.input.acts.length = 0;
+  V.net.ssWait = (V.net.ssWait || 0) + dt;
+  if (V.net.ssWait > 5) netDrop('서버 판이 오지 않아요 · 봇과 해요');
 }
 // 2-3: 서버 스냅샷으로 그리는 동안의 화면 시간 — 규칙 판정은 하지 않고, 스냅샷 사이(15Hz)를 부드럽게만
 // 위치는 속도로 조금씩 앞으로 밀고(추측) 스냅샷 목표(tx/tz)로 끌어당김. 타이머는 줄여 두었다가 스냅샷마다 맞춰짐
@@ -1206,6 +1182,8 @@ function netStep(dt) {
   G.t += dt;
   if (G.state === 'end') { G.endT += dt; return; }
   if (G.state !== 'play') return;
+  // 판 도중 6초(화면 시간) 넘게 스냅샷이 없으면 서버 판이 멈춘 것 → 놓고 혼자(봇과) 이어서 (백그라운드에서 돌아올 땐 dt 가 작아서 안 걸림)
+  V.net.ssWait += dt; if (V.net.ssWait > 6) { netDrop('서버 응답이 없어요 · 봇과 계속해요'); return; }
   G.timeLeft -= dt;
   const k = Math.min(1, dt * 12);
   for (const p of G.players) {
@@ -1697,10 +1675,11 @@ function drawHUD() {
   else if (G.state === 'end') drawEnd();
   if (G.state !== 'title' && !(V.myBattle && humanP().alive)) button('mute', 10 * U, 10 * U, 38 * U, 36 * U, muted ? '끔' : '♪', () => { muted = !muted; initAudio(); }, { size: 14 * U, color: '#fffaf3' });
 }
-const HOOKS = { remote: (p, dt) => netApply(p, dt) };
 function tick(dt) {
   feedInput();
-  if (V.net && V.net.auth) netStep(dt); else sim.update(dt, HOOKS); // 2-3: 온라인은 서버 판 스냅샷으로
+  if (!V.net) sim.update(dt); // 혼자(봇과): 내 규칙으로
+  else if (V.net.auth) netStep(dt); // 2-3: 온라인은 서버 판 스냅샷으로
+  else netWait(dt);
   viewTick(dt);
   if (V.net && G.state === 'play') netSendState(dt);
   pressed.clear();

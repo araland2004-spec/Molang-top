@@ -1,11 +1,10 @@
-// 센터 로얄 — 온라인 멀티 서버 (1단계: 방 · 대기실 · 시작 신호 · 위치 중계 / 2-2: 방마다 규칙 sim 30Hz + 입력 받기 / 2-3: 판 스냅샷 15Hz)
+// 센터 로얄 — 온라인 멀티 서버 (1단계: 방 · 대기실 · 시작 신호 / 2-2: 방마다 규칙 sim 30Hz + 입력 받기 / 2-3: 판 스냅샷 15Hz / 2-4: 이벤트·판 끝)
 // 실행: node server/server.js   (PORT=8787 기본, 의존성 없음)
 // 브라우저: http://<이 PC 주소>:8787/?online   (같은 와이파이의 폰도 이 주소로)
 //
 // 지금 서버가 하는 일
-//  - 방(기본 'main', ?room=이름)마다 사람 최대 16명. 빈자리는 각 클라이언트에서 봇이 채움
-//  - 방장(먼저 들어온 사람)이 시작 → 서버가 시드와 자리(slot 0~15)를 나눠 줌 → 모두 같은 섬
-//  - 각자 보낸 내 위치를 10Hz 스냅샷으로 방 전체에 중계, 핑 응답
+//  - 방(기본 'main', ?room=이름)마다 사람 최대 16명. 빈자리는 서버 판의 봇
+//  - 방장(먼저 들어온 사람)이 시작 → 서버가 시드와 자리(slot 0~15)를 나눠 줌 → 모두 같은 섬, 핑 응답
 //  - (2-2) 판이 시작되면 방마다 index.html 의 규칙 코드(rules-loader)로 판 전체를 30Hz 로 돌림
 //    사람 자리는 클라이언트가 보낸 입력('in': 이동 벡터 + acts)으로, 나머지는 봇. 나간 사람 자리는 봇이 이어받음
 //  - (2-3) 서버 판 전체 스냅샷('ss', 15Hz · 판이 끝나면 1Hz)을 방 전체에 보냄 → 클라는 자기 규칙을 멈추고 이걸로 그림
@@ -13,7 +12,8 @@
 //  - (2-4 첫 조각) 규칙 이벤트(토스트·소리·피드·배틀 글자)를 받을 자리에만 'ev' 로 보냄
 //  - (2-4 판 끝 흐름) 서버 판이 끝나면 방 상태 'end' + 확정 결과 'result' 를 한 번. 방장은 「한 판 더」(바로 시작) 또는 「대기실로」('lobby')
 //    판 도중에 들어온 사람은 관전자(c.spec): 같은 시드의 'start'(spec) 를 받고 스냅샷·피드로 보기만, 다음 판부터 자리를 받음
-// 아직 안 하는 일 (README 로드맵 하위 항목): 1단계 위치 중계 정리, 지연 보정(4단계)
+// (2-4 정리) 1단계의 클라 위치 보고('st')·위치 중계('snap')는 없앰 — 판은 서버 sim 하나, 클라는 'in' 입력만
+// 아직 안 하는 일 (README 로드맵 하위 항목): 지연 보정(4단계)
 'use strict';
 const http = require('http');
 const fs = require('fs');
@@ -23,7 +23,6 @@ const { loadRules } = require('./rules-loader');
 
 const PORT = +process.env.PORT || 8787;
 const MAX = 16;
-const SNAP_HZ = 10;
 const SIM_HZ = 30, SIM_DT = 1 / SIM_HZ, SS_HZ = 15;
 const RULES = loadRules(); // index.html 을 고치면 서버를 다시 켜야 반영돼요
 const ACTS = new Set(['chal', 'heal', 'bite', 'dash', 'special', 'cmd_attack', 'cmd_dodge', 'cmd_special', 'item_heal', 'item_snack', 'item_shell', 'item_orb', 'skip']);
@@ -52,7 +51,7 @@ function startRound(r, o = {}) {
   // 사람 자리: 0~15 중 무작위로 (봇 자리와 섞이게)
   const slots = [...Array(MAX).keys()];
   for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
-  r.clients.forEach((c, i) => { c.slot = slots[i]; c.st = null; c.inRound = true; c.spec = false; });
+  r.clients.forEach((c, i) => { c.slot = slots[i]; c.inRound = true; c.spec = false; });
   startSim(r);
   bcast(r, lobbyMsg(r)); // 방 상태 'play' (대기실 글자용)
   bcast(r, { t: 'start', seed: r.seed, round: r.round, fast: r.fast, humans: r.clients.map(c => ({ id: c.id, name: c.name, slot: c.slot })) });
@@ -138,12 +137,6 @@ function onMessage(c, raw) {
   if (!r) return;
   if (m.t === 'start') { if (r.host === c) startRound(r, { fast: !!m.fast, seed: typeof m.seed === 'number' ? m.seed : 0 }); return; }
   if (m.t === 'lobby') { if (r.host === c) { r.state = 'lobby'; r.sim = null; for (const k of r.clients) { k.inRound = false; k.slot = -1; k.spec = false; } bcast(r, lobbyMsg(r)); } return; }
-  if (m.t === 'st') {
-    if (!c.inRound) return;
-    const n = v => (typeof v === 'number' && isFinite(v) ? Math.round(v * 100) / 100 : 0);
-    c.st = [c.slot, n(m.x), n(m.z), n(m.yaw), m.alive ? 1 : 0, typeof m.cause === 'string' ? m.cause.slice(0, 12) : '', m.center == null ? -1 : (m.center | 0), m.battle ? 1 : 0];
-    return;
-  }
   if (m.t === 'in') {
     // 사람 입력: 이동 벡터(월드 방향, 길이 1 이하) + 이번에 누른 것들. 판정은 서버 sim 이 함
     if (!c.inRound || !r.sim) return;
@@ -168,15 +161,6 @@ function onClose(c) {
 // 30Hz 규칙 sim
 setInterval(() => { for (const r of rooms.values()) if (r.sim) { try { simTick(r); } catch (e) { console.error('sim 오류', r.name, e); r.sim = null; } } }, 1000 / SIM_HZ);
 
-// 10Hz 위치 중계 (1단계). 2-3 부터 클라는 첫 서버 스냅샷('ss')을 받기 전까지만 이걸 씀 (받으면 'st' 를 안 보냄)
-setInterval(() => {
-  for (const r of rooms.values()) {
-    if (r.state !== 'play') continue; // 판 끝('end')·대기실에선 안 보냄
-    const p = r.clients.filter(c => c.inRound && c.st).map(c => c.st);
-    if (p.length) bcast(r, { t: 'snap', p });
-  }
-}, 1000 / SNAP_HZ);
-
 // 같은 폴더의 index.html 도 같이 내려줌 (폰에서 바로 열 수 있게)
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.md': 'text/plain; charset=utf-8' };
 const server = http.createServer((req, res) => {
@@ -190,7 +174,7 @@ const server = http.createServer((req, res) => {
 });
 server.on('upgrade', (req, socket) => {
   const conn = accept(req, socket); if (!conn) return;
-  const c = { id: nextCid++, conn, room: null, name: '', slot: -1, st: null, inRound: false, spec: false };
+  const c = { id: nextCid++, conn, room: null, name: '', slot: -1, inRound: false, spec: false };
   conn.onmessage = raw => onMessage(c, raw);
   conn.onclose = () => onClose(c);
 });
