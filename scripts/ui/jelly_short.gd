@@ -39,6 +39,11 @@ static func open(main: Node, need: int, what: String, back := Callable()) -> voi
 			back.call()
 		return
 	var v: VBoxContainer = menus._sheet("젤리가 모자라요", 636)
+	if back.is_valid():      # 제목 줄 X 도 「돌아가기」처럼 원래 창(상점·도감)으로 — 예전엔 창을 다 닫고 홈으로 빠졌어요
+		for x in v.get_child(0).get_children():
+			if x is BaseButton and x.pressed.is_connected(menus.close_sheet):
+				x.pressed.disconnect(menus.close_sheet)
+				x.pressed.connect(back)
 	v.add_child(menus._wrap("%s · 젤리 %s\n젤리 %s 더 모으면 돼요" % [what, GC.big_text(need), GC.big_text(need - have)], 24, MOL.TEXT))
 
 	var again := func():      # 바로 받기 뒤: 다 찼으면 돌아가고, 아니면 이 창을 새로

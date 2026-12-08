@@ -3,6 +3,7 @@ extends Node
 
 const GameCore := preload("res://scripts/game_core.gd")
 const MolIcon := preload("res://scripts/ui/mol_icon.gd")
+const LvupCard := preload("res://scripts/ui/lvup_card.gd")      # 각성·레벨 업 축하 카드 (스위치 lvup_card)
 
 var main: Node3D
 var ui: Control
@@ -767,13 +768,17 @@ func open_dex_detail(t: int, e: Dictionary) -> void:
 					main.sfx_tone("jg_awaken", 520, 1560, 0.32, 0.1)     # 각성 징글 (파일이 생기면 그 소리)
 				else:
 					main.sfx_tone("ui_reward", 660, 1320, 0.12, 0.12)
-				main._toast("%s %s! %s" % [num_name(t), "각성" if lv == 0 else "Lv.%d" % (lv + 1), Save.mol_abil_text(t, lv + 1)])
 				main.refresh_ui()
 				# 분화 레벨이 됐으면 창을 닫고 홈에서 새 섬(또는 건너간 알림)을 보여 줘요
 				if main.ISLES.on(Save) and lv + 1 == main.ISLES.evolve_lv() and main.ISLES.isle_of(t) != "":
+					main._toast("%s %s! %s" % [num_name(t), "각성" if lv == 0 else "Lv.%d" % (lv + 1), Save.mol_abil_text(t, lv + 1)])
 					close_sheet()
 					main.check_isle_news.call_deferred()
 					return
+				if LvupCard.on():      # 각성·레벨 업 축하 카드 (피그마 09 「08 · 레벨 업!」, 스위치 lvup_card)
+					LvupCard.open(main, t, lv, func(): open_dex_detail(t, Save.dex().get(str(t), e)))
+					return
+				main._toast("%s %s! %s" % [num_name(t), "각성" if lv == 0 else "Lv.%d" % (lv + 1), Save.mol_abil_text(t, lv + 1)])
 				open_dex_detail(t, Save.dex().get(str(t), e)))
 		v.add_child(ub)
 		if why != "":
@@ -1110,7 +1115,7 @@ func show_shiny_news() -> bool:
 		return false
 	Save.d.erase("shiny_news")
 	Save.save()
-	say(["스테이지를 끝까지 깼구나! 이제부터 판에서 반짝이 몰랑이가 나타나.", "합칠 때 가끔 금빛 테두리 몰랑이가 생겨.",
+	say(["스테이지 %d단계를 깼구나! 이제부터 판에서 반짝이 몰랑이가 나타나." % Save.SHINY_STAGE,"합칠 때 가끔 금빛 테두리 몰랑이가 생겨.",
 		"반짝이가 끼어서 합치면 두 배가 아니라 네 배로 뛰어! 32랑 32가 128이 되는 거지.", "도감에도 반짝이는 따로 모여."], func(): pass)
 	return true
 
