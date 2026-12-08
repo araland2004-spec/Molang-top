@@ -15,8 +15,9 @@ var page_tab := ""
 const NUM_NAMES := ["꼬물이", "찹쌀", "두부", "말랑이", "모찌모찌", "토실이", "동글이", "몽실이", "쫀득이", "보들이", "감자칩", "만두", "방울이", "구름빵", "솜사탕", "별사탕", "몰랑왕"]
 
 
+## [사용자 결정 2026-12-09] 숫자 몰랑이 이름은 알기 쉽게 숫자 그대로 (2 · 4 · 8 · 16 …). 예전 이름표 NUM_NAMES 는 남겨 둬요
 static func num_name(t: int) -> String:
-	return NUM_NAMES[clampi(t - 1, 0, NUM_NAMES.size() - 1)]
+	return GameCore.num_text(t)
 
 
 static func rarity(t: int) -> int:
@@ -722,7 +723,7 @@ func open_dex(tab := "") -> void:
 ## 도감 상세 (시안 05_collection 오른쪽): 큰 몰랑이 + 실제 기록
 func open_dex_detail(t: int, e: Dictionary) -> void:
 	# 피그마 34 · 35: 가운데 동그란 몰랑이 → 금색 상태(각성 전 · Lv) → 크림 줄 3개 → 능력 글 → 알약 버튼
-	var v := _sheet(num_name(t) + " · " + GameCore.num_text(t), 636)
+	var v := _sheet("숫자 몰랑이 · " + GameCore.num_text(t), 636)
 	var cc := CenterContainer.new()
 	v.add_child(cc)
 	var ring := PanelContainer.new()
