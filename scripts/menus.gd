@@ -266,6 +266,7 @@ func _open_settings(from: Control) -> void:
 	_settings_back_focus = get_viewport().gui_get_focus_owner()
 	from.visible = false
 	_settings_root.visible = true
+	_fit_settings_card()
 	_refresh_settings()
 	# 게임패드·키보드로 바로 고를 수 있게 첫 줄의 지금 값에 포커스
 	_focus_first_option()
@@ -294,6 +295,23 @@ func _focus_first_option() -> void:
 
 
 var _opt_rows := {}
+var _settings_card: PanelContainer
+const SETTINGS_CARD_WIDTH := 520.0
+
+
+## 좁은 화면(폰 세로)에서는 설정 창을 화면 폭에 맞추고, 줄 안의 버튼은 다음 줄로 넘겨요
+## (2026-12-09 고침: 예전엔 폰 세로에서 창 왼쪽·오른쪽이 화면 밖으로 잘렸어요)
+func _fit_settings_card() -> void:
+	if _settings_card == null:
+		return
+	var vw := get_viewport().get_visible_rect().size.x
+	_settings_card.custom_minimum_size.x = minf(SETTINGS_CARD_WIDTH, maxf(240.0, vw - 24.0))
+	_recenter_settings_card.call_deferred()
+
+
+func _recenter_settings_card() -> void:
+	if _settings_card:
+		_settings_card.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 
 
 func _build_settings() -> void:
@@ -304,7 +322,8 @@ func _build_settings() -> void:
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.color = Color(0.06, 0.08, 0.08, 0.45)
 	_settings_root.add_child(dim)
-	var card := _card(Vector2(520, 0))
+	var card := _card(Vector2(SETTINGS_CARD_WIDTH, 0))
+	_settings_card = card
 	_settings_root.add_child(card)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
@@ -326,8 +345,9 @@ func _build_settings() -> void:
 
 
 func _add_option(parent: VBoxContainer, key: String, title: String, choices: Array) -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
+	var row := HFlowContainer.new()   # 좁으면 버튼이 다음 줄로
+	row.add_theme_constant_override("h_separation", 6)
+	row.add_theme_constant_override("v_separation", 6)
 	parent.add_child(row)
 	var l := _label(title, 16)
 	l.custom_minimum_size = Vector2(130, 0)
@@ -341,6 +361,8 @@ func _add_option(parent: VBoxContainer, key: String, title: String, choices: Arr
 		var val = c[1]
 		b.pressed.connect(func():
 			_set_value(key, val)
+			if key == "ui":
+				_fit_settings_card()
 			_refresh_settings())
 		row.add_child(b)
 		btns.append([b, val])

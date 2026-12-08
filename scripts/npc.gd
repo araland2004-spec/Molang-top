@@ -23,6 +23,9 @@ const TAG_FADE := 2.0
 const SCHEDULE_PATH := "res://data/schedules/%s.tres"
 ## 걷다가 주인공이 이만큼(m) 안에 막아서면 잠깐 기다려요
 const WAIT_NEAR_PLAYER := 0.9
+## 주인공이 앞에서 이만큼(초) 넘게 비켜 주지 않으면 그냥 지나가요 (사람끼리는 부딪히지 않아요)
+const WAIT_MAX_SECONDS := 3.0
+var _wait_t := 0.0
 var schedule: NpcSchedule
 ## 레벨에 놓인 처음 자리 (일과의 "start"). 사람이 걸어 다녀도 마을 한가운데 기준은 이 자리로 (activities)
 var home_position := Vector3.ZERO
@@ -196,12 +199,13 @@ func spot_position(id: StringName) -> Vector3:
 
 
 func _walk(delta: float, pl: Node3D) -> void:
-	if pl and Vector2(pl.global_position.x - global_position.x, pl.global_position.z - global_position.z).length() < WAIT_NEAR_PLAYER:
+	var tgt := _path[_path_i]
+	var flat := Vector3(tgt.x - global_position.x, 0.0, tgt.z - global_position.z)
+	if pl and _player_blocks(pl, flat) and _wait_t < WAIT_MAX_SECONDS:
+		_wait_t += delta
 		var to := pl.global_position - global_position
 		_model.rotation.y = lerp_angle(_model.rotation.y, atan2(to.x, to.z), 1.0 - exp(-6.0 * delta))
 		return   # 주인공이 앞을 막으면 잠깐 서서 봐요
-	var tgt := _path[_path_i]
-	var flat := Vector3(tgt.x - global_position.x, 0.0, tgt.z - global_position.z)
 	var spd: float = schedule.walk_speed if schedule else 1.6
 	var step: float = spd * delta
 	var p := global_position
@@ -216,6 +220,20 @@ func _walk(delta: float, pl: Node3D) -> void:
 	if flat.length() > 0.01:
 		_model.rotation.y = lerp_angle(_model.rotation.y, atan2(flat.x, flat.z), 1.0 - exp(-8.0 * delta))
 	_model.position.y = absf(sin(_t * 7.0)) * 0.07   # 걸을 땐 콩콩
+
+
+## 주인공이 가까이(WAIT_NEAR_PLAYER) 그리고 가는 쪽 앞에 서 있을 때만 막힌 것으로 봐요.
+## (2026-12-09 고침: 예전엔 거리만 봐서, 말을 건 뒤 뒤나 옆에 서 있기만 해도 사람이 그 자리에 계속 멈춰 있었어요)
+func _player_blocks(pl: Node3D, walk_dir: Vector3) -> bool:
+	var off := Vector2(pl.global_position.x - global_position.x, pl.global_position.z - global_position.z)
+	var d := off.length()
+	if d >= WAIT_NEAR_PLAYER:
+		_wait_t = 0.0
+		return false
+	var dir := Vector2(walk_dir.x, walk_dir.z)
+	if d < 0.05 or dir.length() < 0.01:
+		return true
+	return dir.normalized().dot(off / d) > 0.35
 
 
 func _level() -> Level:
