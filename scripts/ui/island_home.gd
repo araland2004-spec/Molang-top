@@ -33,7 +33,40 @@ func part(parent:Control,r:Rect2,pos:Vector2,dimensions:Vector2):
 func button(txt:String,x:int,y:int,w:int,h:int,cb:Callable) -> Button:
 	var b:=UI.hit(col,txt,x,y,w,h,cb)
 	part(b,Rect2(x,y,w,h),Vector2.ZERO,Vector2(w,h))
+	if Save.feat("hud_cut_bg", true):
+		_cut_bg(b.get_child(b.get_child_count()-1),Rect2(x,y,w,h))
 	return b
+
+## 위 줄 칩·프로필·톱니는 home_atlas.png(남색 바탕 그림)에서 네모로 오린 조각이에요.
+## 홈 v2 는 하늘이 화면 전체로 이어져서 그 남색 네모가 칩 뒤에 짙은 상자로 보였어요(12-09 06시 QA).
+## → 조각 둥근 모양 바깥의 남색 바탕만 투명하게(빛 번짐은 반투명으로 남김). 스위치 data/features.json `hud_cut_bg`.
+## [자동 결정 2026-12-09 06시]
+static var _cut_shader:Shader
+func _cut_bg(img:TextureRect,r:Rect2):
+	if _cut_shader==null:
+		_cut_shader=Shader.new()
+		_cut_shader.code="""
+shader_type canvas_item;
+uniform vec2 origin;
+uniform vec2 span;
+uniform float inset=10.0;
+const vec3 BG=vec3(20.0,19.0,65.0)/255.0;
+void fragment(){
+	vec4 c=texture(TEXTURE,UV);
+	vec2 px=UV/TEXTURE_PIXEL_SIZE-origin;
+	float rad=min(span.x,span.y)*0.5-inset;
+	vec2 q=abs(px-span*0.5)-(span*0.5-vec2(inset+rad));
+	float dist=length(max(q,vec2(0.0)))+min(max(q.x,q.y),0.0)-rad;
+	float key=smoothstep(0.035,0.16,distance(c.rgb,BG));
+	float inside=1.0-smoothstep(-2.0,0.0,dist);
+	COLOR=vec4(c.rgb,c.a*max(inside,key));
+}
+"""
+	var mat:=ShaderMaterial.new()
+	mat.shader=_cut_shader
+	mat.set_shader_parameter("origin",r.position)
+	mat.set_shader_parameter("span",r.size)
+	img.material=mat
 
 ## Repeat a clean vertical slice of the glass surface beneath live data.
 func value(b:Button,start:int,end:int,sample:int,y:int,h:int,sz:int,color:=Color.WHITE) -> Label:
