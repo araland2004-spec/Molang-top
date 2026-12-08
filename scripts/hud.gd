@@ -460,13 +460,14 @@ func hurt_flash() -> void:
 
 
 ## 잠들기 화면 전환: 어두워짐 → mid 콜백 → 밝아짐
-func sleep_transition(mid: Callable) -> void:
+func sleep_transition(mid: Callable) -> Tween:
 	var tw := create_tween()
 	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	tw.tween_property(_fade, "color:a", 1.0, 0.8)
 	tw.tween_callback(mid)
 	tw.tween_interval(0.6)
 	tw.tween_property(_fade, "color:a", 0.0, 0.9)
+	return tw
 
 
 func _process(delta: float) -> void:

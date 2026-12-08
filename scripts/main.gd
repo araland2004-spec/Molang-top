@@ -699,7 +699,11 @@ func _faint() -> void:
 		activities.cancel_fishing()
 	var rules := activities.combat
 	var lost := int(state.coins * (rules.faint_coin_loss if rules else 0.0))
-	hud.sleep_transition(func():
+	var faint_min := rules.faint_minutes if rules else 180
+	# 쓰러져 있는 동안 새벽 2시가 지나면: 집 앞에서 깬 화면이 다 밝아진 뒤에 '그 자리에서 잠들기' 로
+	# (예전엔 화면 전환 두 개가 겹쳐 깜빡이고 '쓰러졌어요' 알림이 바로 덮였음)
+	var late := faint_min >= clock.minutes_left()
+	var tw := hud.sleep_transition(func():
 		var bed := get_tree().get_first_node_in_group("rest_spot") as Node3D
 		var door := level.get_node_or_null("Doors/Door_home") as Node3D
 		var at := door.global_position + door.global_transform.basis.z * 0.9 if door else (bed.global_position if bed else level.get_spawn())
@@ -713,7 +717,10 @@ func _faint() -> void:
 		_fainting = false
 		hud.toast("기운이 다해 쓰러졌어요… 집 앞에서 눈을 떴어요" + (" (%d 코인을 잃었어요)" % lost if lost > 0 else ""), 4.5)
 		quests.report("fainted", {})
-		clock.advance_minutes(rules.faint_minutes if rules else 180))
+		if not late:
+			clock.advance_minutes(faint_min))
+	if late:
+		tw.finished.connect(func(): clock.advance_minutes(faint_min), CONNECT_ONE_SHOT)
 
 
 # ---------------- 호감도 · 이야기 대화 [제안 2026-12-08] ----------------
@@ -1113,6 +1120,12 @@ func _wake_up() -> void:
 		player.global_position = bed.global_position + Vector3(0, 0.2, 1.2)
 		player.velocity = Vector3.ZERO
 		camera_rig.global_position = player.global_position
+		# 잠자리는 집 안에 있어요 — 바깥에서 새벽 2시에 잠들어도 집 안에서 깨니 '집 안' 으로
+		# (예전엔 바깥 상태 그대로라 집 안에 빗줄기가 내리고 도구 칸 표시가 떴음)
+		var in_home := interior != null and interior.is_ancestor_of(bed)
+		if in_home != indoors:
+			indoors = in_home
+			weather.set_indoors(indoors)
 	_sleeping = false
 	_update_npc_schedules(true)
 	_apply_daylight()
