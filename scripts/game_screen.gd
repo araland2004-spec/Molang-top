@@ -303,18 +303,13 @@ func _layout() -> void:
 	var mx := 44.0
 	hud.fit()
 	var k := hud.canvas.scale.x
-	# [사용자 요청 2026-12-08] 판을 조금 더 크게: 정보 줄이 한 칸 줄어 생긴 위쪽 자리 + 남는 가로 폭만큼 (아이템 줄·기울이기 버튼 위 바닥선 684 는 그대로)
-	# 물리(GameCore.W·H)는 안 바뀌고 그리는 배율만 커져요. 세로 화면만, 가로 화면은 예전 그대로.
+	# Align the board with the score card and reserve equal gaps for the item rail.
 	var landscape := size.x / maxf(1.0, size.y) >= 1.15
-	board_zoom = 1.0
-	if not landscape:
-		var vis_w := size.x / k                              # 화면에 보이는 HUD 캔버스 폭
-		var edge := 10.0 * hud.rim                          # 판 테두리가 판 밖으로 나오는 두께
-		board_zoom = clampf(minf((vis_w - 8.0) / (GameCore.W + 2.0 * edge), BOARD_ZOOM_MAX), 1.0, BOARD_ZOOM_MAX)      # (판 + 양쪽 테두리) × 배율 ≤ 보이는 폭 − 양옆 4
+	board_zoom = 1.0 if landscape else minf(BOARD_ZOOM_MAX, 384.0 / GameCore.W)
 	board_scale = k * board_zoom
 	var bw := GameCore.W * board_scale
 	var bh := GameCore.H * board_scale
-	var top := 216.0 if landscape else 684.0 - GameCore.H * board_zoom
+	var top := 216.0 if landscape else (156.0 + 732.0 - GameCore.H * board_zoom) / 2.0
 	board_area.position = hud.canvas.position + Vector2((412*k-bw)/2, top*k)
 	board_area.size = Vector2(bw,bh)
 	core.scale = Vector2.ONE * board_scale

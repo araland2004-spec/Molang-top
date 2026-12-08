@@ -42,8 +42,8 @@ func close_sheet() -> void:
 	main.refresh_ui()
 
 
-## 시안 페이지: 위 리본 제목 + 큰 딥틸 판 (아래 탭은 그대로 보여요). 내용 전체가 안에서 스크롤돼요.
-func _page(title: String, tab: String, icon: String) -> VBoxContainer:
+## 시안 페이지: 하단 선택 탭으로 현재 페이지 표시 (아래 탭은 그대로 보여요). 내용 전체가 안에서 스크롤돼요.
+func _page(tab: String) -> VBoxContainer:
 	if sheet == null:
 		Snd.sfx("ui_open")      # 새로 열 때만 (탭 바꿔 다시 그릴 땐 조용히)
 	if sheet:
@@ -82,7 +82,7 @@ func _page(title: String, tab: String, icon: String) -> VBoxContainer:
 		st.content_margin_left=gap+6
 		st.content_margin_right=gap+6
 	adapt.call()
-	st.content_margin_top = 56
+	st.content_margin_top = 22
 	p.add_theme_stylebox_override("panel", st)
 	p.position = r.position
 	p.size = r.size
@@ -104,33 +104,12 @@ func _page(title: String, tab: String, icon: String) -> VBoxContainer:
 	v.add_theme_constant_override("separation", 14)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mg.add_child(v)
-	# 리본 제목 (판 위 가장자리에 걸쳐요)
-	var rb := PanelContainer.new()
-	var rsb := Mol.jelly_tab(false)
-	rsb.content_margin_left = 32
-	rsb.content_margin_right = 32
-	rb.add_theme_stylebox_override("panel", rsb)
-	rb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var rh := HBoxContainer.new()
-	rh.add_theme_constant_override("separation", 10)
-	rb.add_child(rh)
-	var ic := TextureRect.new()
-	ic.texture = Mol.art(icon.substr(4), 0) if icon.begins_with("art:") else Mol.art_up(icon, 1.0)
-	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	ic.custom_minimum_size = Vector2(44, 44)
-	rh.add_child(ic)
-	rh.add_child(Mol.lbl(title, 34, Color.WHITE, "b"))
-	root.add_child(rb)
-	(func():
-		rb.position = Vector2(r.position.x + (r.size.x - rb.size.x) / 2, r.position.y - rb.size.y * 0.45)).call_deferred()
 	root.resized.connect(func():
 		adapt.call()
 		var rect:Rect2=main.page_rect()
 		p.custom_minimum_size=rect.size
 		p.size=rect.size
 		p.position=rect.position
-		rb.position=Vector2(rect.get_center().x-rb.size.x/2,rect.position.y-rb.size.y*0.45)
 		bg.offset_left=-ui.global_position.x
 		bg.offset_right=ui.global_position.x)
 	# 피그마 03·04·07: 페이지엔 닫기 X 가 없어요 → 아래 「홈」 탭으로 돌아가요
@@ -465,7 +444,7 @@ func _after_claim(q: Dictionary) -> void:
 
 
 func open_quests() -> void:
-	var v := _page("퀘스트", "quests", "art:quests")
+	var v := _page("quests")
 	# 피그마 43: 가운데 안내 줄 → 끝낸 퀘스트(크림 줄 · 완료) → 지금 퀘스트(큰 크림 카드 + 금색 받기) → 다음 퀘스트(민트 글)
 	var hl := Mol.lbl("보석 %d개 · 입장 1회에 보석 %d개" % [Save.gem(), Save.STAGE_ENTRY_GEM], 22, Mol.TEXT, "m")
 	hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -674,7 +653,7 @@ func _dex_tile(t: int, e: Dictionary, font: Font) -> Control:
 func open_dex(tab := "") -> void:
 	if tab != "":
 		dex_tab = tab
-	var v := _page("몰랑이 도감", "dex", "art:collection")
+	var v := _page("dex")
 	v.add_child(Mol.tabs([["num", "숫자 몰랑이"], ["box", "상자 몰랑이"]], dex_tab, func(k: String): open_dex(k)))
 	if dex_tab == "box":
 		v.add_child(_dex_head("상자 몰랑이", Save.boxmol_count(), Save.BOX_MOLS.size()))
@@ -775,7 +754,7 @@ func open_rank(tab := "") -> void:
 	if tab != "":
 		rank_tab = tab
 	var L = Save.league
-	var v := _page("랭킹", "rank", "art:ranking")
+	var v := _page("rank")
 	v.add_child(Mol.tabs([["week", "주간 리그"], ["friends", "친구"], ["daily", "오늘의 판"]], rank_tab, func(k: String): open_rank(k)))
 	if not L.online() and rank_tab != "friends":
 		v.add_child(_wrap("연습 리그 · 랭킹 서버를 연결하기 전이라 이 기기의 연습 상대와 겨뤄요", Mol.T_CAPTION, Color("#d9d2ff")))

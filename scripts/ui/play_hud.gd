@@ -18,7 +18,7 @@ func fit():
 	if size.y<=0: return
 	var ratio:=size.x/size.y
 	var landscape:=ratio>=1.15
-	var inset:=6.0 if ratio<0.49 else (12.0 if ratio<0.7 else 18.0)
+	var inset:=14.0 if ratio<0.49 else (16.0 if ratio<0.7 else 18.0)
 	rim=0.86 if ratio<0.49 else (1.0 if ratio<0.7 else 1.12)
 	var k:=minf(size.x/(384+2*inset),size.y/(828+2*inset))
 	if landscape:
@@ -29,7 +29,7 @@ func fit():
 	header.position=Vector2(-233,412) if landscape else Vector2.ZERO
 	var i:=0
 	for slot in slots.values():
-		slot[0].position=Vector2(432,244+i*94) if landscape else Vector2(14+i*78,737)
+		slot[0].position=Vector2(432,244+i*94) if landscape else Vector2(15+i*78,737)
 		i+=1
 	queue_redraw()
 
@@ -55,7 +55,7 @@ func setup(g):
 	bonus=label(header,"",22,122,368,28,18,Color("#fff18a"))
 	for i in 5:
 		var k:String=game.ITEM_NAMES.keys()[i]
-		var b:=hit(canvas,game.ITEM_NAMES[k],14+i*78,737,70,86,use.bind(k))
+		var b:=hit(canvas,game.ITEM_NAMES[k],15+i*78,737,70,86,use.bind(k))
 		art(b,"slot",0,0,70,86)
 		art(b,k,10,6,50,47)
 		var desc:=label(b,game.ITEM_NAMES[k],0,53,70,26,16)
@@ -66,7 +66,7 @@ func setup(g):
 		badge.add_theme_stylebox_override("normal",sb)
 		slots[k]=[b,desc,badge]
 	for sign_ in [-1,1]:
-		var b:=action(canvas,"◀" if sign_<0 else "▶","violet",18 if sign_<0 else 338,683,56,48,func():pass)
+		var b:=action(canvas,"◀" if sign_<0 else "▶","violet",18 if sign_<0 else 338,681,56,48,func():pass)
 		b.button_down.connect(func(): game.core.tilt_btn=sign_)
 		b.button_up.connect(func(): game.core.tilt_btn=0)
 		tilt.append(b)

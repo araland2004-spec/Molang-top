@@ -36,26 +36,21 @@ func contour(d:float) -> PackedVector2Array:
 
 func _draw():
 	if cut<0: return
-	var outer := contour(11)
 	var inner := contour(0)
 	var pts := inner.slice(0,8)
 	var colors := PackedColorArray()
 	for p in pts: colors.append(Color("#0d0c38").lerp(Color("#29206c"),p.y/height))
 	draw_polygon(pts,colors)
-	draw_polyline(contour(7),Color("#ae97ff",0.18),17*rim,true)
-	draw_polyline(contour(5),Color("#3e338b"),10*rim,true)
-	for j in 8:
-		var hi := Color(["#dfdbff","#9382fa","#b2a6ff","#7568d2","#e3dfff","#9985fa","#cebcff","#f5f1ff"][j])
-		var face := PackedVector2Array([outer[j],outer[j+1],inner[j+1],inner[j]])
-		draw_polygon(face,PackedColorArray([hi,hi.darkened(0.12),Color("#504694"),Color("#7566c9")]))
-		draw_line(outer[j],inner[j],Color.WHITE,0.65,true)
-	for layer in [[10.8,"#eeeaff",1.2],[9.2,"#bfbaff",1.0],[4.0,"#9183df",1.4],[0.3,"#d9d4ff",0.85]]:
-		draw_polyline(contour(layer[0]),Color(layer[1]),layer[2]*rim,true)
-
+	# Keep the membrane behind the continuous glass edge and the meter.
 	for i in 2:
-		meter(self,-5.0 if i==0 else width+5.0,sensor,levels[i],safe_mode)
+		var pressure:=clampf(levels[i],0.0,1.0)
+		var bulge:=sin(pressure*PI)
+		dome(self,0 if i==0 else width,sensor,1 if i==0 else -1,
+			21.0,32.0+4*bulge,10.0*pressure,safe_mode)
+	draw_polyline(inner,Color("#b5aeec"),1.65*rim,true)
+	for i in 2:
+		meter(self,0 if i==0 else width,sensor,levels[i],safe_mode)
 
-## Clipped ellipse matches x²/a² + y²/b² = 1 after the membrane travels into the wall.
 static func dome(n:Node2D,x:float,y:float,side:float,a:float,b:float,travel:float,safe:bool):
 	if travel>=a: return
 	var angle:=acos(clampf(travel/a,0,1))
@@ -83,18 +78,16 @@ static func capsule(n:Node2D,x:float,y:float,r:float,span:float,col:Color):
 		n.draw_circle(Vector2(x,y+span*sign_),r,col,true,-1,true)
 
 static func meter(n:Node2D,x:float,y:float,value:float,safe:bool):
-	capsule(n,x,y,10,39,Color("#dbd4ff"))
-	capsule(n,x,y,9,39,Color("#7964c7"))
-	capsule(n,x,y,7.4,39,Color("#100e36"))
-	capsule(n,x,y,5.4,38,Color("#302454"))
-	for j in 3:
-		var cy:=y+28-j*28
-		var col:=Color("#4ffbd1") if safe else Color(["#ff385b","#ff842a","#ffe34b"][j])
-		var f:=clampf(value*3-j,0,1)
-		capsule(n,x,cy,4.65,8.2,col.darkened(0.12 if f==0 else 0.04))
-		if f>0:
-			capsule(n,x,cy+8.2*(1-f),4.6,8.2*f,col.lightened(0.25))
-		capsule(n,x-1.65,cy-2,0.9,6,Color(1,1,1,0.70))
-	if value>0.01:
-		var line:=y+40-80*value
-		n.draw_line(Vector2(x-6,line),Vector2(x+6,line),Color.WHITE,1.6,true)
+	capsule(n,x,y,6.2,40,Color("#e6dfff"))
+	capsule(n,x,y,4.9,40,Color("#302754"))
+	var fill:=clampf(value,0.0,1.0)
+	if fill<=0: return
+	var low:=Color("#4efadc") if safe else Color("#ffec72")
+	var high:=Color("#54c6ff") if safe else Color("#ff5757")
+	var bottom:=y+40.0
+	var top:=bottom-80.0*fill
+	var cap:=low.lerp(high,fill)
+	n.draw_polygon(PackedVector2Array([Vector2(x-4.7,bottom),Vector2(x+4.7,bottom),
+		Vector2(x+4.7,top),Vector2(x-4.7,top)]),PackedColorArray([low,low,cap,cap]))
+	for cy in [top,bottom]:
+		n.draw_circle(Vector2(x,cy),4.7,cap if cy==top else low,true,-1,true)

@@ -2248,8 +2248,6 @@ func _draw() -> void:
 	if rocks_on():
 		for k in MISS_LIMIT:
 			draw_circle(Vector2(W / 2 - 16 + k * 16, SHELF_BOT + 15), 4.5, Color("#e2574c") if k < miss_count else Color(0, 0, 0, 0.15))
-	for i in 2:
-		GlassBoard.dome(self,0 if i==0 else W,sensor_y,1 if i==0 else -1,MEM_A,MEM_B,MEM_TRAVEL*gauge[i],shake_safe>0)
 	for b: Blob in blobs:
 		if not b.row:
 			draw_blob(b)

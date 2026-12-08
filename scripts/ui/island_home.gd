@@ -14,6 +14,8 @@ var daily_state:Label
 var farm:Button
 var farm_state:Label
 var dot:Label
+var quest:Button
+var quest_bg:Control
 var nav
 
 
@@ -48,11 +50,52 @@ func setup(m):
 	title=UI.label(profile,"",164,18,332,62,47)
 	sub=UI.label(profile,"",164,78,340,43,31,Color("#ffdc9d"))
 	for l in [title,sub]: l.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
-	button("설정",712,26,116,122,func():main.menus.open_settings())
-	jelly=value(button("젤리 상점",18,168,297,98,main._open_shop),98,224,100,19,57,36)
-	gems=value(button("보석 퀘스트",316,168,281,98,func():main.menus.open_quests()),101,204,104,19,57,36)
-	button("친구",606,166,106,104,func():main.menus.open_friends())
-	button("공유",718,166,105,104,main.share_game)
+	var gear:=button("설정",712,26,116,122,func():main.menus.open_settings())
+	var pink:=button("젤리 상점",18,168,297,98,main._open_shop)
+	jelly=value(pink,98,224,100,19,57,36)
+	var gem:=button("보석 퀘스트",316,168,281,98,func():main.menus.open_quests())
+	gems=value(gem,101,204,104,19,57,36)
+	var friends:=button("친구",606,166,106,104,func():main.menus.open_friends())
+	var share:=button("공유",718,166,105,104,main.share_game)
+	for spec in [[pink,10,10,260],[gem,272,10,250],[share,524,8,100],[friends,626,8,100],[gear,728,8,104],[profile,12,112,548]]:
+		var b:Button=spec[0]
+		var art:=Control.new()
+		art.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		for c in b.get_children():
+			b.remove_child(c)
+			art.add_child(c)
+		b.add_child(art)
+		b.reparent(main.shared_top,false)
+		b.position=Vector2(spec[1],spec[2])
+		var dims:=Vector2(spec[3],144 if b==profile else 98)
+		art.scale=dims/b.size
+		b.size=dims
+		b.pivot_offset=dims/2
+	quest=UI.hit(main.shared_top,"퀘스트",570,118,256,132,func():main.menus.open_quests())
+	var card:=TextureRect.new()
+	card.texture=preload("res://assets/ui/jelly26/home_review.png")
+	card.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	var shader:=Shader.new()
+	shader.code="""
+shader_type canvas_item;
+uniform bool selected;
+void fragment(){
+	vec2 uv=UV;
+	// Reflect the clean left corner so the live notification can turn off.
+	if(uv.x>.85 && uv.y<.30){uv.x=1.-uv.x;}
+	vec4 c=texture(TEXTURE,(vec2(564.,177.)+uv*vec2(257.,117.))*TEXTURE_PIXEL_SIZE);
+	float mask=smoothstep(.045,.20,c.b-max(c.r,c.g));
+	if(selected){c.rgb=mix(c.rgb,vec3(.04,.75,.64)*(.38+.57*c.b),mask);}
+	vec2 p=abs((UV-.5)*vec2(256.,117.))-vec2(89.,19.5);
+	c.a*=1.-smoothstep(37.,39.,length(max(p,vec2(0.))));
+	COLOR=c;
+}
+"""
+	var mat:=ShaderMaterial.new()
+	mat.shader=shader
+	card.material=mat
+	quest_bg=UI.place(quest,card,0,4,256,124)
+	dot=UI.label(quest,"●",211,-16,52,58,41,Color("#ff506c"))
 	farm=button("젤리 모으기",12,1105,818,143,_collect)
 	farm_state=value(farm,615,735,605,42,56,42,Color("#003439"))
 	var d:=button("오늘의 판",12,1252,818,125,main.open_daily_or_rank)
@@ -60,11 +103,6 @@ func setup(m):
 	daily_state=value(d,580,745,570,30,65,34,Color("#ffdaa2"))
 	stage=value(button("스테이지",8,1384,414,200,_stage),141,388,140,62,75,44,Color("#062d3a"))
 	button("무한 모드",424,1384,408,200,func():main._go_game("endless"))
-	button("도감",8,1597,210,238,func():main.menus.open_dex())
-	button("랭킹",219,1597,203,238,func():main.menus.open_rank())
-	button("상점",423,1597,203,238,main._open_shop)
-	var q:=button("퀘스트",628,1597,207,238,func():main.menus.open_quests())
-	dot=UI.label(q,"●",146,0,52,58,41,Color("#ff506c"))
 	# 분화 섬 넘기기 (화살표·점·이름) — 섬이 둘 이상일 때만 보여요
 	nav=preload("res://scripts/ui/isle_nav.gd").new()
 	col.add_child(nav)
@@ -73,12 +111,16 @@ func setup(m):
 	_fit()
 	refresh()
 
+func select_page(tab:String):
+	quest_bg.material.set_shader_parameter("selected",tab=="quests")
+	dot.visible=Save.quest_ready() and tab!="quests"
+
 func _fit():
 	var ratio:=size.x/maxf(size.y,1)
 	var gutter:=8.0 if ratio<0.49 else (16.0 if ratio<0.7 else 28.0)
-	var k:=minf(size.x/(842+2*gutter),size.y/(1868+2*gutter))
+	var k:=minf(size.x/(842+2*gutter),(size.y-474.0)/1310.0)
 	col.scale=Vector2.ONE*k
-	col.position=(size-col.size*k)*0.5
+	col.position=Vector2((size.x-842*k)/2,252+(size.y-474-1310*k)/2-271*k)
 	queue_redraw()
 
 func world_rect() -> Rect2:
@@ -115,5 +157,5 @@ func refresh():
 	daily_state.text="랭킹 보기" if Save.league.played_today() else "하루 한 번"
 	farm_state.text="도감" if Save.farm_rate()<=0 else ("받기" if Save.farm_pending()>0 else "모으는 중")
 	UI.set_label(farm_state,farm_state.text,42)
-	dot.visible=Save.quest_ready()
+	dot.visible=Save.quest_ready() and main.page_tab!="quests"
 	if nav: nav.refresh()

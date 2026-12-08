@@ -69,7 +69,8 @@ var name_label: Label
 var dex_label: Label
 var jelly_btn: Button
 var gem_btn: Button
-var quest_dot: Control
+var shared_top:=Control.new()
+var shared_dock:=HBoxContainer.new()
 var daily_btn: Button
 var daily_title: Label
 var daily_sub: Label
@@ -1249,7 +1250,8 @@ func _apply_page() -> void:
 	var home := page_tab == ""
 	if island_home:
 		island_home.visible = home
-		for group in hud_groups: group.visible = not home
+		for group in hud_groups: group.hide()
+		island_home.select_page(page_tab)
 		empty_hint.hide()
 	_apply_theme()
 	for n in [logo_node, daily_btn, crow_node]:
@@ -1258,25 +1260,38 @@ func _apply_page() -> void:
 	if empty_hint and not home:
 		empty_hint.visible = false
 	_paint_farm()
-	for k in dock_btns:
-		var b: Control = dock_btns[k]
-		if not is_instance_valid(b):
-			continue
-		if k == "home":
-			b.visible = not home
-		var on: bool = (k == page_tab) or (k == "home" and home)
-		b.pivot_offset = b.size / 2
-		var tw := b.create_tween()
-		tw.tween_property(b, "scale", Vector2.ONE * (1.06 if on else 1.0), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		_dock_style(b, on)
+	if dock_btns.is_empty(): return
+	var selection: String = "home" if home else page_tab
+	if dock_selected == selection: return
+	dock_selected = selection
+	var keys := dock_btns.keys()
+	var active := keys.find(selection)
+	for i in keys.size():
+		var key:String = keys[i]
+		var b:Button = dock_btns[key]
+		var art:Control = b.get_child(0)
+		var selected := i == active
+		var side := signf(i-active) if active>=0 else 0.0
+		var shift := side * (9.0 if abs(i-active)==1 else 4.0)
+		var target := Vector2(shift, -17 if selected else 0)
+		var zoom := 1.08 if selected else 0.91
+		if dock_motion.has(key): dock_motion[key].kill()
+		var tw := b.create_tween().set_parallel()
+		dock_motion[key] = tw
+		tw.set_trans(Tween.TRANS_BACK if selected else Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		var duration := 0.36 if selected else 0.22
+		tw.tween_property(art, "position", target, duration)
+		tw.tween_property(art, "scale", Vector2.ONE*zoom, duration)
+		tw.tween_property(art.material, "shader_parameter/active", 1.0 if selected else 0.0, 0.18).set_trans(Tween.TRANS_SINE)
 
+
+var dock_selected := ""
+var dock_motion := {}
 
 var prof_btn: Button
 var gear_btn: Button
 var chip_btns: Array = []
 var icon_chips := {}
-var dock_ic := {}
-var dock_lb := {}
 var _hud_light := {}      # 밝은 화면용 원래 모양 (처음 한 번 저장)
 const PAGE_BG := {"": "tw_bg", "dex": "tw_bg", "shop": "tw_bg", "rank": "tw_bg", "quests": "tw_bg"}
 
@@ -1324,20 +1339,26 @@ func _apply_theme() -> void:
 			gear_btn.add_theme_stylebox_override(k, gst)
 	if empty_hint:
 		empty_hint.add_theme_color_override("font_color", Color.WHITE)
-	# 아래 탭 글자·아이콘
-	var night_ic := {"home": "home", "book": "book", "rank": "rank", "shop": "shop", "list": "list"}
-	var hd_ic := {"home": "home", "book": "book", "rank": "trophy", "shop": "shop", "list": "quest"}
-	for k in dock_ic:
-		if is_instance_valid(dock_ic[k]):
-			(dock_ic[k] as TextureRect).texture = Mol.icon(str(night_ic[k]), false) if dark else load("res://assets/ui/hd/ic_%s.png" % hd_ic[k])
-		if is_instance_valid(dock_lb[k]):
-			(dock_lb[k] as Label).add_theme_color_override("font_color", Color.WHITE if dark else Mol.CREAM_TEXT)
 
 
-func _dock_style(b: Button, on: bool) -> void:
-	var st := Mol.tw("nav_on" if on else "glass", Vector2(4, 10))
-	for k in ["normal", "hover", "focus", "pressed", "hover_pressed", "disabled"]:
-		b.add_theme_stylebox_override(k, st)
+# Sample the same four illustrated cards as the island, keeping their labels and artwork.
+func _dock_art(b:Button, key:String, index:int, shader:Shader) -> Control:
+	var art:=TextureRect.new()
+	art.texture=preload("res://assets/ui/jelly26/home_review.png")
+	art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode=TextureRect.STRETCH_SCALE
+	var mat:=ShaderMaterial.new()
+	mat.shader=shader
+	mat.set_shader_parameter("origin",Vector2([23,233,431,630][index],1599 if index else 1591))
+	mat.set_shader_parameter("span",Vector2(190,205) if index else Vector2(198,220))
+	mat.set_shader_parameter("house",key=="home")
+	mat.set_shader_parameter("active",0.0)
+	art.material=mat
+	art.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	b.add_child(art)
+	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	art.resized.connect(func(): art.pivot_offset=art.size/2)
+	return art
 
 
 ## 페이지 영역: 위 프로필·재화 줄 아래부터 아래 탭 바로 위까지 (ui_root 기준)
@@ -1347,9 +1368,9 @@ func page_inset() -> float:
 	return 12.0 if ratio<0.49 else (16.0 if ratio<0.7 else 24.0)
 
 func page_rect() -> Rect2:
-	var top := 300.0
+	var top := 252.0
 	# The dock has not completed its first container layout when a page opens.
-	var bottom: float = ui_root.size.y + hud_bot.offset_bottom - dock_btns["dex"].custom_minimum_size.y - 26.0
+	var bottom: float = ui_root.size.y - 224.0
 	var gap:=page_inset()
 	return Rect2(gap, top, ui_root.size.x - 2*gap, maxf(400, bottom - top))
 
@@ -1384,7 +1405,7 @@ func sfx_tone(id: String, f0: float, f1: float, dur: float, vol: float) -> void:
 func _paint_hud() -> void:
 	if island_home: island_home.refresh()
 	gem_btn.text = _cur_text(Save.gem())
-	quest_dot.visible = Save.quest_ready()
+
 	var jn := int(Save.d.get("jelly", 0))
 	if Save.jelly_seen >= 0 and jn >= Save.jelly_seen + 10:
 		_jelly_gain(Save.jelly_seen, jn)
@@ -1740,61 +1761,64 @@ func _build_hud() -> void:
 			g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			g.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			mrow.add_child(g)
-	var dock := HBoxContainer.new()
-	dock.add_theme_constant_override("separation", 12)
-	bot.add_child(dock)
-	dock.add_theme_constant_override("separation", 6)
-	dock.add_theme_constant_override("separation", 14)
-	for d in [["home", "홈"], ["book", "도감"], ["rank", "랭킹"], ["shop", "상점"], ["list", "퀘스트"]]:      # 「홈」 칸은 페이지에서만 보여요 (피그마 04)
-		# 시작 리소스의 독 카드 그림 (글자 포함)
-		var b := Button.new()
-		b.set_meta("snd", "ui_tab")      # 아래 탭 소리
-		b.focus_mode = Control.FOCUS_NONE
-		# 시안 독: HD 크림 판 + HD 선 아이콘 + 이름 (지금 탭은 금빛)
-		_dock_style(b, false)
-		b.custom_minimum_size = Vector2(0, 116)
-		dock_btns[{"home": "home", "book": "dex", "rank": "rank", "shop": "shop", "list": "quests"}[d[0]]] = b
-		var dkv := VBoxContainer.new()
-		dkv.alignment = BoxContainer.ALIGNMENT_CENTER
-		dkv.set_anchors_preset(Control.PRESET_FULL_RECT)
-		dkv.add_theme_constant_override("separation", 0)
-		dkv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(dkv)
-		var dki := TextureRect.new()
-		dki.texture = load("res://assets/ui/hd/ic_%s.png" % {"home": "home", "book": "book", "rank": "trophy", "shop": "shop", "list": "quest"}[d[0]])
-		dki.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		dki.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		dki.custom_minimum_size = Vector2(0, 54)
-		dki.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		dkv.add_child(dki)
-		dock_ic[d[0]] = dki
-		var dkl := Mol.lbl(d[1], 23, Mol.CREAM_TEXT, "b")
-		dock_lb[d[0]] = dkl
-		dkl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		dkv.add_child(dkl)
-		Mol.press(b, "icon")
+	ui_root.add_child(shared_top)
+	shared_top.size=Vector2(842,271)
+	shared_top.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var dock:=shared_dock
+	ui_root.add_child(dock)
+	dock.add_theme_constant_override("separation",10)
+	var arrange:=func():
+		var k:=minf(ui_root.size.x/842.0,0.88)
+		shared_top.scale=Vector2.ONE*k
+		shared_top.position=Vector2((ui_root.size.x-842*k)/2,0)
+		var w:=minf(680,ui_root.size.x-40)
+		dock.size=Vector2(w,168)
+		dock.position=Vector2((ui_root.size.x-w)/2,ui_root.size.y-184)
+	ui_root.resized.connect(arrange)
+	arrange.call()
+	var shader:=Shader.new()
+	shader.code="""
+shader_type canvas_item;
+uniform vec2 origin;
+uniform float active;
+uniform vec2 span;
+uniform bool house;
+void fragment(){
+
+	vec2 p=abs((UV-.5)*span)-span*.5+vec2(46.);
+	float dist=length(max(p,vec2(0.)))+min(max(p.x,p.y),0.)-46.;
+	vec4 c=texture(TEXTURE,(origin+UV*span)*TEXTURE_PIXEL_SIZE);
+	float purple=smoothstep(.045,.19,c.b-max(c.r,c.g));
+	vec3 mint=vec3(.08,.97,.79)*(.48+.65*c.b);
+	if(house){
+		float mask=smoothstep(.06,.30,c.g-c.r);
+		c.rgb=mix(c.rgb,vec3(.44,.28,.86)*(.45+.62*c.g),mask*(1.-active));
+	}else{ c.rgb=mix(c.rgb,mint,purple*active); }
+	COLOR=c;
+	COLOR.a*=1.-smoothstep(-1.5,.0,dist);
+}
+"""
+	for d in [["home","홈"],["book","도감"],["rank","랭킹"],["shop","상점"]]:
+		var b:=Button.new()
+		b.set_meta("snd","ui_tab")
+		b.focus_mode=Control.FOCUS_NONE
+		b.accessibility_name=d[1]
+		for state in ["normal","hover","pressed","hover_pressed","focus","disabled"]:
+			b.add_theme_stylebox_override(state,StyleBoxEmpty.new())
+		b.custom_minimum_size=Vector2(0,134)
+		var key:String={"home":"home","book":"dex","rank":"rank","shop":"shop","list":"quests"}[d[0]]
+		dock_btns[key]=b
+		var art:=_dock_art(b,key,dock.get_child_count(),shader)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		match d[0]:
 			"home": b.pressed.connect(func(): menus.close_sheet())
 			"book": b.pressed.connect(func(): menus.open_dex())
 			"rank": b.pressed.connect(func(): menus.open_rank())
 			"shop": b.pressed.connect(_open_shop)
-			"list":
-				b.pressed.connect(func(): menus.open_quests())
-				var dot := Panel.new()
-				dot.add_theme_stylebox_override("panel", Mol.sb(Mol.ALERT, Color(0, 0, 0, 0), 999, Vector2.ZERO))
-				dot.size = Vector2(20, 20)
-				dot.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-				dot.position = Vector2(-26, 6)
-				dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				b.add_child(dot)
-				quest_dot = dot
 		dock.add_child(b)
 		hud_blocks.append(b)
-		if d[0] == "home":
-			b.visible = false
-		else:
-			Mol.pop_in(b, 0.05 * dock.get_child_count())
+
+
 
 	# 알림: 게임 화면과 같은 어두운 알약 (낮 하늘에서 흰 글씨만 있으면 안 읽혔음)
 	toast_label = Mol.lbl("", 24, Mol.TEXT, "m")
@@ -2008,7 +2032,7 @@ const POP_CHIP := {"lav": ["#A27DEA", "#6F52CF"], "coral": ["#FF7088", "#D8405F"
 func _open_shop() -> void:
 	if not ["rec", "pack", "item", "cur"].has(shop_tab):
 		shop_tab = "rec"
-	var v: VBoxContainer = menus._page("상점", "shop", "art:shop")
+	var v: VBoxContainer = menus._page("shop")
 	shop_panel = menus.sheet
 	v.add_theme_constant_override("separation", 20)
 	v.add_child(_pop_tabs())
