@@ -66,7 +66,9 @@ func _show_state(i:int):
 func _process(delta:float):
 	t+=delta
 	var prog:Array=[]
-	var st:=ResourceLoader.load_threaded_get_status(NEXT,prog)
+	# 이미 받아 둔 뒤엔 상태를 다시 묻지 않아요 — load_threaded_get 뒤엔 상태가 INVALID_RESOURCE 로 바뀌어
+	# 빨리 불러온 기기(0.7초 안)에서 「연결을 확인해 주세요」가 떴어요
+	var st:=ResourceLoader.THREAD_LOAD_LOADED if done else ResourceLoader.load_threaded_get_status(NEXT,prog)
 	var real:=100.0*(float(prog[0]) if prog.size() else 0.0)
 	if st==ResourceLoader.THREAD_LOAD_LOADED:
 		real=100

@@ -165,6 +165,11 @@ func _show_intro() -> void:
 		UI.label(box, "선물 %d개를 가방에 넣었어요" % gift, 12, 282, 326, 30, 18, Color("#ffdc9d"))
 		Save.d["bag"][k] = Save.bag_count(k) + gift
 		Save.save()
+		var c = game.core
+		if c.mode == "endless":      # 무한 모드는 판을 시작할 때 가방을 세어 둬서, 지금 넣은 선물도 이 판 개수에 더해요 (목표 달성 보상과 같은 방식)
+			c.daily_left[k] = int(c.daily_left.get(k, 0)) + gift
+			c.set(k + "_left", int(c.get(k + "_left")) + gift)
+			game._paint_items()
 	UI.action(box, "써 볼게요!", "mint", 33, 338, 284, 54, _intro_ok)
 	Snd.sfx("ui_reward")
 	Save.buzz(30)

@@ -1110,7 +1110,7 @@ func show_shiny_news() -> bool:
 		return false
 	Save.d.erase("shiny_news")
 	Save.save()
-	say(["스테이지를 끝까지 깼구나! 이제부터 판에서 반짝이 몰랑이가 나타나.", "합칠 때 가끔 금빛 테두리 몰랑이가 생겨.",
+	say(["스테이지 %d단계를 깼구나! 이제부터 판에서 반짝이 몰랑이가 나타나." % Save.SHINY_STAGE,"합칠 때 가끔 금빛 테두리 몰랑이가 생겨.",
 		"반짝이가 끼어서 합치면 두 배가 아니라 네 배로 뛰어! 32랑 32가 128이 되는 거지.", "도감에도 반짝이는 따로 모여."], func(): pass)
 	return true
 
