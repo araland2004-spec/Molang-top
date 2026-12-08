@@ -87,7 +87,11 @@ static func open(main: Node, need: int, what: String, back := Callable()) -> voi
 
 	# 하러 가기 ─────────────────
 	var bonus := Save.econ_i("endless", "bonus_cap", 150)
-	var en := _row(v, "무한 모드 한 판", ("끝까지 최대 +%d" % bonus) if Save.feat("endless_bonus", true) else "바로 가기", false)
+	# [04시 고침] 오늘 보상 판(5번)을 다 썼으면 「+150」을 약속하지 않아요 — 판은 해도 젤리가 안 들어와요
+	var en_val := ("끝까지 최대 +%d" % bonus) if Save.feat("endless_bonus", true) else "바로 가기"
+	if Save.endless_paid_left() <= 0:
+		en_val = "오늘 보상 판 다 씀"
+	var en := _row(v, "무한 모드 한 판", en_val, false)
 	en.pressed.connect(func():
 		menus.close_sheet()
 		main._go_game("endless"))
@@ -95,7 +99,11 @@ static func open(main: Node, need: int, what: String, back := Callable()) -> voi
 	if not stages.is_empty():
 		var cur := mini(int(Save.d.get("prog", 0)), stages.size() - 1)
 		var first := int(Save.d.get("prog", 0)) <= cur
-		var st := _row(v, "스테이지 %d단계" % (cur + 1), ("처음 깨면 +%d" if first else "깨면 +%d") % Save.stage_jelly(cur, first), false)
+		var st_val := ("처음 깨면 +%d" if first else "깨면 +%d") % Save.stage_jelly(cur, first)
+		var sd: Dictionary = Save.d.get("sday", {})
+		if not first and not Save.stage_cap_on() and sd.get("day", "") == Save.kst_day() and int(sd.get("n", 0)) >= Save.STAGE_DAILY:
+			st_val = "오늘 다시 깨기 보상 다 씀"      # [04시 고침] 다시 깨기 젤리는 하루 5번까지
+		var st := _row(v, "스테이지 %d단계" % (cur + 1), st_val, false)
 		st.pressed.connect(func():
 			menus.close_sheet()
 			main.open_stage_popup(cur, ""))
