@@ -26,6 +26,12 @@ const STAGE_MADE := 0.3       # 스테이지 판에서 만드는 횟수 = 무한
 const DAILY_MIN := 6.0        # 오늘의 판 한 판 분
 const STAGE_MAX_T := 7        # 스테이지 판에서 만드는 가장 큰 단계(1~10단계 목표가 128 까지)
 const BOX_FIRST := 2          # 처음 상자 2개는 살 수 있으면 레벨 업보다 먼저(퀘스트 「상자 열기」·첫날 목표)
+## 스테이지 11~50 단계별 봇 클리어 (tools/stage_bot.gd 8판, 2026-12-09 02시 — 41·42·46 은 던지기 고친 뒤, 44 는 2판 0/2 라 1/8 로 봄)
+## [2026-12-09 04시] 12-08 낮에 스테이지가 50단계로 늘고 하루 입장 제한이 꺼졌는데 시뮬레이터는 10단계까지만 셌어요 → 단계 수를 데이터에서 읽고,
+## 11단계부터는 이 표(실력 0.6 기준) × 실력 배율, 1~10 은 예전 가정(0.70·0.85·0.95).
+const STAGE_BOT8 := {11: 5, 12: 6, 13: 8, 14: 8, 15: 8, 16: 8, 17: 8, 18: 8, 19: 6, 20: 5, 21: 1, 22: 2, 23: 8, 24: 4, 25: 8, 26: 0, 27: 6, 28: 6, 29: 7, 30: 5,
+	31: 5, 32: 3, 33: 3, 34: 6, 35: 2, 36: 7, 37: 2, 38: 2, 39: 4, 40: 4, 41: 6, 42: 3, 43: 6, 44: 1, 45: 7, 46: 5, 47: 7, 48: 8, 49: 4, 50: 3}
+const STAGE_MIN_CHANCE := 0.15  # 봇이 0/8 인 단계(대기줄에서 128)도 사람은 가끔 깸 — 시뮬레이터가 영원히 막히지 않게 바닥값
 
 ## balance_bot 실측 (2026-12-07 03시, main 666f266, 실력 0.3 ×4 · 0.6 ×2 · 0.9 ×4): [실력, 던진 수, 점수, 최고 단계, {단계: 만든 횟수}]
 var PROFILE := [
@@ -46,7 +52,7 @@ var S                 # scripts/save.gd 인스턴스 (트리에 안 붙임 → _
 var t_h := 0.0        # 설치 뒤 지난 시간
 var play_min := 0.0   # 실제로 판을 한 분
 var farm_t := 0.0     # 섬 젤리 마지막으로 받은 시각(시간)
-var earn := {"stage": 0, "endless": 0, "bonus": 0, "daily": 0, "dex": 0, "farm": 0, "box_dup": 0}
+var earn := {"stage": 0, "endless": 0, "bonus": 0, "daily": 0, "dex": 0, "farm": 0, "box_dup": 0, "free": 0}
 var spent := {"lvup": 0, "box": 0}
 var boxes := 0
 var day_earn := {}    # 날 → {합, 섬}
@@ -116,6 +122,15 @@ func _initialize() -> void:
 	var assumed_clear_chance := 0.70 if skill < 0.45 else (0.85 if skill < 0.75 else 0.95)
 	var stage_clear_chance := clampf(float(exp_json.get("stage_clear_chance", assumed_clear_chance)), 0.0, 1.0)
 	print("STAGE_MODEL|판당 성공률 가정 %.0f%%" % (stage_clear_chance * 100.0))
+	var n_stages := 10
+	var md = JSON.parse_string(FileAccess.get_file_as_string("res://data/mollang_data.json"))
+	if md is Dictionary and md.get("stages") is Array:
+		n_stages = (md["stages"] as Array).size()
+	if exp_json.has("stage_count"):
+		n_stages = int(exp_json["stage_count"])
+	var skill_mul := 0.8 if skill < 0.45 else (1.0 if skill < 0.75 else 1.15)
+	var stage_per_day := int(exp_json.get("stage_per_day", S.STAGE_DAILY))
+	print("STAGE_MODEL2|단계 %d|하루 스테이지 판 %d|11단계부터 봇 표 × %.2f|오늘의 무료 선물 %s" % [n_stages, stage_per_day, skill_mul, "켬" if S.feat("shop_free", true) else "끔"])
 	var prog := 0
 	var stage_attempts := 0
 	var stage_clears := 0
@@ -123,13 +138,15 @@ func _initialize() -> void:
 	for day in days:
 		day_earn[day] = {"all": 0, "farm": 0, "box_dup": 0}
 		var play_side := plan == "full" or (plan == "some" and day % 2 == 0)
-		var stage_left: int = S.STAGE_DAILY if play_side else 0
+		var stage_left: int = stage_per_day if play_side else 0
 		var daily_left := 1 if play_side else 0
 		var endless_left := games
 		var paid_left: int = S.ENDLESS_PAID
 		for c in checkins:
 			_advance(day * 24.0 + c * gap)
 			_collect(day, true)
+			if c == 0 and S.feat("shop_free", true):      # 상점 「오늘의 무료 선물」 하루 한 번 (12-09 02시)
+				_add("free", S.free_gift_jelly(), day)
 			# 이번 접속에 할 판 (남은 걸 남은 접속 수로 나눔, 첫 접속에 스테이지·오늘의 판 먼저)
 			var left_c := checkins - c
 			var n_st := stage_left if c == 0 else 0
@@ -139,9 +156,12 @@ func _initialize() -> void:
 				# 판을 먼저 하고(시간), 끝난 시각에 보상·만든 횟수
 				_play(STAGE_MIN, day)
 				stage_attempts += 1
-				if rng_stage.randf() < stage_clear_chance or stage_clear_chance == 1.0:
+				var ch := stage_clear_chance
+				if prog >= 10 and prog < n_stages and not exp_json.has("stage_clear_chance"):
+					ch = clampf(float(STAGE_BOT8.get(prog + 1, 4)) / 8.0 * skill_mul, STAGE_MIN_CHANCE, 0.98)
+				if rng_stage.randf() < ch or ch == 1.0:
 					stage_clears += 1
-					var first := prog < 10
+					var first := prog < n_stages
 					var j: int = S.stage_jelly(prog if first else 9, first)
 					if first:
 						prog += 1
@@ -187,8 +207,8 @@ func _initialize() -> void:
 	var lvs := 0
 	for k in S.dex(): lvs += int(S.dex()[k].get("lv", 0))
 	print("STAGE_RESULT|시도 %d|성공 %d|진행 %d" % [stage_attempts, stage_clears, prog])
-	print("END|번 젤리 %d|판 %d · 보너스 %d · 스테이지 %d · 오늘의 판 %d · 도감 %d · 섬 %d · 상자 환급 %d|레벨 업 %d · 상자 %d개 %d|남은 젤리 %d|플레이 %.0f분" % [
-		tot, earn["endless"], earn["bonus"], earn["stage"], earn["daily"], earn["dex"], earn["farm"], earn["box_dup"], spent["lvup"], boxes, spent["box"], int(S.d["jelly"]), play_min])
+	print("END|번 젤리 %d|판 %d · 보너스 %d · 스테이지 %d · 오늘의 판 %d · 도감 %d · 섬 %d · 상자 환급 %d · 무료 선물 %d|레벨 업 %d · 상자 %d개 %d|남은 젤리 %d|플레이 %.0f분" % [
+		tot, earn["endless"], earn["bonus"], earn["stage"], earn["daily"], earn["dex"], earn["farm"], earn["box_dup"], earn["free"], spent["lvup"], boxes, spent["box"], int(S.d["jelly"]), play_min])
 	print("FINAL|%d일|잔액 %d|각성 %d|레벨 합 %d|섬 시간당 %d|상자 %d개|보석 2배에 쓴 보석 %d|누적 섬 비중 %d%%" % [days, int(S.d["jelly"]), S.mol_awake_count(), lvs, S.farm_rate(), boxes, gem_spent, roundi(100.0 * earn["farm"] / maxf(1.0, tot - earn["box_dup"]))])
 	S.free()
 	quit()

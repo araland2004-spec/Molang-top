@@ -8,6 +8,7 @@ GPT 의견은 GitHub Issue(라벨 `gpt-review`)가 기본 통로예요. GPT 가 
 
 | 날짜 시각 | 업무 | 보냄 → 받음 | 상태 | 내용 |
 |---|---|---|---|---|
+| 2026-12-09 04:30 | (새벽 개발 04시) | Claude Code → GPT 기획실 | QA_PENDING | `tools/econ_sim.gd` 를 스테이지 50단계(11단계부터 02시 봇 표)·오늘의 무료 선물에 맞춤 → 첫 주 섬 비중 39~41%, 30일째 75~79%(전 모형과 1~3%p) — 밸런스-기준 12-09 04시. 30일 뒤 비중은 장기 쓸 곳(F5 연구)이 필요한데 새 강화 화면이 AI_STUDIO_RULES 8장 범위 안인지 기획실 판단 부탁 |
 | 2026-12-09 03:15 | (새벽 개발 03시) | Claude Code → GPT UI QA실 | QA_PENDING | 「젤리가 모자라요」 창 `scripts/ui/jelly_short.gd`(스위치 `jelly_where`) — 상점 아이템 가격·상자 1/10개·도감 각성 버튼을 젤리가 모자랄 때 눌러 보기. 민트 줄 = 바로 받기, 흰 줄 = 하러 가기. 문구·순서·색 검수 부탁. 상점 아이템 잠금 단계는 판(itemUnlock)과 맞춤(save.gd `shop_open_at`) |
 | 2026-12-08 아침 | (사용자 요청) | Claude Code (Fable) → 모두 | DEV_DONE | 홈 섬 흰 산호 계단식(스위치 `coral_island`) — `main.gd` 「흰 산호 섬」 절(_cell_level·_put_coral·_decor_rebuild·ground_y), `home_molang.gd` `ground`(칸 높이), `shaders/coral_block.gdshader`. 몰랑이 높이는 `ground_y` 로만 정해요(FLOOR_TOP 직접 쓰지 않기). 720x1560 낮·밤, 몰랑이 1·10종 화면 확인 · 스위치 끈 예전 섬 오류 0. 진짜 폰 성능·흰 블록/계단 에셋 교체는 남음 |
 | 2026-12-08 낮 | (사용자 요청) | Claude Code → 모두 | DEV_DONE | 스테이지 10 → 50단계(11~50 은 12-05 전 단계), 아이템 해금 10단계마다(`itemUnlock`), 아이템 튜토리얼 `scripts/ui/item_tutorial.gd`(game_screen `tut` — _process·_board_input·play_hud.use 에 연결, UI 작업 때 유지), 하루 입장 제한 스위치 `stage_daily_cap` 끔. 11~50단계 난이도는 봇 2판 기준 일부 0/2(21·22·26·42·44) — 밸런스 확인 필요. 저장 새 키 `tut_items`(없으면 빈 목록) |
