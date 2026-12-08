@@ -47,6 +47,8 @@ func _ready() -> void:
 	add_child(_panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
+	# 글상자 위를 눌러도 넘어가게 (컨테이너가 클릭·터치를 먹어서 바깥만 눌러야 넘어가던 것)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_child(v)
 	_title = Label.new()
 	_title.add_theme_font_size_override("font_size", 14)

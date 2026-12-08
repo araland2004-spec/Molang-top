@@ -735,7 +735,8 @@ func _build_village() -> void:
 		line.add_child(_label("  %s  %d" % [entry[1], n], 14, INK if n > 0 else INK_SOFT))
 		side.add_child(line)
 	side.add_child(_label(" ", 6))
-	for entry2 in [["soil_src", "흙 더미"], ["water_src", "물 뜨는 곳"], ["rest", "잠자리"], ["me", "나"]]:
+	# 지도에 그리는 것과 같은 표시만 (잠자리는 집 안이라 지도엔 '내 집' 으로)
+	for entry2 in [["soil_src", "흙 더미"], ["water_src", "물 뜨는 곳"], ["home", "내 집"], ["npc", "마을 사람"], ["block", "건물·막힌 곳"], ["me", "나"]]:
 		# 흙 더미는 v3 부터 시작 거주지에 없어요 → 레벨에 있을 때만 범례에
 		if entry2[0] == "soil_src" and get_tree().get_nodes_in_group("soil_source").is_empty():
 			continue

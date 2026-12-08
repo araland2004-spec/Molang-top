@@ -94,7 +94,7 @@ func _draw() -> void:
 		var nm2 := d.mesh_library.get_item_name(d.get_cell_item(c))
 		if _level._is_blocking(nm2):
 			var p: Vector2 = to_px.call(c.x + 0.5, c.z + 0.5)
-			draw_circle(p, cs * 0.42, Color(0.5, 0.49, 0.46))
+			draw_status_icon(self, p, cs * 0.42, "block")
 	# 화단
 	for plot in get_tree().get_nodes_in_group("flower_plot"):
 		var gp: Vector3 = plot.global_position
@@ -115,14 +115,11 @@ func _draw() -> void:
 		if n is WaterSource:
 			draw_arc(_world_px(n.global_position, g, to_px), cs * 0.4, 0, TAU, 20, Color(0.2, 0.45, 0.75), 2.0)
 		elif n is Npc:
-			var c3 := _world_px(n.global_position, g, to_px)
-			draw_circle(c3, cs * 0.42, Color(1, 1, 1))
-			draw_circle(c3, cs * 0.32, (n as Npc).body_color)
+			# 마을 사람 (하루 일과로 자리를 옮겨요 — 지금 있는 곳)
+			npc_icon(self, _world_px(n.global_position, g, to_px), cs * 0.42, (n as Npc).body_color)
 		elif n is Door and (n as Door).door_id == "home":
-			# 내 집 (지붕 모양)
-			var c2 := _world_px(n.global_position, g, to_px)
-			draw_colored_polygon(PackedVector2Array([c2 + Vector2(0, -cs * 0.8), c2 + Vector2(cs * 0.75, cs * 0.1), c2 + Vector2(-cs * 0.75, cs * 0.1)]), Color(0.8, 0.45, 0.3))
-			draw_rect(Rect2(c2 + Vector2(-cs * 0.5, cs * 0.1), Vector2(cs, cs * 0.6)), Color(0.95, 0.9, 0.8))
+			# 내 집 (지붕 모양 — 잠자리는 집 안에 있어요)
+			draw_status_icon(self, _world_px(n.global_position, g, to_px), cs * 0.8, "home")
 	# 나
 	if _player:
 		var pc := _world_px(_player.global_position, g, to_px)
@@ -166,11 +163,22 @@ static func draw_status_icon(ci: CanvasItem, c: Vector2, r: float, status: Strin
 			ci.draw_rect(Rect2(c - Vector2(r, r) * 0.8, Vector2(r, r) * 1.6), Color(0.25, 0.22, 0.2), false, 1.5)
 		"water_src":
 			ci.draw_arc(c, r * 0.85, 0, TAU, 20, Color(0.2, 0.45, 0.75), 2.0)
-		"rest":
-			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, r * 0.7), c + Vector2(-r, r * 0.7)]), Color(0.55, 0.42, 0.3))
+		"home":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r * 0.94, r * 0.12), c + Vector2(-r * 0.94, r * 0.12)]), Color(0.8, 0.45, 0.3))
+			ci.draw_rect(Rect2(c + Vector2(-r * 0.62, r * 0.12), Vector2(r * 1.25, r * 0.75)), Color(0.95, 0.9, 0.8))
+			ci.draw_rect(Rect2(c + Vector2(-r * 0.62, r * 0.12), Vector2(r * 1.25, r * 0.75)), Color(0.55, 0.36, 0.26), false, 1.0)
+		"npc":
+			npc_icon(ci, c, r, Color(0.62, 0.55, 0.7))
+		"block":
+			ci.draw_circle(c, r, Color(0.5, 0.49, 0.46))
 		"me":
 			ci.draw_circle(c, r, Color(1, 1, 1))
 			ci.draw_circle(c, r * 0.75, Color(0.85, 0.3, 0.3))
+
+
+static func npc_icon(ci: CanvasItem, c: Vector2, r: float, body: Color) -> void:
+	ci.draw_circle(c, r, Color(1, 1, 1))
+	ci.draw_circle(c, r * 0.76, body)
 
 
 ## 범례용 작은 아이콘

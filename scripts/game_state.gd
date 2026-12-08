@@ -544,6 +544,9 @@ func from_dict(d: Dictionary) -> void:
 	for k in it:
 		items[String(k)] = int(it[k])
 	year_log = (d.get("year_log", {}) as Dictionary).duplicate(true)
+	for nk in ["planted", "harvested"]:   # JSON 은 숫자를 소수로 읽어요 → 개수는 정수로
+		if year_log.has(nk):
+			year_log[nk] = int(year_log[nk])
 	eco_stage = int(d.get("eco_stage", 0))
 	friends = (d.get("friends", {}) as Dictionary).duplicate(true)
 	for fid in friends:
