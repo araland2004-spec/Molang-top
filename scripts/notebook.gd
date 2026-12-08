@@ -890,6 +890,10 @@ func _build_people() -> void:
 	var day := StoryEvents.abs_day(_clock)
 	col.add_child(_label("%s  %s" % [npc.display_name, friendship.hearts_text(id)], 20))
 	col.add_child(_label("호감 %d · 오늘 이야기 %s · 오늘 선물 %s" % [friendship.points(id), "했어요" if friendship.talked_today(id, day) else "아직", "했어요" if friendship.gifted_today(id, day) else "아직"], 13, INK_SOFT))
+	if npc.has_method("current_spot_name"):
+		var where: String = npc.current_spot_name()
+		if where != "":
+			col.add_child(_label("지금 있는 곳: %s" % where, 13, INK_SOFT))
 	col.add_child(_label(friendship.next_story_hint(id, quests), 13, GREEN_INK))
 	var tastes := friendship.known_tastes(id)
 	if not tastes.is_empty():

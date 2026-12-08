@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="NpcSchedule" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/npc_schedule_entry.gd" id="1_entry"]
+[ext_resource type="Script" path="res://scripts/data/npc_schedule.gd" id="2_sched"]
+
+[sub_resource type="Resource" id="Entry_0"]
+script = ExtResource("1_entry")
+hour = 6
+minute = 0
+spot = &"start"
+
+[sub_resource type="Resource" id="Entry_1"]
+script = ExtResource("1_entry")
+hour = 18
+minute = 0
+spot = &"plaza_west"
+
+[sub_resource type="Resource" id="Entry_2"]
+script = ExtResource("1_entry")
+hour = 21
+minute = 0
+spot = &"start"
+
+[resource]
+script = ExtResource("2_sched")
+entries = Array[ExtResource("1_entry")]([SubResource("Entry_0"), SubResource("Entry_1"), SubResource("Entry_2")])
+start_name = "가게 앞"
+requires_quest = ""
+metadata/_note = "[제안] 임시 일과 — 상점 주인: 낮엔 가게 앞 → 저녁엔 광장 서쪽 → 밤엔 다시 가게 앞. 시각·자리는 사용자가 정해요."

@@ -137,7 +137,10 @@ func _home_pos() -> Vector3:
 
 func _town_pos() -> Vector3:
 	var elder := level.get_node_or_null("Npcs/Npc_elder") as Node3D
-	return elder.global_position if elder else Vector3.ZERO
+	if elder == null:
+		return Vector3.ZERO
+	# 어르신은 하루 일과로 걸어 다녀요 → 레벨에 놓인 처음 자리(광장)를 마을 한가운데로
+	return elder.get("home_position") if elder.get("home_position") != null else elder.global_position
 
 
 # ---------------- 만들기 ----------------

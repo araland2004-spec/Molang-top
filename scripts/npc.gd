@@ -19,11 +19,27 @@ var _tags_on := true
 const TAG_SHOW_DIST := 9.0
 const TAG_FADE := 2.0
 
+## 하루 일과 [제안] (data/schedules/<npc_id>.tres — 없으면 처음 자리에 그대로 있어요)
+const SCHEDULE_PATH := "res://data/schedules/%s.tres"
+## 걷다가 주인공이 이만큼(m) 안에 막아서면 잠깐 기다려요
+const WAIT_NEAR_PLAYER := 0.9
+var schedule: NpcSchedule
+## 레벨에 놓인 처음 자리 (일과의 "start"). 사람이 걸어 다녀도 마을 한가운데 기준은 이 자리로 (activities)
+var home_position := Vector3.ZERO
+var _spot: StringName = &""
+var _path := PackedVector3Array()
+var _path_i := 0
+var _warned := {}
+
 
 func _ready() -> void:
 	add_to_group("interactable")
 	add_to_group("npc")
 	_t = randf() * TAU
+	home_position = global_position
+	var sp := SCHEDULE_PATH % String(npc_id)
+	if ResourceLoader.exists(sp):
+		schedule = load(sp) as NpcSchedule
 	_build()
 
 
@@ -118,9 +134,95 @@ func _process(delta: float) -> void:
 		_tag.outline_modulate.a = a
 	if _mark and _mark.visible:
 		_mark.position.y = 2.15 + sin(_t * 3.0) * 0.06
-	if pl and pl.global_position.distance_to(global_position) < 3.0:
+	if is_walking():
+		_walk(delta, pl)
+	elif pl and pl.global_position.distance_to(global_position) < 3.0:
 		var to := pl.global_position - global_position
 		_model.rotation.y = lerp_angle(_model.rotation.y, atan2(to.x, to.z), 1.0 - exp(-6.0 * delta))
+
+
+# ---------------- 하루 일과 ----------------
+
+## main 이 시계가 움직일 때·퀘스트가 바뀔 때 불러요.
+## snap = 잠에서 깸·불러오기·새로 하기처럼 시간이 건너뛰었을 때 → 걸어가지 않고 그 자리로 바로
+func update_schedule(day_minutes: int, quests_done: Array, snap := false) -> void:
+	var want: StringName = &"start"
+	if schedule and (schedule.requires_quest == "" or quests_done.has(schedule.requires_quest)):
+		want = schedule.spot_at(day_minutes)
+	if want == _spot and not snap:
+		return
+	_spot = want
+	var to := spot_position(want)
+	_path = PackedVector3Array()
+	_path_i = 0
+	if snap:
+		global_position = to
+		return
+	var lv := _level()
+	var path := lv.nav_path(global_position, to) if lv else PackedVector3Array()
+	if path.size() < 2:
+		global_position = to   # 걸어갈 길이 없으면 (자리가 걷는 칸이 아님 등) 바로 그 자리로
+		return
+	path[path.size() - 1] = to   # 마지막은 칸 가운데가 아니라 자리 그대로
+	_path = path
+	_path_i = 1
+
+
+func is_walking() -> bool:
+	return _path_i > 0 and _path_i < _path.size()
+
+
+## 지금 가 있는(가는) 자리 이름 — NpcSpot.display_name, 처음 자리는 일과의 start_name (일과가 없으면 "")
+func current_spot_name() -> String:
+	if _spot == &"" or _spot == &"start":
+		return schedule.start_name if schedule else ""
+	for s in get_tree().get_nodes_in_group("npc_spot"):
+		if s.spot_id == _spot:
+			return String(s.display_name) if s.display_name != "" else String(s.spot_id)
+	return ""
+
+
+## 일과의 자리 이름 → 위치. "start"(또는 빈 이름)는 레벨에 놓인 처음 자리
+func spot_position(id: StringName) -> Vector3:
+	if id == &"" or id == &"start":
+		return home_position
+	for s in get_tree().get_nodes_in_group("npc_spot"):
+		if s.spot_id == id:
+			return (s as Node3D).global_position
+	if not _warned.has(id):
+		_warned[id] = true
+		push_warning("마을 사람 '%s' 의 일과 자리 '%s' 가 레벨 NpcSpots 에 없어요 — 처음 자리에 있을게요" % [npc_id, id])
+	return home_position
+
+
+func _walk(delta: float, pl: Node3D) -> void:
+	if pl and Vector2(pl.global_position.x - global_position.x, pl.global_position.z - global_position.z).length() < WAIT_NEAR_PLAYER:
+		var to := pl.global_position - global_position
+		_model.rotation.y = lerp_angle(_model.rotation.y, atan2(to.x, to.z), 1.0 - exp(-6.0 * delta))
+		return   # 주인공이 앞을 막으면 잠깐 서서 봐요
+	var tgt := _path[_path_i]
+	var flat := Vector3(tgt.x - global_position.x, 0.0, tgt.z - global_position.z)
+	var spd: float = schedule.walk_speed if schedule else 1.6
+	var step: float = spd * delta
+	var p := global_position
+	if flat.length() <= step:
+		p.x = tgt.x
+		p.z = tgt.z
+		_path_i += 1
+	else:
+		p += flat.normalized() * step
+	p.y = move_toward(p.y, tgt.y, spd * delta)   # 계단·언덕
+	global_position = p
+	if flat.length() > 0.01:
+		_model.rotation.y = lerp_angle(_model.rotation.y, atan2(flat.x, flat.z), 1.0 - exp(-8.0 * delta))
+	_model.position.y = absf(sin(_t * 7.0)) * 0.07   # 걸을 땐 콩콩
+
+
+func _level() -> Level:
+	var n := get_parent()
+	while n and not (n is Level):
+		n = n.get_parent()
+	return n as Level
 
 
 func interact_label(_state) -> String:

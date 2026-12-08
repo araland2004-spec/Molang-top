@@ -1,0 +1,41 @@
+[gd_resource type="Resource" script_class="NpcSchedule" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/npc_schedule_entry.gd" id="1_entry"]
+[ext_resource type="Script" path="res://scripts/data/npc_schedule.gd" id="2_sched"]
+
+[sub_resource type="Resource" id="Entry_0"]
+script = ExtResource("1_entry")
+hour = 6
+minute = 0
+spot = &"neighbor_porch"
+
+[sub_resource type="Resource" id="Entry_1"]
+script = ExtResource("1_entry")
+hour = 9
+minute = 0
+spot = &"garden_east"
+
+[sub_resource type="Resource" id="Entry_2"]
+script = ExtResource("1_entry")
+hour = 12
+minute = 0
+spot = &"start"
+
+[sub_resource type="Resource" id="Entry_3"]
+script = ExtResource("1_entry")
+hour = 15
+minute = 0
+spot = &"plaza_east"
+
+[sub_resource type="Resource" id="Entry_4"]
+script = ExtResource("1_entry")
+hour = 18
+minute = 0
+spot = &"neighbor_porch"
+
+[resource]
+script = ExtResource("2_sched")
+entries = Array[ExtResource("1_entry")]([SubResource("Entry_0"), SubResource("Entry_1"), SubResource("Entry_2"), SubResource("Entry_3"), SubResource("Entry_4")])
+start_name = "집 근처 길가"
+requires_quest = ""
+metadata/_note = "[제안] 임시 일과 — 이웃: 아침엔 집 앞 → 동쪽 화단 → 점심엔 길가 → 오후엔 광장 동쪽 → 저녁엔 집 앞. 시각·자리는 사용자가 정해요."

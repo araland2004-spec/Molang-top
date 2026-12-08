@@ -1,0 +1,41 @@
+[gd_resource type="Resource" script_class="NpcSchedule" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/npc_schedule_entry.gd" id="1_entry"]
+[ext_resource type="Script" path="res://scripts/data/npc_schedule.gd" id="2_sched"]
+
+[sub_resource type="Resource" id="Entry_0"]
+script = ExtResource("1_entry")
+hour = 6
+minute = 0
+spot = &"elder_porch"
+
+[sub_resource type="Resource" id="Entry_1"]
+script = ExtResource("1_entry")
+hour = 8
+minute = 0
+spot = &"start"
+
+[sub_resource type="Resource" id="Entry_2"]
+script = ExtResource("1_entry")
+hour = 12
+minute = 0
+spot = &"garden_west"
+
+[sub_resource type="Resource" id="Entry_3"]
+script = ExtResource("1_entry")
+hour = 15
+minute = 0
+spot = &"start"
+
+[sub_resource type="Resource" id="Entry_4"]
+script = ExtResource("1_entry")
+hour = 19
+minute = 0
+spot = &"elder_porch"
+
+[resource]
+script = ExtResource("2_sched")
+entries = Array[ExtResource("1_entry")]([SubResource("Entry_0"), SubResource("Entry_1"), SubResource("Entry_2"), SubResource("Entry_3"), SubResource("Entry_4")])
+start_name = "마을 광장"
+requires_quest = "q_tools"
+metadata/_note = "[제안] 임시 일과 — 어르신: 아침엔 집 앞 → 낮엔 광장 → 점심 뒤 서쪽 화단 둘러보기 → 다시 광장 → 저녁엔 집 앞. 첫 퀘스트(어르신 만나기)를 마치기 전에는 광장에 그대로. 시각·자리는 사용자가 정해요."

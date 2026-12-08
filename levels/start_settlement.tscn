@@ -11,6 +11,7 @@
 [ext_resource type="PackedScene" path="res://scenes/flower_plot.tscn" id="99_habitat"]
 [ext_resource type="PackedScene" path="res://scenes/event_place.tscn" id="99_event_place"]
 [ext_resource type="PackedScene" path="res://scenes/creature_crossing.tscn" id="99_crossing"]
+[ext_resource type="PackedScene" path="res://scenes/npc_spot.tscn" id="99_npc_spot"]
 [ext_resource type="PackedScene" path="res://scenes/props/prop_boulder.tscn" id="99_prop_boulder"]
 [ext_resource type="PackedScene" path="res://scenes/props/prop_flower.tscn" id="99_prop_flower"]
 [ext_resource type="PackedScene" path="res://scenes/props/prop_grass.tscn" id="99_prop_grass"]
@@ -212,6 +213,38 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 1, -14.5)
 place_id = &"north_ruins"
 display_name = "북쪽 옛 구조물"
 radius = 4.0
+
+[node name="NpcSpots" type="Node3D" parent="." unique_id=275138105]
+
+[node name="Spot_elder_porch" type="Node3D" parent="NpcSpots" unique_id=1060248855 instance=ExtResource("99_npc_spot")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, -1.5)
+spot_id = &"elder_porch"
+display_name = "어르신 집 앞"
+
+[node name="Spot_plaza_east" type="Node3D" parent="NpcSpots" unique_id=1443028740 instance=ExtResource("99_npc_spot")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 0, 3.5)
+spot_id = &"plaza_east"
+display_name = "광장 동쪽"
+
+[node name="Spot_plaza_west" type="Node3D" parent="NpcSpots" unique_id=234648386 instance=ExtResource("99_npc_spot")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 0, 2.5)
+spot_id = &"plaza_west"
+display_name = "광장 서쪽"
+
+[node name="Spot_neighbor_porch" type="Node3D" parent="NpcSpots" unique_id=1439170438 instance=ExtResource("99_npc_spot")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.3, 0, 10)
+spot_id = &"neighbor_porch"
+display_name = "이웃 집 앞"
+
+[node name="Spot_garden_west" type="Node3D" parent="NpcSpots" unique_id=629327883 instance=ExtResource("99_npc_spot")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.5, 0, 8.5)
+spot_id = &"garden_west"
+display_name = "서쪽 화단 곁"
+
+[node name="Spot_garden_east" type="Node3D" parent="NpcSpots" unique_id=1704125937 instance=ExtResource("99_npc_spot")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.5, 0, 7)
+spot_id = &"garden_east"
+display_name = "동쪽 화단 곁"
 
 [node name="Crossings" type="Node3D" parent="." unique_id=1573920846]
 

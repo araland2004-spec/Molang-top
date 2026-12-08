@@ -180,6 +180,9 @@ func _ready() -> void:
 			_event_hour = int(m / 60)
 			_refresh_event_marks())
 	quests.changed.connect(_refresh_event_marks)
+	# 마을 사람 하루 일과 (data/schedules/*.tres)
+	clock.minute_changed.connect(func(_m): _update_npc_schedules())
+	quests.changed.connect(func(): _update_npc_schedules())
 	menus = Menus.new()
 	menus.name = "Menus"
 	add_child(menus)
@@ -250,6 +253,7 @@ func _start_new_game() -> void:
 	weather.set_today(weather.roll(clock.year, clock.day_index, clock.season()))
 	hp = _max_hp()
 	hud.set_hp(hp, _max_hp())
+	_update_npc_schedules(true)
 	_enter_play()
 	dialogue.show_lines(quests.intro, "", func():
 		hud.toast("%s — 빛나는 것을 찾아보세요" % clock.date_text(), 4.0))
@@ -870,6 +874,13 @@ func _refresh_event_marks() -> void:
 		n.call("set_event_mark", on)
 
 
+## 마을 사람을 지금 시각의 일과 자리로 (snap = 걸어가지 않고 바로 — 잠에서 깸·불러오기·새로 하기)
+func _update_npc_schedules(snap := false) -> void:
+	if quests == null:
+		return
+	get_tree().call_group("npc", "update_schedule", clock.minutes, quests.completed, snap)
+
+
 func _talk_random(npc: Npc) -> void:
 	var pool: Array = _npc_text(npc.npc_id, "chat")
 	if pool.is_empty():
@@ -1099,6 +1110,7 @@ func _wake_up() -> void:
 		player.velocity = Vector3.ZERO
 		camera_rig.global_position = player.global_position
 	_sleeping = false
+	_update_npc_schedules(true)
 	_apply_daylight()
 	var msg := "%s 아침" % clock.date_text()
 	if new_year:
@@ -1230,6 +1242,7 @@ func load_game() -> bool:
 	if pp.size() == 3:
 		player.global_position = Vector3(pp[0], pp[1], pp[2])
 	_restoring = false
+	_update_npc_schedules(true)
 	# 예전 저장(단계 기록 없음)도 지금 기록에 맞는 단계로 (알림 없이)
 	state.eco_stage = maxi(state.eco_stage, state.eco_reachable(verdance.green_cells()))
 	for cid in state.creatures:
