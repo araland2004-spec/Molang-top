@@ -32,8 +32,8 @@ func tone(f0: float, f1: float, dur: float, vol: float, kind := "sine") -> void:
 
 
 func _process(_dt: float) -> void:
-	if pb == null:
-		return
+	if pb == null or voices.is_empty():
+		return      # [최적화 12-08] 낼 소리가 없으면 빈 소리를 만들어 넣지 않아요 (멈춘 동안은 원래 조용해요)
 	var n := pb.get_frames_available()
 	if n <= 0:
 		return

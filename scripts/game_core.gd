@@ -844,6 +844,13 @@ func collide() -> void:
 				continue
 			if a.rest and b.rest:
 				continue      # 둘 다 쉬는 중이면 이미 자리를 잡은 사이
+			# [12-08 고침 · 사용자 요청] 위로 던져 대기줄 위를 미끄러지는 숫자는 다른 숫자인 대기줄 몰랑이와 부딪히지 않고 뒤로 지나가요
+			# (예전: 대기줄 몰랑이를 파고들어 서로 찌그러져 겹쳐 보였음). 같은 숫자·×2 별은 그대로 닿아서 합쳐져요.
+			if (a.lane and b.row) or (b.lane and a.row):
+				var ln: Blob = a if a.lane else b
+				var rw: Blob = b if ln == a else a
+				if not (ln.wild or rw.wild or ln.t == rw.t):
+					continue
 			if a.rest != b.rest:
 				var mover: Blob = b if a.rest else a
 				if mover.spd > WAKE_SPD or mover.launch or mover.row:
@@ -987,8 +994,16 @@ func row_force(b: Blob, h: float) -> void:
 	if held and pull > 0:
 		var x := b.x
 		var y := b.y
+		# [12-08 고침 · 사용자 승인] 당길 때 늘어나는 힘을 「나눠 계산 한 번마다」 같은 크기로 (h 대신 기준 1/180초).
+		# 숫자가 15개 넘으면 나눠 계산하는 횟수가 3 → 2 로 줄어 늘어나는 힘만 1.5배가 되고 되돌리는 힘은 그대로라,
+		# 잡은 숫자가 3~4배로 찢어지고 아래 같은 숫자에 닿아 합쳐지던 문제. 숫자 15개 미만(3번)일 땐 예전과 똑같아요.
+		var hs := 1.0 / (60.0 * SUB)
+		var R := b.r * b.s
 		for i in n:
-			var f := ((x[i] - b.cx) * ux + (y[i] - b.cy) * uy) * pull * 420 * h
+			var pr := (x[i] - b.cx) * ux + (y[i] - b.cy) * uy
+			var f := pr * pull * 420 * hs
+			if absf(pr) > R * 1.8:
+				f = 0.0      # 반지름 1.8배 넘게 늘어난 점은 더 당기지 않아요 [사용자 결정 2026-12-08]
 			vx[i] += ux * f; vy[i] += uy * f
 	b.vx = vx; b.vy = vy
 	if not held:
@@ -2055,7 +2070,8 @@ func draw_blob(b: Blob) -> void:
 	col.a = alpha
 	var poly := pts
 	# 꼬인 모양인지 검사(삼각형 나누기)는 무거워서 6프레임에 한 번만 (그리기에서 한 번 더 나누니 매 프레임 두 번이었음)
-	if (draw_tick + b.id) % 3 == 0 or b.age < 0.3 or b.spd > 200.0:
+	# [최적화 12-08] 쉬는 숫자는 모양이 안 바뀌니 검사를 건너뛰어요 (그림은 같아요)
+	if not b.rest and ((draw_tick + b.id) % 3 == 0 or b.age < 0.3 or b.spd > 200.0):
 		b.tri_ok = not Geometry2D.triangulate_polygon(poly).is_empty()
 	if not b.tri_ok:
 		draw_circle(Vector2(b.cx, b.cy), b.r * b.s, col)
