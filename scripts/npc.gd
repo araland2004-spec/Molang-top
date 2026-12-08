@@ -124,6 +124,9 @@ func _process(delta: float) -> void:
 
 
 func interact_label(_state) -> String:
+	var f := get_tree().get_first_node_in_group("friendship") if is_inside_tree() else null
+	if f:
+		return "이야기하기: %s  %s" % [display_name, f.call("hearts_text", npc_id)]
 	return "이야기하기: %s" % display_name
 
 

@@ -89,6 +89,17 @@
       "makes": 2,
       "item": "pest_spray",
       "price": 0
+    },
+    {
+      "id": "make_spore_fertilizer",
+      "name": "포자 비료",
+      "desc": "포자 가루 셋. 이끼 비료와 같은 효과(사흘 1.5배). [제안]",
+      "needs": {
+        "m:spore_dust": 3
+      },
+      "makes": 2,
+      "item": "fertilizer",
+      "price": 0
     }
   ]
 }

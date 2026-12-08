@@ -38,6 +38,10 @@ var _fade: ColorRect
 var _quest_panel: PanelContainer
 var _coin_panel: PanelContainer
 var _coins: Label
+var _hp_panel: PanelContainer
+var _hp: Label
+var _hurt_t := 0.0
+var _hurt_rect: ColorRect
 var _quest_title: Label
 var _quest_step: Label
 var _quest_hint: Label
@@ -87,6 +91,15 @@ func setup(state: GameState, clock: GameClock, player: Player, rig: CameraRig) -
 	_coins.add_theme_color_override("font_color", Color(1.0, 0.94, 0.7))
 	_coin_panel.add_child(_coins)
 	water_row.add_child(_coin_panel)
+	# 기운 (부드러운 전투 [제안 2026-12-08]) — 다 차 있으면 숨겨요
+	_hp_panel = PanelContainer.new()
+	_hp_panel.add_theme_stylebox_override("panel", _box(Color(0.45, 0.2, 0.2, 0.78), 10))
+	_hp = Label.new()
+	_hp.add_theme_font_size_override("font_size", 14)
+	_hp.add_theme_color_override("font_color", Color(1.0, 0.88, 0.85))
+	_hp_panel.add_child(_hp)
+	_hp_panel.visible = false
+	water_row.add_child(_hp_panel)
 	top.add_child(water_row)
 
 	# 오른쪽 위: 수첩
@@ -427,6 +440,25 @@ func toast(text: String, seconds := 3.0) -> void:
 	_toast_t = seconds
 
 
+## 기운 표시 (꽉 차면 숨김)
+func set_hp(hp: int, max_hp: int) -> void:
+	if _hp == null:
+		return
+	_hp.text = "기운 " + "●".repeat(maxi(0, hp)) + "○".repeat(maxi(0, max_hp - hp))
+	_hp_panel.visible = hp < max_hp
+
+
+## 맞았을 때 화면 가장자리가 잠깐 붉어져요
+func hurt_flash() -> void:
+	if _hurt_rect == null:
+		_hurt_rect = ColorRect.new()
+		_hurt_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_hurt_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_hurt_rect.color = Color(0.6, 0.1, 0.08, 0.0)
+		_fade.get_parent().add_child(_hurt_rect)
+	_hurt_t = 0.35
+
+
 ## 잠들기 화면 전환: 어두워짐 → mid 콜백 → 밝아짐
 func sleep_transition(mid: Callable) -> void:
 	var tw := create_tween()
@@ -445,6 +477,9 @@ func _process(delta: float) -> void:
 			_nb_button.text = "수첩 (%s)" % InputHints.key("notebook")
 		if _last_quests:
 			refresh_quest(_last_quests)
+	if _hurt_t > 0.0:
+		_hurt_t = maxf(0.0, _hurt_t - delta)
+		_hurt_rect.color.a = _hurt_t * 0.6
 	if _toast_t > 0.0:
 		_toast_t -= delta
 		_toast_panel.modulate.a = clampf(_toast_t / 0.5, 0.0, 1.0)

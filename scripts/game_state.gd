@@ -47,6 +47,8 @@ var eco_rules: EcoRules
 var eco_stage := 0
 ## 열린 생명체 물길 id -> true (scripts/creature_crossing.gd)
 var crossings := {}
+## 마을 사람 호감도·들은 이야기 (scripts/friendship.gd)
+var friends := {}
 
 
 func _ready() -> void:
@@ -513,6 +515,7 @@ func to_dict() -> Dictionary:
 		"year_log": year_log.duplicate(true),
 		"eco_stage": eco_stage,
 		"crossings": crossings.keys().map(func(k): return String(k)),
+		"friends": friends.duplicate(true),
 	}
 
 
@@ -542,6 +545,12 @@ func from_dict(d: Dictionary) -> void:
 		items[String(k)] = int(it[k])
 	year_log = (d.get("year_log", {}) as Dictionary).duplicate(true)
 	eco_stage = int(d.get("eco_stage", 0))
+	friends = (d.get("friends", {}) as Dictionary).duplicate(true)
+	for fid in friends:
+		var fr: Dictionary = friends[fid]
+		for nk in ["pts", "talk_day", "gift_day"]:
+			if fr.has(nk):
+				fr[nk] = int(fr[nk])
 	crossings = {}
 	for k in d.get("crossings", []):
 		crossings[StringName(k)] = true

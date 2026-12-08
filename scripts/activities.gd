@@ -37,10 +37,19 @@ var _cells: Array = []        # 놓을 수 있는 칸 후보
 var _fish := {}
 var _bobber: Node3D
 var board: Node3D
+## 부드러운 전투 [제안 2026-12-08]: 마을 밖 생물 장애물 (data/rules/combat_rules.tres)
+const COMBAT_RULES_PATH := "res://data/rules/combat_rules.tres"
+var combat: CombatRules
+var critters_gone := {}   # 오늘 흩어 버린 생물 id
+var critter_day := -1
 
 
 func setup(m: Node) -> void:
 	main = m
+	add_to_group("activities")
+	combat = load(COMBAT_RULES_PATH) as CombatRules
+	if combat == null:
+		combat = CombatRules.new()
 	level = m.level
 	state = m.state
 	clock = m.clock
@@ -186,6 +195,7 @@ func spawn_all() -> void:
 		ore_back.erase(id)   # 다시 생긴 광석 기록은 지워요 (저장에 쌓이지 않게)
 		_spawn(id, "ore", v, k)
 	_spawn_forage(used)
+	_spawn_critters(used)
 
 
 func _mark(used: Dictionary, k: Vector2i) -> void:
@@ -223,6 +233,50 @@ func _spawn_forage(used: Dictionary) -> void:
 		if forage_taken.has(id) or busy.has(k):
 			continue
 		_spawn(id, "forage", v, k)
+
+
+## 생물 장애물: 날마다 정해진 시드로 마을 밖 먼 곳에 (오늘 흩어 버린 것은 다시 안 생겨요)
+func _spawn_critters(used: Dictionary) -> void:
+	for c in get_tree().get_nodes_in_group("wild_critter"):
+		c.queue_free()
+	if critter_day != day_key():
+		critter_day = day_key()
+		critters_gone = {}
+	if combat == null or combat.kinds.is_empty() or combat.per_day <= 0:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3131 + day_key() * 17
+	var town := _town_pos()
+	var home := _home_pos()
+	var n := 0
+	var tries := 0
+	while n < combat.per_day and tries < 600 and not _cells.is_empty():
+		tries += 1
+		var k: Vector2i = _cells[rng.randi() % _cells.size()]
+		var p := _pos(k)
+		if used.has(k) or Vector2(p.x - town.x, p.z - town.z).length() <= combat.min_town_distance \
+				or Vector2(p.x - home.x, p.z - home.z).length() <= combat.min_home_distance:
+			continue
+		used[k] = true
+		var cd := combat.kinds[rng.randi() % combat.kinds.size()] as CritterData
+		var id := "c_%d_%d_%d" % [day_key(), k.x, k.y]
+		n += 1
+		if critters_gone.has(id):
+			continue
+		var c := WildCritter.new()
+		c.data = cd
+		c.critter_id = id
+		c.level = level
+		c.town = town
+		c.town_radius = FORAGE_VILLAGE_RADIUS
+		c.name = id
+		_holder.add_child(c)
+		c.global_position = p
+		c.home = p
+
+
+func on_critter_gone(id: String) -> void:
+	critters_gone[id] = true
 
 
 ## 마을 밖 칸인가 (채집물 자리)
@@ -505,7 +559,8 @@ func to_dict() -> Dictionary:
 	# 오늘 것만 남겨요 (의뢰 기록이 쌓이지 않게)
 	var key := "%d" % day_key()
 	return {"cleared": cleared.keys(), "ore_back": ore_back.duplicate(), "forage_day": forage_day,
-		"forage_taken": forage_taken.keys(), "requests_done": {key: requests_done.get(key, [])}}
+		"forage_taken": forage_taken.keys(), "requests_done": {key: requests_done.get(key, [])},
+		"critter_day": critter_day, "critters_gone": critters_gone.keys()}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -520,6 +575,10 @@ func from_dict(d: Dictionary) -> void:
 	forage_taken = {}
 	for id in d.get("forage_taken", []):
 		forage_taken[String(id)] = true
+	critter_day = int(d.get("critter_day", -1))
+	critters_gone = {}
+	for id in d.get("critters_gone", []):
+		critters_gone[String(id)] = true
 	requests_done = {}
 	var rd: Dictionary = d.get("requests_done", {})
 	for k in rd:

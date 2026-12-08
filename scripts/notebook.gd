@@ -6,7 +6,7 @@ extends CanvasLayer
 ## - 게임패드: View(Back) 열고 닫기, LB / RB 탭 이동, B 닫기
 ## - 섬(랜드 맵) 탭은 지역이 2곳 이상 생기면 추가 예정.
 
-const TABS := ["할 일", "가방", "마을", "달력", "도감"]
+const TABS := ["할 일", "가방", "마을", "달력", "도감", "사람"]
 const PAPER := Color(0.97, 0.94, 0.86)
 const INK := Color(0.27, 0.24, 0.2)
 const INK_SOFT := Color(0.45, 0.41, 0.35)
@@ -25,6 +25,9 @@ var _bag_detail_key: StringName = &""
 var _cal_season := -1
 var quests: QuestManager
 var events: StoryEvents   # 달력의 '이야기가 있는 날' 표시
+var friendship: Friendship   # '사람' 탭 (호감도·들은 이야기)
+var _ppl := 0         # '사람' 탭에서 고른 사람
+var _ppl_story := 0   # 고른 들은 이야기 (다시 듣기)
 
 
 func setup(state: GameState, clock: GameClock, level: Level, player: Node3D, hud: Hud) -> void:
@@ -157,6 +160,9 @@ func _input(event: InputEvent) -> void:
 			_show_tab((_tab + 1) % TABS.size())
 			get_viewport().set_input_as_handled()
 	if _tab == 1 and _bag_input(event):
+		get_viewport().set_input_as_handled()
+		return
+	if _tab == 5 and _people_input(event):
 		get_viewport().set_input_as_handled()
 		return
 	if _tab != 1 and _other_tab_input(event):
@@ -310,6 +316,8 @@ func _show_tab(i: int) -> void:
 			_build_calendar()
 		4:
 			_build_dex()
+		5:
+			_build_people()
 
 
 func _style_button(b: Button, c: Color, active: bool) -> void:
@@ -825,6 +833,175 @@ func _day_note(season: int, day: int) -> String:
 	if day == 1:
 		return _clock.season_name(season) + " 시작"
 	return ""
+
+
+# ======================= 사람 (호감도·들은 이야기) [제안 2026-12-08] =======================
+
+func _people() -> Array:
+	var out: Array = []
+	for n in get_tree().get_nodes_in_group("npc"):
+		out.append(n)
+	out.sort_custom(func(a, b): return String(a.npc_id) < String(b.npc_id))
+	return out
+
+
+## 고른 사람이 들려준 이야기들 (데이터 순서)
+func _heard_stories(id: String) -> Array:
+	var out: Array = []
+	if friendship == null:
+		return out
+	var done := friendship.heard(id)
+	for st: Dictionary in friendship.stories(id):
+		if done.has(String(st.get("id", ""))):
+			out.append(st)
+	return out
+
+
+func _build_people() -> void:
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_fill(sc)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(col)
+	var ppl := _people()
+	if ppl.is_empty() or friendship == null:
+		col.add_child(_label("아직 아는 사람이 없어요", 15, INK_SOFT))
+		return
+	_ppl = clampi(_ppl, 0, ppl.size() - 1)
+	var head := HFlowContainer.new()
+	head.add_theme_constant_override("separation", 6)
+	col.add_child(head)
+	for i in ppl.size():
+		var b := Button.new()
+		b.text = "%s %s" % [ppl[i].display_name, friendship.hearts_text(ppl[i].npc_id)]
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size", 14)
+		_style_button(b, Color(0.42, 0.55, 0.47) if i == _ppl else Color(0.88, 0.82, 0.7), i == _ppl)
+		var pi := i
+		b.pressed.connect(func():
+			_ppl = pi
+			_ppl_story = 0
+			_show_tab(5))
+		head.add_child(b)
+	var npc: Node = ppl[_ppl]
+	var id := String(npc.npc_id)
+	var day := StoryEvents.abs_day(_clock)
+	col.add_child(_label("%s  %s" % [npc.display_name, friendship.hearts_text(id)], 20))
+	col.add_child(_label("호감 %d · 오늘 이야기 %s · 오늘 선물 %s" % [friendship.points(id), "했어요" if friendship.talked_today(id, day) else "아직", "했어요" if friendship.gifted_today(id, day) else "아직"], 13, INK_SOFT))
+	col.add_child(_label(friendship.next_story_hint(id, quests), 13, GREEN_INK))
+	var tastes := friendship.known_tastes(id)
+	if not tastes.is_empty():
+		var by := {"love": [], "like": [], "neutral": [], "dislike": []}
+		for k in tastes:
+			var nm := _gift_name(String(k))
+			(by[String(tastes[k])] as Array).append(nm)
+		var parts := PackedStringArray()
+		for tier in ["love", "like", "neutral", "dislike"]:
+			if not (by[tier] as Array).is_empty():
+				parts.append("%s: %s" % [{"love": "아주 좋아함", "like": "좋아함", "neutral": "그럭저럭", "dislike": "별로"}[tier], ", ".join(by[tier])])
+		var tl := _label("알게 된 취향 — " + "  ·  ".join(parts), 13, INK)
+		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(tl)
+	else:
+		col.add_child(_label("선물을 주면 무엇을 좋아하는지 알게 돼요", 13, INK_SOFT))
+	col.add_child(_label(" ", 4))
+	col.add_child(_label("들은 이야기", 16))
+	var heard := _heard_stories(id)
+	if heard.is_empty():
+		col.add_child(_label("아직 들은 이야기가 없어요. 친해지면 들려줄 거예요.", 13, INK_SOFT))
+	_ppl_story = clampi(_ppl_story, 0, maxi(0, heard.size() - 1))
+	for i in heard.size():
+		var st: Dictionary = heard[i]
+		var b2 := Button.new()
+		b2.text = "♥%d · %s — 다시 보기" % [int(st.get("hearts", 0)), st.get("title", "")]
+		b2.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b2.focus_mode = Control.FOCUS_NONE
+		b2.add_theme_font_size_override("font_size", 14)
+		_style_button(b2, Color(0.42, 0.55, 0.47) if i == _ppl_story else Color(0.93, 0.89, 0.8), i == _ppl_story)
+		var stc := st
+		var title := "%s · %s" % [npc.display_name, st.get("title", "")]
+		b2.pressed.connect(func(): _replay_story(stc, title))
+		col.add_child(b2)
+	var hint := "← → 사람 · ↑ ↓ 이야기 고르기 · %s 다시 보기" % ("A" if InputHints.pad else "Enter")
+	if not DisplayServer.is_touchscreen_available():
+		col.add_child(_label(hint, 12, INK_SOFT))
+
+
+func _gift_name(key: String) -> String:
+	var id := key.substr(2)
+	match key.substr(0, 2):
+		"f:":
+			var d := _state.get_def(StringName(id))
+			var fname := d.display_name.split(" (")[0] if d else id
+			return fname if fname.contains("꽃") else fname + " 꽃"
+		"p:":
+			return String(_state.recipe(id).get("name", id))
+		"m:":
+			return _state.item_name(id)
+	return key
+
+
+func _replay_story(st: Dictionary, title: String) -> void:
+	var lines: Array = []
+	for l in st.get("lines", []):
+		lines.append(InputHints.fill(String(l)))
+	close_book()
+	var dlg := get_tree().get_first_node_in_group("main")
+	if dlg:
+		dlg.dialogue.show_lines(lines, title)
+
+
+## '사람' 탭: ←→ 사람, ↑↓ 들은 이야기, Enter/Space/A 다시 보기. 처리했으면 true
+func _people_input(event: InputEvent) -> bool:
+	var dx := 0
+	var dy := 0
+	var go := false
+	if event is InputEventKey and event.pressed:
+		match (event as InputEventKey).physical_keycode:
+			KEY_LEFT, KEY_A:
+				dx = -1
+			KEY_RIGHT, KEY_D:
+				dx = 1
+			KEY_UP, KEY_W:
+				dy = -1
+			KEY_DOWN, KEY_S:
+				dy = 1
+			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+				go = true
+	elif event is InputEventJoypadButton and event.pressed:
+		match (event as InputEventJoypadButton).button_index:
+			JOY_BUTTON_DPAD_LEFT:
+				dx = -1
+			JOY_BUTTON_DPAD_RIGHT:
+				dx = 1
+			JOY_BUTTON_DPAD_UP:
+				dy = -1
+			JOY_BUTTON_DPAD_DOWN:
+				dy = 1
+			JOY_BUTTON_A:
+				go = true
+	var ppl := _people()
+	if ppl.is_empty():
+		return false
+	if dx != 0:
+		_ppl = (_ppl + dx + ppl.size()) % ppl.size()
+		_ppl_story = 0
+		_show_tab(5)
+		return true
+	var heard := _heard_stories(String(ppl[clampi(_ppl, 0, ppl.size() - 1)].npc_id))
+	if dy != 0:
+		if not heard.is_empty():
+			_ppl_story = clampi(_ppl_story + dy, 0, heard.size() - 1)
+			_show_tab(5)
+		return true
+	if go and not heard.is_empty():
+		var npc: Node = ppl[_ppl]
+		var st: Dictionary = heard[clampi(_ppl_story, 0, heard.size() - 1)]
+		_replay_story(st, "%s · %s" % [npc.display_name, st.get("title", "")])
+		return true
+	return false
 
 
 # ======================= 도감 =======================

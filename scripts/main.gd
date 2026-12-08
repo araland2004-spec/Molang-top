@@ -61,6 +61,11 @@ var _ground_pv := {}
 var _done_queue: Array = []
 var activities: Activities
 var weather: Weather
+var friendship: Friendship
+## 주인공 기운 (부드러운 전투 [제안 2026-12-08]) — 잠자면 다 차요
+var hp := 5
+var _invuln := 0.0
+var _fainting := false
 var _fish_pv := {}
 const INTERIOR_POS := Vector3(400, 0, 400)
 const NPC_PATH := "res://data/npcs.json"
@@ -118,6 +123,11 @@ func _ready() -> void:
 
 	if lib.load_library():
 		_spawn_clouds()
+	friendship = Friendship.new()
+	friendship.name = "Friendship"
+	friendship.add_to_group("friendship")
+	add_child(friendship)
+	friendship.setup(state, npc_lines)
 	_spawn_player()
 	ground_tools = GroundTools.new()
 	ground_tools.name = "GroundTools"
@@ -164,6 +174,7 @@ func _ready() -> void:
 	add_child(events)
 	events.changed.connect(_refresh_event_marks)
 	notebook.events = events
+	notebook.friendship = friendship
 	clock.minute_changed.connect(func(m):
 		if int(m / 60) != _event_hour:
 			_event_hour = int(m / 60)
@@ -237,6 +248,8 @@ func _start_new_game() -> void:
 	events.start_new()
 	state.coins = 30   # 처음 가진 돈 [임시값]
 	weather.set_today(weather.roll(clock.year, clock.day_index, clock.season()))
+	hp = _max_hp()
+	hud.set_hp(hp, _max_hp())
 	_enter_play()
 	dialogue.show_lines(quests.intro, "", func():
 		hud.toast("%s — 빛나는 것을 찾아보세요" % clock.date_text(), 4.0))
@@ -374,6 +387,7 @@ func _process(delta: float) -> void:
 			_walk_acc -= 1.0
 			quests.report("walked")
 	_update_focus()
+	_invuln = maxf(0.0, _invuln - delta)
 	_place_check_t -= delta
 	if _place_check_t <= 0.0:
 		_place_check_t = PLACE_CHECK_INTERVAL
@@ -530,6 +544,10 @@ func _on_interact() -> void:
 		event = "seed_picked"
 		data["seed"] = String(target.get("seed_id"))
 		_taken_seeds.append(String(target.name))
+	elif target is WildCritter:
+		event = "critter_hit"
+		if int(target.get("hits_left")) <= 1:
+			event = "critter_scattered"
 	elif target is CreatureCrossing:
 		event = "crossing_opened"
 	elif target is WaterSource:
@@ -631,16 +649,162 @@ func _talk(npc: Npc) -> void:
 				# 첫 밭을 일구면 곡괭이 (돌 언덕의 광석 캐기)
 				_give_tool_talk(npc, "pickaxe", _npc_text("elder", "pickaxe"), "곡괭이를 받았어요 — 회색 돌 언덕의 광석을 캐요")
 			else:
-				_talk_random(npc)
+				_open_talk_menu(npc)
 		"neighbor":
 			if not state.tools.has("rod") and state.tools.has("shovel"):
 				_give_tool_talk(npc, "rod", _npc_text("neighbor", "rod"), "낚싯대를 받았어요 — 물가에서 들고 %s" % InputHints.key("interact"))
 			else:
-				_talk_random(npc)
-		"shop":
-			dialogue.show_lines(_npc_text("shop", "greet"), npc.display_name, _open_store)
+				_open_talk_menu(npc)
 		_:
-			_talk_random(npc)
+			_open_talk_menu(npc)
+
+
+# ---------------- 기운 · 쓰러짐 (부드러운 전투 [제안 2026-12-08]) ----------------
+
+func _max_hp() -> int:
+	return activities.combat.player_max_hp if activities and activities.combat else 5
+
+
+## 생물 장애물에 부딪혔어요 (WildCritter 가 불러요)
+func hurt_player(dmg: int, from: Vector3) -> void:
+	if dmg <= 0 or _invuln > 0.0 or _sleeping or _fainting or indoors or mode != "play":
+		return
+	var rules := activities.combat
+	_invuln = rules.invulnerable_seconds if rules else 1.2
+	hp = maxi(0, hp - dmg)
+	hud.set_hp(hp, _max_hp())
+	hud.hurt_flash()
+	Sfx.play("deny")
+	var away := player.global_position - from
+	away.y = 0
+	if away.length() > 0.01:
+		var kb := away.normalized() * (rules.knockback_speed if rules else 6.0)
+		player.velocity.x = kb.x
+		player.velocity.z = kb.z
+	quests.report("hurt", {})
+	if hp <= 0:
+		_faint()
+	elif hp == 1:
+		hud.toast("기운이 거의 없어요 — 마을로 돌아가 쉬어요", 3.0)
+
+
+func _faint() -> void:
+	_fainting = true
+	if activities and activities.is_fishing():
+		activities.reel()
+	var rules := activities.combat
+	var lost := int(state.coins * (rules.faint_coin_loss if rules else 0.0))
+	hud.sleep_transition(func():
+		var bed := get_tree().get_first_node_in_group("rest_spot") as Node3D
+		var door := level.get_node_or_null("Doors/Door_home") as Node3D
+		var at := door.global_position + door.global_transform.basis.z * 0.9 if door else (bed.global_position if bed else level.get_spawn())
+		player.global_position = at + Vector3(0, 0.2, 0)
+		player.velocity = Vector3.ZERO
+		camera_rig.global_position = player.global_position
+		hp = _max_hp()
+		hud.set_hp(hp, _max_hp())
+		state.coins -= lost
+		state.changed.emit()
+		_fainting = false
+		hud.toast("기운이 다해 쓰러졌어요… 집 앞에서 눈을 떴어요" + (" (%d 코인을 잃었어요)" % lost if lost > 0 else ""), 4.5)
+		quests.report("fainted", {})
+		clock.advance_minutes(rules.faint_minutes if rules else 180))
+
+
+# ---------------- 호감도 · 이야기 대화 [제안 2026-12-08] ----------------
+
+const TASTE_TEXT := {"love": "아주 좋아해요!", "like": "좋아해요", "neutral": "그럭저럭", "dislike": "별로래요"}
+
+
+## 마을 사람에게 말 걸면: 이야기하기 · (상점) 가게 보기 · 선물하기 를 고르는 창
+func _open_talk_menu(npc: Npc) -> void:
+	var id := npc.npc_id
+	_open_panel(func():
+		var day := StoryEvents.abs_day(clock)
+		var rows := []
+		var story := friendship.next_story(id, quests)
+		var sub := ""
+		if not story.is_empty():
+			sub = "♥ 들려줄 이야기가 있대요"
+		elif friendship.talked_today(id, day):
+			sub = "오늘은 이미 이야기했어요"
+		else:
+			sub = "하루 한 번 이야기하면 조금씩 친해져요"
+		rows.append({"text": "이야기하기", "sub": sub, "button": "이야기", "enabled": true,
+			"do": func():
+				panel.close()
+				_npc_chat.call_deferred(npc)})
+		if id == "shop":
+			rows.append({"text": "가게 보기", "sub": "종자 사기 · 주운 것 팔기", "button": "가게", "enabled": true,
+				"do": func():
+					panel.close()
+					_open_store.call_deferred()})
+		if friendship.gifted_today(id, day):
+			rows.append({"text": "선물하기", "sub": "오늘은 이미 선물했어요 — 내일 또 줄 수 있어요"})
+		else:
+			var known := friendship.known_tastes(id)
+			var gs := friendship.giftables()
+			if gs.is_empty():
+				rows.append({"text": "선물하기", "sub": "줄 만한 것이 없어요 — 꽃·재료·만든 것을 줄 수 있어요"})
+			for g: Dictionary in gs:
+				var key := String(g["key"])
+				var t := String(known.get(key, ""))
+				rows.append({"text": "선물하기: %s ×%d" % [g["name"], int(g["count"])],
+					"sub": ("전에 줬을 때: %s" % TASTE_TEXT.get(t, t)) if t != "" else "하루에 하나",
+					"button": "주기", "enabled": true,
+					"do": func():
+						panel.close()
+						_give_gift.call_deferred(npc, key)})
+		var pts := friendship.points(id)
+		var h := friendship.hearts(id)
+		var next_txt := "" if h >= friendship.max_hearts() else " · 다음 ♥까지 %d" % ((h + 1) * friendship.per_heart() - pts)
+		return {"title": "%s  %s" % [npc.display_name, friendship.hearts_text(id)], "sub": "호감 %d%s" % [pts, next_txt], "rows": rows})
+
+
+func _npc_chat(npc: Npc) -> void:
+	var id := npc.npc_id
+	var up := friendship.mark_talk(id, StoryEvents.abs_day(clock))
+	var story := friendship.next_story(id, quests)
+	if not story.is_empty():
+		var lines: Array = []
+		for l in story.get("lines", []):
+			lines.append(InputHints.fill(String(l)))
+		dialogue.show_lines(lines, "%s · %s" % [npc.display_name, story.get("title", "")], func():
+			friendship.mark_heard(id, story)
+			var rt := friendship.reward_text(story)
+			Sfx.play("quest")
+			hud.toast("이야기를 들었어요 — 수첩 '사람' 탭에서 다시 볼 수 있어요" + ((" · 받은 것: " + rt) if rt != "" else ""), 4.5)
+			quests.report("story_heard", {"npc": id, "story": String(story.get("id", ""))})
+			_hearts_toast(npc, up)
+			_refresh_event_marks())
+		return
+	var pool: Array = _npc_text(id, "chat")
+	if pool.is_empty():
+		pool = ["…"]
+	dialogue.show_lines([pool[randi() % pool.size()]], npc.display_name, func(): _hearts_toast(npc, up))
+
+
+func _give_gift(npc: Npc, key: String) -> void:
+	var res := friendship.give(npc.npc_id, key, StoryEvents.abs_day(clock))
+	if not bool(res.get("ok", false)):
+		return
+	player.play_action("reach", npc.global_position)
+	var tier := String(res["tier"])
+	Sfx.play("quest" if tier in ["love", "like"] else "click")
+	if tier == "love":
+		Fx.burst(self, npc.global_position + Vector3(0, 1.2, 0), "sparkle", 1.2)
+	quests.report("gifted", {"npc": npc.npc_id, "tier": tier})
+	dialogue.show_lines([String(res["line"])], npc.display_name, func():
+		_hearts_toast(npc, int(res["hearts_up"]))
+		_refresh_event_marks())
+
+
+func _hearts_toast(npc: Npc, up: int) -> void:
+	if up > 0:
+		Sfx.play("bloom", 0.9)
+		hud.toast("%s 와(과) 더 친해졌어요 %s" % [npc.display_name, friendship.hearts_text(npc.npc_id)], 3.5)
+	elif up < 0:
+		hud.toast("%s 의 호감이 조금 내려갔어요" % npc.display_name, 3.0)
 
 
 func _give_tool_talk(npc: Npc, tool: String, lines: Array, toast: String) -> void:
@@ -698,6 +862,9 @@ func _refresh_event_marks() -> void:
 	var waiting := events.waiting_npcs(clock, quests)
 	for n in get_tree().get_nodes_in_group("npc"):
 		var on: bool = waiting.has(StringName(n.npc_id))
+		# 호감이 올라 들려줄 이야기가 생긴 사람도 '!' (2026-12-08)
+		if friendship and not friendship.next_story(n.npc_id, quests).is_empty():
+			on = true
 		if n.npc_id == "elder" and not state.tools.has("shovel"):
 			on = false
 		n.call("set_event_mark", on)
@@ -915,6 +1082,8 @@ func _on_day_ended(forced: bool) -> void:
 
 func _wake_up() -> void:
 	var skipped := clock.start_next_day()   # 게임 속 분
+	hp = _max_hp()   # 자고 나면 기운이 다 차요
+	hud.set_hp(hp, _max_hp())
 	# 오늘 날씨 (비면 밤새 내린 비로 화단이 젖어 있어요)
 	weather.set_today(weather.roll(clock.year, clock.day_index, clock.season()))
 	activities.on_new_day()
@@ -1021,6 +1190,7 @@ func save_game() -> bool:
 		"activities": activities.to_dict(),
 		"indoors": indoors,
 		"weather": weather.today,
+		"hp": hp,
 	}
 	return SaveFile.write(SAVE_PATH, data)
 
@@ -1051,6 +1221,8 @@ func load_game() -> bool:
 	for cr in get_tree().get_nodes_in_group("creature_crossing"):
 		cr.call("restore", state)
 	indoors = bool(data.get("indoors", false))
+	hp = clampi(int(data.get("hp", _max_hp())), 1, _max_hp())
+	hud.set_hp(hp, _max_hp())
 	# 날씨 (예전 저장엔 없음 → 그날 시드로)
 	weather.set_today(String(data.get("weather", weather.roll(clock.year, clock.day_index, clock.season()))))
 	weather.set_indoors(indoors)
