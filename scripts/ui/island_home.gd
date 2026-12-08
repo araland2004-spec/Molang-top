@@ -149,7 +149,9 @@ func _collect():
 
 func refresh():
 	UI.set_label(title,str(Save.home().get("name","몰랑이네")),47)
-	UI.set_label(sub,"도감 %d/%d · %s 리그" % [Save.dex_count(),Save.DEX_TO-Save.DEX_FROM+1,Save.league.tier_name()],31)
+	var tt:String=preload("res://scripts/titles.gd").current_name(Save)
+	if tt!="": UI.set_label(sub,"「%s」 · %s 리그" % [tt,Save.league.tier_name()],31)      # 단 타이틀 (스위치 titles)
+	else: UI.set_label(sub,"도감 %d/%d · %s 리그" % [Save.dex_count(),Save.DEX_TO-Save.DEX_FROM+1,Save.league.tier_name()],31)
 	UI.set_label(jelly,main._cur_text(int(Save.d.get("jelly",0))),36)
 	UI.set_label(gems,main._cur_text(Save.gem()),36)
 	UI.set_label(stage,"스테이지 %d" % mini(int(Save.d.get("prog",0))+1,Save.data["stages"].size()),44)

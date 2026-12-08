@@ -148,7 +148,16 @@ func ensure_week() -> void:
 			elif rank <= 3:
 				gem = maxi(gem, 30)
 			Save.d["gem"] = Save.gem() + gem
+			# 타이틀 조건용 기록 (scripts/titles.gd)
+			if rank == 1:
+				Save.bump("league_win")
+			if rank <= 3:
+				Save.bump("league_top3")
+			if moved == "up":
+				Save.bump("league_up")
 			s["result"] = {"rank": rank, "size": size, "from": t0, "to": int(s["tier"]), "moved": moved, "gem": gem, "best": best}
+	if old != "" and str(s.get("fw_week", "")) == old:
+		Save.bump("friend_win")
 	s["week"] = wk
 	s["best"] = 0
 	Save.save()
@@ -518,8 +527,17 @@ func refresh_friends() -> void:
 			for r in pr[1]:
 				var u := str(r["uid"])
 				friend_board.append({"name": str(r.get("name", "?")), "score": int(scores.get(u, 0)), "me": u == me, "bot": false, "avatar": str(r.get("avatar", "t:1"))})
+		# 타이틀 조건용: 지금까지 가장 많았던 친구 수 (scripts/titles.gd)
+		var c = Save.d.get("cnt", {})
+		if not (c is Dictionary):
+			c = {}
+		c["friends_max"] = maxi(int(c.get("friends_max", 0)), ids.size() - 1)
+		Save.d["cnt"] = c
 		if not friend_board.any(func(o): return o["me"]):
 			friend_board.append({"name": nick(), "score": my_best(), "me": true, "bot": false, "avatar": Save.avatar()})
 		friend_board.sort_custom(func(a, b): return int(a["score"]) > int(b["score"]))
+		# 타이틀 「친구들의 1등」: 친구가 있고 내가 이번 주 1등이면 표시 → 주가 바뀔 때 셈 (ensure_week)
+		if friend_board.size() >= 2 and bool(friend_board[0]["me"]) and int(friend_board[0]["score"]) > 0:
+			st()["fw_week"] = week_key()
 	loading = false
 	updated.emit()

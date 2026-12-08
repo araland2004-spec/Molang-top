@@ -30,6 +30,22 @@ func setup(m: Node3D, ui_root: Control) -> void:
 
 # ───────────────────────── 창 공통 ─────────────────────────
 
+## [12-08 고침 · 사용자 요청] 페이지 안을 어디를 잡고 끌어도 스크롤되게: 누를 일이 없는 판·줄·칸(PanelContainer 등)이
+## 터치를 막고(STOP) 있어서 순위표 줄·시상대·규칙 판 위에서 끌면 안 움직였어요 → 끌기를 스크롤로 넘겨요(PASS). 버튼·입력칸·슬라이더는 그대로.
+func _pass_later() -> void:
+	await get_tree().process_frame      # 페이지 내용이 다 만들어진 뒤
+	if sheet and is_instance_valid(sheet):
+		_pass_through(sheet)
+
+
+static func _pass_through(n: Node) -> void:
+	for c in n.get_children():
+		if c is Control and not (c is LineEdit or c is TextEdit or c is Range or c is ScrollContainer or c is ScrollBar):
+			# 버튼도 PASS: 누르면 그대로 눌리고, 버튼 위에서 시작해 끌면 스크롤돼요 (손가락이 버튼 밖에서 떨어지면 안 눌려요)
+			if (c as Control).mouse_filter == Control.MOUSE_FILTER_STOP:
+				(c as Control).mouse_filter = Control.MOUSE_FILTER_PASS
+		_pass_through(c)
+
 func close_sheet() -> void:
 	if sheet:
 		main.hud_blocks.erase(sheet)
@@ -58,6 +74,7 @@ func _page(tab: String) -> VBoxContainer:
 		if is_instance_valid(c):
 			c.visible = true
 	main.set_page(tab)
+	_pass_later.call_deferred()
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -225,7 +242,7 @@ func _row(label: String, value: String, on := false) -> PanelContainer:
 	return p
 
 
-func _scroll(v: VBoxContainer, h: float) -> VBoxContainer:
+func _scroll(v: VBoxContainer, h: float, cap := 0.5) -> VBoxContainer:
 	if page_tab != "":
 		# 페이지는 통째로 스크롤돼서 안쪽 스크롤은 안 만들어요
 		var box := VBoxContainer.new()
@@ -235,13 +252,18 @@ func _scroll(v: VBoxContainer, h: float) -> VBoxContainer:
 		return box
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.custom_minimum_size.y = minf(h, ui.get_viewport_rect().size.y * 0.5)
+	sc.custom_minimum_size.y = minf(h, ui.get_viewport_rect().size.y * cap)
 	sc.scroll_deadzone = 12
 	v.add_child(sc)
 	var inner := VBoxContainer.new()
 	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	inner.add_theme_constant_override("separation", 6)
 	sc.add_child(inner)
+	# [12-08] 창 안 목록도 칸·버튼 위에서 끌면 스크롤되게 (내용이 다 들어온 다음 프레임에)
+	(func():
+		await get_tree().process_frame
+		if is_instance_valid(sc):
+			_pass_through(sc)).call()
 	return inner
 
 
@@ -1613,6 +1635,33 @@ func open_box(n: int) -> void:
 
 # ───────────────────────── 프로필 · 친구 ─────────────────────────
 
+const TITLES := preload("res://scripts/titles.gd")
+
+
+## 타이틀 고르기: 받은 것은 눌러서 달고(민트 = 지금 단 것), 아직 못 받은 것은 흐리게 + 받는 조건
+func open_titles() -> void:
+	var v := _sheet("타이틀", 636)
+	v.add_child(_wrap("리그 1등·승급, 친구, 점수, 도감 같은 걸 해내면 받아요 · 하나를 골라 달면 이름 아래에 보여요", 20))
+	var list := _scroll(v, 760, 0.66)
+	var cur := str(Save.d.get("title", ""))
+	for t in TITLES.list():
+		var id := str(t.get("id", ""))
+		var got := TITLES.has(Save, id)
+		var row: Button = _jbtn("", "mint" if id == cur else "cream", 22)
+		row.custom_minimum_size.y = 92
+		row.text = ("✓ " if id == cur else "") + str(t.get("name", "")) + "\n" + str(t.get("desc", "")) if got else "잠김 · " + str(t.get("name", "")) + "\n" + str(t.get("desc", ""))
+		row.modulate.a = 1.0 if got else 0.5
+		row.disabled = not got
+		row.pressed.connect(func():
+			TITLES.equip(Save, "" if id == cur else id)      # 단 것을 다시 누르면 떼요
+			main.refresh_ui()
+			open_titles())
+		list.add_child(row)
+	var back: Button = _jbtn("프로필로", "gold", 24)
+	back.pressed.connect(open_profile)
+	v.add_child(back)
+
+
 func open_profile() -> void:
 	var v := _sheet("프로필", 636)
 	var L = Save.league
@@ -1628,6 +1677,12 @@ func open_profile() -> void:
 	big.set_who(Save.avatar())
 	ring.add_child(big)
 	v.add_child(Mol.lbl(str(Save.home()["name"]), 34, Mol.CREAM, "b"))
+	if TITLES.on(Save):
+		# 타이틀 (사용자 요청 2026-12-08): 단 칭호 + 고르기
+		var tn := TITLES.current_name(Save)
+		var tb: Button = _jbtn(("「%s」" % tn if tn != "" else "타이틀 달기") + "  ·  %d/%d" % [TITLES.owned(Save).size(), TITLES.list().size()], "mint", 22)
+		tb.pressed.connect(open_titles)
+		v.add_child(tb)
 	v.add_child(Mol.lbl("%s 리그 · 최고 %s" % [L.tier_name(), GameCore.score_text(int(Save.d.get("best", 0)))], 22, Mol.TEXT, "m"))
 	var code_l := Mol.lbl("친구 코드 · " + ("불러오는 중…" if L.online() else "랭킹 서버 연결 후"), 22, Mol.AMBER, "b")
 	v.add_child(code_l)
@@ -1641,7 +1696,7 @@ func open_profile() -> void:
 			open_profile()))
 	v.add_child(nb)
 	v.add_child(Mol.lbl("프로필 사진을 골라요", 22, Mol.TEXT, "m"))
-	var list := _scroll(v, 330)
+	var list := _scroll(v, 620, 0.62)      # [12-08 사용자 요청] 끌어 넘기는 영역을 넓게 (예전 330 · 화면 절반까지)
 	var gc := CenterContainer.new()
 	gc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_child(gc)

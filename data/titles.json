@@ -1,0 +1,23 @@
+{
+  "note": "타이틀 (사용자 요청 2026-12-08): 무언가를 달성하면 받는 칭호. 프로필에서 하나를 골라 달면 홈·프로필 이름 아래에 보여요. 스위치 data/features.json `titles`. 이름·조건은 [자동 결정] — 여기만 고치면 바뀌어요. kind: league_win(리그 1등 횟수) · league_top3(3등 안) · league_up(승급 횟수) · tier(리그 단계 0 브론즈~5 몰랑) · friends(친구 수) · friend_win(친구 랭킹 1등 주) · best(무한 모드 최고 점수) · dex(숫자 도감) · box(상자 몰랑이 종류) · evolve(분화한 몰랑이) · streak(오늘의 판 연속 날) · endless(무한 모드 판 수) · daily(오늘의 판 판 수)",
+  "list": [
+    {"id": "first_run", "name": "말랑 새내기", "desc": "무한 모드 1판 끝내기", "kind": "endless", "n": 1},
+    {"id": "runner", "name": "끈기 몰랑", "desc": "무한 모드 50판 끝내기", "kind": "endless", "n": 50},
+    {"id": "score_10k", "name": "만점 몰랑", "desc": "무한 모드 10,000점", "kind": "best", "n": 10000},
+    {"id": "score_50k", "name": "탑 쌓기 장인", "desc": "무한 모드 50,000점", "kind": "best", "n": 50000},
+    {"id": "score_100k", "name": "전설의 탑지기", "desc": "무한 모드 100,000점", "kind": "best", "n": 100000},
+    {"id": "league_up", "name": "한 계단 위로", "desc": "리그 승급 1번", "kind": "league_up", "n": 1},
+    {"id": "league_top3", "name": "시상대 단골", "desc": "주간 리그 3등 안 3번", "kind": "league_top3", "n": 3},
+    {"id": "league_win", "name": "리그 챔피언", "desc": "주간 리그 1등", "kind": "league_win", "n": 1},
+    {"id": "league_win5", "name": "무패의 몰랑", "desc": "주간 리그 1등 5번", "kind": "league_win", "n": 5},
+    {"id": "tier_gold", "name": "골드 몰랑", "desc": "골드 리그 도착", "kind": "tier", "n": 2},
+    {"id": "tier_top", "name": "몰랑 리그의 주인", "desc": "몰랑 리그 도착", "kind": "tier", "n": 5},
+    {"id": "friend_1", "name": "첫 친구", "desc": "친구 1명 사귀기", "kind": "friends", "n": 1},
+    {"id": "friend_5", "name": "인기쟁이", "desc": "친구 5명 사귀기", "kind": "friends", "n": 5},
+    {"id": "friend_win", "name": "친구들의 1등", "desc": "친구 랭킹 1등으로 한 주 마치기", "kind": "friend_win", "n": 1},
+    {"id": "dex_all", "name": "숫자 박사", "desc": "숫자 몰랑이 14종 모두 만나기", "kind": "dex", "n": 14},
+    {"id": "box_10", "name": "상자 수집가", "desc": "상자 몰랑이 10종 모으기", "kind": "box", "n": 10},
+    {"id": "evolve_1", "name": "분화의 시작", "desc": "몰랑이 1마리 분화시키기", "kind": "evolve", "n": 1},
+    {"id": "streak_7", "name": "매일 몰랑", "desc": "오늘의 판 7일 연속", "kind": "streak", "n": 7}
+  ]
+}

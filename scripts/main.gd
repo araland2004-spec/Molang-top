@@ -1217,6 +1217,12 @@ func refresh_ui() -> void:
 		c.visible = true
 	if empty_hint:
 		empty_hint.visible = Save.dex_count() <= 1
+	# 새로 받은 타이틀 알림 (스위치 titles, scripts/titles.gd)
+	var fresh: Array = preload("res://scripts/titles.gd").check(Save)
+	if not fresh.is_empty():
+		var nm := str(preload("res://scripts/titles.gd").info(str(fresh[0])).get("name", ""))
+		_toast.call_deferred("타이틀을 받았어요! 「%s」%s · 프로필에서 바꿀 수 있어요" % [nm, (" 외 %d개" % (fresh.size() - 1)) if fresh.size() > 1 else ""])
+		sfx_tone.call_deferred("ui_reward", 660, 1320, 0.12, 0.12)
 	_paint_hud()
 	_apply_page()
 
