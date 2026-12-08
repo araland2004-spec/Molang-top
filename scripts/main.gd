@@ -845,6 +845,9 @@ func _update_camera() -> void:
 	cam.fov = _vfov()
 	# 섬이 위 프로필과 아래 버튼 묶음 사이(화면 위쪽 1/3쯤)에 오게 시선을 내려요
 	cam.v_offset = -dist * 0.14
+	if island_home and island_home.v2:
+		# 홈 v2: 섬을 섬 영역 가운데에 (화면 가운데에서 얼마나 아래인지만큼 시선을 내려요)
+		cam.v_offset = -island_home.v2.view_shift() * 2.0 * dist * tan(deg_to_rad(cam.fov) * 0.5)
 	fill.rotation_degrees = Vector3(-18, rad_to_deg(yaw) + 20.0, 0)
 
 

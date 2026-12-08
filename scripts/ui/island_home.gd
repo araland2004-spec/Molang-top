@@ -17,6 +17,7 @@ var dot:Label
 var quest:Button
 var quest_bg:Control
 var nav
+var v2  # 홈 v2 (스위치 home_v2) — scripts/ui/home_v2.gd
 
 
 func part(parent:Control,r:Rect2,pos:Vector2,dimensions:Vector2):
@@ -96,6 +97,21 @@ void fragment(){
 	card.material=mat
 	quest_bg=UI.place(quest,card,0,4,256,124)
 	dot=UI.label(quest,"●",211,-16,52,58,41,Color("#ff506c"))
+	# 분화 섬 넘기기 (화살표·점·이름) — 섬이 둘 이상일 때만 보여요
+	nav=preload("res://scripts/ui/isle_nav.gd").new()
+	col.add_child(nav)
+	nav.setup(main,Rect2(0,271,842,831))
+	if Save.feat("home_v2", true):
+		# [사용자 승인 2026-12-09] 홈 v2: 공유·친구는 프로필 창으로(위 줄에서 숨김), 퀘스트는 목표 알약으로, 나머지는 home_v2.gd 가 화면에 맞춰 배치
+		share.hide()
+		friends.hide()
+		v2=preload("res://scripts/ui/home_v2.gd").new()
+		add_child(v2)
+		v2.setup(main,self)
+		resized.connect(_fit)
+		_fit()
+		refresh()
+		return
 	farm=button("젤리 모으기",12,1105,818,143,_collect)
 	farm_state=value(farm,615,735,605,42,56,42,Color("#003439"))
 	var d:=button("오늘의 판",12,1252,818,125,main.open_daily_or_rank)
@@ -103,10 +119,6 @@ void fragment(){
 	daily_state=value(d,580,745,570,30,65,34,Color("#ffdaa2"))
 	stage=value(button("스테이지",8,1384,414,200,_stage),141,388,140,62,75,44,Color("#062d3a"))
 	button("무한 모드",424,1384,408,200,func():main._go_game("endless"))
-	# 분화 섬 넘기기 (화살표·점·이름) — 섬이 둘 이상일 때만 보여요
-	nav=preload("res://scripts/ui/isle_nav.gd").new()
-	col.add_child(nav)
-	nav.setup(main,Rect2(0,271,842,831))
 	resized.connect(_fit)
 	_fit()
 	refresh()
@@ -114,6 +126,7 @@ void fragment(){
 func select_page(tab:String):
 	quest_bg.material.set_shader_parameter("selected",tab=="quests")
 	dot.visible=Save.quest_ready() and tab!="quests"
+	if v2: quest.visible=tab!=""      # 홈 v2: 홈에선 목표 알약이 퀘스트 (위 퀘스트 버튼은 페이지에서만)
 
 func _fit():
 	var ratio:=size.x/maxf(size.y,1)
@@ -124,10 +137,12 @@ func _fit():
 	queue_redraw()
 
 func world_rect() -> Rect2:
+	if v2: return Rect2(v2.global_position+v2.area.position, v2.area.size)
 	var k := col.scale.x
 	return Rect2(col.global_position + Vector2(0,271)*k, Vector2(842,831)*k)
 
 func _draw():
+	if v2: return      # 홈 v2: 띠 없이 하늘이 화면 전체에 이어져요
 	# Keep the existing interactive 3D scene visible between the two HUD strips.
 	var r := world_rect()
 	var ink := Color("#15123f")
@@ -148,6 +163,16 @@ func _collect():
 	refresh()
 
 func refresh():
+	if v2:
+		v2.refresh()
+		UI.set_label(title,str(Save.home().get("name","몰랑이네")),47)
+		var tt2:String=preload("res://scripts/titles.gd").current_name(Save)
+		if tt2!="": UI.set_label(sub,"「%s」 · %s 리그" % [tt2,Save.league.tier_name()],31)
+		else: UI.set_label(sub,"도감 %d/%d · %s 리그" % [Save.dex_count(),Save.DEX_TO-Save.DEX_FROM+1,Save.league.tier_name()],31)
+		UI.set_label(jelly,main._cur_text(int(Save.d.get("jelly",0))),36)
+		UI.set_label(gems,main._cur_text(Save.gem()),36)
+		if nav: nav.refresh()
+		return
 	UI.set_label(title,str(Save.home().get("name","몰랑이네")),47)
 	var tt:String=preload("res://scripts/titles.gd").current_name(Save)
 	if tt!="": UI.set_label(sub,"「%s」 · %s 리그" % [tt,Save.league.tier_name()],31)      # 단 타이틀 (스위치 titles)

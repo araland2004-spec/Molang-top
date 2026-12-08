@@ -1,0 +1,216 @@
+extends Control
+## 홈 화면 v2 (기획 claude/기획-홈-UX-반응형-v0.1.md, 사용자 승인 2026-12-09 · 스위치 data/features.json `home_v2`, 끄면 예전 홈)
+## 위 공용 줄(프로필·재화·설정, main.shared_top)과 아래 탭 4칸(main.shared_dock)은 그대로 두고, 그 사이를 화면에 맞춰 다시 배치해요.
+##  ② 목표 알약(지금 퀘스트 · 받을 게 있으면 빨간 점) ③ 섬(남는 높이 전부) + 섬 위 「젤리 받기」 말풍선 + 친구 동그란 버튼
+##  ④ 큰 「무한 모드」 + 작은 「스테이지 N」. 오늘의 판은 프로필 오른쪽(예전 퀘스트 자리).
+## 그림은 홈 리소스 그대로: 버튼 판 = assets/ui/jelly26 의 늘어나는 젤리 판(mint·violet·toolbar), 아이콘 = home_atlas.png 에서 오린 것.
+## 화면 폭·높이가 바뀔 때마다(_layout) 자리를 다시 계산해요 → 폰마다 좌우·위아래를 꽉 채워요.
+
+const UI = preload("res://scripts/ui/jelly.gd")
+const GameCore = preload("res://scripts/game_core.gd")
+## 아이콘: 홈 그림(home_atlas.png)에서 오려 배경을 투명하게 한 것 — tools/make_home_icons.py 가 만든 home_icons.png (칸 160×160, 순서대로)
+const ATLAS = preload("res://assets/ui/jelly26/home_icons.png")
+const IC_JELLY := Rect2(0, 0, 160, 160)
+const IC_CAL := Rect2(160, 0, 160, 160)
+const IC_FLAG := Rect2(320, 0, 160, 160)
+const IC_INF := Rect2(480, 0, 160, 160)
+const IC_FRIEND := Rect2(640, 0, 160, 160)
+
+var main
+var home        # island_home (섬 만지는 영역·카메라가 여기 값을 써요)
+var area := Rect2()          # 섬 영역 (이 노드 좌표)
+var _built := false
+# 다시 그릴 때 바꾸는 것들
+var goal_l: Label
+var goal_dot: Control
+var bubble: Button
+var bubble_l: Label
+var stage_l: Label
+var best_l: Label
+var daily_l: Label
+var daily_dot: Control
+var _t := 0.0
+
+
+static func part(parent: Control, r: Rect2, x: float, y: float, w: float, h: float) -> TextureRect:
+	var a := AtlasTexture.new()
+	a.atlas = ATLAS
+	a.region = r
+	a.filter_clip = true
+	var img := TextureRect.new()
+	img.texture = a
+	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	UI.place(parent, img, x, y, w, h)
+	return img
+
+
+func setup(m, h) -> void:
+	main = m
+	home = h
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	mouse_filter = MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	resized.connect(_layout)
+	main.ui_root.resized.connect(_layout)
+	_layout.call_deferred()
+	set_process(true)
+
+
+## 공용 위 줄의 아래 끝 · 아래 탭의 위 끝 (이 노드 좌표)
+func _bounds() -> Vector2:
+	var off: Vector2 = main.ui_root.global_position - global_position
+	var st: Control = main.shared_top
+	var top := off.y + st.position.y + 271.0 * st.scale.y
+	var dock: Control = main.shared_dock
+	var bot := off.y + dock.position.y - 18.0      # 고른 탭이 위로 17 튀어 올라와요
+	return Vector2(top, bot)
+
+
+func _layout() -> void:
+	if not is_inside_tree() or size.x <= 0:
+		return
+	for c in get_children():
+		if c != home.nav:
+			c.queue_free()
+	var b := _bounds()
+	var st: Control = main.shared_top
+	var u := st.scale.x / 0.855          # 폰 세로 기준 1 (공용 위 줄과 같은 배율)
+	var off: Vector2 = main.ui_root.global_position - global_position
+	var col_x := off.x
+	var col_w: float = main.ui_root.size.x
+	var gap := 16.0 * u
+	var x0 := col_x + gap
+	var w := col_w - gap * 2
+	# 오늘의 판: 프로필 오른쪽 (예전 퀘스트 자리, 공용 위 줄 좌표 570,118 · 256×132)
+	var dq := Rect2(off + st.position + Vector2(570, 122) * st.scale, Vector2(256, 124) * st.scale)
+	var dbtn := UI.hit(self, "오늘의 판", dq.position.x, dq.position.y, dq.size.x, dq.size.y, main.open_daily_or_rank)
+	UI.art(dbtn, "violet", 0, 0, dq.size.x, dq.size.y)
+	part(dbtn, IC_CAL, 2 * u, dq.size.y * 0.5 - 40 * u, 80 * u, 80 * u)
+	daily_l = UI.label(dbtn, "", 72 * u, 0, dq.size.x - 80 * u, dq.size.y, int(22 * u))
+	daily_dot = _dot(dbtn, dq.size.x - 18 * u, -4 * u, u)
+	# ② 목표 알약
+	var py := b.x + 6 * u
+	var ph := 74.0 * u
+	var goal := UI.hit(self, "목표", x0, py, w, ph, func(): main.menus.open_quests())
+	UI.art(goal, "toolbar", 0, 0, w, ph)
+	var gi := TextureRect.new()
+	gi.texture = load("res://assets/ui/art/quests.png")
+	gi.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	gi.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	UI.place(goal, gi, 14 * u, ph * 0.5 - 22 * u, 44 * u, 44 * u)
+	goal_l = UI.label(goal, "", 66 * u, 0, w - 120 * u, ph, int(22 * u))
+	goal_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	UI.label(goal, "›", w - 50 * u, 0, 36 * u, ph, int(34 * u))
+	goal_dot = _dot(goal, w - 24 * u, -6 * u, u)
+	# ④ 플레이 줄 (아래 탭 바로 위)
+	var bh := 128.0 * u
+	var by := b.y - 14 * u - bh
+	var ew := w * 0.62
+	var en := UI.hit(self, "무한 모드", x0, by, ew, bh, func(): main._go_game("endless"))
+	UI.art(en, "violet", 0, 0, ew, bh)
+	part(en, IC_INF, 4 * u, bh * 0.5 - 60 * u, 120 * u, 120 * u)
+	UI.label(en, "무한 모드", 112 * u, bh * 0.12, ew - 124 * u, bh * 0.5, int(36 * u))
+	best_l = UI.label(en, "", 112 * u, bh * 0.56, ew - 124 * u, bh * 0.32, int(20 * u), Color("#fff1a8"))
+	var sw := w - ew - 12 * u
+	var sg := UI.hit(self, "스테이지", x0 + ew + 12 * u, by, sw, bh, home._stage)
+	UI.art(sg, "mint", 0, 0, sw, bh)
+	part(sg, IC_FLAG, sw * 0.5 - 50 * u, -6 * u, 100 * u, 100 * u)
+	stage_l = UI.label(sg, "", 4 * u, bh * 0.56, sw - 8 * u, bh * 0.36, int(26 * u), UI.DARK)
+	# ③ 섬 영역 (목표 알약 아래 ~ 플레이 줄 위)
+	area = Rect2(col_x, py + ph + 6 * u, col_w, maxf(120.0, by - 6 * u - (py + ph + 6 * u)))
+	if home.nav:
+		home.nav.reparent(self, false)
+		home.nav.scale = Vector2.ONE
+		home.nav.position = area.position
+		home.nav.size = area.size
+		home.nav._layout_to(area.size)
+	# 섬 위 「젤리 받기」 말풍선
+	var bw := minf(w * 0.7, 420.0 * u)
+	var bhh := 76.0 * u
+	bubble = UI.hit(self, "젤리 받기", area.get_center().x - bw * 0.5, area.position.y + 10 * u, bw, bhh, home._collect)
+	UI.art(bubble, "mint", 0, 0, bw, bhh)
+	part(bubble, IC_JELLY, -6 * u, bhh * 0.5 - 56 * u, 112 * u, 112 * u)
+	bubble_l = UI.label(bubble, "", 86 * u, 0, bw - 96 * u, bhh, int(24 * u), UI.DARK)
+	bubble.pivot_offset = Vector2(bw, bhh) * 0.5
+	# 친구 동그란 버튼 (섬 오른쪽 위)
+	var fs := 84.0 * u
+	var fr := UI.hit(self, "친구", area.end.x - fs - gap, area.position.y + 10 * u, fs, fs, func(): main.menus.open_friends())
+	part(fr, IC_FRIEND, -fs * 0.1, -fs * 0.1, fs * 1.2, fs * 1.2)
+	for n in [dbtn, goal, en, sg, bubble, fr]:
+		main.hud_blocks.append(n)
+	_built = true
+	refresh()
+	main._update_camera()
+
+
+func _dot(p: Control, x: float, y: float, u: float) -> Control:
+	var d := Panel.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#ff506c")
+	sb.set_corner_radius_all(99)
+	sb.border_color = Color.WHITE
+	sb.set_border_width_all(2)
+	d.add_theme_stylebox_override("panel", sb)
+	UI.place(p, d, x, y, 24 * u, 24 * u)
+	return d
+
+
+func refresh() -> void:
+	if not _built or not is_instance_valid(goal_l):
+		return
+	# 목표: 지금 퀘스트 (다 했으면 다음 도감 목표)
+	var q: Dictionary = Save.quest_cur()
+	if not q.is_empty():
+		var val: int = mini(Save.quest_val(q), int(q["need"]))
+		if Save.quest_ready():
+			UI.set_label(goal_l, "받기! %s · 보석 +%d" % [str(q["t"]), int(q.get("gem", 0))], goal_l.get_theme_font_size("font_size"))
+		else:
+			UI.set_label(goal_l, "%s  %d/%d" % [str(q["t"]), val, int(q["need"])], goal_l.get_theme_font_size("font_size"))
+	else:
+		var nt := -1
+		for t in range(Save.DEX_FROM, Save.DEX_TO + 1):
+			if not Save.dex_has(t):
+				nt = t
+				break
+		UI.set_label(goal_l, ("다음 목표: %s 만들기" % GameCore.num_text(nt)) if nt > 0 else "모든 숫자 몰랑이를 만났어요!", goal_l.get_theme_font_size("font_size"))
+	goal_dot.visible = Save.quest_ready()
+	# 오늘의 판
+	UI.set_label(daily_l, ("오늘의 판\n랭킹 보기" if Save.league.played_today() else "오늘의 판\n" + str(Save.league.rule()["n"])), daily_l.get_theme_font_size("font_size"))
+	daily_dot.visible = not Save.league.played_today()
+	# 플레이
+	UI.set_label(stage_l, "스테이지 %d" % mini(int(Save.d.get("prog", 0)) + 1, Save.data["stages"].size()), stage_l.get_theme_font_size("font_size"))
+	var best := int(Save.d.get("best", 0))
+	UI.set_label(best_l, ("최고 " + GameCore.score_text(best)) if best > 0 else "끝없이 던져 합쳐요", best_l.get_theme_font_size("font_size"))
+	# 말풍선
+	var rate := Save.farm_rate()
+	if rate <= 0:
+		UI.set_label(bubble_l, "몰랑이를 각성하면 젤리가 모여요", bubble_l.get_theme_font_size("font_size"))
+	else:
+		var p := Save.farm_pending()
+		UI.set_label(bubble_l, ("젤리 %s 받기!" % main._cur_text(p)) if p > 0 else ("모으는 중 · 시간당 %s" % main._cur_text(rate)), bubble_l.get_theme_font_size("font_size"))
+
+
+func _process(dt: float) -> void:
+	if not _built or not is_instance_valid(bubble) or not is_visible_in_tree():
+		return
+	_t += dt
+	# 가득 차면 통통 (받을 게 있으면 살짝 숨쉬기)
+	var rate := Save.farm_rate()
+	var full := rate > 0 and Save.farm_pending() >= int(rate * Save.FARM_CAP_H)
+	var some := rate > 0 and Save.farm_pending() > 0
+	var k := 1.0
+	if full:
+		k = 1.0 + 0.06 * absf(sin(_t * 5.0))
+	elif some:
+		k = 1.0 + 0.02 * sin(_t * 2.4)
+	bubble.scale = Vector2.ONE * k
+	if int(_t * 2.0) != int((_t - dt) * 2.0):
+		refresh()      # 0.5초마다 글자 갱신 (쌓이는 젤리)
+
+
+## 카메라가 섬을 이 영역 가운데에 오게: 화면 세로 가운데에서 얼마나 아래인지 (−0.5~0.5)
+func view_shift() -> float:
+	if area.size.y <= 0 or size.y <= 0:
+		return 0.0
+	return area.get_center().y / size.y - 0.5

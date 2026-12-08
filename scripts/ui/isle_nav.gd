@@ -39,6 +39,17 @@ func setup(m, rect: Rect2) -> void:
 	refresh()
 
 
+## 영역 크기가 바뀌면 화살표·이름·점 자리를 다시 (홈 v2)
+func _layout_to(sz: Vector2) -> void:
+	size = sz
+	left.position = Vector2(8, sz.y * 0.5 - 44)
+	right.position = Vector2(sz.x - 96, sz.y * 0.5 - 44)
+	name_l.position = Vector2(sz.x * 0.5 - 220, sz.y - 112)
+	dots.position = Vector2(0, sz.y - 58)
+	dots.size = Vector2(sz.x, 44)
+	dots.queue_redraw()
+
+
 func _arrow(dir: int, x: float) -> Button:
 	var b := UI.hit(self, "이전 섬" if dir < 0 else "다음 섬", x, size.y * 0.5 - 44, 88, 88, func(): main.isle_step(dir))
 	var a := Arrow.new()
