@@ -11,7 +11,8 @@ var dev_taps := 0
 var rank_tab := "week"
 var page_tab := ""
 ## 숫자 몰랑이 이름 (도감 카드) — 2, 4, 8 ... 순서
-const NUM_NAMES := ["꼬물이", "찹쌀", "두부", "오팔몰랑", "모찌모찌", "토실이", "별빛몰랑", "황금몰랑", "크리스탈몰랑", "홀로몰랑", "감자칩", "만두", "방울이", "구름빵", "솜사탕", "별사탕", "몰랑왕"]
+## [사용자 요청 2026-12-08] 16·128·256·512·1024 의 특별한 이름은 상자 몰랑이로 옮기고 평범한 이름으로 [자동 결정: 말랑이·동글이·몽실이·쫀득이·보들이]
+const NUM_NAMES := ["꼬물이", "찹쌀", "두부", "말랑이", "모찌모찌", "토실이", "동글이", "몽실이", "쫀득이", "보들이", "감자칩", "만두", "방울이", "구름빵", "솜사탕", "별사탕", "몰랑왕"]
 
 
 static func num_name(t: int) -> String:
@@ -538,7 +539,7 @@ class DexCell extends Control:
 			if shiny:
 				draw_circle(bc, sz * 0.48, Color(1, 0.86, 0.35, 0.4))
 			MolIcon.draw_hd(self, bc, sz, t, font)
-			if t < 7 or t > 10:      # 피그마 04: 칸 오른쪽 위 하트 (128~1024 그림엔 하트가 들어 있어요)
+			if true:      # 피그마 04: 칸 오른쪽 위 하트 (예전 128~1024 특별 그림은 상자 몰랑이로 옮김)
 				var hs := size.x * 0.17
 				draw_texture_rect(MolIcon._hd_tex("ic_heart"), Rect2(Vector2(size.x - hs - 6, 2), Vector2(hs, hs)), false)
 		else:
@@ -556,7 +557,9 @@ class DexCell extends Control:
 
 var dex_tab := "num"
 var dex_filter := "all"
-const DEX_FILTERS := [["all", "전체"], ["n", "일반"], ["r", "희귀"], ["s", "특별"]]
+const DEX_FILTERS := [["all", "전체"], ["n", "일반"], ["r", "희귀"], ["s", "특별"]]      # (예전 숫자 몰랑이 나눔 — 12-08 부터 안 써요)
+var box_filter := "all"
+const BOX_FILTERS := [["all", "전체"], ["0", "일반"], ["1", "희귀"], ["2", "에픽"], ["3", "이벤트"]]
 
 
 static func rarity_name(t: int) -> String:
@@ -670,13 +673,8 @@ func open_dex(tab := "") -> void:
 		_close_btn(v)
 		return
 	var total := Save.DEX_TO - Save.DEX_FROM + 1
-	v.add_child(_dex_head("몰랑이 도감", Save.dex_count(), total))
-	var fr := Mol.tabs(DEX_FILTERS, dex_filter, func(k: String):
-		dex_filter = k
-		open_dex("num"))
-	for b in fr.get_children():
-		b.custom_minimum_size.y = 60
-	v.add_child(fr)
+	v.add_child(_dex_head("숫자 몰랑이", Save.dex_count(), total))
+	# [사용자 요청 2026-12-08] 숫자 몰랑이는 일반·희귀 나눔 없이 숫자 순서대로만
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 10)
@@ -688,8 +686,7 @@ func open_dex(tab := "") -> void:
 		var e: Dictionary = Save.dex().get(str(t), {})
 		if int(e.get("n", 0)) <= 0 and next_t < 0:
 			next_t = t
-		if _dex_pass(t):
-			grid.add_child(_dex_tile(t, e, font))
+		grid.add_child(_dex_tile(t, e, font))
 	if next_t > 0:
 		var rwd := Save.dex_reward(next_t)
 		v.add_child(_wrap("다음 목표: %s 만들기%s" % [GameCore.num_text(next_t), (" · 젤리 +%d" % rwd) if rwd > 0 else ""], 20, Mol.AMBER))
@@ -1312,6 +1309,13 @@ func open_dev() -> void:
 
 func _box_dex(v: VBoxContainer) -> void:
 	v.add_child(_wrap("상점에서 몰랑이 상자를 열면 나와요 · 모은 몰랑이 %d/%d · 섬에 놀러 와요" % [Save.boxmol_count(), Save.BOX_MOLS.size()], 20))
+	# [사용자 요청 2026-12-08] 등급으로 골라 보기: 전체 · 일반 · 희귀 · 에픽 · 이벤트
+	var fr := Mol.tabs(BOX_FILTERS, box_filter, func(k: String):
+		box_filter = k
+		open_dex("box"))
+	for b in fr.get_children():
+		b.custom_minimum_size.y = 60
+	v.add_child(fr)
 	var list := _scroll(v, 720)
 	var grid := GridContainer.new()
 	grid.columns = 3
@@ -1319,6 +1323,8 @@ func _box_dex(v: VBoxContainer) -> void:
 	grid.add_theme_constant_override("v_separation", 8)
 	list.add_child(grid)
 	for m in Save.BOX_MOLS:
+		if box_filter != "all" and int(m["r"]) != int(box_filter):
+			continue
 		var n := int(Save.boxmol().get(m["id"], 0))
 		var cell := VBoxContainer.new()
 		cell.custom_minimum_size = Vector2(136, 0)

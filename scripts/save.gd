@@ -770,8 +770,9 @@ func skin_buy(k: String) -> bool:
 var BOX_PRICE := 200        # data/economy.json box.price
 var BOX10_PRICE := 1800     # box.price10
 var BOX_DUP_JELLY := 40        # 이미 있는 몰랑이가 나오면 돌려받는 젤리
-const RARITY := ["보통", "희귀", "전설"]
-const RARITY_COL := ["#9fbcb6", "#8fc8ff", "#ffc171"]
+## 상자 몰랑이 등급 [사용자 요청 2026-12-08]: 일반 · 희귀 · 에픽 · 이벤트 (예전 보통 · 희귀 · 전설). 이벤트는 보통 상자에선 안 나와요(무게 0)
+const RARITY := ["일반", "희귀", "에픽", "이벤트"]
+const RARITY_COL := ["#9fbcb6", "#8fc8ff", "#ffc171", "#ff8fd0"]
 var RARITY_W := [70.0, 25.0, 5.0]      # box.rarity_w
 const BOX_MOLS := [
 	{"id": "cat", "n": "고양이 몰랑", "r": 0, "col": "#fff1d6", "ear": "cat", "hat": "none", "pat": "none"},
@@ -787,11 +788,16 @@ const BOX_MOLS := [
 	{"id": "night", "n": "밤하늘 몰랑", "r": 1, "col": "#3b4a8a", "ear": "none", "hat": "star", "pat": "stars"},
 	{"id": "berry", "n": "딸기 몰랑", "r": 1, "col": "#ff6b7a", "ear": "none", "hat": "leaf", "pat": "spots"},
 	{"id": "devil", "n": "뿔 몰랑", "r": 1, "col": "#b98cff", "ear": "none", "hat": "horn", "pat": "none"},
-	{"id": "santa", "n": "산타 몰랑", "r": 1, "col": "#fff6f0", "ear": "none", "hat": "santa", "pat": "none"},
+	{"id": "santa", "n": "산타 몰랑", "r": 3, "col": "#fff6f0", "ear": "none", "hat": "santa", "pat": "none"},
 	{"id": "rainbow", "n": "무지개 몰랑", "r": 2, "col": "rainbow", "ear": "bunny", "hat": "star", "pat": "none"},
 	{"id": "gold", "n": "황금 몰랑", "r": 2, "col": "#ffd84a", "ear": "none", "hat": "crown", "pat": "none"},
 	{"id": "ghost", "n": "유령 몰랑", "r": 2, "col": "#e8f4ff", "ear": "none", "hat": "none", "pat": "none"},
 	{"id": "dragon", "n": "용 몰랑", "r": 2, "col": "#5fd38a", "ear": "none", "hat": "horn", "pat": "spots"},
+	# [사용자 요청 2026-12-08] 숫자 몰랑이 도감에 섞여 있던 특별한 그림들을 상자 몰랑이로 옮겼어요 (256 황금 그림은 원래 있던 「황금 몰랑」)
+	{"id": "opal", "n": "오팔 몰랑", "r": 2, "col": "#eadcff", "ear": "none", "hat": "none", "pat": "none", "img": "chr_opal"},
+	{"id": "starlight", "n": "별빛 몰랑", "r": 1, "col": "#b8a6ff", "ear": "none", "hat": "star", "pat": "stars"},
+	{"id": "crystal", "n": "크리스탈 몰랑", "r": 2, "col": "#cfeaff", "ear": "none", "hat": "none", "pat": "spots"},
+	{"id": "holo", "n": "홀로 몰랑", "r": 2, "col": "rainbow", "ear": "none", "hat": "none", "pat": "stars"},
 ]
 
 

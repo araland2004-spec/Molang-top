@@ -58,7 +58,7 @@ func setup(w: String, is_shiny: bool, count: int, walk: Array, fy: float) -> voi
 		t = w.substr(2).to_int()
 	else:
 		look = SaveS.box_mol(w.substr(2))
-		t = 7 + int(look.get("r", 0)) * 2      # 크기만 (상자 몰랑이는 보통 → 전설일수록 조금 크게)
+		t = 7 + mini(int(look.get("r", 0)), 2) * 2      # 크기만 (상자 몰랑이는 보통 → 전설일수록 조금 크게)
 	shiny = is_shiny
 	made = count
 	cells = walk
@@ -93,7 +93,7 @@ func _build() -> void:
 		m.metallic_specular = 0.0
 	else:
 		# 상자 몰랑이: 희귀도가 높을수록 화려한 오팔 재질 (빛 테두리 색이 천천히 돌아요 · _process)
-		rare = int(look.get("r", 0))
+		rare = mini(int(look.get("r", 0)), 2)      # 이벤트(3)는 에픽과 같은 재질
 		m.roughness = [0.4, 0.25, 0.15][rare]
 		m.rim_enabled = true
 		m.rim = [0.5, 0.8, 1.0][rare]

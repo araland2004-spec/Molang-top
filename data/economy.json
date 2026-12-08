@@ -14,7 +14,7 @@
   "dex_note": "도감에 처음 등록할 때 젤리 = mul × (단계 − from + 1)²  (단계 from 부터, 그 아래는 0). 2026-12-07 F8: mul 10 → 2 (GPT #19 승인, 첫 1시간 각성이 몰리던 것 — 되돌리려면 10). 예(mul 2): 16 2 · 128 32 · 2048 128",
   "dex_first": {"from": 4, "mul": 2},
 
-  "box_note": "몰랑이 상자: 1개 price · 10개 price10(희귀 이상 하나 보장), 이미 있는 몰랑이면 dup_jelly 돌려받음. rarity_w = 보통·희귀·전설 뽑힐 무게",
+  "box_note": "몰랑이 상자: 1개 price · 10개 price10(희귀 이상 하나 보장), 이미 있는 몰랑이면 dup_jelly 돌려받음. rarity_w = 일반·희귀·에픽 뽑힐 무게 (이벤트 등급은 보통 상자에서 안 나와요)",
   "box": {"price": 200, "price10": 1800, "dup_jelly": 40, "rarity_w": [70, 25, 5]},
 
   "shop_items_note": "상점 아이템 젤리 가격 (아이템 이름·설명·해금 단계는 data/mollang_data.json 의 shop). 여기 적힌 값이 그 파일의 p 를 덮어써요",

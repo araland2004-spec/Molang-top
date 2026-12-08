@@ -77,6 +77,12 @@ func _draw() -> void:
 			draw_colored_polygon(_star(c0 + Vector2(s * 0.32, -s * 0.3), s * 0.09), Color("#ffe27a"))
 		return
 	var lk := _look()
+	if lk.has("img") and not silhouette:
+		# 그림이 있는 상자 몰랑이 (예: 오팔 몰랑 — 예전 숫자 도감 그림)
+		var tex := _hd_tex(str(lk["img"]))
+		var k := minf(size.x, size.y) * 0.96
+		draw_texture_rect(tex, Rect2(size / 2 - Vector2(k, k) / 2, Vector2(k, k)), false)
+		return
 	var R := minf(size.x, size.y) * 0.34
 	var c := size / 2 + Vector2(0, R * 0.18)
 	var dark := Color(0.1, 0.14, 0.16, 0.92)
@@ -209,7 +215,8 @@ func _draw() -> void:
 
 
 ## 피그마 04 도감 그림: 숫자 단계 → HD 캐릭터 (2 새싹 노랑 · 4 분홍 · 8 하늘 · 16 오팔 · 32 분홍 · 64 잎 초록 · 128~1024 특별 그림 · 2048 보라)
-const HD_CHR := {1: "chr_sun", 2: "chr_peach", 3: "chr_sky", 4: "chr_opal", 5: "chr_peach", 6: "chr_leaf", 11: "chr_lilac"}
+## [사용자 요청 2026-12-08] 16 오팔·128~1024 특별 그림은 상자 몰랑이로 옮기고, 숫자 몰랑이는 모두 평범한 젤리 몰랑이로
+const HD_CHR := {1: "chr_sun", 2: "chr_peach", 3: "chr_sky", 5: "chr_peach", 6: "chr_leaf", 11: "chr_lilac"}
 static var _hd := {}
 static func _hd_tex(n: String) -> Texture2D:
 	if not _hd.has(n):
@@ -219,7 +226,7 @@ static func _hd_tex(n: String) -> Texture2D:
 
 ## c 를 가운데로 한 변 s 칸 안에 HD 숫자 몰랑이를 그려요. 128~1024 그림은 숫자가 그림에 들어 있어요.
 static func draw_hd(ci: CanvasItem, c: Vector2, s: float, t: int, fnt: Font, num := true) -> void:
-	if t >= 7 and t <= 10:
+	if false and t >= 7 and t <= 10:      # (예전 128~1024 특별 그림 — 상자 몰랑이로 옮김)
 		var tx := _hd_tex("dex_t%d" % t)
 		var w := s * 1.0
 		var h := w * tx.get_height() / tx.get_width()

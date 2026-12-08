@@ -5,13 +5,13 @@ extends RefCounted
 
 const MOL := preload("res://scripts/ui/mol.gd")
 const MOL_ICON := preload("res://scripts/ui/mol_icon.gd")
-const MATERIAL := ["말랑 젤리", "오팔", "빛나는 오팔"]
+const MATERIAL := ["말랑 젤리", "오팔", "빛나는 오팔", "반짝 리본"]      # 등급 순 (이벤트 = 반짝 리본 [자동 결정 2026-12-08])
 
 
 static func open(menus: Node, m: Dictionary, n: int) -> void:
 	var v: VBoxContainer = menus._sheet("", 600)
 	var r := int(m.get("r", 0))
-	var rc := Color(Save.RARITY_COL[clampi(r, 0, 2)])
+	var rc := Color(Save.RARITY_COL[clampi(r, 0, 3)])
 	var stage := Sparkle.new()
 	stage.col = rc
 	stage.rare = r
@@ -46,7 +46,7 @@ static func open(menus: Node, m: Dictionary, n: int) -> void:
 	var nl := MOL.lbl(str(m["n"]), 40, MOL.CREAM, "b")
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(nl)
-	var sl := MOL.lbl("%s · %s" % [MATERIAL[clampi(r, 0, 2)], Save.RARITY[r]], 24, rc.lightened(0.15), "b")
+	var sl := MOL.lbl("%s · %s" % [MATERIAL[clampi(r, 0, 3)], Save.RARITY[r]], 24, rc.lightened(0.15), "b")
 	sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(sl)
 	var cl := MOL.lbl("모은 수 %d · 섬에 놀러 와요" % n, 20, MOL.TEXT_SUB, "m")
