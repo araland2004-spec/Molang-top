@@ -694,8 +694,9 @@ func hurt_player(dmg: int, from: Vector3) -> void:
 
 func _faint() -> void:
 	_fainting = true
-	if activities and activities.is_fishing():
-		activities.reel()
+	# 쓰러지면 낚싯줄을 그냥 거둬요 (예전엔 릴을 감아서 「!」 때면 쓰러지면서 물고기를 얻음)
+	if activities:
+		activities.cancel_fishing()
 	var rules := activities.combat
 	var lost := int(state.coins * (rules.faint_coin_loss if rules else 0.0))
 	hud.sleep_transition(func():
@@ -1080,6 +1081,9 @@ func _on_day_ended(forced: bool) -> void:
 	if _sleeping:
 		return
 	_sleeping = true
+	# 낚시 중에 잠들면(새벽 2시) 낚싯줄을 거둬요 — 예전엔 깬 뒤 '낚싯줄을 거뒀어요' 가 아침 알림을 덮음
+	if activities:
+		activities.cancel_fishing()
 	Sfx.play("sleep")
 	if forced:
 		hud.toast("너무 늦었어요… 그 자리에서 잠들었어요", 3.0)

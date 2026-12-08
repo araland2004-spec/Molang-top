@@ -355,6 +355,8 @@ func fish_preview() -> Dictionary:
 
 
 func start_fishing(pv: Dictionary) -> String:
+	if is_fishing():
+		return ""
 	var k: Vector2i = pv["cell"]
 	_fish = {"t": 0.0, "bite_at": randf_range(1.6, 4.5), "state": "wait", "from": player.global_position}
 	_bobber = Node3D.new()
@@ -416,6 +418,12 @@ func reel() -> void:
 	clock.advance_minutes(20)
 	main.quests.report("fished", {"item": got})
 	_end_fishing("%s 을(를) 낚았어요!" % state.item_name(got))
+
+
+## 알림 없이 낚시를 거둬요 (잠들 때·쓰러질 때 — 아침·깨어남 알림을 덮지 않게)
+func cancel_fishing() -> void:
+	if is_fishing():
+		_end_fishing("")
 
 
 func _end_fishing(msg: String) -> void:

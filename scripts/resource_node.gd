@@ -157,6 +157,9 @@ func action_minutes(_state, _rules = null) -> int:
 func hit(state: GameState) -> Dictionary:
 	if not _has_tool(state):
 		return {"msg": ""}
+	# 이미 다 친 것(사라지는 0.2초 동안 같은 프레임에 또 눌림)은 다시 나오지 않게
+	if hits_left <= 0:
+		return {"msg": ""}
 	hits_left -= 1
 	if hits_left > 0:
 		var tw := create_tween()
