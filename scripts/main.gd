@@ -2094,6 +2094,10 @@ func _shop_fill(v: VBoxContainer) -> void:
 				v.add_child(_pop_grid("젤리", "coral", 3, 3, "젤리 --", "가격"))
 				v.add_child(_pop_grid("보석", "blue", 3, 3, "보석 --", "가격"))
 		_:
+			if Save.feat("shop_free", true):      # data/features.json — 끄면 오늘의 무료 칸 없음
+				var fr := _pop_section("오늘의 무료 선물", "green")
+				fr[1].add_child(_shop_free_tile())
+				v.add_child(fr[0])
 			v.add_child(_shop_banner())
 			var sec := _pop_section("인기 아이템", "coral")
 			sec[1].add_child(_shop_tile_grid(list.slice(0, 3), prog))
@@ -2149,6 +2153,47 @@ func _shop_confirm(title:String, detail:String, image:Texture2D, action:String, 
 		ok.disabled=true
 		accept.call()
 		_open_shop())
+
+
+## 오늘의 무료 선물 칸 (로드맵 F4) [자동 결정 2026-12-09 02시] — 하루 한 번 젤리(섬 1시간치·최소 30, economy.json shop_free)
+func _shop_free_tile() -> Control:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Mol.glass("toolbar",Vector2(22,20)))
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var c := HBoxContainer.new()
+	c.alignment = BoxContainer.ALIGNMENT_CENTER
+	c.add_theme_constant_override("separation", 8)
+	p.add_child(c)
+	var ic := TextureRect.new()
+	ic.texture = Mol.reward(8)
+	ic.custom_minimum_size = Vector2(88, 72)
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.add_child(ic)
+	var ready := Save.free_gift_ready()
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	c.add_child(box)
+	var nl := Mol.lbl("젤리 " + _comma(Save.free_gift_jelly()), 24, Color.WHITE, "b")
+	box.add_child(nl)
+	var sub := Mol.lbl("하루 한 번 · 섬 1시간치" if Save.farm_rate() > 0 else "하루 한 번 받아요", Mol.T_CAPTION, Color(Color.WHITE, 0.65), "m")
+	box.add_child(sub)
+	var b := Mol.btn("받기" if ready else "내일 또", "primary" if ready else "sec", 22)
+	b.custom_minimum_size = Vector2(150, 64)
+	b.disabled = not ready
+	b.set_meta("snd", "none")
+	b.pressed.connect(func():
+		var got := Save.take_free_gift()
+		if got <= 0:
+			return
+		_toast("오늘의 선물 · 젤리 %s 받았어요!" % _comma(got))
+		Snd.sfx("ui_reward")
+		hud_t = 0
+		_open_shop.call_deferred())
+	c.add_child(b)
+	return p
 
 
 func _gem_ex_tile(i: int, e: Dictionary) -> Control:

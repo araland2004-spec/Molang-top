@@ -575,6 +575,26 @@ func gem_exchange(i: int) -> int:
 	return j
 
 
+## 상점 「오늘의 무료 선물」 (로드맵 F4, 스위치 shop_free) [자동 결정 2026-12-09 02시]
+## 하루(한국 날짜) 한 번 젤리 = max(min, 섬 시간당 × hours). 저장 키 free_day(없으면 "" = 오늘 아직 안 받음)
+func free_gift_jelly() -> int:
+	return maxi(econ_i("shop_free", "min", 30), int(round(farm_rate() * float(econ_i("shop_free", "hours", 1)))))
+
+
+func free_gift_ready() -> bool:
+	return str(d.get("free_day", "")) != kst_day()
+
+
+## 받은 젤리 수 (오늘 이미 받았으면 0)
+func take_free_gift() -> int:
+	if not free_gift_ready():
+		return 0
+	var j := free_gift_jelly()
+	d["free_day"] = kst_day()
+	add_jelly(j)      # 저장까지
+	return j
+
+
 ## 상자 희귀·전설 확률 (%) — 상점 안내 글용
 func box_odds() -> Array:
 	var sum: float = RARITY_W[0] + RARITY_W[1] + RARITY_W[2]
