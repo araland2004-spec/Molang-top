@@ -324,6 +324,16 @@ func bag_count(k: String) -> int:
 	return int(d["bag"].get(k, 0))
 
 
+## 상점에서 아이템을 살 수 있게 되는 단계(깬 단계 수). 아이템이 판에서 열리는 단계(itemUnlock.endless — 12-08 사용자 결정
+## 10·20·30·40·50)와 맞춰요. 예전엔 상점 데이터 at(3·5·7·9·11 → 2·4·6·8·10단계)을 따로 써서, 판에선 아직 안 열린 아이템을
+## 「열림」으로 팔고 「8단계에 열림」처럼 틀린 안내를 했어요. itemUnlock 에 없는 상품은 예전처럼 at − 1. [자동 결정 2026-12-09 03시]
+func shop_open_at(it: Dictionary) -> int:
+	var e = data.get("itemUnlock", {}).get("endless", {})
+	if e is Dictionary and e.has(str(it.get("k", ""))):
+		return int(e[str(it["k"])])
+	return int(it.get("at", 1)) - 1
+
+
 ## 무한 모드에서 하루 한 번 무료로 쓰는 아이템이 열렸는지 (단계를 깨면 열림). 안 열렸어도 가방에 있으면 쓸 수 있어요.
 func endless_open(k: String) -> bool:
 	var e: Dictionary = data.get("itemUnlock", {}).get("endless", {})

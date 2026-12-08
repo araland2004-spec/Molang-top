@@ -751,8 +751,16 @@ func open_dex_detail(t: int, e: Dictionary) -> void:
 		var ub := Mol.btn(("각성하기" if lv == 0 else "레벨 업") + " · 젤리 " + main._comma(Save.mol_cost(t, lv)), "primary", 26)
 		ub.icon = main._jelly_icon()
 		ub.add_theme_constant_override("icon_max_width", 32)
-		ub.disabled = why != ""
+		var jelly_only: bool = why == "젤리가 모자라요" and main.JellyShort.on()      # 젤리만 모자라면 눌러서 「어디서 버나요」 창 (F4)
+		ub.disabled = why != "" and not jelly_only
+		if jelly_only:
+			ub.modulate.a = 0.7
 		ub.pressed.connect(func():
+			if Save.mol_block(t) == "젤리가 모자라요" and main.JellyShort.on():
+				Snd.sfx("ui_error")
+				main.JellyShort.open(main, Save.mol_cost(t, lv), "%s %s" % [num_name(t), "각성" if lv == 0 else "레벨 업"],
+					func(): open_dex_detail(t, Save.dex().get(str(t), e)))
+				return
 			if Save.mol_lvup(t):
 				Save.buzz(40)
 				if lv == 0:
@@ -1421,8 +1429,11 @@ class Halo extends Control:
 func open_box(n: int) -> void:
 	var price: int = Save.BOX10_PRICE if n >= 10 else Save.BOX_PRICE * n
 	if int(Save.d["jelly"]) < price:
-		main.toast("젤리가 모자라요")
 		Snd.sfx("ui_error")
+		if main.JellyShort.on():      # 「어디서 버나요」 창 → 다 모이면 상점으로 (F4, 스위치 jelly_where)
+			main.JellyShort.open(main, price, "몰랑이 상자 %d개" % n, main._open_shop)
+		else:
+			main.toast("젤리가 모자라요")
 		return
 	if sheet == null:
 		Snd.sfx("ui_open")

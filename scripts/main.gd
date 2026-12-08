@@ -91,6 +91,7 @@ var stage_pick := {}
 var _gem_tex: Texture2D
 var avatar_icon: Control
 const MolIcon := preload("res://scripts/ui/mol_icon.gd")
+const JellyShort := preload("res://scripts/ui/jelly_short.gd")      # 젤리 모자랄 때 「어디서 버나요」 (F4, 스위치 jelly_where)
 
 
 func _ready() -> void:
@@ -2070,7 +2071,7 @@ func _open_shop() -> void:
 func _shop_fill(v: VBoxContainer) -> void:
 	var prog := int(Save.d.get("prog", 0))
 	var list: Array = Save.data.get("shop", []).duplicate()
-	list.sort_custom(func(x, y): return int(x["at"]) < int(y["at"]))
+	list.sort_custom(func(x, y): return Save.shop_open_at(x) < Save.shop_open_at(y))
 	match shop_tab:
 		"item":
 			var sec := _pop_section("아이템", "green")
@@ -2518,10 +2519,10 @@ func _pop_grid(title: String, tone: String, n: int, cols: int, label: String, pr
 
 ## 피그마 39 아이템 줄: 「흔들기 · 가방 2개 ——— 젤리 150」 (누르면 1개 삼)
 func _shop_row(it: Dictionary, prog: int, with_bag: bool) -> Control:
-	var open: bool = prog >= int(it["at"]) - 1
+	var open: bool = prog >= Save.shop_open_at(it)
 	var k := str(it["k"])
 	var name_s := str(it["n"]) + (" · 가방 %d개" % Save.bag_count(k) if (with_bag and open) else "")
-	var b := Mol.row_btn(name_s, ("젤리 %s" % _comma(int(it["p"]))) if open else "%d단계에 열림" % (int(it["at"]) - 1), false, 76)
+	var b := Mol.row_btn(name_s, ("젤리 %s" % _comma(int(it["p"]))) if open else "%d단계에 열림" % Save.shop_open_at(it), false, 76)
 	b.set_meta("snd", "none")      # 사면 ui_buy 를 따로 울려요
 	var rst := Mol.tex9("kit:cp_item", 32, 32, 32, 40, Vector2(24, 12))      # Candy Pop: 흰 카드 줄
 	for rk in ["normal", "hover", "focus", "disabled", "pressed", "hover_pressed"]:
@@ -2533,8 +2534,11 @@ func _shop_row(it: Dictionary, prog: int, with_bag: bool) -> Control:
 	var item: Dictionary = it
 	b.pressed.connect(func():
 		if int(Save.d["jelly"]) < int(item["p"]):
-			_toast("젤리가 모자라요")
 			Snd.sfx("ui_error")
+			if JellyShort.on():
+				JellyShort.open(self, int(item["p"]), str(item["n"]) + " 1개", _open_shop)
+			else:
+				_toast("젤리가 모자라요")
 			return
 		Save.d["jelly"] = int(Save.d["jelly"]) - int(item["p"])
 		Save.d["bag"][item["k"]] = Save.bag_count(str(item["k"])) + 1
@@ -2633,8 +2637,9 @@ func _shop_banner() -> Control:
 			bb.add_theme_color_override(st, Mol.MINT_TEXT)
 		bb.custom_minimum_size = Vector2(0, 76)
 		bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bb.disabled = int(Save.d["jelly"]) < int(pk[1])
-		if bb.disabled:
+		var short_j: bool = int(Save.d["jelly"]) < int(pk[1])
+		bb.disabled = short_j and not JellyShort.on()      # 젤리 모자라도 누르면 「어디서 버나요」 창 (스위치 끄면 예전처럼 흐린 버튼)
+		if short_j:
 			bb.modulate.a = 0.6
 		Mol.press(bb, "soft")
 		hud_blocks.append(bb)
@@ -2648,7 +2653,7 @@ func _shop_banner() -> Control:
 
 ## 아이템 타일 (크림 카드: 큰 그림 · 이름 · 가방 · 가격 알약)
 func _shop_tile(it: Dictionary, prog: int) -> Control:
-	var open: bool = prog >= int(it["at"]) - 1
+	var open: bool = prog >= Save.shop_open_at(it)
 	var p := PanelContainer.new()
 	var st := Mol.glass("slot",Vector2(12,20))
 	if not open:
@@ -2670,7 +2675,7 @@ func _shop_tile(it: Dictionary, prog: int) -> Control:
 	var nl := Mol.lbl(str(it["n"]), 24, Color.WHITE, "b")
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	c.add_child(nl)
-	var sub := Mol.lbl("가방 %d개" % Save.bag_count(k) if open else "%d단계에 열림" % (int(it["at"]) - 1), Mol.T_CAPTION, Color(Color.WHITE, 0.65), "m")      # 17 → 18 (가이드 가장 작은 글씨)
+	var sub := Mol.lbl("가방 %d개" % Save.bag_count(k) if open else "%d단계에 열림" % Save.shop_open_at(it), Mol.T_CAPTION, Color(Color.WHITE, 0.65), "m")      # 17 → 18 (가이드 가장 작은 글씨)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	c.add_child(sub)
 	if open:
@@ -2678,7 +2683,10 @@ func _shop_tile(it: Dictionary, prog: int) -> Control:
 		b.icon = _jelly_icon()
 		b.add_theme_constant_override("icon_max_width", 26)
 		b.custom_minimum_size = Vector2(0, 64)
-		b.disabled = int(Save.d["jelly"]) < int(it["p"])
+		var short_j: bool = int(Save.d["jelly"]) < int(it["p"])
+		b.disabled = short_j and not JellyShort.on()      # 젤리 모자라도 누르면 「어디서 버나요」 창 (스위치 끄면 예전처럼 흐린 버튼)
+		if short_j and not b.disabled:
+			b.modulate.a = 0.7
 		var item: Dictionary = it
 		b.set_meta("snd", "none")      # 사면 ui_buy 를 따로 울려요
 		var purchase:=func():
@@ -2693,6 +2701,10 @@ func _shop_tile(it: Dictionary, prog: int) -> Control:
 		var image:=ic.texture
 		b.pressed.connect(func():
 			var balance:=int(Save.d["jelly"])
+			if balance < int(item["p"]) and JellyShort.on():
+				Snd.sfx("ui_error")
+				JellyShort.open(self, int(item["p"]), str(item["n"]) + " 1개", _open_shop)
+				return
 			var detail:="%s 1개\n젤리 %s → %s"%[item["n"],_comma(balance),_comma(balance-int(item["p"]))]
 			_shop_confirm("구매 확인",detail,image,"구매",purchase))
 		c.add_child(b)
