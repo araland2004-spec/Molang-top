@@ -91,7 +91,12 @@ func setup(m):
 	gems=value(gem,101,204,104,19,57,36)
 	var friends:=button("친구",606,166,106,104,func():main.menus.open_friends())
 	var share:=button("공유",718,166,105,104,main.share_game)
-	for spec in [[pink,10,10,260],[gem,272,10,250],[share,524,8,100],[friends,626,8,100],[gear,728,8,104],[profile,12,112,548]]:
+	var specs:=[[pink,10,10,260],[gem,272,10,250],[share,524,8,100],[friends,626,8,100],[gear,728,8,104],[profile,12,112,548]]
+	var compact:=top_compact()
+	if compact:
+		# [사용자 요청 2026-12-09] 위 줄 작게: 프로필(작게) 왼쪽 맨 위 · 재화 오른쪽 · 그 아래 친구·공유 아이콘 · 설정은 프로필 안 오른쪽 아이콘
+		specs=[[profile,8,6,436,114],[pink,450,14,188,68],[gem,644,14,188,68],[friends,680,92,72,72],[share,760,92,72,72],[gear,-400,0,10,10]]
+	for spec in specs:
 		var b:Button=spec[0]
 		var art:=Control.new()
 		art.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -101,10 +106,26 @@ func setup(m):
 		b.add_child(art)
 		b.reparent(main.shared_top,false)
 		b.position=Vector2(spec[1],spec[2])
-		var dims:=Vector2(spec[3],144 if b==profile else 98)
+		var dims:=Vector2(spec[3],spec[4] if spec.size()>4 else (144 if b==profile else 98))
 		art.scale=dims/b.size
 		b.size=dims
 		b.pivot_offset=dims/2
+	if compact:
+		gear.hide()
+		# 설정: 프로필 판 안 오른쪽에 아이콘만 (누르면 설정 창)
+		var gb:=UI.hit(main.shared_top,"설정",374,31,64,64,func():main.menus.open_settings())
+		var gi:=TextureRect.new()
+		gi.texture=load("res://assets/ui/hd/ic_gear.png")
+		gi.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		gi.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		gi.modulate=Color(1,1,1,0.92)
+		UI.place(gb,gi,8,8,48,48)
+		gb.move_to_front()
+		# 이름·리그 글자는 설정 아이콘 앞에서 끝나게 (프로필 그림 좌표)
+		title.size.x=290
+		sub.size.x=290
+		share.show()
+		friends.show()
 	quest=UI.hit(main.shared_top,"퀘스트",570,118,256,132,func():main.menus.open_quests())
 	var card:=TextureRect.new()
 	card.texture=preload("res://assets/ui/jelly26/home_review.png")
@@ -163,9 +184,9 @@ void fragment(){
 	nav.setup(main,Rect2(0,271,842,831))
 	if Save.feat("home_v2", true):
 		# [사용자 승인 2026-12-09] 홈 v2: 공유·친구는 프로필 창으로(위 줄에서 숨김), 퀘스트는 목표 알약으로, 나머지는 home_v2.gd 가 화면에 맞춰 배치
-		share.hide()
+		if not top_compact(): share.hide()
 		# [사용자 요청 2026-12-09] 친구는 다시 위 줄 설정 옆에 (섬 위 동그란 친구 버튼 없앰) — 스위치 friend_top, 끄면 v2 처음 모양
-		if not Save.feat("friend_top", true):
+		if not Save.feat("friend_top", true) and not top_compact():
 			friends.hide()
 		v2=preload("res://scripts/ui/home_v2.gd").new()
 		add_child(v2)
@@ -184,6 +205,10 @@ void fragment(){
 	resized.connect(_fit)
 	_fit()
 	refresh()
+
+## 위 줄 작게 (data/features.json `top_compact`, 홈 v2 위에서만)
+func top_compact() -> bool:
+	return Save.feat("home_v2", true) and Save.feat("top_compact", true)
 
 ## 홈 v3 버튼 줄 + 퀘스트 미션 줄 (data/features.json `home_row3`, 홈 v2 위에서만)
 func row3() -> bool:

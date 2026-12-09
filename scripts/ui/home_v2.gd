@@ -415,11 +415,16 @@ func _layout3() -> void:
 		tr_center = false
 		tr_max_w = (832.0 - 580.0) * st.scale.x
 		tr_mid_y = off.y + st.position.y + 184.0 * st.scale.y
+		if home.top_compact():      # 위 줄 작게: 친구·공유 아이콘 아래, 오른쪽 정렬
+			tr_max_w = 470.0 * st.scale.x
+			tr_mid_y = off.y + st.position.y + 196.0 * st.scale.y
 	# 젤리: 작은 [젤리 + 초록 받기] 버튼 + 그 아래 글자 줄 「모으는 중 · 시간당 N」 (스위치 farm_simple, 끄면 큰 말풍선)
 	var atop: float
 	var bhh := 76.0 * s
 	if Save.feat("farm_simple", true):
 		var fy := (b.x + 6 * s) if top_rt else (tr_top + 58 * s)
+		if home.top_compact():      # 위 줄이 짧아져서 미션 줄 바로 아래로
+			fy = off.y + st.position.y + 232.0 * st.scale.y
 		var fbw := 168.0 * s
 		var fbh := 58.0 * s
 		bubble = UI.hit(self, "젤리 받기", col_x + (col_w - fbw) * 0.5, fy, fbw, fbh, home._collect)
