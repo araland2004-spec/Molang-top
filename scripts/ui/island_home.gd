@@ -272,7 +272,7 @@ func row3() -> bool:
 
 func select_page(tab:String):
 	if quest_bg: quest_bg.material.set_shader_parameter("selected",tab=="quests")
-	dot.visible=Save.quest_ready() and tab!="quests"
+	dot.visible=Save.quest_dot() and tab!="quests"
 	if row3():
 		quest.visible=not main.dock_quest()
 		return
@@ -334,5 +334,5 @@ func refresh():
 	daily_state.text="오늘 완료" if Save.league.played_today() else "하루 한 번"
 	farm_state.text="도감" if Save.farm_rate()<=0 else ("받기" if Save.farm_pending()>0 else "모으는 중")
 	UI.set_label(farm_state,farm_state.text,42)
-	dot.visible=Save.quest_ready() and main.page_tab!="quests"
+	dot.visible=Save.quest_dot() and main.page_tab!="quests"
 	if nav: nav.refresh()

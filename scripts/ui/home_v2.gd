@@ -281,6 +281,20 @@ class Check extends Control:
 			draw_polyline(PackedVector2Array([a, m, e]), Color("#0b3b3a"), maxf(2.0, size.x * 0.12), true)
 
 
+var tr_dot: Label
+
+
+static func _dm_dot() -> bool:
+	return Save.dm_any_ready() or Save.att_ready()
+
+
+func _dm_dot_refresh() -> void:
+	if is_instance_valid(tr_dot):
+		tr_dot.visible = _dm_dot() and not tracker_hidden() and is_instance_valid(tracker)
+		if tr_dot.visible:
+			tr_dot.position = tracker.position + Vector2(-12, -24)      # 오른쪽 끝은 화면 밖으로 잘려서 왼쪽 위에
+
+
 static func tracker_hidden() -> bool:
 	return bool(Save.d.get("qt_hide", false))
 
@@ -299,7 +313,8 @@ func toggle_tracker() -> void:
 			tracker.modulate.a = 0.0
 			tracker.create_tween().tween_property(tracker, "modulate:a", 1.0, 0.2)
 	if is_instance_valid(home.dot):
-		home.dot.visible = Save.quest_ready() and tracker_hidden()
+		home.dot.visible = (Save.quest_ready() or _dm_dot()) and tracker_hidden()
+		_dm_dot_refresh()
 
 
 func _layout3() -> void:
@@ -357,6 +372,14 @@ func _layout3() -> void:
 			main.menus.open_quests())
 	tracker.resized.connect(_place_tracker)
 	tracker.visible = not tracker_hidden()
+	# 오늘의 미션·출석에 받을 게 있으면 미션 줄 오른쪽 위에 빨간 점 (누르면 퀘스트 창, F6) [자동 결정 2026-12-10 03시]
+	tr_dot = Label.new()
+	tr_dot.text = "●"
+	tr_dot.add_theme_font_size_override("font_size", 34)
+	tr_dot.add_theme_color_override("font_color", Color("#ff506c"))
+	tr_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(tr_dot)      # 미션 줄(PanelContainer) 안에 넣으면 칸에 맞춰 늘어나서 옆에 따로 두고 _place_tracker 가 자리를 맞춰요
+	_dm_dot_refresh()
 	# 플레이 줄 [사용자 요청 2026-12-09]: 오른쪽 큰 「무한 모드」 하나, 왼쪽에 「오늘의 판」·「스테이지」를 위아래로(무한 높이의 절반씩)
 	# 스위치 home_split 을 끄면 같은 크기 3개 가로 줄
 	var g := 12.0 * s
@@ -590,6 +613,11 @@ class Strike extends Control:
 
 
 func _place_tracker() -> void:
+	_place_tracker2()
+	_dm_dot_refresh()
+
+
+func _place_tracker2() -> void:
 	if is_instance_valid(tracker):
 		if tr_max_w > 0:
 			tracker.position = Vector2(tr_right - tracker.size.x, tr_mid_y - tracker.size.y * 0.5)
@@ -624,7 +652,8 @@ func _refresh3() -> void:
 		tr_check.visible = not Save.quest_cur().is_empty()
 		tr_check.queue_redraw()
 	if is_instance_valid(home.dot):
-		home.dot.visible = Save.quest_ready() and tracker_hidden()
+		home.dot.visible = (Save.quest_ready() or _dm_dot()) and tracker_hidden()
+		_dm_dot_refresh()
 	if is_instance_valid(daily_l):
 		UI.set_label(daily_l, "오늘 완료" if Save.league.played_today() else str(Save.league.rule()["n"]), daily_l.get_theme_font_size("font_size"))
 	daily_dot.visible = not Save.league.played_today()

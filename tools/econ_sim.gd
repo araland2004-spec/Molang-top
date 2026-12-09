@@ -52,7 +52,7 @@ var S                 # scripts/save.gd 인스턴스 (트리에 안 붙임 → _
 var t_h := 0.0        # 설치 뒤 지난 시간
 var play_min := 0.0   # 실제로 판을 한 분
 var farm_t := 0.0     # 섬 젤리 마지막으로 받은 시각(시간)
-var earn := {"stage": 0, "endless": 0, "bonus": 0, "daily": 0, "dex": 0, "farm": 0, "box_dup": 0, "free": 0}
+var earn := {"stage": 0, "endless": 0, "bonus": 0, "daily": 0, "dex": 0, "farm": 0, "box_dup": 0, "free": 0, "mission": 0}
 var spent := {"lvup": 0, "box": 0}
 var boxes := 0
 var day_earn := {}    # 날 → {합, 섬}
@@ -68,6 +68,7 @@ var gem_spent := 0
 var x2_day := -1
 var last_away_h := 0.0
 var marks_done := {}
+var att_days := 0
 
 
 func _initialize() -> void:
@@ -147,6 +148,10 @@ func _initialize() -> void:
 			_collect(day, true)
 			if c == 0 and S.feat("shop_free", true):      # 상점 「오늘의 무료 선물」 하루 한 번 (12-09 02시)
 				_add("free", S.free_gift_jelly(), day)
+			if c == 0 and play_side and S.dm_on():      # 출석 (F6, 12-10 03시): 받은 날 수로 7칸, 젤리 칸만 셈(보석은 따로)
+				var att: Array = S.dm_cfg("attend")
+				_add("mission", int((att[att_days % att.size()] as Dictionary).get("jelly", 0)), day)
+				att_days += 1
 			# 이번 접속에 할 판 (남은 걸 남은 접속 수로 나눔, 첫 접속에 스테이지·오늘의 판 먼저)
 			var left_c := checkins - c
 			var n_st := stage_left if c == 0 else 0
@@ -197,6 +202,11 @@ func _initialize() -> void:
 			endless_left -= n_en
 			_spend()
 			_collect(day)
+		if play_side and S.dm_on():      # 오늘의 미션 3개 (F6, 12-10 03시): 하루 판을 다 하면 모두 깸 — 미션 젤리를 그날 끝에
+			S.d.erase("dm")
+			for m in S.dm_list():
+				_add("mission", int(m["jelly"]), day)
+			_spend()
 	_advance(days * 24.0)
 	var tot := 0
 	for k in earn: tot += int(earn[k])
@@ -207,8 +217,8 @@ func _initialize() -> void:
 	var lvs := 0
 	for k in S.dex(): lvs += int(S.dex()[k].get("lv", 0))
 	print("STAGE_RESULT|시도 %d|성공 %d|진행 %d" % [stage_attempts, stage_clears, prog])
-	print("END|번 젤리 %d|판 %d · 보너스 %d · 스테이지 %d · 오늘의 판 %d · 도감 %d · 섬 %d · 상자 환급 %d · 무료 선물 %d|레벨 업 %d · 상자 %d개 %d|남은 젤리 %d|플레이 %.0f분" % [
-		tot, earn["endless"], earn["bonus"], earn["stage"], earn["daily"], earn["dex"], earn["farm"], earn["box_dup"], earn["free"], spent["lvup"], boxes, spent["box"], int(S.d["jelly"]), play_min])
+	print("END|번 젤리 %d|판 %d · 보너스 %d · 스테이지 %d · 오늘의 판 %d · 도감 %d · 섬 %d · 상자 환급 %d · 무료 선물 %d · 미션·출석 %d|레벨 업 %d · 상자 %d개 %d|남은 젤리 %d|플레이 %.0f분" % [
+		tot, earn["endless"], earn["bonus"], earn["stage"], earn["daily"], earn["dex"], earn["farm"], earn["box_dup"], earn["free"], earn["mission"], spent["lvup"], boxes, spent["box"], int(S.d["jelly"]), play_min])
 	print("FINAL|%d일|잔액 %d|각성 %d|레벨 합 %d|섬 시간당 %d|상자 %d개|보석 2배에 쓴 보석 %d|누적 섬 비중 %d%%" % [days, int(S.d["jelly"]), S.mol_awake_count(), lvs, S.farm_rate(), boxes, gem_spent, roundi(100.0 * earn["farm"] / maxf(1.0, tot - earn["box_dup"]))])
 	S.free()
 	quit()

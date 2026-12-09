@@ -846,6 +846,7 @@ func _stage_clear() -> void:
 		j = 0      # 입장 제한이 없는 대신 다시 깨기 젤리는 하루 5번까지
 		replay_out = true
 	Save.add_jelly(j)
+	Save.bump("stage_win")      # 오늘의 미션 「스테이지 깨기」 (F6)
 	Snd.sfx("jg_stage_clear")
 	var throws0 := int(st["throws"])
 	var stars0 := 3
