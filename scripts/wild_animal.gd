@@ -91,6 +91,8 @@ func _can_stand(p: Vector3) -> bool:
 	var k := Vector2i(floori(p.x), floori(p.z))
 	if not level.walkable_heights.has(k):
 		return false
+	if pollution and pollution.is_blocked(p):
+		return false   # 짙은 탁기 안으로는 안 들어가요
 	return absf(float(level.walkable_heights[k]) - global_position.y) <= 0.45
 
 

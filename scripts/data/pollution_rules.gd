@@ -46,6 +46,22 @@ extends Resource
 ## 맑음의 향 아이템 id (data/items.json)
 @export var incense_item := "clear_incense"
 
+@export_group("짙은 탁기 · 푸른 땅 넓히기 (2026-12-09)")
+## 탁함이 이 값보다 크면 지나갈 수 없는 벽 (보통 탁함은 최대 1, 짙은 탁기 구역 HazeZone 은 1 보다 큼)
+@export_range(1.0, 4.0, 0.05) var wall_above := 1.2
+## 꽃이 피면 쌓이는 '푸른 땅 점수' (최고 등급은 2배) — 아침마다 그만큼 집 둘레부터 푸른 땅이 넓어져요
+@export var green_points_per_bloom := 3
+## 꽃을 거두면 쌓이는 점수 (최고 등급은 2배)
+@export var green_points_per_harvest := 4
+## 하루에 넓어지는 칸 수 한도
+@export var green_max_per_day := 40
+## 이만큼 맑은(탁함 이하) 칸으로만 푸른 땅이 넓어져요
+@export_range(0.0, 1.0, 0.05) var green_needs_clean := 0.3
+## 아침마다 푸른 땅 둘레가 맑아지는 반지름 (m) — 짙은 탁기도 맑혀요
+@export var green_purify_radius := 2.0
+## 아침마다 푸른 땅 둘레에서 줄어드는 탁함
+@export var green_purify_per_day := 0.5
+
 @export_group("불편함")
 ## 이 값보다 오염이 짙으면 불편함이 시작돼요
 @export_range(0.0, 1.0, 0.05) var discomfort_threshold := 0.15

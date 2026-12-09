@@ -200,6 +200,61 @@ func _has_plot(c: Vector2i) -> bool:
 	return false
 
 
+## 푸른 땅 넓히기 [제안 2026-12-09 — 사용자 요청 "꽃을 많이 키울수록 집을 중심으로 땅이 푸르게 넓어짐"]:
+## origin(집 앞) 둘레의 푸른 땅에 붙은 칸부터, 집에서 가까운 순으로 count 칸까지 1단계(연두)로. can_green(칸) 이 false 면 건너뜀.
+## 넓힌 칸 수를 돌려줘요
+func spread(origin: Vector3, count: int, can_green: Callable) -> int:
+	if count <= 0 or ground == null:
+		return 0
+	var o := cell_of(origin)
+	var frontier := {}
+	var seeds: Array = []
+	for c in values:
+		if float(values[c]) >= LEVELS[0]:
+			seeds.append(c)
+	if seeds.is_empty() or not values.has(o) or float(values.get(o, 0.0)) < LEVELS[0]:
+		seeds.append(o)   # 집 앞 칸에서 시작
+	for c in seeds:
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = c + d
+			if float(values.get(n, 0.0)) < LEVELS[0] and _is_land(n):
+				frontier[n] = true
+	if float(values.get(o, 0.0)) < LEVELS[0] and _is_land(o):
+		frontier[o] = true
+	var done := 0
+	var guard := 0
+	while done < count and not frontier.is_empty() and guard < 4000:
+		guard += 1
+		var best: Vector2i = frontier.keys()[0]
+		var bd := INF
+		for c in frontier:
+			var dd := Vector2(c - o).length()
+			if dd < bd:
+				bd = dd
+				best = c
+		frontier.erase(best)
+		if not can_green.call(best):
+			continue
+		values[best] = maxf(float(values.get(best, 0.0)), LEVELS[0] + 0.05)
+		_apply_cell(best, level_of(values[best]), true, done * 0.03)
+		greened.emit(best, 1)
+		done += 1
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = best + d
+			if float(values.get(n, 0.0)) < LEVELS[0] and _is_land(n):
+				frontier[n] = true
+	return done
+
+
+## 푸른 땅 칸들 (1단계 이상)
+func green_list() -> Array:
+	var out: Array = []
+	for c in values:
+		if float(values[c]) >= LEVELS[0]:
+			out.append(c)
+	return out
+
+
 func to_dict() -> Dictionary:
 	var out := {}
 	for c in values:

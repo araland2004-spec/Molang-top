@@ -343,6 +343,8 @@ func _on_plot_stage(plot: Node, stage: int) -> void:
 		quests.report("greened", {"count": ups})
 		if not first and not new_variant:
 			hud.toast("꽃이 피자 주변 땅에 색이 돌아요")
+	if pollution:
+		pollution.add_green_points(false, vgrade)   # 푸른 땅 점수 (아침마다 집 둘레부터 넓어져요)
 	if first or new_variant:
 		hud.toast("새 꽃 기록! %s (%s)" % [plot.call("variant_label"), GameState.GRADE_NAMES[clampi(vgrade, 0, 3)]], 4.0)
 	quests.report("bloomed", {"seed": String(sd.id)})
@@ -489,7 +491,7 @@ func _update_focus() -> void:
 	elif not _fish_pv.is_empty():
 		hud.set_prompt(String(_fish_pv["text"]), true)
 	elif not _purify_pv.is_empty():
-		hud.set_prompt(String(_purify_pv["text"]), true)
+		hud.set_prompt(String(_purify_pv["text"]), not bool(_purify_pv.get("deep", false)))
 	elif best is FlowerPlot and state.selected_item() != "" and (best as FlowerPlot).can_use_item(state.selected_item()):
 		hud.set_prompt("쓰기: %s" % state.item_name(state.selected_item()), true)
 		hud.set_marker(best.global_position)
@@ -566,6 +568,7 @@ func _on_interact() -> void:
 		elif act == "harvest":
 			var pd: SeedData = target.get("planted")
 			data["seed"] = String(pd.id) if pd else ""
+			data["grade"] = int(target.get("bloom_grade"))
 	elif target is SeedSpot:
 		event = "seed_picked"
 		data["seed"] = String(target.get("seed_id"))
@@ -594,6 +597,8 @@ func _on_interact() -> void:
 			data["soil_match"] = bool(target.call("soil_matches"))
 		if event in ["planted", "harvested"]:
 			state.log_year(event)   # 연말 결산용
+		if event == "harvested" and pollution:
+			pollution.add_green_points(true, int(data.get("grade", 1)))
 		if event != "":
 			quests.report(event, data)
 
@@ -631,6 +636,10 @@ func _hit_resource(node: ResourceNode) -> void:
 # ---------------- 맑게 하기 (주민 모두의 능력 — 2026-12-09 사용자 요청) ----------------
 
 func _purify() -> void:
+	if bool(_purify_pv.get("deep", false)):
+		hud.toast("짙은 탁기는 혼자서 맑힐 수 없어요 — 둘레에 꽃을 피우거나, 푸른 땅을 넓히거나, 맑음의 향을 피워요", 4.5)
+		Sfx.play("deny")
+		return
 	var incense := bool(_purify_pv.get("incense", false))
 	if incense and not state.take_item(pollution.rules.incense_item):
 		return
@@ -1153,6 +1162,10 @@ func _wake_up() -> void:
 	for p in get_tree().get_nodes_in_group("flower_plot"):
 		p.call("skip_time", skipped)
 	get_tree().call_group("soil_source", "skip_time", skipped)
+	# 밤사이 집 둘레부터 푸른 땅이 넓어지고, 푸른 땅 둘레가 맑아져요 [제안 2026-12-09]
+	var grown := pollution.on_new_day(verdance) if pollution else 0
+	if grown > 0:
+		_check_eco_stage()
 	# 아침엔 잠자리 옆에서 깨어나요
 	var bed := get_tree().get_first_node_in_group("rest_spot") as Node3D
 	if bed:
@@ -1175,6 +1188,8 @@ func _wake_up() -> void:
 		msg = "%s — %s이 왔어요" % [clock.date_text(), clock.season_name()]
 	if weather.is_raining():
 		msg += " · 비가 와요 — 오늘은 바깥 화단에 물을 안 줘도 돼요"
+	if grown > 0:
+		msg += " · 밤사이 집 둘레 푸른 땅이 %d칸 넓어졌어요" % grown
 	hud.toast(msg, 4.0 if weather.is_raining() else 3.5)
 	var summary: Array = []
 	if new_year:

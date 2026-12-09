@@ -5,6 +5,8 @@ extends Node3D
 ## - 마을 사람(그룹 npc)·동물(그룹 wild_animal)은 둘레를 저절로 맑게 하고, 주인공은 '맑게 하기' 상호작용으로 맑게 해요.
 ## - 마른 포자뭉치(그룹 wild_critter, CritterData 「오염」)는 둘레를 다시 탁하게 해요.
 ## - 싸움은 없어요. 오염된 공기 속에서는 걸음이 느려지고(달리기 안 됨) 화면이 뿌예져요.
+## - 짙은 탁기(레벨 HazeZones, 탁함 1 넘음)는 벽처럼 길을 막아요. 주인공 혼자선 못 맑히고, 핀 꽃·푸른 땅·맑음의 향만 맑혀요.
+## - 꽃이 피고 거둘 때마다 '푸른 땅 점수'가 쌓이고, 아침마다 집 앞부터 맑은 땅으로 푸른 땅이 넓어져요(푸른 땅 둘레도 맑아짐).
 ## 규칙·수치는 data/rules/pollution_rules.tres. 저장은 처음과 달라진 칸만 (`to_dict`).
 
 signal changed
@@ -21,6 +23,8 @@ var water := {}      # Vector2i → true (물 칸)
 var heights := {}    # Vector2i → 안개 조각 높이
 
 var _order: Array = []
+var _inst: Array = []   # [칸, 층] — 짙은 탁기 칸은 층을 쌓아 벽처럼 보여요
+const DEEP_LAYERS := [0.0, 0.7, 1.4, 2.1]
 var _mm: MultiMesh
 var _dirty := true
 var _vis_t := 0.0
@@ -30,6 +34,11 @@ var _pl := 0.0          # 주인공 자리 오염 (부드럽게)
 var _hint_day := -1
 var _total_air := 0.0
 var _total_water := 0.0
+var green_points := 0       # 푸른 땅 점수 (저장)
+var _blocked := {}          # 지금 벽인 칸
+var _wall_body: StaticBody3D
+var _wall_hint_t := 0.0
+var _home := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -44,8 +53,13 @@ func setup(m: Node, lvl: Level, town: Vector3, home: Vector3) -> void:
 		rules = PollutionRules.new()
 	if not rules.enabled:
 		return
+	_home = home
 	_collect(town, home)
 	_build_visual()
+	_wall_body = StaticBody3D.new()
+	_wall_body.name = "HazeWalls"
+	add_child(_wall_body)
+	_rebuild_walls()
 	_spawn_animals()
 	var clock: GameClock = main.get("clock")
 	if clock:
@@ -64,9 +78,10 @@ func _start_value(p: Vector3, town: Vector3, home: Vector3) -> float:
 	var dt := Vector2(p.x - town.x, p.z - town.z).length() - rules.clean_town_radius
 	var dh := Vector2(p.x - home.x, p.z - home.z).length() - rules.clean_home_radius
 	var d := minf(dt, dh)
-	if d <= 0.0:
-		return 0.0
-	return clampf(d / maxf(rules.ramp_width, 0.01), 0.0, 1.0) * rules.start_level
+	var v := 0.0 if d <= 0.0 else clampf(d / maxf(rules.ramp_width, 0.01), 0.0, 1.0) * rules.start_level
+	for z in get_tree().get_nodes_in_group("haze_zone"):
+		v = maxf(v, float(z.call("value_at", p)))
+	return v
 
 
 func _collect(town: Vector3, home: Vector3) -> void:
@@ -99,6 +114,8 @@ func _collect(town: Vector3, home: Vector3) -> void:
 ## 새로 하기 — 처음 오염으로
 func reset() -> void:
 	cells = start.duplicate()
+	green_points = 0
+	_rebuild_walls()
 	_pending = 0.0
 	_dirty = true
 	changed.emit()
@@ -131,14 +148,21 @@ func _build_visual() -> void:
 	_mm.transform_format = MultiMesh.TRANSFORM_3D
 	_mm.use_colors = true
 	_mm.mesh = pm
-	_mm.instance_count = _order.size()
+	_inst = []
+	for k in _order:
+		var layers := DEEP_LAYERS.size() if float(start[k]) > 1.0 else 1
+		for li in layers:
+			_inst.append([k, li])
+	_mm.instance_count = _inst.size()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 909
-	for i in _order.size():
-		var k: Vector2i = _order[i]
+	for i in _inst.size():
+		var k: Vector2i = _inst[i][0]
+		var li: int = _inst[i][1]
 		var b := Basis(Vector3.UP, rng.randf() * TAU)
-		var y: float = heights[k] + (0.0 if water.has(k) else rng.randf_range(-0.08, 0.12))
-		_mm.set_instance_transform(i, Transform3D(b, Vector3(k.x + 0.5, y, k.y + 0.5)))
+		var y: float = heights[k] + (0.0 if water.has(k) and li == 0 else rng.randf_range(-0.08, 0.12)) + DEEP_LAYERS[li]
+		var sc := 1.0 + 0.25 * li
+		_mm.set_instance_transform(i, Transform3D(b.scaled(Vector3(sc, 1, sc)), Vector3(k.x + 0.5, y, k.y + 0.5)))
 	var mi := MultiMeshInstance3D.new()
 	mi.name = "Haze"
 	mi.multimesh = _mm
@@ -149,19 +173,33 @@ func _build_visual() -> void:
 
 func _refresh_visual() -> void:
 	_dirty = false
+	_rebuild_walls()
 	if _mm == null:
 		return
-	for i in _order.size():
-		var k: Vector2i = _order[i]
+	for i in _inst.size():
+		var k: Vector2i = _inst[i][0]
+		var li: int = _inst[i][1]
 		var v: float = cells[k]
-		var base := rules.water_color if water.has(k) else rules.air_color
-		_mm.set_instance_color(i, Color(base.r, base.g, base.b, base.a * v))
+		var base := rules.water_color if water.has(k) and li == 0 else rules.air_color
+		if li > 0:
+			# 위층 안개: 짙은 탁기일 때만 보여요
+			var dl := clampf((v - 1.0) / 0.6, 0.0, 1.0)
+			var dc := rules.air_color.darkened(0.2)
+			_mm.set_instance_color(i, Color(dc.r, dc.g, dc.b, 0.75 * dl))
+		elif v > 1.0:
+			# 짙은 탁기: 더 짙고 어두운 보랏빛
+			var deep := clampf((v - 1.0) / 1.0, 0.0, 1.0)
+			base = base.darkened(0.25 * deep)
+			_mm.set_instance_color(i, Color(base.r, base.g, base.b, lerpf(base.a, 0.9, deep)))
+		else:
+			_mm.set_instance_color(i, Color(base.r, base.g, base.b, base.a * v))
 
 
 # ---------------- 맑게 하기 · 다시 탁해지기 ----------------
 
 ## center 둘레 radius(m) 안의 칸 오염을 amount 만큼 줄여요(음수면 늘어요). 가장자리는 덜 바뀌어요. 바뀐 양의 합을 돌려줘요
-func apply(center: Vector3, radius: float, amount: float) -> float:
+## strong = 짙은 탁기(1 넘음)도 맑힘 (핀 꽃·푸른 땅·맑음의 향). 주인공 혼자 맑게 하기는 strong 이 아니라 짙은 칸은 그대로
+func apply(center: Vector3, radius: float, amount: float, strong := false) -> float:
 	if radius <= 0.0 or amount == 0.0 or cells.is_empty():
 		return 0.0
 	var r := ceili(radius)
@@ -178,7 +216,9 @@ func apply(center: Vector3, radius: float, amount: float) -> float:
 				continue
 			var f := 1.0 - 0.7 * (d / radius) * (d / radius)
 			var old: float = cells[k]
-			var nv := clampf(old - amount * f, 0.0, 1.0)
+			if amount > 0.0 and old > 1.0 and not strong:
+				continue
+			var nv := clampf(old - amount * f, 0.0, maxf(1.0, old))
 			if nv != old:
 				cells[k] = nv
 				total += absf(old - nv)
@@ -215,11 +255,27 @@ func prompt_at(p: Vector3, incense := false) -> Dictionary:
 	var v := nearby_max(p)
 	if v < rules.player_prompt_threshold:
 		return {}
-	return {"text": "맑게 하기 — 둘레의 탁한 공기·물 (%d%%)" % int(round(v * 100.0)), "value": v}
+	if _light_max(p) < rules.player_prompt_threshold:
+		# 둘레가 짙은 탁기뿐이면 혼자서는 못 맑혀요
+		return {"text": "짙은 탁기 — 혼자서는 맑힐 수 없어요 (핀 꽃·푸른 땅·맑음의 향)", "value": v, "deep": true}
+	var lv := _light_max(p)
+	var deep_note := " · 짙은 탁기는 그대로" if v > 1.0 else ""
+	return {"text": "맑게 하기 — 둘레의 탁한 공기·물 (%d%%)%s" % [int(round(lv * 100.0)), deep_note], "value": lv}
+
+
+## 둘레(1.5m 안)에서 짙은 탁기를 뺀 가장 짙은 탁함
+func _light_max(p: Vector3) -> float:
+	var best := 0.0
+	for dz in range(-2, 3):
+		for dx in range(-2, 3):
+			var k := Vector2i(floori(p.x) + dx, floori(p.z) + dz)
+			if cells.has(k) and float(cells[k]) <= 1.0 and Vector2(k.x + 0.5 - p.x, k.y + 0.5 - p.z).length() <= 1.5:
+				best = maxf(best, cells[k])
+	return best
 
 
 func purify_player(p: Vector3, incense := false) -> String:
-	var got := apply(p, rules.incense_radius if incense else rules.player_purify_radius, rules.player_purify_amount)
+	var got := apply(p, rules.incense_radius if incense else rules.player_purify_radius, rules.player_purify_amount * (2.0 if incense else 1.0), incense)
 	if incense:
 		changed.emit()
 		return "맑음의 향이 퍼지자 넓은 둘레가 맑아졌어요"   # [제안 임시 문장]
@@ -263,7 +319,7 @@ func _tick(mins: float) -> void:
 		var g := clampi(int(p.get("bloom_grade")), 1, 3) - 1
 		var rad := rules.bloom_purify_radius[g] if g < rules.bloom_purify_radius.size() else 3.0
 		var rate := rules.bloom_purify_rate_per_hour[g] if g < rules.bloom_purify_rate_per_hour.size() else 0.8
-		if apply((p as Node3D).global_position, rad, rate * hours) > 0.0:
+		if apply((p as Node3D).global_position, rad, rate * hours, true) > 0.0:
 			any = true
 	for c in get_tree().get_nodes_in_group("wild_critter"):
 		var cd: CritterData = c.get("data")
@@ -282,7 +338,7 @@ func _update_player(delta: float) -> void:
 		return
 	var target := 0.0
 	if main.get("mode") == "play" and not bool(main.get("indoors")) and not bool(main.get("_sleeping")):
-		target = value_at(pl.global_position)
+		target = minf(value_at(pl.global_position), 1.0)
 	_pl = lerpf(_pl, target, 1.0 - exp(-3.0 * delta))
 	var thr := rules.discomfort_threshold
 	var t := clampf((_pl - thr) / maxf(1.0 - thr, 0.01), 0.0, 1.0)
@@ -290,6 +346,12 @@ func _update_player(delta: float) -> void:
 	pl.can_run = _pl <= rules.no_run_above
 	if hud:
 		hud.call("set_haze", t * rules.haze_at_full, rules.haze_color)
+	_wall_hint_t = maxf(0.0, _wall_hint_t - delta)
+	if hud and _wall_hint_t <= 0.0 and main.get("mode") == "play" and pl.get_move_input().length() > 0.3:
+		var f := pl.facing()
+		if is_blocked(pl.global_position + Vector3(f.x, 0, f.y) * 0.8):
+			_wall_hint_t = 8.0
+			hud.call("toast", "짙은 탁기가 길을 막고 있어요 — 핀 꽃과 푸른 땅이 맑혀 주면 지나갈 수 있어요", 4.5)
 	# 하루에 한 번, 처음 탁한 공기에 들어서면 알려 줘요 [제안 임시 문장]
 	var clock: GameClock = main.get("clock")
 	if t > 0.35 and clock and _hint_day != clock.day_index and hud:
@@ -316,7 +378,7 @@ func _spawn_animals() -> void:
 		a.queue_free()
 	var land: Array = []
 	for k in _order:
-		if not water.has(k) and float(start[k]) >= rules.start_level * 0.9:
+		if not water.has(k) and float(start[k]) >= rules.start_level * 0.9 and float(start[k]) <= 1.0:
 			var top := level.ground.get_cell_item(Vector3i(k.x, level.top_y(k.x, k.y), k.y))
 			var nm := level.ground.mesh_library.get_item_name(top) if top >= 0 else ""
 			if not nm.begins_with("Stairs_"):
@@ -364,7 +426,7 @@ func to_dict() -> Dictionary:
 	for k: Vector2i in cells:
 		if absf(float(cells[k]) - float(start[k])) > 0.005:
 			out["%d,%d" % [k.x, k.y]] = snappedf(float(cells[k]), 0.01)
-	return {"cells": out}
+	return {"cells": out, "green_points": green_points}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -376,6 +438,63 @@ func from_dict(d: Dictionary) -> void:
 			continue
 		var k := Vector2i(int(parts[0]), int(parts[1]))
 		if cells.has(k):
-			cells[k] = clampf(float(src[key]), 0.0, 1.0)
+			cells[k] = clampf(float(src[key]), 0.0, maxf(1.0, float(start[k])))
+	green_points = int(d.get("green_points", 0))
+	_dirty = true
+	_rebuild_walls()
+	changed.emit()
+
+
+# ---------------- 짙은 탁기 벽 ----------------
+
+func is_blocked(p: Vector3) -> bool:
+	return _blocked.has(Vector2i(floori(p.x), floori(p.z)))
+
+
+## 벽 칸이 바뀌었을 때만 충돌 상자를 다시 만들어요
+func _rebuild_walls() -> void:
+	if _wall_body == null:
+		return
+	var now := {}
+	for k: Vector2i in cells:
+		if not water.has(k) and float(cells[k]) > rules.wall_above:
+			now[k] = true
+	if now.size() == _blocked.size() and now.keys().all(func(k): return _blocked.has(k)):
+		return
+	_blocked = now
+	for c in _wall_body.get_children():
+		c.queue_free()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1, 3, 1)
+	for k: Vector2i in _blocked:
+		var cs := CollisionShape3D.new()
+		cs.shape = box
+		cs.position = Vector3(k.x + 0.5, float(level.walkable_heights.get(k, 0)) + 1.5, k.y + 0.5)
+		_wall_body.add_child(cs)
+
+
+# ---------------- 푸른 땅 넓히기 ----------------
+
+## 꽃이 피었을 때·거뒀을 때 (main.gd 가 불러요)
+func add_green_points(harvest: bool, grade: int) -> void:
+	if not is_on():
+		return
+	var n := rules.green_points_per_harvest if harvest else rules.green_points_per_bloom
+	green_points += n * (2 if grade >= 3 else 1)
+
+
+## 아침마다: 점수만큼 집 앞부터 맑은 땅으로 푸른 땅이 넓어지고, 푸른 땅 둘레가 맑아져요. 넓어진 칸 수를 돌려줘요
+func on_new_day(verdance: Verdance) -> int:
+	if not is_on() or verdance == null:
+		return 0
+	var grown := 0
+	var want := mini(green_points, rules.green_max_per_day)
+	if want > 0:
+		grown = verdance.spread(_home, want, func(c: Vector2i) -> bool:
+			return float(cells.get(c, 0.0)) <= rules.green_needs_clean)
+		green_points -= grown
+	for c: Vector2i in verdance.green_list():
+		apply(Vector3(c.x + 0.5, 0, c.y + 0.5), rules.green_purify_radius, rules.green_purify_per_day, true)
 	_dirty = true
 	changed.emit()
+	return grown
