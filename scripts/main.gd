@@ -486,6 +486,8 @@ const SHOW := preload("res://scripts/isle_showcase.gd")      # 디자인 보기 
 ## 처음 섬은 스위치 main_show_coral 이면 넓은 흰 산호 이끼섬 (사용자 요청 2026-12-09: 몰랑이네 섬 대신)
 func _show_kind(id: String) -> String:
 	if id == "":
+		if Save.feat("main_stage_land", true):      # 블록 스테이지 섬 (사용자 요청 2026-12-10 · isle_showcase.gd stage_land)
+			return "stage_land"
 		return "coral_main" if Save.feat("main_show_coral", true) else ""
 	if ISLES.is_show(id):
 		return str(ISLES.info(id).get("show", "coral"))

@@ -18,6 +18,43 @@ static var _layouts := {}    # kind → 모양 (한 번 만들면 기억 — 몰
 static var blocked := {}     # kind → [[Vector2, 반지름], ...] 나무·바위·덤불·돔 자리 (몰랑이가 피해 다녀요)
 
 
+# ───────────────────────── 블록 스테이지 섬 "stage_land" (사용자 요청 2026-12-10) ─────────────────────────
+## 블렌더에서 블록으로 지은 섬(D:\\Molang\\Modeling\\ground_test\\stage_land_blockout.blend)을 통째로 내보낸 모델.
+## 칸 높이는 아래 표(줄 = z 방향 12칸, 글자 = x 방향 12칸, 숫자 = 층 · 0 = 땅 없음). 블록 한 칸 = 1.
+const STAGE_GLB := "res://assets/stage_land/stage_land.glb"
+const STAGE_ROWS := ["044333333222", "444333332222", "333333332343", "333333332333", "333333332333", "333333332211", "333222222111", "543222221111", "443222211111", "344222111111", "222221111111", "222211111110"]
+const STAGE_STAIRS := [Vector2i(5, 6), Vector2i(5, 10), Vector2i(8, 4), Vector2i(10, 5), Vector2i(2, 5)]      # 계단 칸은 반 층 높아요
+## 돔·나무·유리병·파이프·산호 자리 (몰랑이가 피해 다녀요): [칸 (a, b), 반지름]
+const STAGE_BLOCKED := [[Vector2(5, 3), 2.7], [Vector2(7.6, 2.5), 0.9], [Vector2(1, 1), 0.6], [Vector2(0, 10), 0.6], [Vector2(11, 0), 0.6], [Vector2(1, 6), 0.7], [Vector2(9.3, 3), 0.8], [Vector2(6, 6), 0.5], [Vector2(1, 3), 0.7], [Vector2(10, 6), 0.7], [Vector2(8, 1), 0.4], [Vector2(0, 8), 0.4], [Vector2(3, 9), 0.3], [Vector2(10, 4), 0.3]]
+
+
+static func _stage_h(p: Vector2) -> float:
+	var a := roundi(p.x) + 6
+	var b := roundi(p.y) + 6
+	if a < 0 or b < 0 or a >= 12 or b >= 12:
+		return -INF
+	var lv := int(str(STAGE_ROWS[b])[a])
+	if lv <= 0:
+		return -INF
+	return float(lv) + (0.5 if STAGE_STAIRS.has(Vector2i(a, b)) else 0.0)
+
+
+static func _stage_build() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Showcase_stage_land"
+	var ps := load(STAGE_GLB) as PackedScene
+	if ps:
+		var n := ps.instantiate() as Node3D
+		n.scale = Vector3.ONE / 0.46
+		n.position = Vector3(-0.5, 0, -0.5)
+		root.add_child(n)
+	var bl: Array = []
+	for q in STAGE_BLOCKED:
+		bl.append([(q[0] as Vector2) - Vector2(6, 6), float(q[1])])
+	blocked["stage_land"] = bl
+	return root
+
+
 static func layout(kind: String) -> Dictionary:
 	if not _layouts.has(kind):
 		_layouts[kind] = _layout(kind)
@@ -26,11 +63,15 @@ static func layout(kind: String) -> Dictionary:
 
 ## (x, z) 의 땅 높이 (없으면 -INF). m = 테두리에서 안쪽으로 얼마나 떨어져야 하는지
 static func height(kind: String, p: Vector2, m := 0.3) -> float:
+	if kind == "stage_land":
+		return _stage_h(p)
 	return _top_at(layout(kind)["tiers"], p, m)
 
 
 ## 섬 반지름 (카메라 거리용)
 static func radius(kind: String) -> float:
+	if kind == "stage_land":
+		return 7.4
 	var r := 0.0
 	for t in layout(kind)["tiers"]:
 		r = maxf(r, (t["c"] as Vector2).length() + float(t["r"]) * (1.0 + float(t.get("amp", 0.09))))
@@ -51,6 +92,8 @@ static func cells(kind: String) -> Array[Vector2i]:
 
 ## 섬 하나를 지어서 돌려줘요 (원점 = 섬 가운데, 윗면 높이 ≈ 1)
 static func build(kind: String) -> Node3D:
+	if kind == "stage_land":
+		return _stage_build()
 	var root := Node3D.new()
 	root.name = "Showcase_" + kind
 	var rng := RandomNumberGenerator.new()
