@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="WaterData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/water_data.gd" id="1_wd"]
+
+[resource]
+script = ExtResource("1_wd")
+id = &"plain"
+display_name = "맑은 물 (가칭)"
+word = "맑은"
+description = "처음 물뿌리개에 담겨 있던 맑은 물. 어떤 성분도 없어요. [제안 임시 글]"
+tint = Color(0.78, 0.9, 0.98, 1)

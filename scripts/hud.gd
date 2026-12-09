@@ -294,7 +294,7 @@ func _refresh_clock() -> void:
 
 
 func refresh_inventory() -> void:
-	_water.text = "물뿌리개 %d/%d" % [_state.water, _state.rules.watering_can_capacity]
+	_water.text = "물뿌리개 %d/%d · %s" % [_state.water, _state.rules.watering_can_capacity, _state.water_name(_state.water_comp)]
 	_water_panel.add_theme_stylebox_override("panel", _box(Color(0.12, 0.3, 0.38, 0.75) if _state.water > 0 else Color(0.45, 0.2, 0.15, 0.8), 10))
 	_coins.text = "%d 코인" % _state.coins
 	for c in _hotbar.get_children():

@@ -100,6 +100,16 @@
       "makes": 2,
       "item": "fertilizer",
       "price": 0
+    },
+    {
+      "id": "clear_incense",
+      "name": "맑음의 향 (가칭)",
+      "desc": "최고 등급 꽃 두 송이로 만드는 향. 탁한 곳에서 피우면 넓게 맑아져요. [제안]",
+      "needs": {
+        "m:prime_bloom": 2
+      },
+      "makes": 1,
+      "item": "clear_incense"
     }
   ]
 }

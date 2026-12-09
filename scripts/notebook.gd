@@ -1027,6 +1027,12 @@ func _build_dex() -> void:
 			seeds_found += 1
 	col.add_child(_label("개화 기록  %d / %d" % [_state.bloomed.size(), _state.seed_defs.size()], 18))
 	col.add_child(_label("종자 발견 %d / %d" % [seeds_found, _state.seed_defs.size()], 13, INK_SOFT))
+	# 흙 속성 × 물 성분 조합 (같은 종자라도 다른 꽃) [제안 2026-12-09]
+	var top_n := 0
+	for vk in _state.bloom_variants:
+		if int(_state.bloom_variants[vk]) >= 3:
+			top_n += 1
+	col.add_child(_label("피운 꽃 조합 %d가지 · 최고 등급 %d가지 — 같은 종자라도 흙과 물에 따라 다른 꽃이 피어요" % [_state.bloom_variants.size(), top_n], 13, INK_SOFT))
 	var ids: Array = _state.seed_defs.keys()
 	ids.sort_custom(GameState.name_less)
 	for id in ids:
@@ -1035,7 +1041,13 @@ func _build_dex() -> void:
 			var bloomed := _state.bloomed.has(id)
 			var hint := ""
 			if id == &"special_a":
-				hint = "\n관찰 단서: 마을 서쪽 물가의 지정 화단에서 새로운 생명이 관찰될지도 모른다."
+				hint = "\n관찰 단서: 마을 서쪽 물가의 지정 화단에서, 그 물가의 물로 키우면 새로운 생명이 관찰될지도 모른다."
+			var vars := PackedStringArray()
+			for v in _state.variants_of(id):
+				var so := _state.get_soil(v["soil"])
+				vars.append("%s × %s (%s)" % [so.display_name.split(" (")[0] if so else String(v["soil"]), _state.water_name(v["water"]), GameState.GRADE_NAMES[clampi(int(v["grade"]), 0, 3)]])
+			if not vars.is_empty():
+				hint += "\n피운 꽃: " + " · ".join(vars)
 			col.add_child(_dex_row(d.display_name, d.description + ("" if bloomed else "  (아직 피워 보지 못했어요)") + hint, d.tint, bloomed))
 		else:
 			var hint := "아직 발견하지 못한 종자"

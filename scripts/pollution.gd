@@ -203,18 +203,26 @@ func nearby_max(p: Vector3, radius := 1.5) -> float:
 	return best
 
 
-## 주인공 '맑게 하기' 안내 (오염이 충분할 때만)
-func prompt_at(p: Vector3) -> Dictionary:
+## 주인공 '맑게 하기' 안내 (오염이 충분할 때만). 맑음의 향을 들고 있으면 넓게 맑게 하기
+func prompt_at(p: Vector3, incense := false) -> Dictionary:
 	if not is_on():
 		return {}
+	if incense:
+		var vi := nearby_max(p, rules.incense_radius)
+		if vi < 0.05:
+			return {}
+		return {"text": "맑음의 향 피우기 — 둘레 %dm 를 맑게 해요" % int(rules.incense_radius), "value": vi, "incense": true}
 	var v := nearby_max(p)
 	if v < rules.player_prompt_threshold:
 		return {}
 	return {"text": "맑게 하기 — 둘레의 탁한 공기·물 (%d%%)" % int(round(v * 100.0)), "value": v}
 
 
-func purify_player(p: Vector3) -> String:
-	var got := apply(p, rules.player_purify_radius, rules.player_purify_amount)
+func purify_player(p: Vector3, incense := false) -> String:
+	var got := apply(p, rules.incense_radius if incense else rules.player_purify_radius, rules.player_purify_amount)
+	if incense:
+		changed.emit()
+		return "맑음의 향이 퍼지자 넓은 둘레가 맑아졌어요"   # [제안 임시 문장]
 	changed.emit()
 	if got <= 0.0:
 		return "둘레는 이미 맑아요"
@@ -247,6 +255,15 @@ func _tick(mins: float) -> void:
 	for a in get_tree().get_nodes_in_group("wild_animal"):
 		var ad: AnimalData = a.get("data")
 		if ad and apply((a as Node3D).global_position, ad.purify_radius, ad.purify_rate_per_hour * hours) > 0.0:
+			any = true
+	# 핀 꽃은 둘레를 강하게 맑게 해요 (등급이 높을수록 넓고 세게) [2026-12-09 사용자 요청]
+	for p in get_tree().get_nodes_in_group("flower_plot"):
+		if int(p.get("stage")) != FlowerPlot.Stage.BLOOM:
+			continue
+		var g := clampi(int(p.get("bloom_grade")), 1, 3) - 1
+		var rad := rules.bloom_purify_radius[g] if g < rules.bloom_purify_radius.size() else 3.0
+		var rate := rules.bloom_purify_rate_per_hour[g] if g < rules.bloom_purify_rate_per_hour.size() else 0.8
+		if apply((p as Node3D).global_position, rad, rate * hours) > 0.0:
 			any = true
 	for c in get_tree().get_nodes_in_group("wild_critter"):
 		var cd: CritterData = c.get("data")

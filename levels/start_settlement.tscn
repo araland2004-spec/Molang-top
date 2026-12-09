@@ -149,10 +149,17 @@ seed_id = &"rare_a"
 [node name="Water_0" type="Node3D" parent="WaterSources" unique_id=104538593 instance=ExtResource("5_l464c")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.5, 0, 6.5)
 script = ExtResource("6_om1lg")
+composition = &"moss"
 
 [node name="Water_1" type="Node3D" parent="WaterSources" unique_id=1916055241 instance=ExtResource("5_l464c")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0, 24.5)
 script = ExtResource("6_om1lg")
+composition = &"ash"
+
+[node name="Water_2" type="Node3D" parent="WaterSources" unique_id=1588420733 instance=ExtResource("5_l464c")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18.5, 0, -13.5)
+script = ExtResource("6_om1lg")
+composition = &"mineral"
 
 [node name="Npcs" type="Node3D" parent="." unique_id=909864558]
 

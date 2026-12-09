@@ -13,7 +13,7 @@ extends Resource
 ## 이 종자의 꽃이 피면 태어나요
 @export var birth_seed: StringName = &""
 ## true 면 그 꽃이 좋아하는 흙(SeedData.preferred_soil)에서 피었을 때만
-@export var needs_preferred_soil := true
+@export var needs_preferred_soil := true   # (2026-12-09) true = 최고 등급 꽃(좋아하는 흙·물 모두 맞음)에서만 태어나요
 
 @export_group("동행 움직임 [제안]")
 ## 플레이어가 지나온 길에서 이만큼(m) 뒤를 따라와요

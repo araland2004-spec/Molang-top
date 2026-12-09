@@ -23,6 +23,8 @@ const PLANT_MUL := 1.25
 ## 예전(실제 초) 저장을 읽을 때: 성장 타이머는 예전 10초쯤 = 지금 이틀쯤 → 1초 = 288분, 핀 뒤 나이는 150초 = 이틀 → 1초 = 19분
 const LEGACY_SEC_TO_MIN := 288.0
 const LEGACY_BLOOM_SEC_TO_MIN := 19.0
+## 최고 등급 꽃을 거두면 가방에 들어가는 아이템 (data/items.json) [제안 2026-12-09]
+const PRIME_ITEM := "prime_bloom"
 const WEED_ITEMS := ["Grass_Tuft_Green_02", "Grass_Tuft_Lime_02", "Grass_Tuft_Green_03"]
 
 ## 레벨 디자이너가 지정한 서식지. 비어 있으면 기존 자유 경작 밭.
@@ -36,6 +38,12 @@ var has_weed := false
 var has_pest := false
 var pest_time := 0.0
 var bloom_age := 0.0
+## 물 성분 기록 (물 성분 id → 준 횟수) — 피는 순간 가장 많이 준 물로 꽃이 정해져요 [제안 2026-12-09]
+var water_log := {}
+var _last_water: StringName = &""
+## 핀 꽃의 물 성분·등급 (1 보통 · 2 좋음 · 3 최고) — 피는 순간 정해져요
+var bloom_water: StringName = &""
+var bloom_grade := 0
 
 var _timer := 0.0
 var _visual: MeshInstance3D
@@ -443,6 +451,8 @@ func plant(data: SeedData) -> bool:
 		return false
 	planted = data
 	_timer = 0.0
+	water_log = {}
+	_last_water = &""
 	moisture = 0.0
 	dry_time = 0.0
 	_set_stage(Stage.SEEDED)
@@ -500,8 +510,37 @@ func _set_weed(on: bool) -> void:
 		_weed.rotation.y = randf() * TAU
 
 
+## 가장 많이 준 물 성분 (같으면 마지막에 준 물). 물뿌리개로 준 적이 없으면(비만 맞음) 맑은 물
+func dominant_water() -> StringName:
+	var best: StringName = &"plain"
+	var n := 0
+	for k in water_log:
+		var c := int(water_log[k])
+		if c > n or (c == n and StringName(k) == _last_water):
+			n = c
+			best = StringName(k)
+	return best
+
+
+func soil_id() -> StringName:
+	return soil.id if soil else &"barren"
+
+
+## 이 꽃 이름 (흙 × 물 조합)
+func variant_label() -> String:
+	if planted == null or _state == null:
+		return ""
+	var w := bloom_water if stage == Stage.BLOOM else dominant_water()
+	return _state.variant_name(planted.id, soil_id(), w)
+
+
 func _set_stage(s: int) -> void:
 	stage = s
+	bloom_grade = 0
+	bloom_water = &""
+	if stage == Stage.BLOOM and planted:
+		bloom_water = dominant_water()
+		bloom_grade = _state.grade_for(planted, soil_id(), bloom_water) if _state else 1
 	if stage == Stage.BLOOM:
 		bloom_age = 0.0
 		_set_pest(false)
@@ -535,7 +574,7 @@ func _stage_mul() -> float:
 		Stage.BUD:
 			return PLANT_MUL * 1.15
 		Stage.BLOOM:
-			return PLANT_MUL * planted.bloom_scale * 0.75
+			return PLANT_MUL * planted.bloom_scale * 0.75 * (1.25 if bloom_grade >= 3 else 1.0)
 	return PLANT_MUL
 
 
@@ -689,9 +728,10 @@ func interact_label(state: GameState) -> String:
 			return "잡초 뽑기"
 		"harvest":
 			var left := _rules().minutes_bloom_to_wither - bloom_age
+			var gname: String = GameState.GRADE_NAMES[clampi(bloom_grade, 0, 3)]
 			if _rules().minutes_bloom_to_wither > 0.0 and left < _rules().bloom_warning_minutes:
-				return "수확: %s — 곧 시들어요!" % _short(planted.display_name)
-			return "수확: %s" % _short(planted.display_name)
+				return "수확: %s (%s) — 곧 시들어요!" % [variant_label(), gname]
+			return "수확: %s (%s)" % [variant_label(), gname]
 		"water":
 			if state.water <= 0:
 				return "목말라요! 물뿌리개가 비었어요 — 물가에서 물 뜨기"
@@ -713,6 +753,8 @@ func interact_label(state: GameState) -> String:
 				tag += " · 철이 아니에요"
 			if verdance() >= 0.3:
 				tag += " · 푸른 땅"
+			if not water_log.is_empty() and _state:
+				tag += " · 물: %s" % _state.water_name(dominant_water())
 			if _raining():
 				tag += " · 비에 젖었어요"
 			elif creature_keeping():
@@ -793,15 +835,24 @@ func interact(state: GameState) -> String:
 			_pop = 0.5
 			return "잡초를 뽑았어요"
 		"water":
+			var comp := state.water_comp
 			if state.use_water():
 				water_it()
-				return "물을 줬어요"
+				water_log[comp] = int(water_log.get(comp, 0)) + 1
+				_last_water = comp
+				return "물을 줬어요 — %s" % state.water_name(comp)
 		"harvest":
+			var nm := variant_label()
+			var top := bloom_grade >= 3
 			var d2 := harvest()
 			if d2:
-				state.add_flowers(d2.id, d2.flowers_on_harvest)
 				state.add_seeds(d2.id, d2.seeds_on_harvest)
-				return "%s 수확! 꽃 +%d · 종자 +%d" % [_short(d2.display_name), d2.flowers_on_harvest, d2.seeds_on_harvest]
+				if top:
+					# 최고 등급 꽃은 따로 (최고 등급 꽃으로만 만드는 것에 써요) [제안 2026-12-09]
+					state.add_item(PRIME_ITEM, d2.flowers_on_harvest)
+					return "%s (최고 등급) 수확! 최고 등급 꽃 +%d · 종자 +%d" % [nm, d2.flowers_on_harvest, d2.seeds_on_harvest]
+				state.add_flowers(d2.id, d2.flowers_on_harvest)
+				return "%s 수확! 꽃 +%d · 종자 +%d" % [nm, d2.flowers_on_harvest, d2.seeds_on_harvest]
 		"soil":
 			var ns := state.get_soil(state.selected_soil_id())
 			if can_change_soil(ns) and state.take_soil(ns.id) and change_soil(ns):
@@ -827,6 +878,8 @@ func to_dict() -> Dictionary:
 		"fert": fert_left,
 		"herb": herb_left,
 		"guard": guard_left,
+		"water_log": water_log,
+		"last_water": String(_last_water),
 	}
 
 
@@ -850,6 +903,11 @@ func from_dict(d: Dictionary) -> void:
 	guard_left = float(d.get("guard", 0.0))
 	var seed_id := StringName(d.get("seed", ""))
 	planted = _state.get_def(seed_id) if seed_id != &"" else null
+	water_log = {}
+	var wl: Dictionary = d.get("water_log", {})   # 예전 저장엔 없음 → 맑은 물
+	for wk in wl:
+		water_log[StringName(String(wk))] = int(wl[wk])
+	_last_water = StringName(String(d.get("last_water", "")))
 	var st := int(d.get("stage", Stage.EMPTY))
 	if planted == null:
 		st = Stage.EMPTY

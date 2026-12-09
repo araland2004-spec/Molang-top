@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="WaterData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/water_data.gd" id="1_wd"]
+
+[resource]
+script = ExtResource("1_wd")
+id = &"moss"
+display_name = "이끼 물 (가칭)"
+word = "이끼"
+description = "서쪽 물가의 물. 물속 이끼 때문에 초록빛이 돌아요. [제안 임시 글]"
+tint = Color(0.55, 0.72, 0.5, 1)

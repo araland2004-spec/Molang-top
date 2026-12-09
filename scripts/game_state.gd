@@ -8,6 +8,7 @@ signal changed
 
 const SEED_DIR := "res://data/seeds"
 const SOIL_DIR := "res://data/soils"
+const WATER_DIR := "res://data/waters"
 const CREATURE_DIR := "res://data/creatures"
 const RULES_PATH := "res://data/rules/care_rules.tres"
 const SOIL_PREFIX := "soil:"
@@ -24,6 +25,9 @@ var soils := {}        # 흙 id -> 개수
 var flowers := {}      # 종자 id -> 수확한 꽃 개수
 var discovered := {}   # 종자·흙 id -> true (도감)
 var creatures := {}    # 공생체 id -> true
+var water_comp: StringName = &"plain"   # 물뿌리개에 담긴 물의 성분 (data/waters) [제안 2026-12-09]
+var water_defs := {}
+var bloom_variants := {}   # "종자|흙|물" -> 가장 높게 피운 등급 1~3 (도감) [제안 2026-12-09]
 var bloomed := {}      # 종자 id -> true (한 번이라도 피움)
 var water := 0         # 물뿌리개에 남은 횟수
 var selected: StringName = &""
@@ -55,6 +59,7 @@ func _ready() -> void:
 	_load_defs(SEED_DIR, seed_defs)
 	_load_defs(SOIL_DIR, soil_defs)
 	_load_defs(CREATURE_DIR, creature_defs)
+	_load_defs(WATER_DIR, water_defs)
 	rules = load(RULES_PATH) as CareRules
 	if rules == null:
 		rules = CareRules.new()
@@ -202,7 +207,7 @@ func _default_keys() -> Array:
 	for t in TOOL_ORDER:
 		if tools.has(t):
 			keys.append(StringName(TOOL_PREFIX + t))
-	for iid in ["fertilizer", "herbicide", "pest_spray"]:
+	for iid in ["fertilizer", "herbicide", "pest_spray", "clear_incense"]:
 		if int(items.get(iid, 0)) > 0:
 			keys.append(StringName(ITEM_PREFIX + iid))
 	var s: Array = seeds.keys()
@@ -504,6 +509,8 @@ func to_dict() -> Dictionary:
 		"flowers": flowers.duplicate(),
 		"discovered": discovered.keys(),
 		"bloomed": bloomed.keys(),
+		"water_comp": String(water_comp),
+		"bloom_variants": bloom_variants,
 		"creatures": creatures.keys(),
 		"water": water,
 		"selected": String(selected),
@@ -530,6 +537,11 @@ func from_dict(d: Dictionary) -> void:
 	for k in d.get("creatures", []):
 		creatures[StringName(k)] = true
 	bloomed = {}
+	water_comp = StringName(String(d.get("water_comp", "plain")))
+	bloom_variants = {}
+	var bv: Dictionary = d.get("bloom_variants", {})
+	for vk in bv:
+		bloom_variants[String(vk)] = int(bv[vk])
 	for k in d.get("bloomed", []):
 		bloomed[StringName(k)] = true
 	water = int(d.get("water", rules.watering_can_capacity if rules else 6))
@@ -570,4 +582,63 @@ func _int_dict(src: Dictionary) -> Dictionary:
 	var out := {}
 	for k in src:
 		out[StringName(k)] = int(src[k])
+	return out
+
+
+# ---------------- 꽃 조합 · 등급 (흙 속성 × 물 성분) [제안 2026-12-09 — 사용자 요청] ----------------
+## 같은 종자라도 흙 속성과 물 성분에 따라 다른 꽃이 피어요(꽃밭의 플로레처럼). 어떤 조합이든 꽃은 피고,
+## 둘 다 종자가 좋아하는 것이면 '최고' 등급 → 그 꽃에서만 생명체가 태어나고, 최고 등급 꽃으로만 만드는 것이 있어요.
+
+const GRADE_NAMES := ["", "보통", "좋음", "최고"]
+
+
+func grade_for(sd: SeedData, soil_id: StringName, water_id: StringName) -> int:
+	if sd == null:
+		return 1
+	var g := 1
+	if sd.preferred_soil == &"none" or sd.preferred_soil == soil_id:
+		g += 1
+	if sd.preferred_water == &"none" or sd.preferred_water == water_id:
+		g += 1
+	return g
+
+
+static func variant_key(seed_id: StringName, soil_id: StringName, water_id: StringName) -> String:
+	return "%s|%s|%s" % [seed_id, soil_id, water_id]
+
+
+func water_name(id: StringName) -> String:
+	var w: WaterData = water_defs.get(id)
+	return w.display_name.split(" (")[0] if w else "맑은 물"
+
+
+## 꽃 이름: '꽃 A · 빛 흙 · 재' [제안 — 꽃마다 고유 이름은 사용자 결정 뒤]
+func variant_name(seed_id: StringName, soil_id: StringName, water_id: StringName) -> String:
+	var sd := get_def(seed_id)
+	var base := sd.display_name.split(" (")[0] if sd else String(seed_id)
+	var so := get_soil(soil_id)
+	var w: WaterData = water_defs.get(water_id)
+	var soil_word := so.display_name.split(" (")[0] if so else String(soil_id)
+	return "%s · %s · %s" % [base, soil_word, w.word if w and w.word != "" else water_name(water_id)]
+
+
+## 이 조합을 피웠다고 기록. 처음이면(또는 더 높은 등급이면) true
+func record_variant(seed_id: StringName, soil_id: StringName, water_id: StringName, grade: int) -> bool:
+	var key := variant_key(seed_id, soil_id, water_id)
+	var before := int(bloom_variants.get(key, 0))
+	if grade <= before:
+		return false
+	bloom_variants[key] = grade
+	changed.emit()
+	return before == 0
+
+
+func variants_of(seed_id: StringName) -> Array:
+	var out := []
+	var keys := bloom_variants.keys()
+	keys.sort()
+	for k in keys:
+		var parts := String(k).split("|")
+		if parts.size() == 3 and parts[0] == String(seed_id):
+			out.append({"soil": StringName(parts[1]), "water": StringName(parts[2]), "grade": int(bloom_variants[k])})
 	return out

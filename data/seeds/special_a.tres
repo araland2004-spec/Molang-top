@@ -21,3 +21,4 @@ bloom_item = "Flower_Star_Teal_01"
 bloom_scale = 2.0
 tint = Color(0.369, 0.784, 0.753, 1)
 preferred_soil = &"water"
+preferred_water = &"moss"

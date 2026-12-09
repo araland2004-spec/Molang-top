@@ -36,6 +36,16 @@ extends Resource
 ## 한가운데에서 게임 속 1시간에 줄어드는 오염
 @export var resident_rate_per_hour := 0.6
 
+@export_group("꽃이 맑게 하기")
+## 핀 꽃 둘레에서 저절로 맑아지는 반지름 (m) [보통, 좋음, 최고]
+@export var bloom_purify_radius: PackedFloat32Array = [3.0, 4.0, 5.5]
+## 한가운데에서 게임 속 1시간에 줄어드는 오염 [보통, 좋음, 최고] — 마을 사람(0.6)보다 강해요
+@export var bloom_purify_rate_per_hour: PackedFloat32Array = [0.8, 1.2, 2.0]
+## 맑음의 향(최고 등급 꽃으로 만드는 것)을 피우면 맑아지는 반지름 (m)
+@export var incense_radius := 7.0
+## 맑음의 향 아이템 id (data/items.json)
+@export var incense_item := "clear_incense"
+
 @export_group("불편함")
 ## 이 값보다 오염이 짙으면 불편함이 시작돼요
 @export_range(0.0, 1.0, 0.05) var discomfort_threshold := 0.15

@@ -330,6 +330,9 @@ func _on_plot_stage(plot: Node, stage: int) -> void:
 	if sd == null:
 		return
 	var first := state.record_bloom(sd.id)
+	# 흙 × 물 조합 기록 (같은 종자라도 다른 꽃) [제안 2026-12-09]
+	var vgrade := int(plot.get("bloom_grade"))
+	var new_variant := state.record_variant(sd.id, plot.call("soil_id"), plot.get("bloom_water"), vgrade)
 	if plot.get("habitat_soil") != &"":
 		state.log_year("plots", StringName(plot.name))   # 올해 개화도 (연말 결산)
 	if _restoring:
@@ -338,13 +341,14 @@ func _on_plot_stage(plot: Node, stage: int) -> void:
 	var ups := verdance.add_harvest(plot.global_position, BLOOM_GREEN_AMOUNT)
 	if ups > 0:
 		quests.report("greened", {"count": ups})
-		if not first:
+		if not first and not new_variant:
 			hud.toast("꽃이 피자 주변 땅에 색이 돌아요")
-	if first:
-		hud.toast("새 꽃 기록! %s" % sd.display_name)
+	if first or new_variant:
+		hud.toast("새 꽃 기록! %s (%s)" % [plot.call("variant_label"), GameState.GRADE_NAMES[clampi(vgrade, 0, 3)]], 4.0)
 	quests.report("bloomed", {"seed": String(sd.id)})
 	# 공생체는 정해진 꽃이 맞는 환경에서 피면 처음 한 번만 태어나요 (조건은 data/creatures/*.tres)
-	var born := state.creature_born_from(sd.id, bool(plot.call("soil_matches")))
+	# 생명체는 최고 등급 꽃(흙·물 모두 맞음) 안에서만 태어나요 [2026-12-09 사용자 결정]
+	var born := state.creature_born_from(sd.id, vgrade >= 3)
 	if born and state.discover_creature(born.id):
 		_spawn_companion(plot.global_position + Vector3(0, 0.5, 0), born)
 		Fx.burst(self, plot.global_position + Vector3(0, 0.5, 0), "sparkle", 1.4)
@@ -479,7 +483,7 @@ func _update_focus() -> void:
 	_purify_pv = {}
 	if best == null and _fish_pv.is_empty() and not indoors and pollution and (_ground_pv.is_empty() or not bool(_ground_pv.get("ok", false))) \
 			and not (activities and activities.is_fishing()):
-		_purify_pv = pollution.prompt_at(player.global_position)
+		_purify_pv = pollution.prompt_at(player.global_position, state.selected_item() == pollution.rules.incense_item)
 	if activities and activities.is_fishing():
 		hud.set_prompt("릴 감기 (「!」 가 뜨면)", true)
 	elif not _fish_pv.is_empty():
@@ -627,10 +631,13 @@ func _hit_resource(node: ResourceNode) -> void:
 # ---------------- 맑게 하기 (주민 모두의 능력 — 2026-12-09 사용자 요청) ----------------
 
 func _purify() -> void:
-	var msg := pollution.purify_player(player.global_position)
+	var incense := bool(_purify_pv.get("incense", false))
+	if incense and not state.take_item(pollution.rules.incense_item):
+		return
+	var msg := pollution.purify_player(player.global_position, incense)
 	var f := player.facing()
 	player.play_action("water", player.global_position + Vector3(f.x, 0, f.y))
-	Fx.burst(self, player.global_position + Vector3(0, 0.8, 0), "sparkle", 1.3)
+	Fx.burst(self, player.global_position + Vector3(0, 0.8, 0), "sparkle", 2.4 if incense else 1.3)
 	Sfx.play("bloom", 1.1)
 	hud.toast(msg)
 	clock.advance_minutes(pollution.rules.player_purify_minutes)

@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="WaterData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/water_data.gd" id="1_wd"]
+
+[resource]
+script = ExtResource("1_wd")
+id = &"mineral"
+display_name = "광물 물 (가칭)"
+word = "광물"
+description = "광물이 녹아 푸른 빛이 도는 물. [제안 임시 글]"
+tint = Color(0.45, 0.72, 0.78, 1)

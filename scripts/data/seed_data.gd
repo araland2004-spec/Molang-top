@@ -11,6 +11,9 @@ extends Resource
 
 ## 좋아하는 흙 특성 (none / water / earth / wind / fire / light). none 이면 어떤 흙이든 보통. [미정]
 @export var preferred_soil: StringName = &"none"
+## 좋아하는 물 성분 (data/waters/*.tres 의 id, none = 아무 물이나) [제안 2026-12-09].
+## 흙 속성과 물 성분이 둘 다 맞으면 '최고' 등급 꽃이 피고, 그 안에서 생명체가 태어날 수 있어요. 어떤 조합이든 꽃은 피어요.
+@export var preferred_water: StringName = &"none"
 
 @export_group("성장")
 ## 단계별로 걸리는 시간 — **게임 속 분** (60 = 1시간, **1440 = 하루**: 깨어 있는 20시간 + 잠 4시간).

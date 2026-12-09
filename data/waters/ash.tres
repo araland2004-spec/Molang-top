@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="WaterData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/water_data.gd" id="1_wd"]
+
+[resource]
+script = ExtResource("1_wd")
+id = &"ash"
+display_name = "재 섞인 물 (가칭)"
+word = "재"
+description = "남쪽 물가의 물. 옛 불탄 자리의 재가 녹아 잿빛이 돌아요. [제안 임시 글]"
+tint = Color(0.66, 0.64, 0.62, 1)
