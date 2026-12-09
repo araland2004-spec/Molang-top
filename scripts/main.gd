@@ -1139,6 +1139,11 @@ func _update_mood() -> void:
 		env.glow_intensity = 0.08
 		env.tonemap_mode = Environment.TONE_MAPPER_LINEAR      # 텍스처 색 그대로 (블렌더 「Standard」 보기와 같은 방식)
 		env.tonemap_exposure = 1.0
+	if Save.feat("tone_blender", true):
+		# [사용자 요청 2026-12-09] 「블렌더에서 렌더한 정도의 색감」: 블렌더 4.x 기본 색 처리(AgX)와 같은 방식으로 모든 섬을 맞춰요.
+		# 리니어는 색이 쨍하고, ACES 는 칙칙했음. 노출은 data/islands.json tone_exposure
+		env.tonemap_mode = Environment.TONE_MAPPER_AGX
+		env.tonemap_exposure = float(ISLES.conf().get("tone_exposure", 1.0))
 
 
 var sky_pic: TextureRect
