@@ -57,6 +57,8 @@ var friends := {}
 var builds := {}
 # 가게 늘리기 [제안 2026-12-10]: 늘리기 id -> {"start": 부탁한 날, "done": 들어왔는지} (scripts/shop_stock.gd)
 var shop_upgrades := {}
+# 주민 주문 배달 [제안 2026-12-10]: 주문 id -> {"start": 부탁을 들은 날, "status": open·done·missed, "day": 끝난 날} (scripts/delivery_orders.gd)
+var orders := {}
 
 
 func _ready() -> void:
@@ -529,6 +531,7 @@ func to_dict() -> Dictionary:
 		"friends": friends.duplicate(true),
 		"builds": builds.duplicate(true),
 		"shop_upgrades": shop_upgrades.duplicate(true),
+		"orders": orders.duplicate(true),
 	}
 
 
@@ -589,6 +592,13 @@ func from_dict(d: Dictionary) -> void:
 		var urec = su[uk]
 		if typeof(urec) == TYPE_DICTIONARY:
 			shop_upgrades[String(uk)] = {"start": int(urec.get("start", 0)), "done": bool(urec.get("done", false))}
+	# 주민 주문 (예전 저장엔 없음 → 빈 값)
+	orders = {}
+	var od: Dictionary = d.get("orders", {})
+	for ok in od:
+		var orec = od[ok]
+		if typeof(orec) == TYPE_DICTIONARY and String(orec.get("status", "")) in ["open", "done", "missed"]:
+			orders[String(ok)] = {"start": int(orec.get("start", 0)), "status": String(orec["status"]), "day": int(orec.get("day", 0))}
 	hotbar_order = []
 	for k in d.get("hotbar_order", []):
 		hotbar_order.append(StringName(k))

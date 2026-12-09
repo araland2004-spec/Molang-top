@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="DeliveryOrderData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/delivery_order_data.gd" id="1_do"]
+
+[resource]
+script = ExtResource("1_do")
+id = &"shop_pebbles"
+npc_id = &"shop"
+title = "가게 앞 디딤돌"
+order = 10
+requires_quest = &"q_tools"
+want = "m:pebble"
+count = 6
+days = 3
+retry_after_days = 5
+reward_coins = 40
+friendship = 25
+request_lines = PackedStringArray("비가 오면 가게 앞이 진흙탕이 돼서 말이야.", "조약돌 여섯 개만 모아 줄래? 사흘 안이면 좋겠어.\n삯은 넉넉히 줄게.")
+thanks_lines = PackedStringArray("딱 좋아! 이제 손님들 신발이 덜 더러워지겠어.", "약속한 삯이야.")
+missed_text = "상점 주인의 조약돌 주문 기한이 지났어요"

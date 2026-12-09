@@ -522,6 +522,19 @@ func _take(want: String, n: int) -> void:
 				state._take_flowers(StringName(id), n)
 
 
+## 다른 곳(주민 주문 배달)에서도 같은 적는 법(f:·m:·p:)을 쓰게
+func have_want(want: String) -> int:
+	return _have(want)
+
+
+func want_name(want: String) -> String:
+	return _want_name(want)
+
+
+func take_want(want: String, n: int) -> void:
+	_take(want, n)
+
+
 func board_builder() -> Dictionary:
 	var rows := []
 	var key := "%d" % day_key()

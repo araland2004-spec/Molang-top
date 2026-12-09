@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="DeliveryOrderData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/delivery_order_data.gd" id="1_do"]
+
+[resource]
+script = ExtResource("1_do")
+id = &"elder_tea"
+npc_id = &"elder"
+title = "꽃잎차 한 잔"
+order = 10
+requires_order = &"neighbor_flower"
+want = "p:petal_tea"
+count = 1
+days = 5
+retry_after_days = 7
+reward_coins = 60
+friendship = 40
+request_lines = PackedStringArray("이웃 창가에 꽃이 놓였더구나. 네가 피웠다지?", "그 꽃으로 차를 끓이면 어떤 맛일지 궁금하구나.\n닷새 안에 꽃잎차 한 잔 가져다주겠니?")
+thanks_lines = PackedStringArray("…향이 좋구나. 이 땅에서 이런 향을 맡게 될 줄이야.", "고맙다. 얼마 안 되지만 받아 두렴.")
+missed_text = "어르신의 꽃잎차 주문 기한이 지났어요"

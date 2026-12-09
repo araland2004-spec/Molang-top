@@ -63,6 +63,7 @@ var activities: Activities
 var weather: Weather
 var friendship: Friendship
 var shop_stock: ShopStock   # 가게 늘리기 [제안 2026-12-10]
+var orders: DeliveryOrders   # 주민 주문 배달 [제안 2026-12-10]
 ## 주인공 기운 (부드러운 전투 [제안 2026-12-08]) — 잠자면 다 차요
 var hp := 5
 var _invuln := 0.0
@@ -200,6 +201,9 @@ func _ready() -> void:
 	menus.save_and_title_pressed.connect(_save_and_title)
 	activities.setup(self)
 	activities.spawn_all()
+	orders = DeliveryOrders.new()
+	orders.setup(state, activities, friendship)
+	notebook.orders = orders
 	pollution = Pollution.new()
 	pollution.name = "Pollution"
 	add_child(pollution)
@@ -799,6 +803,7 @@ func _open_talk_menu(npc: Npc) -> void:
 			"do": func():
 				panel.close()
 				_npc_chat.call_deferred(npc)})
+		_order_rows(npc, rows, day)
 		if id == "shop":
 			rows.append({"text": "가게 보기", "sub": "종자 사기 · 주운 것 팔기", "button": "가게", "enabled": true,
 				"do": func():
@@ -824,6 +829,69 @@ func _open_talk_menu(npc: Npc) -> void:
 		var h := friendship.hearts(id)
 		var next_txt := "" if h >= friendship.max_hearts() else " · 다음 ♥까지 %d" % ((h + 1) * friendship.per_heart() - pts)
 		return {"title": "%s  %s" % [npc.display_name, friendship.hearts_text(id)], "sub": "호감 %d%s" % [pts, next_txt], "rows": rows})
+
+
+# ---------------- 주민 주문 배달 [제안 2026-12-10] ----------------
+
+## 말 걸기 창에 주문 줄: 새 주문이 있으면 '주문 듣기', 받아 둔 주문은 '주문 건네기'
+func _order_rows(npc: Npc, rows: Array, day: int) -> void:
+	if orders == null:
+		return
+	for o: DeliveryOrderData in orders.open_for(npc.npc_id):
+		var have := orders.have(o)
+		var left := orders.days_left(o, day)
+		var when := "오늘까지" if left <= 0 else "%d일 남음" % (left + 1)
+		var ok := have >= o.count
+		var oc := o
+		rows.append({"text": "주문 건네기: %s" % o.title,
+			"sub": "%s (가진 것 %d) · %s → %s" % [orders.want_text(o), have, when, orders.reward_text(o)],
+			"button": "건네기" if ok else "모자라요", "enabled": ok,
+			"do": func():
+				panel.close()
+				_deliver_order.call_deferred(npc, oc)})
+	var offer := orders.offer_for(npc.npc_id, day, _quests_done())
+	if offer:
+		var of := offer
+		rows.append({"text": "주문 듣기: %s" % offer.title,
+			"sub": "부탁이 있대요 — %s, %d일 안에" % [orders.want_text(offer), offer.days],
+			"button": "듣기", "enabled": true,
+			"do": func():
+				panel.close()
+				_hear_order.call_deferred(npc, of)})
+
+
+func _hear_order(npc: Npc, o: DeliveryOrderData) -> void:
+	var lines: Array = []
+	for l in o.request_lines:
+		lines.append(InputHints.fill(String(l)))
+	if lines.is_empty():
+		lines = ["%s 을(를) 부탁해도 될까?" % orders.want_text(o)]
+	dialogue.show_lines(lines, "%s · 주문" % npc.display_name, func():
+		orders.accept(o, StoryEvents.abs_day(clock))
+		Sfx.play("quest")
+		hud.toast("주문을 받았어요 — %s, %d일 안에 %s에게 · 수첩 '할 일'" % [orders.want_text(o), o.days, npc.display_name], 4.5)
+		quests.report("order_accepted", {"npc": npc.npc_id, "order": String(o.id)})
+		_refresh_event_marks())
+
+
+func _deliver_order(npc: Npc, o: DeliveryOrderData) -> void:
+	var up := orders.deliver(o, StoryEvents.abs_day(clock))
+	if up < 0:
+		return
+	player.play_action("reach", npc.global_position)
+	Sfx.play("quest")
+	Fx.burst(self, npc.global_position + Vector3(0, 1.2, 0), "sparkle", 1.0)
+	var lines: Array = []
+	for l in o.thanks_lines:
+		lines.append(InputHints.fill(String(l)))
+	if lines.is_empty():
+		lines = ["고마워!"]
+	quests.report("order_delivered", {"npc": npc.npc_id, "order": String(o.id)})
+	dialogue.show_lines(lines, npc.display_name, func():
+		var rt := orders.reward_text(o)
+		hud.toast("주문을 건넸어요" + ((" · 답례: " + rt) if rt != "" else ""), 4.0)
+		_hearts_toast(npc, up)
+		_refresh_event_marks())
 
 
 func _npc_chat(npc: Npc) -> void:
@@ -929,6 +997,9 @@ func _refresh_event_marks() -> void:
 		var on: bool = waiting.has(StringName(n.npc_id))
 		# 호감이 올라 들려줄 이야기가 생긴 사람도 '!' (2026-12-08)
 		if friendship and not friendship.next_story(n.npc_id, quests).is_empty():
+			on = true
+		# 새 주문을 부탁하려는 사람도 '!' [제안 2026-12-10]
+		if orders and orders.offer_for(n.npc_id, StoryEvents.abs_day(clock), _quests_done()) != null:
 			on = true
 		if n.npc_id == "elder" and not state.tools.has("shovel"):
 			on = false
@@ -1290,6 +1361,8 @@ func _wake_up() -> void:
 	# 마을 짓기 의뢰가 다 찼으면 아침에 완성 [제안 2026-12-10] — 잠든 시간이 지난 뒤라 새 화단은 깨끗한 채로
 	var built_msgs := _finish_builds()
 	built_msgs.append_array(shop_stock.on_new_day(state, StoryEvents.abs_day(clock)))   # 가게 늘리기 [제안 2026-12-10]
+	if orders:
+		built_msgs.append_array(orders.on_new_day(StoryEvents.abs_day(clock)))   # 주민 주문 기한 [제안 2026-12-10]
 	# 밤사이 집 둘레부터 푸른 땅이 넓어지고, 푸른 땅 둘레가 맑아져요 [제안 2026-12-09]
 	var grown := pollution.on_new_day(verdance) if pollution else 0
 	if grown > 0:

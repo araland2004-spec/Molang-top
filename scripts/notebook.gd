@@ -26,6 +26,7 @@ var _cal_season := -1
 var quests: QuestManager
 var events: StoryEvents   # 달력의 '이야기가 있는 날' 표시
 var friendship: Friendship   # '사람' 탭 (호감도·들은 이야기)
+var orders: DeliveryOrders   # '할 일' 탭 받아 둔 주민 주문 [제안 2026-12-10]
 var _ppl := 0         # '사람' 탭에서 고른 사람
 var _ppl_story := 0   # 고른 들은 이야기 (다시 듣기)
 
@@ -360,6 +361,8 @@ func _build_quests() -> void:
 	scroll.add_child(col)
 	if quests == null:
 		return
+	# 기한이 있는 주민 주문을 맨 위에 [제안 2026-12-10]
+	_build_orders(col)
 	var act := quests.active()
 	if act.is_empty():
 		col.add_child(_label("지금은 할 일이 없어요", 18))
@@ -400,6 +403,34 @@ func _build_quests() -> void:
 		for id in quests.completed:
 			var dq: Dictionary = quests.quests.get(id, {})
 			col.add_child(_label("·  " + String(dq.get("title", id)), 14, INK_SOFT))
+
+
+## 받아 둔 주민 주문 (누구에게 · 무엇을 · 며칠 남았는지)
+func _build_orders(col: VBoxContainer) -> void:
+	if orders == null or _clock == null:
+		return
+	var open := orders.open_orders()
+	if open.is_empty():
+		return
+	col.add_child(_label("주문", 13, GREEN_INK))
+	var today := StoryEvents.abs_day(_clock)
+	for o: DeliveryOrderData in open:
+		var who := _npc_name(String(o.npc_id))
+		var left := orders.days_left(o, today)
+		var when := "오늘까지" if left <= 0 else "%d일 남음" % (left + 1)
+		var have := orders.have(o)
+		col.add_child(_label("%s — %s" % [o.title, who], 18))
+		var l := _label("%s에게 %s 건네기 (가진 것 %d) · %s · 답례 %s" % [who, orders.want_text(o), have, when, orders.reward_text(o)], 14, INK if have < o.count else GREEN_INK)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(l)
+	col.add_child(_label(" ", 6))
+
+
+func _npc_name(id: String) -> String:
+	for n in get_tree().get_nodes_in_group("npc"):
+		if String(n.npc_id) == id:
+			return String(n.display_name)
+	return id
 
 
 # ======================= 가방 =======================

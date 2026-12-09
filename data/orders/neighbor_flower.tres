@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="DeliveryOrderData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/delivery_order_data.gd" id="1_do"]
+
+[resource]
+script = ExtResource("1_do")
+id = &"neighbor_flower"
+npc_id = &"neighbor"
+title = "창가에 둘 꽃 한 송이"
+order = 10
+requires_quest = &"q_farm"
+want = "f:any"
+count = 1
+days = 14
+retry_after_days = 7
+reward_seeds = {
+"basic_c": 2
+}
+reward_items = {
+"fertilizer": 1
+}
+friendship = 40
+request_lines = PackedStringArray("저기, 부탁 하나 해도 될까?", "창가가 너무 휑해서… 네가 키운 꽃 한 송이만 있으면 좋겠어.\n꽃이 피려면 시간이 걸리니까 넉넉히 두 주 안에만!", "고마움의 표시로 내가 모아 둔 종자랑 비료를 줄게.")
+thanks_lines = PackedStringArray("와, 정말 피웠구나!", "창가에 두면 아침마다 볼 수 있겠다. 약속한 종자랑 비료야.")
+missed_text = "이웃의 꽃 주문 기한이 지났어요 — 며칠 뒤 다시 부탁할지도 몰라요"
