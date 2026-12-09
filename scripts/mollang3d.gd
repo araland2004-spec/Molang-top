@@ -116,6 +116,17 @@ func react(cell: int, sec := 1.4) -> void:
 	set_expression(cell)
 	_timer.start(sec)
 
+## 표정 붙잡아 두기 (자는 동안 눈 감기 등). cell < 0 이면 다시 스스로 바뀌어요
+func hold(cell: int) -> void:
+	_back = -1
+	if cell < 0:
+		expr_auto = true
+		set_expression(0)
+		if _timer: _timer.start(randf_range(0.4, expr_max))
+	else:
+		expr_auto = false
+		set_expression(cell)
+
 func _tick() -> void:
 	if not expr_auto: return
 	if not is_visible_in_tree():      # 안 보이는 동안은 표정을 안 바꾸고 드문드문 확인만

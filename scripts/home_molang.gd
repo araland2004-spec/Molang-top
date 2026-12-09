@@ -38,6 +38,11 @@ static var _sh_mat: StandardMaterial3D
 
 
 var body_mat: StandardMaterial3D
+## 하는 일 [사용자 요청 2026-12-09 밤]: walk 돌아다니기 · rest 앉아 쉬기 · watch 섬 끝에서 밖 구경 · sleep 자기 — 끝나면 다음 일을 랜덤으로
+var mode := "walk"
+var mode_t := 0.0          # 쉬기·구경·자기 남은 시간(초)
+var zzz: Label3D
+const MODE_P := {"walk": 0.34, "rest": 0.26, "watch": 0.20, "sleep": 0.20}      # [미정] 고를 확률
 var m3d: Node3D         # 털 몰랑이 3D 모델 (스위치 mollang3d_home · scripts/mollang3d.gd). 없으면 예전 젤리 공
 const M3D := preload("res://scripts/mollang3d.gd")
 const M3D_H := 0.95        # 모델 키(1배일 때)
@@ -73,6 +78,8 @@ func setup(w: String, is_shiny: bool, count: int, walk: Array, fy: float) -> voi
 	_build()
 	position = _pick_target()
 	rotation.y = randf() * TAU
+	_next_mode()
+	if mode == "watch": mode = "rest"; mode_t = randf_range(3.0, 9.0)      # 처음엔 그 자리에서
 
 
 func _build() -> void:
@@ -182,7 +189,7 @@ func _build_3d(col: Color) -> void:
 	m3d = M3D.new()
 	body.add_child(m3d)
 	m3d.scale = Vector3.ONE * (r * 1.7 / M3D_H)
-	m3d.setup(fur, eye, 6, belly)
+	m3d.setup(fur, eye, 4, belly)       # 4 = 디테일 모델(lite4) · 무거우면 6 [사용자 요청 2026-12-09 밤]
 	if not look.is_empty():
 		var keep := look
 		look = look.duplicate()
@@ -369,15 +376,31 @@ func _process(dt: float) -> void:
 		position.y = floor_y
 		if squash > 0.0:
 			squash = maxf(0.0, squash - dt * 5.0)
-		# 숨쉬기: 가만히 있을 때도 말랑말랑
-		var br := sin(clock * 2.4) * 0.03
+		# 숨쉬기: 가만히 있을 때도 말랑말랑 (잘 땐 느리고 크게, 납작하게)
+		var asleep := mode == "sleep" and mode_t > 0.0
+		var br := sin(clock * (1.3 if asleep else 2.4)) * (0.045 if asleep else 0.03)
 		var sq := squash * 0.22
 		if m3d: sq = squash * 0.26 * cos((1.0 - squash) * 7.0)      # 털 몰랑이는 착지하고 뽀잉뽀잉 한두 번 출렁
+		if asleep: sq += 0.08
 		body.scale = Vector3(1.0 + sq + br, 1.0 - sq - br, 1.0 + sq + br)
+		if zzz and zzz.visible:
+			zzz.position.y = r * 1.9 + 0.1 + fmod(clock * 0.12, 0.22)
+		if mode_t > 0.0:                # 쉬는 중 · 구경 중 · 자는 중
+			mode_t -= dt
+			if mode_t <= 0.0:
+				_next_mode()
+			return
 		wait -= dt
 		if wait <= 0.0:
 			if _flat(position, target) < hop_len * 0.6 or target == Vector3.ZERO:
-				target = _pick_target()
+				if mode == "watch":     # 섬 끝에 도착: 바깥을 보고 한참 구경
+					var out := position - _center()
+					rotation.y = atan2(out.x, out.z) + randf_range(-0.35, 0.35)
+					mode_t = randf_range(5.0, 12.0)
+					return
+				_next_mode()
+				if mode_t > 0.0:
+					return
 			var dir := target - position
 			dir.y = 0
 			var step := dir.normalized() * minf(hop_len, dir.length())
@@ -386,7 +409,65 @@ func _process(dt: float) -> void:
 			hop_t = 0.0
 			_amb_hop()
 			rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), 0.8)
-			wait = randf_range(0.05, 0.25)       # 잠깐씩 끊어서 통통
+			wait = randf_range(0.12, 0.45)       # 잠깐씩 끊어서 통통
+
+
+## 다음에 할 일을 랜덤으로
+func _next_mode() -> void:
+	var x := randf()
+	var pick := "walk"
+	for k in MODE_P:
+		x -= float(MODE_P[k])
+		if x <= 0.0:
+			pick = k
+			break
+	if pick == "sleep" and mode == "sleep": pick = "walk"      # 연달아 자지는 않게
+	_set_sleep(pick == "sleep")
+	mode = pick
+	mode_t = 0.0
+	match pick:
+		"walk": target = _pick_target()
+		"rest": mode_t = randf_range(4.0, 10.0)
+		"sleep": mode_t = randf_range(12.0, 28.0)
+		"watch": target = _edge_target()
+	wait = randf_range(0.3, 1.2)
+
+
+func _set_sleep(on: bool) -> void:
+	if m3d: m3d.hold(9 if on else -1)
+	if on and zzz == null:
+		zzz = Label3D.new()
+		zzz.text = "z Z"
+		zzz.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		zzz.font_size = 44
+		zzz.outline_size = 10
+		zzz.modulate = Color("#dfe8ff")
+		zzz.outline_modulate = Color(0.1, 0.12, 0.25, 0.85)
+		zzz.pixel_size = 0.003 + r * 0.003
+		zzz.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+		zzz.position = Vector3(r * 0.7, r * 1.9 + 0.1, 0)
+		add_child(zzz)
+	if zzz: zzz.visible = on
+
+
+func _center() -> Vector3:
+	if cells.is_empty(): return Vector3.ZERO
+	var c := Vector2.ZERO
+	for v in cells: c += Vector2(v.x, v.y)
+	c /= cells.size()
+	return Vector3(c.x, 0, c.y)
+
+
+## 구경하러 갈 곳: 몇 칸 골라 본 것 중 섬 가운데에서 가장 먼 칸(가장자리)
+func _edge_target() -> Vector3:
+	if cells.is_empty(): return _pick_target()
+	var ce := _center()
+	var best: Vector2i = cells[randi() % cells.size()]
+	for i in 6:
+		var c: Vector2i = cells[randi() % cells.size()]
+		if Vector2(c.x - ce.x, c.y - ce.z).length() > Vector2(best.x - ce.x, best.y - ce.z).length(): best = c
+	var out := Vector2(best.x - ce.x, best.y - ce.z).normalized() * 0.25
+	return Vector3(best.x + out.x, floor_y, best.y + out.y)
 
 
 ## 다음에 갈 곳: 섬 칸 하나를 골라 그 안 아무 데나
@@ -426,6 +507,11 @@ func poke() -> void:
 	hop_to = position
 	hop_t = 0.0
 	wait = 1.5
+	if mode_t > 0.0 or mode == "watch":       # 쉬거나 자다가 눌리면 깨서 다시 돌아다녀요
+		_set_sleep(false)
+		mode = "walk"
+		mode_t = 0.0
+		target = _pick_target()
 	if m3d: m3d.react([11, 13, 10].pick_random(), 1.6)       # 누르면 웃어요
 	var h := Label3D.new()
 	h.text = "♥"
