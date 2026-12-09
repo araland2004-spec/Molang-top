@@ -241,6 +241,8 @@ var tr_label: Label
 var tr_strike: ColorRect
 var tr_right := 0.0
 var tr_top := 0.0
+var tr_center := false
+var _col := Vector2.ZERO      # 열 x · 폭
 var _anim := false
 var _s := 1.0
 
@@ -293,10 +295,12 @@ func _layout3() -> void:
 	var off: Vector2 = main.ui_root.global_position - global_position
 	var col_x := off.x
 	var col_w: float = main.ui_root.size.x
+	_col = Vector2(col_x, col_w)
 	var gap := 16.0 * u
 	# 미션 줄: 위 줄 아래, 오른쪽(퀘스트 아이콘 아래)에 붙여요
 	tr_right = off.x + st.position.x + 832.0 * st.scale.x
 	tr_top = b.x + 4 * s
+	tr_center = main.dock_quest()      # 퀘스트가 아래 탭에 있으면 위 줄 아래 가운데에
 	tracker = PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.03, 0.02, 0.12, 0.42)
@@ -335,29 +339,62 @@ func _layout3() -> void:
 			main.menus.open_quests())
 	tracker.resized.connect(_place_tracker)
 	tracker.visible = not tracker_hidden()
-	# 플레이 줄: 같은 크기 3개, 가운데
-	var bh := 150.0 * s
+	# 플레이 줄 [사용자 요청 2026-12-09]: 오른쪽 큰 「무한 모드」 하나, 왼쪽에 「오늘의 판」·「스테이지」를 위아래로(무한 높이의 절반씩)
+	# 스위치 home_split 을 끄면 같은 크기 3개 가로 줄
 	var g := 12.0 * s
-	var bw := minf(212.0 * s, (col_w - gap * 2 - g * 2) / 3.0)
-	var total := bw * 3 + g * 2
-	var x0 := col_x + (col_w - total) * 0.5
-	var by := b.y - 14 * s - bh
-	var en := UI.hit(self, "무한 모드", x0, by, bw, bh, func(): main._go_game("endless"))
-	UI.art(en, "violet", 0, 0, bw, bh)
-	part(en, IC_INF, bw * 0.5 - 42 * s, -4 * s, 84 * s, 84 * s)
-	UI.label(en, "무한 모드", 4 * s, bh * 0.46, bw - 8 * s, bh * 0.28, int(31 * s))
-	best_l = UI.label(en, "", 4 * s, bh * 0.72, bw - 8 * s, bh * 0.2, int(21 * s), Color("#fff1a8"))
-	var sg := UI.hit(self, "스테이지", x0 + bw + g, by, bw, bh, home._stage)
-	UI.art(sg, "mint", 0, 0, bw, bh)
-	part(sg, IC_FLAG, bw * 0.5 - 42 * s, -4 * s, 84 * s, 84 * s)
-	stage_l = UI.label(sg, "", 4 * s, bh * 0.46, bw - 8 * s, bh * 0.28, int(31 * s), UI.DARK)
-	UI.label(sg, "단계 깨기", 4 * s, bh * 0.72, bw - 8 * s, bh * 0.2, int(21 * s), Color(UI.DARK, 0.75))
-	var dbtn := UI.hit(self, "오늘의 판", x0 + (bw + g) * 2, by, bw, bh, main.open_daily_or_rank)
-	UI.art(dbtn, "apricot", 0, 0, bw, bh)
-	part(dbtn, IC_CAL, bw * 0.5 - 38 * s, 0, 76 * s, 76 * s)
-	UI.label(dbtn, "오늘의 판", 4 * s, bh * 0.46, bw - 8 * s, bh * 0.28, int(31 * s), Color("#5a2a12"))
-	daily_l = UI.label(dbtn, "", 4 * s, bh * 0.72, bw - 8 * s, bh * 0.2, int(21 * s), Color("#7a3d1c"))
-	daily_dot = _dot(dbtn, bw - 20 * s, -6 * s, s)
+	var by: float
+	var en: Button
+	var sg: Button
+	var dbtn: Button
+	if Save.feat("home_split", true):
+		var total := minf(col_w - gap * 2, 660.0 * s)
+		var x0 := col_x + (col_w - total) * 0.5
+		var hh := 196.0 * s
+		by = b.y - 14 * s - hh
+		var lw := total * 0.5 - g * 0.5
+		var rw := total - lw - g
+		var sh := (hh - g) * 0.5
+		# 오른쪽: 무한 모드
+		en = UI.hit(self, "무한 모드", x0 + lw + g, by, rw, hh, func(): main._go_game("endless"))
+		UI.art(en, "violet", 0, 0, rw, hh)
+		part(en, IC_INF, rw * 0.5 - 60 * s, 2 * s, 120 * s, 120 * s)
+		UI.label(en, "무한 모드", 6 * s, hh * 0.56, rw - 12 * s, hh * 0.22, int(34 * s))
+		best_l = UI.label(en, "", 6 * s, hh * 0.77, rw - 12 * s, hh * 0.15, int(21 * s), Color("#fff1a8"))
+		# 왼쪽 위: 오늘의 판
+		dbtn = UI.hit(self, "오늘의 판", x0, by, lw, sh, main.open_daily_or_rank)
+		UI.art(dbtn, "apricot", 0, 0, lw, sh)
+		part(dbtn, IC_CAL, 8 * s, sh * 0.5 - 34 * s, 68 * s, 68 * s)
+		UI.label(dbtn, "오늘의 판", 80 * s, sh * 0.1, lw - 88 * s, sh * 0.48, int(27 * s), Color("#5a2a12"))
+		daily_l = UI.label(dbtn, "", 80 * s, sh * 0.55, lw - 88 * s, sh * 0.34, int(19 * s), Color("#7a3d1c"))
+		daily_dot = _dot(dbtn, lw - 20 * s, -6 * s, s)
+		# 왼쪽 아래: 스테이지
+		sg = UI.hit(self, "스테이지", x0, by + sh + g, lw, sh, home._stage)
+		UI.art(sg, "mint", 0, 0, lw, sh)
+		part(sg, IC_FLAG, 6 * s, sh * 0.5 - 38 * s, 76 * s, 76 * s)
+		stage_l = UI.label(sg, "", 80 * s, sh * 0.1, lw - 88 * s, sh * 0.48, int(27 * s), UI.DARK)
+		UI.label(sg, "단계 깨기", 80 * s, sh * 0.55, lw - 88 * s, sh * 0.34, int(19 * s), Color(UI.DARK, 0.75))
+	else:
+		var bh := 150.0 * s
+		var bw := minf(212.0 * s, (col_w - gap * 2 - g * 2) / 3.0)
+		var total3 := bw * 3 + g * 2
+		var x3 := col_x + (col_w - total3) * 0.5
+		by = b.y - 14 * s - bh
+		en = UI.hit(self, "무한 모드", x3, by, bw, bh, func(): main._go_game("endless"))
+		UI.art(en, "violet", 0, 0, bw, bh)
+		part(en, IC_INF, bw * 0.5 - 42 * s, -4 * s, 84 * s, 84 * s)
+		UI.label(en, "무한 모드", 4 * s, bh * 0.46, bw - 8 * s, bh * 0.28, int(31 * s))
+		best_l = UI.label(en, "", 4 * s, bh * 0.72, bw - 8 * s, bh * 0.2, int(21 * s), Color("#fff1a8"))
+		sg = UI.hit(self, "스테이지", x3 + bw + g, by, bw, bh, home._stage)
+		UI.art(sg, "mint", 0, 0, bw, bh)
+		part(sg, IC_FLAG, bw * 0.5 - 42 * s, -4 * s, 84 * s, 84 * s)
+		stage_l = UI.label(sg, "", 4 * s, bh * 0.46, bw - 8 * s, bh * 0.28, int(31 * s), UI.DARK)
+		UI.label(sg, "단계 깨기", 4 * s, bh * 0.72, bw - 8 * s, bh * 0.2, int(21 * s), Color(UI.DARK, 0.75))
+		dbtn = UI.hit(self, "오늘의 판", x3 + (bw + g) * 2, by, bw, bh, main.open_daily_or_rank)
+		UI.art(dbtn, "apricot", 0, 0, bw, bh)
+		part(dbtn, IC_CAL, bw * 0.5 - 38 * s, 0, 76 * s, 76 * s)
+		UI.label(dbtn, "오늘의 판", 4 * s, bh * 0.46, bw - 8 * s, bh * 0.28, int(31 * s), Color("#5a2a12"))
+		daily_l = UI.label(dbtn, "", 4 * s, bh * 0.72, bw - 8 * s, bh * 0.2, int(21 * s), Color("#7a3d1c"))
+		daily_dot = _dot(dbtn, bw - 20 * s, -6 * s, s)
 	# 섬 영역: 미션 줄 아래 ~ 플레이 줄 위
 	var atop := tr_top + 58 * s
 	area = Rect2(col_x, atop, col_w, maxf(120.0, by - 6 * s - atop))
@@ -386,7 +423,10 @@ func _layout3() -> void:
 
 func _place_tracker() -> void:
 	if is_instance_valid(tracker):
-		tracker.position = Vector2(tr_right - tracker.size.x, tr_top)
+		if tr_center:
+			tracker.position = Vector2(_col.x + (_col.y - tracker.size.x) * 0.5, tr_top)
+		else:
+			tracker.position = Vector2(tr_right - tracker.size.x, tr_top)
 
 
 func _quest_text() -> String:

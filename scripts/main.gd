@@ -1601,6 +1601,38 @@ func _apply_theme() -> void:
 
 
 # Sample the same four illustrated cards as the island, keeping their labels and artwork.
+## 퀘스트 탭 = 「도감」 칸 유리를 빈 칸으로 쓰고 그 위에 퀘스트 그림 + 글자 [사용자 요청 2026-12-09]
+func dock_quest() -> bool:
+	return Save.feat("dock_quest", true)
+
+
+func _quest_tab_art(art:TextureRect) -> void:
+	var mat:ShaderMaterial=art.material
+	mat.set_shader_parameter("origin",Vector2(233,1599))
+	mat.set_shader_parameter("span",Vector2(190,205))
+	mat.set_shader_parameter("house",false)
+	mat.set_shader_parameter("blank",true)
+	var ic:=TextureRect.new()
+	ic.texture=load("res://assets/ui/art/quests.png")
+	ic.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	ic.anchor_left=0.14; ic.anchor_right=0.86; ic.anchor_top=0.05; ic.anchor_bottom=0.62
+	art.add_child(ic)
+	var l:=Label.new()
+	l.text="퀘스트"
+	l.add_theme_font_override("font",preload("res://assets/fonts/Jua-Regular.ttf"))
+	l.add_theme_font_size_override("font_size",40)
+	l.add_theme_color_override("font_color",Color.WHITE)
+	l.add_theme_color_override("font_outline_color",Color("#3a2370"))
+	l.add_theme_constant_override("outline_size",8)
+	l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	l.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	l.anchor_left=0.0; l.anchor_right=1.0; l.anchor_top=0.58; l.anchor_bottom=0.92
+	art.add_child(l)
+
+
 func _dock_art(b:Button, key:String, index:int, shader:Shader) -> Control:
 	var art:=TextureRect.new()
 	art.texture=preload("res://assets/ui/jelly26/home_review.png")
@@ -1639,6 +1671,9 @@ func page_rect() -> Rect2:
 		top = 271.0*shared_top.scale.y + 20.0      # 폰 세로(0.855배)에선 예전 252 그대로
 		bottom = ui_root.size.y - 184.0*shared_dock.scale.y - 40.0
 	var gap:=page_inset()
+	if Save.feat("page_popup", true) and Mol.x_corner_on():
+		gap += 18.0      # 모서리 X 가 절반 밖으로 나가도 화면 안에 들어오게
+		top += 10.0
 	return Rect2(gap, top, ui_root.size.x - 2*gap, maxf(400, bottom - top))
 
 
@@ -2063,11 +2098,16 @@ uniform vec2 origin;
 uniform float active;
 uniform vec2 span;
 uniform bool house;
+uniform bool blank;
 void fragment(){
 
 	vec2 p=abs((UV-.5)*span)-span*.5+vec2(46.);
 	float dist=length(max(p,vec2(0.)))+min(max(p.x,p.y),0.)-46.;
-	vec4 c=texture(TEXTURE,(origin+UV*span)*TEXTURE_PIXEL_SIZE);
+	vec2 sp=origin+UV*span;
+	// blank: 그림·글자 없는 빈 유리 칸 (테두리 안쪽은 왼쪽 깨끗한 세로줄 색으로 채움) — 퀘스트 탭
+	vec2 lp=UV*span;
+	if(blank && lp.x>16. && lp.x<span.x-16. && lp.y>16. && lp.y<span.y-20.){ sp=vec2(origin.x+18.,sp.y); }
+	vec4 c=texture(TEXTURE,sp*TEXTURE_PIXEL_SIZE);
 	float purple=smoothstep(.045,.19,c.b-max(c.r,c.g));
 	vec3 mint=vec3(.08,.97,.79)*(.48+.65*c.b);
 	if(house){
@@ -2078,7 +2118,10 @@ void fragment(){
 	COLOR.a*=1.-smoothstep(-1.5,.0,dist);
 }
 """
-	for d in [["home","홈"],["book","도감"],["rank","랭킹"],["shop","상점"]]:
+	var tabs:=[["home","홈"],["book","도감"],["rank","랭킹"],["shop","상점"]]
+	if dock_quest():      # [사용자 요청 2026-12-09] 페이지가 팝업(X 로 홈)이라 홈 탭 대신 퀘스트 탭
+		tabs[0]=["list","퀘스트"]
+	for d in tabs:
 		var b:=Button.new()
 		b.set_meta("snd","ui_tab")
 		b.focus_mode=Control.FOCUS_NONE
@@ -2095,6 +2138,12 @@ void fragment(){
 			"book": b.pressed.connect(func(): menus.open_dex())
 			"rank": b.pressed.connect(func(): menus.open_rank())
 			"shop": b.pressed.connect(_open_shop)
+			"list": b.pressed.connect(func():
+				# 홈에선 미션 줄 숨김/보임, 페이지가 열려 있으면 퀘스트 창
+				if menus.page_tab=="" and island_home and island_home.v2 and island_home.row3(): island_home.v2.toggle_tracker()
+				else: menus.open_quests())
+		if d[0]=="list":
+			_quest_tab_art(art)
 		dock.add_child(b)
 		hud_blocks.append(b)
 
@@ -3080,14 +3129,17 @@ func open_stage_popup(cur: int, goal := "") -> void:
 	t.custom_minimum_size.y = 64
 	v.add_child(t)
 	Mol.ribbon(t)
-	var x := Mol.close_btn(60)
-	x.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	x.offset_left = -68
-	x.offset_right = -8
-	x.offset_top = -30
-	x.offset_bottom = 30
-	x.pressed.connect(_close_stage_popup)
-	t.add_child(x)
+	if Mol.x_corner_on():
+		Mol.corner_close(p, _close_stage_popup, 64)
+	else:
+		var x := Mol.close_btn(60)
+		x.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+		x.offset_left = -68
+		x.offset_right = -8
+		x.offset_top = -30
+		x.offset_bottom = 30
+		x.pressed.connect(_close_stage_popup)
+		t.add_child(x)
 	if goal != "":
 		var gl := Mol.lbl("목표 · " + goal, 28, Mol.AMBER, "b")
 		gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

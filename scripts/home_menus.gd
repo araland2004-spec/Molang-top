@@ -141,16 +141,19 @@ func _page(tab: String) -> VBoxContainer:
 		tl.custom_minimum_size.y = 60
 		v.add_child(tl)
 		Mol.ribbon(tl)
-		var x := Mol.close_btn(58)
+		var xs := 64.0
+		var x := Mol.close_btn(int(xs))
 		x.mouse_filter = Control.MOUSE_FILTER_STOP
 		x.set_meta("keep_stop", true)
 		x.pressed.connect(close_sheet)
 		root.add_child(x)      # 판(스크롤) 밖에 붙여서 내려도 그 자리
-		x.size = Vector2(58, 58)
-		x.position = r.position + Vector2(r.size.x - 58 - 14, 16)
-		root.resized.connect(func():
-			var rr: Rect2 = main.page_rect()
-			x.position = rr.position + Vector2(rr.size.x - 58 - 14, 16))
+		x.size = Vector2(xs, xs)
+		var xpos := func(rr: Rect2) -> Vector2:
+			if Mol.x_corner_on():      # 모서리 테두리에 걸쳐서 (절반 밖)
+				return rr.position + Vector2(rr.size.x - xs * 0.5 - xs * 0.12, -xs * 0.5 + xs * 0.12)
+			return rr.position + Vector2(rr.size.x - xs - 14, 16)
+		x.position = xpos.call(r)
+		root.resized.connect(func(): x.position = xpos.call(main.page_rect()))
 		main.hud_blocks.append(x)
 	root.resized.connect(func():
 		adapt.call()
@@ -203,7 +206,9 @@ func _sheet(title: String, width := 636, closable := true) -> VBoxContainer:
 	var artwork:={"음악":2,"처음부터 새로 할까요?":15,"다녀왔어요!":6,"내 이름":14}
 	if artwork.has(title):
 		v.add_child(Mol.hero(artwork[title],108 if title in ["친구","음악"] else 174))
-	if closable:
+	if closable and Mol.x_corner_on():
+		Mol.corner_close(p, close_sheet, 64)
+	elif closable:
 		var x := Mol.close_btn(60)
 		x.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
 		x.offset_left = -68

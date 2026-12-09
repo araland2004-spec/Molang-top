@@ -130,7 +130,19 @@ void fragment(){
 	card.material=mat
 	quest_bg=UI.place(quest,card,0,4,256,124)
 	dot=UI.label(quest,"●",211,-16,52,58,41,Color("#ff506c"))
-	if row3():
+	if row3() and main.dock_quest() and main.dock_btns.has("quests"):
+		# [사용자 요청 2026-12-09] 퀘스트는 아래 탭으로 — 위 줄은 비워서 깔끔하게. 빨간 점은 퀘스트 탭 위에
+		quest.queue_free()
+		quest=Button.new()
+		quest.visible=false
+		main.shared_top.add_child(quest)
+		quest_bg=null
+		var qt:Control=main.dock_btns["quests"]
+		dot=UI.label(qt,"●",0,0,52,58,41,Color("#ff506c"))
+		dot.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		dot.offset_left=-50; dot.offset_right=2; dot.offset_top=-14; dot.offset_bottom=44
+		dot.visible=false
+	elif row3():
 		# [사용자 요청 2026-12-09] 퀘스트 = 작은 아이콘 버튼 (그림 조각의 오른쪽 위가 잘려 보이던 것 대신 깨끗하게 그림)
 		# 홈에선 누르면 아래 미션 줄이 숨었다/나타났다, 페이지에선 퀘스트 창
 		quest.queue_free()
@@ -181,7 +193,7 @@ func select_page(tab:String):
 	if quest_bg: quest_bg.material.set_shader_parameter("selected",tab=="quests")
 	dot.visible=Save.quest_ready() and tab!="quests"
 	if row3():
-		quest.visible=true
+		quest.visible=not main.dock_quest()
 		return
 	if v2: quest.visible=tab!=""      # 홈 v2: 홈에선 목표 알약이 퀘스트 (위 퀘스트 버튼은 페이지에서만)
 
