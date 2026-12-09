@@ -14,6 +14,7 @@ signal interact_pressed
 signal notebook_pressed
 
 const SLOTS := 8
+const TOAST_MAX_WIDTH := 680.0   # 알림 상자 가장 넓은 폭 (넘으면 줄 바꿈) — 1280 화면에서 왼쪽 물뿌리개 칸·오른쪽 할 일 상자와 안 겹치게
 
 var _state: GameState
 var _clock: GameClock
@@ -452,6 +453,27 @@ func set_marker(world_pos: Vector3) -> void:
 func toast(text: String, seconds := 3.0) -> void:
 	_toast.text = text
 	_toast_t = seconds
+	# 긴 알림(아침 알림에 비·푸른 땅·완성 소식이 겹칠 때 등)은 줄을 바꿔요 — 예전엔 한 줄로
+	# 화면 너비를 넘어 물뿌리개 칸·할 일 상자를 덮고, 폰 세로 화면에선 양옆이 잘렸어요
+	var maxw := minf(TOAST_MAX_WIDTH, get_viewport().get_visible_rect().size.x - 32.0) - 24.0
+	var font := _toast.get_theme_font("font")
+	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x if font else 0.0
+	if w > maxw:
+		_toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_toast.custom_minimum_size.x = maxw
+	else:
+		_toast.autowrap_mode = TextServer.AUTOWRAP_OFF
+		_toast.custom_minimum_size.x = 0.0
+	_fit_toast()
+	_fit_toast.call_deferred()   # 줄 바꿈한 글의 높이는 한 프레임 뒤에 정확해져요
+
+
+## 알림 상자를 글에 맞춰 가운데 위에 다시 놓아요 (줄었다 늘었다 해도 한쪽으로 밀리지 않게)
+func _fit_toast() -> void:
+	var sz := _toast_panel.get_combined_minimum_size()
+	_toast_panel.offset_left = -sz.x * 0.5
+	_toast_panel.offset_right = sz.x * 0.5
+	_toast_panel.offset_bottom = _toast_panel.offset_top + sz.y
 
 
 ## 기운 표시 (꽉 차면 숨김)

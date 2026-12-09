@@ -19,6 +19,7 @@ var _rows: VBoxContainer
 ## 줄이 많으면(가게에 팔 것·늘린 물건이 많을 때) 화면 밖으로 넘치지 않게 스크롤 (2026-12-10 고침)
 var _scroll: ScrollContainer
 var _builder: Callable
+var _panel: PanelContainer
 
 
 var _close_btn: Button
@@ -50,6 +51,7 @@ func _ready() -> void:
 	sb.content_margin_bottom = 18
 	panel.add_theme_stylebox_override("panel", sb)
 	_root.add_child(panel)
+	_panel = panel
 	_box = VBoxContainer.new()
 	_box.add_theme_constant_override("separation", 10)
 	_box.custom_minimum_size = Vector2(380, 0)
@@ -122,7 +124,9 @@ func _redraw() -> void:
 		h.add_theme_constant_override("separation", 12)
 		var v := VBoxContainer.new()
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		v.add_child(_label(String(r.get("text", "")), 17, INK))
+		var tl := _label(String(r.get("text", "")), 17, INK)
+		tl.set_meta("row_text", true)
+		v.add_child(tl)
 		if String(r.get("sub", "")) != "":
 			var sl := _label(String(r["sub"]), 13, INK_SOFT)
 			sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -141,8 +145,47 @@ func _redraw() -> void:
 			h.add_child(b)
 			new_buttons.append(b)
 		_rows.add_child(h)
+	_fit_width(rows)
 	_focus_after_redraw(new_buttons, keep)
 	_fit_scroll.call_deferred()
+
+
+## 창이 화면 너비를 넘지 않게: 글이 길면(폰 세로 화면 등) 줄을 바꿔요 (2026-12-10 고침 —
+## 예전엔 긴 줄 글이 창을 넓혀서 폰 세로 화면에서 창 양옆이 잘리고 '건네기' 버튼이 화면 끝에 걸렸어요)
+func _fit_width(rows: Array) -> void:
+	var maxw := get_viewport().get_visible_rect().size.x - 24.0 - 44.0   # 화면 가장자리 12 · 창 안쪽 여백 22씩
+	var font := _title.get_theme_font("font")
+	var need := 0.0
+	if font:
+		need = maxf(font.get_string_size(_title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x,
+			font.get_string_size(_sub.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x)
+		for r in rows:
+			var w := font.get_string_size(String(r.get("text", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+			if r.has("button"):
+				w += 12.0 + 110.0
+			need = maxf(need, w)
+	var wrap := need > maxw
+	var mode := TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF
+	_title.autowrap_mode = mode
+	_sub.autowrap_mode = mode
+	for row in _rows.get_children():
+		for v in row.get_children():
+			for l in v.get_children():
+				if l is Label and l.has_meta("row_text"):
+					l.autowrap_mode = mode
+	_box.custom_minimum_size.x = maxw if wrap else minf(380.0, maxw)
+	_recenter.call_deferred()
+
+
+## 줄어든 창도 화면 가운데에 (PanelContainer 는 내용이 줄어도 스스로 작아지지 않아요)
+func _recenter() -> void:
+	if _panel == null:
+		return
+	var sz := _panel.get_combined_minimum_size()
+	_panel.offset_left = -sz.x * 0.5
+	_panel.offset_right = sz.x * 0.5
+	_panel.offset_top = -sz.y * 0.5
+	_panel.offset_bottom = sz.y * 0.5
 
 
 ## 줄 높이만큼 보여 주되, 화면에 제목·닫기 버튼이 늘 보이게 높이를 제한해요
@@ -155,6 +198,7 @@ func _fit_scroll() -> void:
 	var h := minf(need, limit)
 	if absf(_scroll.custom_minimum_size.y - h) > 0.5:
 		_scroll.custom_minimum_size.y = h
+	_recenter.call_deferred()
 
 
 ## 게임패드·키보드용 포커스: 예전 자리 → 누를 수 있는 첫 버튼 → 닫기
