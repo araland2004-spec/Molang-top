@@ -1,6 +1,7 @@
 // 웹 빌드가 실제 크롬에서 켜지는지 확인 (판 물리 C++ 확장을 켠 빌드는 .wasm 이 잘못되면 엔진이 아예 안 떠요)
-// 쓰는 법: node tools/web_smoke.js <내보낸 폴더> [native]
+// 쓰는 법: node tools/web_smoke.js <내보낸 폴더> [native] [bench]
 //   native 를 붙이면 「판 물리: molphys」 줄(C++ 확장 불러옴)까지 있어야 통과. 통과 0 · 실패 1
+//   bench 를 붙이면 통과 뒤 #bench(C++) · #benchgd(GDScript) 로 판 물리 1200프레임을 웹에서 돌려 시간을 찍어요 (멈추면 실패)
 // playwright 필요 (CI: npm i playwright && npx playwright install --with-deps chromium)
 const http = require('http');
 const fs = require('fs');
@@ -8,7 +9,8 @@ const path = require('path');
 const { chromium } = require('playwright');
 
 const dir = path.resolve(process.argv[2] || 'build/web');
-const wantNative = process.argv[3] === 'native';
+const wantNative = process.argv.includes('native');
+const wantBench = process.argv.includes('bench');
 const MIME = { '.html': 'text/html', '.js': 'application/javascript', '.wasm': 'application/wasm', '.pck': 'application/octet-stream', '.png': 'image/png', '.json': 'application/json' };
 
 const server = http.createServer((req, res) => {
@@ -38,6 +40,23 @@ server.listen(0, async () => {
   }
   console.log(logs.slice(0, 30).join('\n'));
   console.log(ok ? 'WEB_SMOKE OK' : 'WEB_SMOKE FAIL');
+  if (ok && wantBench) {
+    for (const h of ['#bench', '#benchgd']) {
+      const q = await b.newPage({ viewport: { width: 412, height: 915 } });
+      const errs = [];
+      q.on('pageerror', e => errs.push(e.message));
+      await q.goto(url + h);
+      let r = null;
+      const t1 = Date.now();
+      while (Date.now() - t1 < 240000 && !r && !errs.length) {
+        await q.waitForTimeout(3000);
+        r = await q.evaluate(() => window.__bench || null);
+      }
+      console.log(`WEB_BENCH ${h}: ${r || 'no result'}${errs.length ? ' ERROR ' + errs[0] : ''}`);
+      if (!r || errs.length) ok = false;
+      await q.close();
+    }
+  }
   await b.close();
   server.close();
   process.exit(ok ? 0 : 1);

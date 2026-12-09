@@ -100,7 +100,7 @@ func _ready() -> void:
 	input_guard = 0.35
 	Bgm.unlocked.connect(func(nm: String): _toast("새 음악이 열렸어요: " + nm))
 	Bgm.set_scene("home")
-	if OS.has_feature("web") and str(JavaScriptBridge.eval("location.hash")) == "#bench":
+	if OS.has_feature("web") and str(JavaScriptBridge.eval("location.hash")) in ["#bench", "#benchgd"]:      # #benchgd = 판 물리 C++ 끄고 비교
 		_go_game.call_deferred("endless")
 		return
 	_build_world()
