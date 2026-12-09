@@ -1322,7 +1322,7 @@ func open_settings() -> void:
 	v.add_child(rb)
 	# 빌드 번호 + 업데이트 날짜 (폰에서 지금 어느 버전인지 확인용)
 	var day: String = main.build_date_text()
-	var ver: Button = main._px_btn("몰랑탑 베타 · 빌드 " + preload("res://scripts/build_id.gd").ID + (("\n" + day + " 업데이트") if day != "" else ""), main.C_CREAM, 18)
+	var ver: Button = main._px_btn("몰랑팝 베타 · 빌드 " + preload("res://scripts/build_id.gd").ID + (("\n" + day + " 업데이트") if day != "" else ""), main.C_CREAM, 18)
 	ver.flat = true
 	ver.set_meta("snd", "none")
 	# 납작 버튼이라 진한 크림 글자가 어두운 창 위에서 거의 안 보였어요 → 밝은 글자

@@ -567,7 +567,7 @@ func add_jelly(n: int) -> void:
 	jelly_changed.emit()
 
 
-## 원래 몰랑탑(웹)의 「저장 백업」 코드에서 진행도·젤리·가방·가이드를 가져옴. 집 꾸미기 기록은 나중에 옮길 때 쓰려고 통째로 보관.
+## 원래 몰랑팝(웹)의 「저장 백업」 코드에서 진행도·젤리·가방·가이드를 가져옴. 집 꾸미기 기록은 나중에 옮길 때 쓰려고 통째로 보관.
 func import_web(json_str: String) -> bool:
 	var o = JSON.parse_string(json_str)
 	if not (o is Dictionary):

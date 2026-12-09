@@ -1,5 +1,5 @@
 extends Node3D
-## 몰랑탑 홈 화면: 하늘에 뜬 작은 블록 섬 하나 + 도감에 모은 몰랑이들이 통통 돌아다녀요.
+## 몰랑팝 홈 화면: 하늘에 뜬 작은 블록 섬 하나 + 도감에 모은 몰랑이들이 통통 돌아다녀요.
 ## 아래: 스테이지 · 무한 모드 · 오늘의 판, 메뉴(도감 · 랭킹 · 상점 · 퀘스트 · 음악). 집·꾸미기는 뺐어요.
 ## 섬을 한 손가락으로 밀면 빙글 돌고, 두 손가락으로 벌리면 커져요. 몰랑이를 누르면 폴짝.
 
@@ -1320,9 +1320,9 @@ func share_game() -> void:
 	if code != "":
 		url += "?f=" + code
 	var best := int(Save.d.get("best", 0))
-	var txt := "몰랑탑에서 같이 놀자! 내 최고 점수 %s · 몰랑이 %d마리 모았어" % [_comma(best), Save.dex_count() + Save.boxmol_count()]
+	var txt := "몰랑팝에서 같이 놀자! 내 최고 점수 %s · 몰랑이 %d마리 모았어" % [_comma(best), Save.dex_count() + Save.boxmol_count()]
 	if OS.has_feature("web"):
-		var js := "(function(){var d={title:'몰랑탑',text:%s,url:%s};if(navigator.share){navigator.share(d).catch(function(){});return 'share';}navigator.clipboard&&navigator.clipboard.writeText(d.text+' '+d.url);return 'copy';})()" % [JSON.stringify(txt), JSON.stringify(url)]
+		var js := "(function(){var d={title:'몰랑팝',text:%s,url:%s};if(navigator.share){navigator.share(d).catch(function(){});return 'share';}navigator.clipboard&&navigator.clipboard.writeText(d.text+' '+d.url);return 'copy';})()" % [JSON.stringify(txt), JSON.stringify(url)]
 		var r = JavaScriptBridge.eval(js)
 		if str(r) == "copy":
 			_toast("링크를 복사했어요 · 친구에게 붙여 넣어 보내요")

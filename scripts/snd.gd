@@ -1,5 +1,5 @@
 extends Node
-## 사운드 매니저 (autoload 「Snd」) — 몰랑탑 사운드 기획 v0.1 의 ID 규칙.
+## 사운드 매니저 (autoload 「Snd」) — 몰랑팝 사운드 기획 v0.1 의 ID 규칙.
 ## 소리 파일은 assets/audio/sfx/<id>.ogg|.wav, assets/audio/bgm/<id>.ogg 에 넣으면 자동으로 그 파일을 울려요.
 ## 파일이 아직 없으면 fallback(지금의 synth.gd 합성음을 부르는 함수)을 대신 불러요 → 파일을 넣기 전과 소리가 같아요.
 ##   Snd.sfx("pl_merge_s", func(): synth.tone(...))

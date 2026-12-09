@@ -1,4 +1,4 @@
-# 몰랑탑 자동 빌드
+# 몰랑팝 자동 빌드
 # - main · ara · gunsoon 중 어디에 올려도: 세 브랜치를 모두 웹으로 만들어 한 사이트로 올려요.
 #     main    → https://araland2004-spec.github.io/Molang-top/
 #     ara     → https://araland2004-spec.github.io/Molang-top/ara/
@@ -152,6 +152,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-latest
-          name: 몰랑탑 테스트 APK
+          name: 몰랑팝 테스트 APK
           prerelease: true
           files: build/android/molang.apk

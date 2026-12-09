@@ -1,4 +1,4 @@
-# 몰랑탑 — Codex 안내
+# 몰랑팝 — Codex 안내
 
 Godot 4.7.2 (GDScript 2.0, Godot 3 문법 금지) · 폰 웹(GitHub Pages) 게임 · 결과는 한국어로.
 

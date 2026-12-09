@@ -22,7 +22,7 @@
 
 | 이름 | 시각(KST) | 모델 | 하는 일 |
 |---|---|---|---|
-| 몰랑탑 새벽 개발 (2~6시 매시간 · 머지×방치 자동) `trig_012fdq3U5igrbuq6PEnZdnGZ` | 02~06시 :02 | **Opus 5.5** | 매번 플레이 QA → 버그 → 로드맵 한 조각 → **main 에 바로 push** → 빌드 확인. 실행당 13~21분 |
+| 몰랑팝 새벽 개발 (2~6시 매시간 · 머지×방치 자동) `trig_012fdq3U5igrbuq6PEnZdnGZ` | 02~06시 :02 | **Opus 5.5** | 매번 플레이 QA → 버그 → 로드맵 한 조각 → **main 에 바로 push** → 빌드 확인. 실행당 13~21분 |
 | Flora Isle 야간 QA·개발 `trig_01Pcd3yoibb7a8NC3XSUifPK` | 02~06시 :07 | Opus 5.5 | flora-isle 브랜치 |
 | 센터 로얄 프로토타입 매일 개발 `trig_01E7e9yFjiv1PJyJvjjvhc5k` | 04:13 | Opus 5.5 | proto/pet-trainer |
 
@@ -49,16 +49,16 @@
 | 2. 새벽 개발 모델 | ~~Sonnet 5.5~~ → **Opus 5.5 유지** (모델 정책 개정). Fable 은 고도화에 선택, Codex 는 조건부 |
 | 3. 07시 추가 | **안 함.** 02~06시 그대로, **06시 마지막 회차가 최신 빌드 확인 + 아침 보고서** |
 | 4. GPT → 저장소 통로 | **GitHub 공용 문서 + Issues**(라벨 `gpt-review`). 디렉터 피드백은 `director-feedback`·`morning-report` Issue 댓글 |
-| 5. 로컬 `D:\Molang\Develop` | **2026-12-07 git 저장소로 바꿈** — 예전 복사본은 `D:\Molang\_archive\Develop_snapshot_20261205` 에 보관(지우지 않음). 몰랑탑 로컬 작업 기준 경로는 `D:\Molang` |
+| 5. 로컬 `D:\Molang\Develop` | **2026-12-07 git 저장소로 바꿈** — 예전 복사본은 `D:\Molang\_archive\Develop_snapshot_20261205` 에 보관(지우지 않음). 몰랑팝 로컬 작업 기준 경로는 `D:\Molang` |
 
 ## 4. 예약 작업에 실제로 바꾼 것
 
-새 예약은 만들지 않고 기존 「몰랑탑 새벽 개발」(`trig_012fdq3U5igrbuq6PEnZdnGZ`) 하나만 고쳐요. 새 프롬프트 전문은 [archive/새벽개발-프롬프트-v2.1.md](archive/새벽개발-프롬프트-v2.1.md). 이전 설정은 결정 기록에, 이전 프롬프트 전문은 [archive/새벽개발-프롬프트-v2.1이전.md](archive/새벽개발-프롬프트-v2.1이전.md) 에 남겨 바로 되돌릴 수 있어요.
+새 예약은 만들지 않고 기존 「몰랑팝 새벽 개발」(`trig_012fdq3U5igrbuq6PEnZdnGZ`) 하나만 고쳐요. 새 프롬프트 전문은 [archive/새벽개발-프롬프트-v2.1.md](archive/새벽개발-프롬프트-v2.1.md). 이전 설정은 결정 기록에, 이전 프롬프트 전문은 [archive/새벽개발-프롬프트-v2.1이전.md](archive/새벽개발-프롬프트-v2.1이전.md) 에 남겨 바로 되돌릴 수 있어요.
 
 | 바꾼 것 | 전 | 후 |
 |---|---|---|
 | 모델 | `claude-opus-5-5` | **그대로 `claude-opus-5-5`** (개정 전 계획은 Sonnet 이었음) |
-| 이름 | 몰랑탑 새벽 개발 (2~6시 매시간 · 머지×방치 자동) | 몰랑탑 새벽 개발 (2~6시 · v2.1 자율) — 선택 |
+| 이름 | 몰랑팝 새벽 개발 (2~6시 매시간 · 머지×방치 자동) | 몰랑팝 새벽 개발 (2~6시 · v2.1 자율) — 선택 |
 | cron | `CRON_TZ=Asia/Seoul 2 2-6 * * *` | 그대로 |
 | 프롬프트 | v2.0 이전 | 아래 차이 |
 
@@ -88,7 +88,7 @@
 GPT 예약 작업은 GPT 에서 사용자가 직접 고쳐 주세요. 세 방 공통으로 맨 위에:
 
 ```
-[공통] 몰랑탑 AI 스튜디오 v2. 기준 문서: https://github.com/araland2004-spec/Molang-top 의
+[공통] 몰랑팝 AI 스튜디오 v2. 기준 문서: https://github.com/araland2004-spec/Molang-top 의
 docs/ai/AI_STUDIO_RULES.md, docs/ai/TASK_QUEUE.md, docs/ai/HANDOFF.md, docs/자동개발-지침.md.
 - 매번 HANDOFF.md 최신 줄과 TASK_QUEUE.md 에서 「다음 담당」이 내 방인 카드부터 봐.
 - 결과는 GitHub Issue 로 올려: 라벨 `gpt-review`, 제목 `[업무 ID] <한 줄>`(업무 ID 가 없으면 `[GPT 기획실] …`), 본문에 판정·근거·고칠 점. GitHub 에 직접 못 쓰면 이 형식의 줄을 따로 적어(사용자가 Issue 로 올림):

@@ -37,7 +37,7 @@ func _ready():
 		bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 		_img(ui.canvas,"load_logo",90,72,232,175)      # 시안 비율(폭 56%) · 시안보다 살짝 아래
 	else:
-		var logo := UI.label(ui.canvas,"몰랑탑",0,106,412,124,83)
+		var logo := UI.label(ui.canvas,"몰랑팝",0,106,412,124,83)
 		logo.add_theme_color_override("font_shadow_color",Color("#6851c8"))
 		logo.add_theme_constant_override("shadow_offset_y",7)
 	UI.label(ui.canvas,"v"+str(ProjectSettings.get_setting("application/config/version")),0,892 if art_on() else 840,412,22,13,Color("#dfdaff"))

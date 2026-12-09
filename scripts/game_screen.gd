@@ -1,5 +1,5 @@
 extends Control
-## 몰랑탑 숫자 게임 화면 — 웹 버전 게임 화면(점수·버튼·판·아이템·결과 카드·단계 목록·가이드)을 옮긴 것.
+## 몰랑팝 숫자 게임 화면 — 웹 버전 게임 화면(점수·버튼·판·아이템·결과 카드·단계 목록·가이드)을 옮긴 것.
 
 const GameCore := preload("res://scripts/game_core.gd")
 const Synth := preload("res://scripts/synth.gd")
@@ -1072,7 +1072,7 @@ func _bench() -> void:
 
 ## 웹 버전 「저장 백업」 코드 붙여넣기 (브라우저 입력 창)
 func _import_web() -> void:
-	var js := "(function(){var c=prompt('원래 몰랑탑 → 스테이지 목록 → 「저장 백업」에서 복사한 코드를 붙여 넣어 주세요');if(!c)return '';try{return decodeURIComponent(escape(atob(c.trim())));}catch(e){return 'ERR';}})()"
+	var js := "(function(){var c=prompt('원래 몰랑팝 → 스테이지 목록 → 「저장 백업」에서 복사한 코드를 붙여 넣어 주세요');if(!c)return '';try{return decodeURIComponent(escape(atob(c.trim())));}catch(e){return 'ERR';}})()"
 	var r := str(JavaScriptBridge.eval(js))
 	if r == "":
 		return

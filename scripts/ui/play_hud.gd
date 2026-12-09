@@ -239,7 +239,7 @@ func settings(p:Control):
 			if i==0: Bgm.apply_volume()
 			Save.save())
 	action(box,"게임 도움말","violet",33,405,284,54,func(): help_return=12; show_dialog(4))
-	label(box,"몰랑탑",20,503,310,56,34,Color.WHITE)
+	label(box,"몰랑팝",20,503,310,56,34,Color.WHITE)
 	label(box,"v"+str(ProjectSettings.get_setting("application/config/version")),20,560,310,36,18,Color("#d6ceff"))
 
 func toggle(i:int):

@@ -1,11 +1,11 @@
 ; Engine configuration file.
-; 몰랑탑 (Molang Top) — Godot 4.7
+; 몰랑팝 (Molang POP) — Godot 4.7
 
 config_version=5
 
 [application]
 
-config/name="몰랑탑"
+config/name="몰랑팝"
 config/description="소프트바디 2048 머지 + 몰랑이 도감 · 오늘의 판 · 주간 리그"
 config/version="0.1.0"
 run/main_scene="res://scenes/boot.tscn"

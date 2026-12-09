@@ -1,5 +1,5 @@
 extends Node2D
-## 몰랑탑 숫자 판 — 웹 버전(index.html 첫 번째 스크립트)의 소프트바디 물리·규칙을 그대로 옮긴 것.
+## 몰랑팝 숫자 판 — 웹 버전(index.html 첫 번째 스크립트)의 소프트바디 물리·규칙을 그대로 옮긴 것.
 ## 좌표는 웹과 같은 판 단위(W=360, H=468). 화면 크기에 맞춰 부모가 scale 로 키움.
 
 signal score_changed(score: int)
