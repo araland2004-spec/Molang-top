@@ -60,6 +60,7 @@ func _arrow(dir: int, x: float) -> Button:
 
 
 func refresh() -> void:
+	main.isle_peek_refresh()      # 옆 섬 끝 엿보기 (스위치 isle_peek) — 이웃이 그대로면 아무것도 안 해요
 	_ids = ISLES.unlocked(Save)
 	var many := _ids.size() > 1
 	visible = many
