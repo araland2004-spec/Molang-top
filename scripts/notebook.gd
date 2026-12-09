@@ -714,6 +714,9 @@ func _build_village() -> void:
 		if hp.get("habitat_soil") != &"":
 			hab += 1
 	side.add_child(_label("올해 개화도 %d%% (목표 %d%%)" % [_state.year_bloom_percent(hab), _clock.rules.year_goal_bloom_percent], 13, INK))
+	var pol := get_tree().get_first_node_in_group("pollution")
+	if pol and pol.call("is_on"):
+		side.add_child(_label("둘레 공기 맑음 %d%% · 물 맑음 %d%%" % [pol.call("clean_percent", false), pol.call("clean_percent", true)], 13, INK))
 	var goal := er.next_goal_text(_state.eco_stage, _state.bloomed.size(), _state.creatures.size(), greens)
 	if goal != "":
 		var gl := _label(goal + " [미정]", 12, INK_SOFT)

@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="AnimalData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/animal_data.gd" id="1_an"]
+
+[resource]
+script = ExtResource("1_an")
+id = &"meadow_grazer"
+display_name = "작은 들짐승 (가칭)"
+description = "마을 둘레를 천천히 돌아다니는 털 많은 작은 짐승. 마을 사람처럼 둘레의 탁한 공기와 물을 맑게 해요. 사람이 다가가면 살짝 비켜요. [제안 임시 글 — 이름·모습 미정]"
+count = 5

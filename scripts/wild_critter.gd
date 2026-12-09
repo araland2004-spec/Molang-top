@@ -2,6 +2,8 @@ class_name WildCritter
 extends Node3D
 ## 마을 밖에서 마주치는 생물 장애물 [제안 2026-12-08 — 부드러운 전투].
 ## - 평소엔 제자리 둘레를 천천히 굴러다니고, 주인공이 가까이(마을 밖) 오면 굴러와 부딪혀요 → 기운 -1.
+##   (2026-12-09 사용자 결정: 전투 대신 불편함 — 지금 데이터는 damage 0: 다가와 곁에 머물며 둘레 공기를 다시 탁하게 함,
+##    오염은 CritterData 「오염」 값으로 Pollution 이 계산해요)
 ## - 도구(괭이·삽·곡괭이)를 들고 상호작용하면 쳐서 밀어내고, 정한 횟수만큼 치면 흩어져 재료가 남아요.
 ## - 걷는 칸(Level.walkable_heights)으로만 움직여서 물·벽·1칸 넘는 턱은 못 넘어요. 마을 안으로는 안 들어가요.
 ## 종류·수치는 CritterData(data/critters/*.tres), 나타나는 곳·수는 CombatRules (Activities 가 매일 놓아요).
@@ -120,10 +122,14 @@ func _process(delta: float) -> void:
 		if d < (data.sight if data else 5.0) and not _in_village(pl.global_position) and absf(to.y) < 1.0:
 			chasing = true
 			move = Vector3(to.x, 0, to.z).normalized() * spd
-			if d < 0.55 and _hit_cool <= 0.0:
-				_hit_cool = 1.0
-				m.call("hurt_player", data.damage if data else 1, global_position)
-				_push = -Vector3(to.x, 0, to.z).normalized() * 3.0
+			var dmg := data.damage if data else 1
+			if d < 0.55:
+				if dmg <= 0:
+					move = Vector3.ZERO   # 싸우지 않는 뭉치: 곁에 붙어 머물며 공기만 탁하게 해요 (2026-12-09)
+				elif _hit_cool <= 0.0:
+					_hit_cool = 1.0
+					m.call("hurt_player", dmg, global_position)
+					_push = -Vector3(to.x, 0, to.z).normalized() * 3.0
 	if not chasing and _push.length() <= 0.05:
 		_wander_t -= delta
 		if _wander_t <= 0.0 or Vector2(_wander_goal.x - global_position.x, _wander_goal.z - global_position.z).length() < 0.2:

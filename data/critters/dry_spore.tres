@@ -6,7 +6,12 @@
 script = ExtResource("1_cr")
 id = &"dry_spore"
 display_name = "마른 포자뭉치 (가칭)"
-description = "척박한 땅에서 마른 덤불과 포자가 엉겨 생긴 뭉치. 따뜻한 것 쪽으로 굴러와 부딪혀요. 쳐서 흩으면 포자 가루가 남아요. [제안 임시 글]"
+description = "척박한 땅에서 마른 덤불과 포자가 엉겨 생긴 뭉치. 따뜻한 것 쪽으로 천천히 굴러와 곁에 머물며 둘레 공기를 탁하게 해요. 다치게 하지는 않아요. 도구로 쳐서 흩으면 포자 가루가 남아요. [제안 임시 글]"
 body_color = Color(0.4, 0.45, 0.28, 1)
 spot_color = Color(0.86, 0.83, 0.62, 1)
 size = 1.0
+damage = 0
+speed = 1.0
+sight = 4.0
+pollute_radius = 2.0
+pollute_rate_per_hour = 0.8

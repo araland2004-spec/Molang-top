@@ -8,6 +8,8 @@ extends CanvasLayer
 ##   알림, 대상 위 ▼, 잠들기 화면 전환
 ## 기획: docs/기획_인벤토리_마을맵_랜드맵_v0.1.md
 
+const HAZE_SHADER := preload("res://assets/shaders/haze_overlay.gdshader")
+
 signal interact_pressed
 signal notebook_pressed
 
@@ -42,6 +44,7 @@ var _hp_panel: PanelContainer
 var _hp: Label
 var _hurt_t := 0.0
 var _hurt_rect: ColorRect
+var _haze_rect: ColorRect   # 오염된 공기 속에서 뿌연 화면 [제안 2026-12-09]
 var _quest_title: Label
 var _quest_step: Label
 var _quest_hint: Label
@@ -236,6 +239,17 @@ func setup(state: GameState, clock: GameClock, player: Player, rig: CameraRig) -
 	_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_marker.visible = false
 	root.add_child(_marker)
+
+	# 오염된 공기 속 뿌연 화면 (세상 바로 위, 글자·버튼 아래)
+	_haze_rect = ColorRect.new()
+	_haze_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_haze_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hm := ShaderMaterial.new()
+	hm.shader = HAZE_SHADER
+	_haze_rect.material = hm
+	_haze_rect.visible = false
+	root.add_child(_haze_rect)
+	root.move_child(_haze_rect, 0)
 
 	# 잠들기 화면 전환
 	_fade = ColorRect.new()
@@ -460,6 +474,16 @@ func hurt_flash() -> void:
 
 
 ## 잠들기 화면 전환: 어두워짐 → mid 콜백 → 밝아짐
+## 오염된 공기 속 뿌연 정도 (0 = 맑음 ~ 1 = 아주 뿌옇게). 색은 PollutionRules 의 haze_color
+func set_haze(amount: float, col: Color) -> void:
+	if _haze_rect == null:
+		return
+	_haze_rect.visible = amount > 0.01
+	var m := _haze_rect.material as ShaderMaterial
+	m.set_shader_parameter("amount", clampf(amount, 0.0, 1.0))
+	m.set_shader_parameter("haze_color", col)
+
+
 func sleep_transition(mid: Callable) -> Tween:
 	var tw := create_tween()
 	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)

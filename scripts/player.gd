@@ -5,6 +5,9 @@ extends CharacterBody3D
 
 @export var walk_speed := 4.2
 @export var run_speed := 7.0
+## 오염된 공기 속에서 걸음 배율·달리기 가능 여부 — Pollution 이 매 프레임 정해요 [제안 2026-12-09]
+var move_multiplier := 1.0
+var can_run := true
 @export var accel := 12.0
 @export var turn_speed := 12.0
 
@@ -87,7 +90,7 @@ func _physics_process(delta: float) -> void:
 	var yaw := camera_rig.yaw if camera_rig else 0.0
 	var dir := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, yaw)
 	var running := Input.is_action_pressed("sprint") or touch_input.length() > 0.95
-	var speed := run_speed if running else walk_speed
+	var speed := (run_speed if running and can_run else walk_speed) * move_multiplier
 	var target_vel := dir * speed
 	var hv := Vector3(velocity.x, 0.0, velocity.z).lerp(target_vel, 1.0 - exp(-accel * delta))
 	velocity.x = hv.x

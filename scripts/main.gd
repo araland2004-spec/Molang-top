@@ -67,6 +67,8 @@ var hp := 5
 var _invuln := 0.0
 var _fainting := false
 var _fish_pv := {}
+var _purify_pv := {}
+var pollution: Pollution   # 오염된 공기·물과 정화 [제안 2026-12-09]
 const INTERIOR_POS := Vector3(400, 0, 400)
 const NPC_PATH := "res://data/npcs.json"
 
@@ -196,6 +198,10 @@ func _ready() -> void:
 	menus.save_and_title_pressed.connect(_save_and_title)
 	activities.setup(self)
 	activities.spawn_all()
+	pollution = Pollution.new()
+	pollution.name = "Pollution"
+	add_child(pollution)
+	pollution.setup(self, level, activities._town_pos(), activities._home_pos())
 	_enter_title()
 
 
@@ -250,6 +256,8 @@ func _start_new_game() -> void:
 	quests.start_new()
 	events.start_new()
 	state.coins = 30   # 처음 가진 돈 [임시값]
+	if pollution:
+		pollution.reset()
 	weather.set_today(weather.roll(clock.year, clock.day_index, clock.season()))
 	hp = _max_hp()
 	hud.set_hp(hp, _max_hp())
@@ -467,10 +475,17 @@ func _update_focus() -> void:
 	_fish_pv = {}
 	if best == null and _ground_pv.is_empty() and activities:
 		_fish_pv = activities.fish_preview()
+	# 둘레가 탁하면 '맑게 하기' (도구로 못 하는 칸 안내보다 먼저)
+	_purify_pv = {}
+	if best == null and _fish_pv.is_empty() and not indoors and pollution and (_ground_pv.is_empty() or not bool(_ground_pv.get("ok", false))) \
+			and not (activities and activities.is_fishing()):
+		_purify_pv = pollution.prompt_at(player.global_position)
 	if activities and activities.is_fishing():
 		hud.set_prompt("릴 감기 (「!」 가 뜨면)", true)
 	elif not _fish_pv.is_empty():
 		hud.set_prompt(String(_fish_pv["text"]), true)
+	elif not _purify_pv.is_empty():
+		hud.set_prompt(String(_purify_pv["text"]), true)
 	elif best is FlowerPlot and state.selected_item() != "" and (best as FlowerPlot).can_use_item(state.selected_item()):
 		hud.set_prompt("쓰기: %s" % state.item_name(state.selected_item()), true)
 		hud.set_marker(best.global_position)
@@ -495,6 +510,9 @@ func _on_interact() -> void:
 		return
 	if (_focus == null or not is_instance_valid(_focus)) and not _fish_pv.is_empty():
 		hud.toast(activities.start_fishing(_fish_pv))
+		return
+	if (_focus == null or not is_instance_valid(_focus)) and not _purify_pv.is_empty():
+		_purify()
 		return
 	if (_focus == null or not is_instance_valid(_focus)) and not _ground_pv.is_empty():
 		_ground_action()
@@ -604,6 +622,20 @@ func _hit_resource(node: ResourceNode) -> void:
 		state.add_seeds(sid, 1)
 		var sd := state.get_def(sid)
 		hud.toast("꼬투리 안에 종자가 있었어요 — %s" % (sd.display_name.split(" (")[0] if sd else String(sid)), 3.5)
+
+
+# ---------------- 맑게 하기 (주민 모두의 능력 — 2026-12-09 사용자 요청) ----------------
+
+func _purify() -> void:
+	var msg := pollution.purify_player(player.global_position)
+	var f := player.facing()
+	player.play_action("water", player.global_position + Vector3(f.x, 0, f.y))
+	Fx.burst(self, player.global_position + Vector3(0, 0.8, 0), "sparkle", 1.3)
+	Sfx.play("bloom", 1.1)
+	hud.toast(msg)
+	clock.advance_minutes(pollution.rules.player_purify_minutes)
+	quests.report("purified", {})
+	_purify_pv = {}
 
 
 # ---------------- 도구로 땅 · 마을 사람 · 문 · 집 안 ----------------
@@ -1220,6 +1252,7 @@ func save_game() -> bool:
 		"indoors": indoors,
 		"weather": weather.today,
 		"hp": hp,
+		"pollution": pollution.to_dict() if pollution else {},
 	}
 	return SaveFile.write(SAVE_PATH, data)
 
@@ -1247,6 +1280,8 @@ func load_game() -> bool:
 		if plots.has(String(p.name)):
 			p.call("from_dict", plots[String(p.name)])
 	verdance.from_dict(data.get("verdance", {}))
+	if pollution:
+		pollution.from_dict(data.get("pollution", {}))   # 예전 저장엔 없음 → 처음 오염
 	for cr in get_tree().get_nodes_in_group("creature_crossing"):
 		cr.call("restore", state)
 	indoors = bool(data.get("indoors", false))
