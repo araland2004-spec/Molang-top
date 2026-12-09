@@ -4,7 +4,8 @@
   "view_zoom": 0.55,
   "peek": 0.12,
   "mol_scale": 1.2,
-  "view_note": "mol_scale = 홈 섬 몰랑이 크기 배수(스위치 home_mol_big, 1 = 예전) · 스위치 isle_peek 일 때만: view_zoom = 홈 섬 카메라 거리 배수(작을수록 확대, 1 = 예전), peek = 옆 섬 끝이 보이는 폭(섬 영역 폭에 대한 비율) [사용자 요청 2026-12-09]",
+  "tone_exposure": 1.0,
+  "view_note": "tone_exposure = 홈 섬 밝기(스위치 tone_blender, AgX 색 처리 · 크면 밝게) · mol_scale = 홈 섬 몰랑이 크기 배수(스위치 home_mol_big, 1 = 예전) · 스위치 isle_peek 일 때만: view_zoom = 홈 섬 카메라 거리 배수(작을수록 확대, 1 = 예전), peek = 옆 섬 끝이 보이는 폭(섬 영역 폭에 대한 비율) [사용자 요청 2026-12-09]",
   "main_name": "흰 산호 이끼섬",
   "showcase_note": "디자인 보기 섬 (사용자 요청 2026-12-09, 스위치 data/features.json isle_showcase). 해금 없이 섬 넘기기 맨 뒤에 붙어서 섬 디자인만 구경해요(몰랑이는 안 살아요). show = scripts/isle_showcase.gd 의 모양 이름. cells = 카메라 거리용 섬 크기(칸 수)",
   "showcase": [

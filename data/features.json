@@ -28,6 +28,8 @@
   "result_idle_line_note": "true = 판 결과 카드의 젤리 보상 아래에 「섬 수입 약 N분치」 한 줄(판 보상을 섬 시간당 수입으로 환산, 각성 몰랑이가 있을 때만) · false = 줄 없음 [자동 결정 2026-12-07 06시]",
   "isles": true,
   "isles_note": "true = 분화 섬: 몰랑이를 Lv5(data/islands.json evolve_lv)까지 키우면 「분화했어요!」와 함께 그 몰랑이의 생활방식 섬이 열리고 거기서 지내요. 홈에서 섬 양옆 화살표·아래 점으로 넘겨 봐요 · false = 섬 하나(예전 그대로, 저장은 안 바뀜) [사용자 요청 2026-12-08]",
+  "tone_blender": true,
+  "tone_blender_note": "true = 홈 모든 섬의 색 처리를 블렌더 4.x 기본(AgX)과 같은 방식으로, 밝기 data/islands.json tone_exposure (tone_soft·디자인 섬 리니어보다 우선) · false = 예전 [사용자 요청 2026-12-09]",
   "tone_soft": true,
   "tone_soft_note": "true = 홈 블록 섬(분화 섬) 색 처리를 Filmic + 노출 1.05 로 (파스텔 털이 맑게) · false = 예전 ACES 0.9. 흰 산호 처음 섬·디자인 섬은 따로 리니어 [사용자 요청 2026-12-09]",
   "home_mol_big": true,
@@ -103,5 +105,7 @@
   "load_bar_new": true,
   "load_bar_new_note": "true = 로딩 막대를 디렉터 로딩바 시트 그림으로(assets/ui/loadbar: 유리 틀 · 파랑→초록 채움 · 끝 반짝 · 「로딩 중...」 · 퍼센트 · TIP 상자), 화면 가운데 정렬. 웹 첫 화면 막대도 같은 그림(export_presets.cfg) · false = 예전 막대 [사용자 요청 2026-12-09]",
   "native_phys": true,
-  "native_phys_note": "true = 판 물리의 무거운 계산을 C++ 확장(native/, 웹은 .wasm)으로 — 결과는 GDScript 와 같고 3배쯤 빨라요. 확장이 없으면 저절로 GDScript · false = 늘 GDScript [사용자 요청 2026-12-09 · 판 버벅임]"
+  "native_phys_note": "true = 판 물리의 무거운 계산을 C++ 확장(native/, 웹은 .wasm)으로 — 결과는 GDScript 와 같고 3배쯤 빨라요. 확장이 없으면 저절로 GDScript · false = 늘 GDScript [사용자 요청 2026-12-09 · 판 버벅임]",
+  "main_stage_land": true,
+  "main_stage_land_note": "true = 홈 처음 섬을 블렌더에서 지은 블록 스테이지(assets/stage_land/stage_land.glb)로 · false = 예전 흰 산호 이끼섬(main_show_coral) [사용자 요청 2026-12-10]"
 }

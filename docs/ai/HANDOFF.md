@@ -8,6 +8,7 @@ GPT 의견은 GitHub Issue(라벨 `gpt-review`)가 기본 통로예요. GPT 가 
 
 | 날짜 시각 | 업무 | 보냄 → 받음 | 상태 | 내용 |
 |---|---|---|---|---|
+| 2026-12-10 00시 | (사용자 요청) | Claude → 모두 | DEV_DONE (폰 웹 확인 못 함) | 홈 처음 섬을 블렌더 블록 스테이지로 교체(스위치 `main_stage_land`, 끄면 예전 흰 산호 이끼섬). `assets/stage_land/stage_land.glb`(삼각형 약 5.9만, 한 덩어리) + `isle_showcase.gd` 의 `stage_land`(칸 높이표 `STAGE_ROWS`·계단·피할 자리). 블록아웃 단계라 돔·유리병·파이프·울타리는 기본 도형. 리눅스 opengl3 로 홈에서 몰랑이가 블록 위를 다니는 것 확인, 폰 프레임·용량(+약 7MB) 미확인 |
 | 2026-12-09 밤 3 | (사용자 요청) | Claude → 모두 | DEV_DONE (폰 웹 확인 못 함) | 홈 몰랑이 모델을 lite4(디테일)로, 행동을 랜덤으로: 돌아다니기·앉아 쉬기·섬 끝에서 밖 구경·자기(눈 감고 zZ) — `home_molang.gd` `_next_mode`·`MODE_P`(확률 [미정]). 누르면 깨서 다시 돌아다님. 리눅스 opengl3 로 홈 확인, 폰 프레임 미확인 |
 | 2026-12-09 밤 2 | (사용자 요청) | Claude → 모두 | DEV_DONE (폰 웹 확인 못 함) | 홈 섬 몰랑이를 털 3D 모델로 교체(스위치 `mollang3d_home`, `home_molang.gd` `_build_3d` — 뛰기·누르기·그림자·숫자는 그대로, 착지 출렁임·누르면 웃기 추가, 상자 몰랑이 귀·모자는 유지·점/줄 도형은 뺌). 색을 사용자 동물 그림 기준으로 바꿈: `data/species.json` `fur` 값 교체 + `belly`(배 색) 추가, 셰이더 두 색 섞기. 리눅스 opengl3 로 홈 화면 확인, 폰 프레임 미확인 |
 | 2026-12-09 밤 | (사용자 요청) | Claude → 모두 | DEV_DONE (폰 웹 확인 못 함) | 몰랑이 3D 모델(털 카드) 리소스 추가 — `assets/mollang3d/`(lite4·lite6 glb + 공용 텍스처 4장), `shaders/mollang_*.gdshader` 4개, `scripts/mollang3d.gd`(털 색 하나로 색 계산 · 표정 자동). 기존 화면에는 안 붙임. 확인 화면: 웹 주소 뒤 `?m3d=1`(스위치 `mollang3d_test`, boot.gd 맨 앞 4줄) 또는 `scenes/mollang3d_test.tscn`. 리눅스 Godot 4.7.2 opengl3 로 20종 그려 확인, 폰 웹은 미확인. 설명 `docs/몰랑이-3D-모델.md` |
