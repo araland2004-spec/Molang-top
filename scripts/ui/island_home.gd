@@ -130,6 +130,21 @@ void fragment(){
 	card.material=mat
 	quest_bg=UI.place(quest,card,0,4,256,124)
 	dot=UI.label(quest,"●",211,-16,52,58,41,Color("#ff506c"))
+	if row3():
+		# [사용자 요청 2026-12-09] 퀘스트 = 작은 아이콘 버튼 (그림 조각의 오른쪽 위가 잘려 보이던 것 대신 깨끗하게 그림)
+		# 홈에선 누르면 아래 미션 줄이 숨었다/나타났다, 페이지에선 퀘스트 창
+		quest.queue_free()
+		quest=UI.hit(main.shared_top,"퀘스트",712,120,120,120,func():
+			if v2 and main.menus.page_tab=="": v2.toggle_tracker()
+			else: main.menus.open_quests())
+		UI.art(quest,"violet",0,0,120,120)
+		var qi:=TextureRect.new()
+		qi.texture=load("res://assets/ui/art/quests.png")
+		qi.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		qi.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		UI.place(quest,qi,18,14,84,84)
+		quest_bg=null
+		dot=UI.label(quest,"●",84,-18,52,58,41,Color("#ff506c"))
 	# 분화 섬 넘기기 (화살표·점·이름) — 섬이 둘 이상일 때만 보여요
 	nav=preload("res://scripts/ui/isle_nav.gd").new()
 	col.add_child(nav)
@@ -158,9 +173,16 @@ void fragment(){
 	_fit()
 	refresh()
 
+## 홈 v3 버튼 줄 + 퀘스트 미션 줄 (data/features.json `home_row3`, 홈 v2 위에서만)
+func row3() -> bool:
+	return Save.feat("home_v2", true) and Save.feat("home_row3", true)
+
 func select_page(tab:String):
-	quest_bg.material.set_shader_parameter("selected",tab=="quests")
+	if quest_bg: quest_bg.material.set_shader_parameter("selected",tab=="quests")
 	dot.visible=Save.quest_ready() and tab!="quests"
+	if row3():
+		quest.visible=true
+		return
 	if v2: quest.visible=tab!=""      # 홈 v2: 홈에선 목표 알약이 퀘스트 (위 퀘스트 버튼은 페이지에서만)
 
 func _fit():

@@ -73,6 +73,9 @@ func _layout() -> void:
 	for c in get_children():
 		if c != home.nav:
 			c.queue_free()
+	if home.row3():
+		_layout3()
+		return
 	var b := _bounds()
 	var st: Control = main.shared_top
 	var u := st.scale.x / 0.855          # 폰 세로 기준 1 (공용 위 줄과 같은 배율)
@@ -163,6 +166,9 @@ func _dot(p: Control, x: float, y: float, u: float) -> Control:
 
 
 func refresh() -> void:
+	if _built and home.row3():
+		_refresh3()
+		return
 	if not _built or not is_instance_valid(goal_l):
 		return
 	# 목표: 지금 퀘스트 (다 했으면 다음 도감 목표)
@@ -213,6 +219,8 @@ func _process(dt: float) -> void:
 	bubble.scale = Vector2.ONE * k
 	if int(_t * 2.0) != int((_t - dt) * 2.0):
 		refresh()      # 0.5초마다 글자 갱신 (쌓이는 젤리)
+		if home.row3():
+			_maybe_complete()
 
 
 ## 카메라가 섬을 이 영역 가운데에 오게: 화면 세로 가운데에서 얼마나 아래인지 (−0.5~0.5)
@@ -220,3 +228,238 @@ func view_shift() -> float:
 	if area.size.y <= 0 or size.y <= 0:
 		return 0.0
 	return area.get_center().y / size.y - 0.5
+
+
+
+# ───────── 홈 v3 [사용자 요청 2026-12-09] (스위치 data/features.json `home_row3`) ─────────
+# 아래: 무한 모드 · 스테이지 · 오늘의 판 — 같은 크기 버튼 3개를 가운데 정렬 (화면이 넓어도 폰 크기 그대로)
+# 위: 퀘스트 = 위 줄 오른쪽 작은 아이콘(누르면 숨김/보임) + 그 아래 반투명 미션 줄(체크 칸 + 글).
+#     미션을 해내면 체크 → 글에 줄이 찍 그어짐 → 사라짐 → 보석 받고 다음 미션이 나타나요. 미션 줄을 누르면 퀘스트 창.
+var tracker: PanelContainer
+var tr_check: Control
+var tr_label: Label
+var tr_strike: ColorRect
+var tr_right := 0.0
+var tr_top := 0.0
+var _anim := false
+var _s := 1.0
+
+
+class Check extends Control:
+	var on := false
+	var col := Color.WHITE
+	func _draw() -> void:
+		var r := Rect2(Vector2(2, 2), size - Vector2(4, 4))
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.49, 0.94, 0.78, 0.9) if on else Color(1, 1, 1, 0.08)
+		sb.border_color = Color(1, 1, 1, 0.85)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(int(size.x * 0.25))
+		draw_style_box(sb, r)
+		if on:
+			var a := Vector2(size.x * 0.24, size.y * 0.52)
+			var m := Vector2(size.x * 0.43, size.y * 0.72)
+			var e := Vector2(size.x * 0.78, size.y * 0.3)
+			draw_polyline(PackedVector2Array([a, m, e]), Color("#0b3b3a"), maxf(2.0, size.x * 0.12), true)
+
+
+static func tracker_hidden() -> bool:
+	return bool(Save.d.get("qt_hide", false))
+
+
+func toggle_tracker() -> void:
+	Save.d["qt_hide"] = not tracker_hidden()
+	Save.save()
+	Snd.sfx("ui_tab")
+	if is_instance_valid(tracker):
+		if tracker_hidden():
+			var tw := tracker.create_tween()
+			tw.tween_property(tracker, "modulate:a", 0.0, 0.16)
+			tw.tween_callback(func(): tracker.visible = false)
+		else:
+			tracker.visible = true
+			tracker.modulate.a = 0.0
+			tracker.create_tween().tween_property(tracker, "modulate:a", 1.0, 0.2)
+	if is_instance_valid(home.dot):
+		home.dot.visible = Save.quest_ready() and tracker_hidden()
+
+
+func _layout3() -> void:
+	var b := _bounds()
+	var st: Control = main.shared_top
+	var u := st.scale.x / 0.855
+	var s := minf(u, 1.0)      # 버튼·미션 줄은 넓은 화면에서도 폰 크기 그대로 (너무 크지 않게)
+	_s = s
+	var off: Vector2 = main.ui_root.global_position - global_position
+	var col_x := off.x
+	var col_w: float = main.ui_root.size.x
+	var gap := 16.0 * u
+	# 미션 줄: 위 줄 아래, 오른쪽(퀘스트 아이콘 아래)에 붙여요
+	tr_right = off.x + st.position.x + 832.0 * st.scale.x
+	tr_top = b.x + 4 * s
+	tracker = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.03, 0.02, 0.12, 0.42)
+	sb.set_corner_radius_all(int(22 * s))
+	sb.content_margin_left = 14 * s
+	sb.content_margin_right = 18 * s
+	sb.content_margin_top = 8 * s
+	sb.content_margin_bottom = 8 * s
+	tracker.add_theme_stylebox_override("panel", sb)
+	tracker.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(tracker)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", int(10 * s))
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tracker.add_child(row)
+	tr_check = Check.new()
+	tr_check.custom_minimum_size = Vector2(36, 36) * s
+	tr_check.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tr_check.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(tr_check)
+	tr_label = Label.new()
+	tr_label.add_theme_font_override("font", UI.symbol_font if UI.symbol_font else UI.FONT)
+	tr_label.add_theme_font_size_override("font_size", int(27 * s))
+	tr_label.add_theme_color_override("font_color", Color.WHITE)
+	tr_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.35))
+	tr_label.add_theme_constant_override("shadow_offset_y", 2)
+	tr_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(tr_label)
+	tr_strike = ColorRect.new()
+	tr_strike.color = Color(1, 1, 1, 0.95)
+	tr_strike.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr_strike.size = Vector2(0, maxf(2.0, 3 * s))
+	tr_label.add_child(tr_strike)
+	tracker.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed and not _anim:
+			main.menus.open_quests())
+	tracker.resized.connect(_place_tracker)
+	tracker.visible = not tracker_hidden()
+	# 플레이 줄: 같은 크기 3개, 가운데
+	var bh := 150.0 * s
+	var g := 12.0 * s
+	var bw := minf(212.0 * s, (col_w - gap * 2 - g * 2) / 3.0)
+	var total := bw * 3 + g * 2
+	var x0 := col_x + (col_w - total) * 0.5
+	var by := b.y - 14 * s - bh
+	var en := UI.hit(self, "무한 모드", x0, by, bw, bh, func(): main._go_game("endless"))
+	UI.art(en, "violet", 0, 0, bw, bh)
+	part(en, IC_INF, bw * 0.5 - 42 * s, -4 * s, 84 * s, 84 * s)
+	UI.label(en, "무한 모드", 4 * s, bh * 0.46, bw - 8 * s, bh * 0.28, int(31 * s))
+	best_l = UI.label(en, "", 4 * s, bh * 0.72, bw - 8 * s, bh * 0.2, int(21 * s), Color("#fff1a8"))
+	var sg := UI.hit(self, "스테이지", x0 + bw + g, by, bw, bh, home._stage)
+	UI.art(sg, "mint", 0, 0, bw, bh)
+	part(sg, IC_FLAG, bw * 0.5 - 42 * s, -4 * s, 84 * s, 84 * s)
+	stage_l = UI.label(sg, "", 4 * s, bh * 0.46, bw - 8 * s, bh * 0.28, int(31 * s), UI.DARK)
+	UI.label(sg, "단계 깨기", 4 * s, bh * 0.72, bw - 8 * s, bh * 0.2, int(21 * s), Color(UI.DARK, 0.75))
+	var dbtn := UI.hit(self, "오늘의 판", x0 + (bw + g) * 2, by, bw, bh, main.open_daily_or_rank)
+	UI.art(dbtn, "apricot", 0, 0, bw, bh)
+	part(dbtn, IC_CAL, bw * 0.5 - 38 * s, 0, 76 * s, 76 * s)
+	UI.label(dbtn, "오늘의 판", 4 * s, bh * 0.46, bw - 8 * s, bh * 0.28, int(31 * s), Color("#5a2a12"))
+	daily_l = UI.label(dbtn, "", 4 * s, bh * 0.72, bw - 8 * s, bh * 0.2, int(21 * s), Color("#7a3d1c"))
+	daily_dot = _dot(dbtn, bw - 20 * s, -6 * s, s)
+	# 섬 영역: 미션 줄 아래 ~ 플레이 줄 위
+	var atop := tr_top + 58 * s
+	area = Rect2(col_x, atop, col_w, maxf(120.0, by - 6 * s - atop))
+	if home.nav:
+		home.nav.reparent(self, false)
+		home.nav.scale = Vector2.ONE
+		home.nav.position = area.position
+		home.nav.size = area.size
+		home.nav._layout_to(area.size)
+	# 섬 위 「젤리 받기」 말풍선
+	var bw2 := minf((col_w - gap * 2) * 0.7, 420.0 * s)
+	var bhh := 76.0 * s
+	bubble = UI.hit(self, "젤리 받기", area.get_center().x - bw2 * 0.5, area.position.y + 10 * s, bw2, bhh, home._collect)
+	UI.art(bubble, "mint", 0, 0, bw2, bhh)
+	part(bubble, IC_JELLY, -6 * s, bhh * 0.5 - 56 * s, 112 * s, 112 * s)
+	bubble_l = UI.label(bubble, "", 86 * s, 0, bw2 - 96 * s, bhh, int(24 * s), UI.DARK)
+	bubble.pivot_offset = Vector2(bw2, bhh) * 0.5
+	for n in [tracker, en, sg, dbtn, bubble]:
+		main.hud_blocks.append(n)
+	if main.toast_label:
+		main.toast_label.offset_top = area.position.y + bhh + 22 * s - off.y
+	_built = true
+	refresh()
+	main._update_camera()
+
+
+func _place_tracker() -> void:
+	if is_instance_valid(tracker):
+		tracker.position = Vector2(tr_right - tracker.size.x, tr_top)
+
+
+func _quest_text() -> String:
+	var q: Dictionary = Save.quest_cur()
+	if not q.is_empty():
+		return "%s  %d/%d" % [str(q["t"]), mini(Save.quest_val(q), int(q["need"])), int(q["need"])]
+	var nt := -1
+	for t in range(Save.DEX_FROM, Save.DEX_TO + 1):
+		if not Save.dex_has(t):
+			nt = t
+			break
+	return ("다음 목표: %s 만들기" % GameCore.num_text(nt)) if nt > 0 else "모든 숫자 몰랑이를 만났어요!"
+
+
+func _refresh3() -> void:
+	if not is_instance_valid(tr_label):
+		return
+	if not _anim:
+		var t := _quest_text()
+		if tr_label.text != t:
+			tr_label.text = t
+			tracker.reset_size()
+			_place_tracker.call_deferred()
+		(tr_check as Check).on = Save.quest_ready()
+		tr_check.visible = not Save.quest_cur().is_empty()
+		tr_check.queue_redraw()
+	if is_instance_valid(home.dot):
+		home.dot.visible = Save.quest_ready() and tracker_hidden()
+	UI.set_label(daily_l, "랭킹 보기" if Save.league.played_today() else str(Save.league.rule()["n"]), daily_l.get_theme_font_size("font_size"))
+	daily_dot.visible = not Save.league.played_today()
+	UI.set_label(stage_l, "스테이지 %d" % mini(int(Save.d.get("prog", 0)) + 1, Save.data["stages"].size()), stage_l.get_theme_font_size("font_size"))
+	var best := int(Save.d.get("best", 0))
+	UI.set_label(best_l, ("최고 " + GameCore.score_text(best)) if best > 0 else "끝없이 던져요", best_l.get_theme_font_size("font_size"))
+	var rate := Save.farm_rate()
+	if rate <= 0:
+		UI.set_label(bubble_l, "몰랑이를 각성하면 젤리가 모여요", bubble_l.get_theme_font_size("font_size"))
+	else:
+		var p := Save.farm_pending()
+		UI.set_label(bubble_l, ("젤리 %s 받기!" % main._cur_text(p)) if p > 0 else ("모으는 중 · 시간당 %s" % main._cur_text(rate)), bubble_l.get_theme_font_size("font_size"))
+
+
+## 미션을 해냈으면: 체크 → 줄 긋기 → 사라짐 → 보석 받기 → 다음 미션 나타남 (홈이 보이고 창이 없을 때만)
+func _maybe_complete() -> void:
+	if _anim or not is_instance_valid(tracker) or not tracker.visible or not Save.quest_ready():
+		return
+	if str(Save.d.get("onb", "")) != "done" or main.menus.sheet != null or main.menus.page_tab != "":
+		return
+	_anim = true
+	(tr_check as Check).on = true
+	tr_check.queue_redraw()
+	tr_strike.position = Vector2(0, tr_label.size.y * 0.52)
+	tr_strike.size.x = 0
+	var tw := create_tween()
+	tw.tween_interval(0.25)
+	tw.tween_property(tr_strike, "size:x", tr_label.size.x, 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.35)
+	tw.tween_property(tracker, "modulate:a", 0.0, 0.3)
+	tw.tween_callback(func():
+		var got: Dictionary = Save.quest_claim()
+		if not got.is_empty():
+			main.sfx_tone("ui_reward", 660, 1320, 0.12, 0.12)
+			main.toast("퀘스트 완료! 보석 +%d" % int(got.get("gem", 0)))
+		tr_strike.size.x = 0
+		tr_label.text = _quest_text()
+		(tr_check as Check).on = Save.quest_ready()
+		tr_check.visible = not Save.quest_cur().is_empty()
+		tr_check.queue_redraw()
+		tracker.reset_size()
+		_place_tracker()
+		tracker.position.y = tr_top + 14 * _s)
+	tw.tween_interval(0.05)
+	tw.set_parallel(true)
+	tw.tween_property(tracker, "modulate:a", 1.0, 0.3)
+	tw.tween_property(tracker, "position:y", tr_top, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.set_parallel(false)
+	tw.tween_callback(func(): _anim = false)

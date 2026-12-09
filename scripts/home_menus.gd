@@ -44,7 +44,7 @@ static func _pass_through(n: Node) -> void:
 	for c in n.get_children():
 		if c is Control and not (c is LineEdit or c is TextEdit or c is Range or c is ScrollContainer or c is ScrollBar):
 			# 버튼도 PASS: 누르면 그대로 눌리고, 버튼 위에서 시작해 끌면 스크롤돼요 (손가락이 버튼 밖에서 떨어지면 안 눌려요)
-			if (c as Control).mouse_filter == Control.MOUSE_FILTER_STOP:
+			if (c as Control).mouse_filter == Control.MOUSE_FILTER_STOP and not c.has_meta("keep_stop"):
 				(c as Control).mouse_filter = Control.MOUSE_FILTER_PASS
 		_pass_through(c)
 
@@ -87,7 +87,17 @@ func _page(tab: String) -> VBoxContainer:
 		ui.move_child(root, bot.get_index())
 	sheet = root
 	# Backdrop behind the existing profile and tab controls, above the island.
-	var bg := preload("res://scripts/ui/jelly.gd").new()
+	# [사용자 요청 2026-12-09] 페이지를 팝업처럼: 뒤 섬이 어둡게 비치고 오른쪽 위 X 로 바로 홈 (스위치 page_popup)
+	var popup_on := Save.feat("page_popup", true)
+	var bg: Control
+	if popup_on:
+		var dim := ColorRect.new()
+		dim.color = Color(0.045, 0.03, 0.16, 0.62)
+		dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+		dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bg = dim
+	else:
+		bg = preload("res://scripts/ui/jelly.gd").new()
 	ui.add_child(bg)
 	ui.move_child(bg,0)
 	bg.offset_left = -ui.global_position.x
@@ -124,6 +134,24 @@ func _page(tab: String) -> VBoxContainer:
 	v.add_theme_constant_override("separation", 14)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mg.add_child(v)
+	if popup_on:      # 제목 + 오른쪽 위 X (팝업 창과 같은 모양)
+		var tl := Mol.lbl({"shop": "상점", "dex": "도감", "rank": "랭킹", "quests": "퀘스트"}.get(tab, ""), 34, Mol.CREAM, "b")
+		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		tl.custom_minimum_size.y = 60
+		v.add_child(tl)
+		Mol.ribbon(tl)
+		var x := Mol.close_btn(58)
+		x.mouse_filter = Control.MOUSE_FILTER_STOP
+		x.set_meta("keep_stop", true)
+		x.pressed.connect(close_sheet)
+		root.add_child(x)      # 판(스크롤) 밖에 붙여서 내려도 그 자리
+		x.size = Vector2(58, 58)
+		x.position = r.position + Vector2(r.size.x - 58 - 14, 16)
+		root.resized.connect(func():
+			var rr: Rect2 = main.page_rect()
+			x.position = rr.position + Vector2(rr.size.x - 58 - 14, 16))
+		main.hud_blocks.append(x)
 	root.resized.connect(func():
 		adapt.call()
 		var rect:Rect2=main.page_rect()
@@ -432,6 +460,8 @@ func run_onboarding() -> bool:
 
 func quest_greet() -> bool:
 	if str(Save.d.get("onb", "")) != "done" or not Save.quest_ready():
+		return false
+	if main.island_home and main.island_home.row3():      # 홈 v3: 미션 줄이 줄 긋고 바로 받아요 (창 없이)
 		return false
 	say(["퀘스트를 깼어요! 「%s」" % Save.quest_cur()["t"], "퀘스트 창에서 보석을 받아요."], func(): open_quests())
 	return true
