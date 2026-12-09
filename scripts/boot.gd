@@ -18,6 +18,10 @@ var dots := []
 var content:Control
 
 func _ready():
+	# 몰랑이 3D 모델 확인 화면: 주소 뒤에 ?m3d=1 (스위치 data/features.json mollang3d_test) — docs/몰랑이-3D-모델.md
+	if OS.has_feature("web") and str(JavaScriptBridge.eval("location.search")).contains("m3d=") and bool(Save.features.get("mollang3d_test", true)):
+		get_tree().change_scene_to_file.call_deferred("res://scenes/mollang3d_test.tscn")
+		return
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(ui)
 	var logo := UI.label(ui.canvas,"몰랑탑",0,106,412,124,83)
