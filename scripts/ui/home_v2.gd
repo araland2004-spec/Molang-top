@@ -347,32 +347,33 @@ func _layout3() -> void:
 	var sg: Button
 	var dbtn: Button
 	if Save.feat("home_split", true):
-		var total := minf(col_w - gap * 2, 660.0 * s)
-		var x0 := col_x + (col_w - total) * 0.5
-		var hh := 196.0 * s
+		# [사용자 요청 2026-12-09] 더 작게: 무한 모드는 오른쪽 끝에 붙여서, 오늘의 판·스테이지는 왼쪽 끝에 붙여서 좁게 (가운데는 섬이 보이게)
+		var hh := 164.0 * s
 		by = b.y - 14 * s - hh
-		var lw := total * 0.5 - g * 0.5
-		var rw := total - lw - g
-		var sh := (hh - g) * 0.5
+		var lw := 214.0 * s
+		var rw := 190.0 * s
+		var sh := (hh - 10 * s) * 0.5
+		var lx := col_x + gap
+		var rx := col_x + col_w - gap - rw
 		# 오른쪽: 무한 모드
-		en = UI.hit(self, "무한 모드", x0 + lw + g, by, rw, hh, func(): main._go_game("endless"))
+		en = UI.hit(self, "무한 모드", rx, by, rw, hh, func(): main._go_game("endless"))
 		UI.art(en, "violet", 0, 0, rw, hh)
-		part(en, IC_INF, rw * 0.5 - 60 * s, 2 * s, 120 * s, 120 * s)
-		UI.label(en, "무한 모드", 6 * s, hh * 0.56, rw - 12 * s, hh * 0.22, int(34 * s))
-		best_l = UI.label(en, "", 6 * s, hh * 0.77, rw - 12 * s, hh * 0.15, int(21 * s), Color("#fff1a8"))
+		part(en, IC_INF, rw * 0.5 - 50 * s, 2 * s, 100 * s, 100 * s)
+		UI.label(en, "무한 모드", 6 * s, hh * 0.54, rw - 12 * s, hh * 0.22, int(30 * s))
+		best_l = UI.label(en, "", 6 * s, hh * 0.76, rw - 12 * s, hh * 0.16, int(19 * s), Color("#fff1a8"))
 		# 왼쪽 위: 오늘의 판
-		dbtn = UI.hit(self, "오늘의 판", x0, by, lw, sh, main.open_daily_or_rank)
+		dbtn = UI.hit(self, "오늘의 판", lx, by, lw, sh, main.open_daily_or_rank)
 		UI.art(dbtn, "apricot", 0, 0, lw, sh)
-		part(dbtn, IC_CAL, 8 * s, sh * 0.5 - 34 * s, 68 * s, 68 * s)
-		UI.label(dbtn, "오늘의 판", 80 * s, sh * 0.1, lw - 88 * s, sh * 0.48, int(27 * s), Color("#5a2a12"))
-		daily_l = UI.label(dbtn, "", 80 * s, sh * 0.55, lw - 88 * s, sh * 0.34, int(19 * s), Color("#7a3d1c"))
+		part(dbtn, IC_CAL, 6 * s, sh * 0.5 - 28 * s, 56 * s, 56 * s)
+		UI.label(dbtn, "오늘의 판", 64 * s, sh * 0.08, lw - 70 * s, sh * 0.5, int(24 * s), Color("#5a2a12"))
+		daily_l = UI.label(dbtn, "", 64 * s, sh * 0.56, lw - 70 * s, sh * 0.34, int(18 * s), Color("#7a3d1c"))
 		daily_dot = _dot(dbtn, lw - 20 * s, -6 * s, s)
 		# 왼쪽 아래: 스테이지
-		sg = UI.hit(self, "스테이지", x0, by + sh + g, lw, sh, home._stage)
+		sg = UI.hit(self, "스테이지", lx, by + sh + 10 * s, lw, sh, home._stage)
 		UI.art(sg, "mint", 0, 0, lw, sh)
-		part(sg, IC_FLAG, 6 * s, sh * 0.5 - 38 * s, 76 * s, 76 * s)
-		stage_l = UI.label(sg, "", 80 * s, sh * 0.1, lw - 88 * s, sh * 0.48, int(27 * s), UI.DARK)
-		UI.label(sg, "단계 깨기", 80 * s, sh * 0.55, lw - 88 * s, sh * 0.34, int(19 * s), Color(UI.DARK, 0.75))
+		part(sg, IC_FLAG, 4 * s, sh * 0.5 - 30 * s, 60 * s, 60 * s)
+		stage_l = UI.label(sg, "", 64 * s, sh * 0.08, lw - 70 * s, sh * 0.5, int(24 * s), UI.DARK)
+		UI.label(sg, "단계 깨기", 64 * s, sh * 0.56, lw - 70 * s, sh * 0.34, int(18 * s), Color(UI.DARK, 0.75))
 	else:
 		var bh := 150.0 * s
 		var bw := minf(212.0 * s, (col_w - gap * 2 - g * 2) / 3.0)
