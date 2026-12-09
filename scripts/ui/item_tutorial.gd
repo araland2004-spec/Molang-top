@@ -140,6 +140,14 @@ func _show_intro() -> void:
 	state = INTRO
 	mouse_filter = MOUSE_FILTER_STOP
 	var gift := Save.econ_i("item_unlock", "gift", 2)
+	# 선물은 아이템마다 한 번만: 「본 아이템」(tut_items)은 끝까지 따라 해야 적히는데, 선물은 창이 뜰 때 넣어서
+	# 다시 시작·홈·앱 닫기로 튜토리얼을 끝내지 않으면 다음 판에 창이 또 뜨며 선물이 또 들어갔어요(누를 때마다 +2).
+	# 준 아이템은 Save.d["tut_gift"] 에 적어 둬요 (없으면 빈 목록 — 예전 저장 그대로)
+	var given = Save.d.get("tut_gift", [])
+	if not (given is Array):
+		given = []
+	if given.has(k):
+		gift = 0
 	intro = Control.new()
 	add_child(intro)
 	intro.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -164,6 +172,8 @@ func _show_intro() -> void:
 	if gift > 0:
 		UI.label(box, "선물 %d개를 가방에 넣었어요" % gift, 12, 282, 326, 30, 18, Color("#ffdc9d"))
 		Save.d["bag"][k] = Save.bag_count(k) + gift
+		given.append(k)
+		Save.d["tut_gift"] = given
 		Save.save()
 		var c = game.core
 		if c.mode == "endless":      # 무한 모드는 판을 시작할 때 가방을 세어 둬서, 지금 넣은 선물도 이 판 개수에 더해요 (목표 달성 보상과 같은 방식)
