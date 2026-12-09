@@ -80,7 +80,8 @@ func _step(dir: int) -> void:
 		var nxt := _next_locked()
 		if not nxt.is_empty():
 			Snd.sfx("ui_tab")
-			main.toast("「%s」은 아직 잠겨 있어요 · %s" % [str(nxt.get("name", "새 섬")), _how(nxt)])
+			var nn := str(nxt.get("name", "새 섬"))
+			main.toast("「%s」%s 아직 잠겨 있어요 · %s" % [nn, Mol.josa(nn, "은", "는").substr(nn.length()), _how(nxt)])
 
 
 func _next_locked() -> Dictionary:
@@ -96,7 +97,7 @@ func _how(e: Dictionary) -> String:
 	var ts: Array = e.get("tiers", [])
 	var names := []
 	for t in ts:
-		names.append(GameCore.num_text(int(t)))
+		names.append(Save.mol_label(int(t)))      # 각성한 몰랑이는 동물 이름까지
 	return "%s 몰랑이를 Lv.%d 로 키우면 열려요" % [" · ".join(names) if not names.is_empty() else "몰랑이", ISLES.evolve_lv()]
 
 

@@ -4,7 +4,8 @@ extends Node
 const GameCore := preload("res://scripts/game_core.gd")
 const MolIcon := preload("res://scripts/ui/mol_icon.gd")
 const LvupCard := preload("res://scripts/ui/lvup_card.gd")
-const NameFilter := preload("res://scripts/name_filter.gd")      # 이름에 못 쓰는 말 (data/name_filter.json)      # 각성·레벨 업 축하 카드 (스위치 lvup_card)
+const NameFilter := preload("res://scripts/name_filter.gd")
+const ISLES := preload("res://scripts/isles.gd")      # 이름에 못 쓰는 말 (data/name_filter.json)      # 각성·레벨 업 축하 카드 (스위치 lvup_card)
 
 var main: Node3D
 var ui: Control
@@ -800,7 +801,7 @@ func open_dex(tab := "") -> void:
 ## 도감 상세 (시안 05_collection 오른쪽): 큰 몰랑이 + 실제 기록
 func open_dex_detail(t: int, e: Dictionary) -> void:
 	# 피그마 34 · 35: 가운데 동그란 몰랑이 → 금색 상태(각성 전 · Lv) → 크림 줄 3개 → 능력 글 → 알약 버튼
-	var v := _sheet("숫자 몰랑이 · " + GameCore.num_text(t), 636)
+	var v := _sheet("숫자 몰랑이 · " + Save.mol_label(t), 636)      # 1차 각성 뒤엔 「16 다람쥐」처럼 동물 이름까지
 	var cc := CenterContainer.new()
 	v.add_child(cc)
 	var ring := PanelContainer.new()
@@ -812,6 +813,16 @@ func open_dex_detail(t: int, e: Dictionary) -> void:
 	ring.add_child(big)
 	var lv := Save.mol_lv(t)
 	v.add_child(Mol.lbl("각성 전" if lv == 0 else "Lv.%d / %d" % [lv, Save.MOL_LV_MAX], 28, Mol.AMBER, "b"))
+	if Save.feat("species_reveal", true) and not Save.species(t).is_empty():
+		# [사용자 요청 2026-12-09] 1차 각성을 하면 어떤 동물로 자랄지 알 수 있어요 (각성 전엔 비밀)
+		var sp: Dictionary = Save.species(t)
+		var stxt := "각성하면 어떤 동물로 자랄지 알 수 있어요"
+		if Save.species_known(t):
+			var isle_nm: String = ISLES.name_of(str(sp.get("isle", "")))
+			stxt = "%s 자라요 · Lv.%d 에 %s 돋고 「%s」에서 살아요" % [Mol.josa(str(sp.get("animal", "")), "으로", "로"), ISLES.evolve_lv(), Mol.josa(str(sp.get("stage2", "귀·꼬리")).split(" (")[0], "이", "가"), isle_nm]
+		var sl := _wrap(stxt, 22, Mol.MINT if Save.species_known(t) else Mol.TEXT_SUB)
+		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(sl)
 	for row in [["만든 횟수", "%d번" % int(e.get("n", 0))], ["반짝이", "%d번" % int(e.get("s", 0))], ["발견 조건", "%s 만들기" % GameCore.num_text(t)]]:
 		v.add_child(_row(str(row[0]), str(row[1])))
 	v.add_child(Mol.lbl(("지금 · " + Save.mol_abil_text(t, lv) + "  (시간당 젤리 +%d)" % (lv * (2 + t))) if lv > 0 else "각성하면 능력이 생겨요", 22, Mol.TEXT, "m"))

@@ -150,6 +150,11 @@ static func open(main: Node, t: int, lv0: int, back := Callable()) -> void:
 	hb.add_child(MOL.lbl("→", 34, MOL.CREAM, "b"))
 	hb.add_child(MOL.lbl("Lv.%d" % lv1, 40, MOL.MINT, "b"))
 
+	if lv0 == 0 and Save.feat("species_reveal", true) and not Save.species(t).is_empty():
+		# [사용자 요청 2026-12-09] 1차 각성 = 어떤 동물로 자랄지 알게 되는 순간
+		var rv := MOL.lbl("%s 몰랑이는 %s 자라요!" % [GC.num_text(t), MOL.josa(str(Save.species(t).get("animal", "")), "으로", "로")], 30, MOL.MINT, "b")
+		rv.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(rv)
 	var name_s := GC.num_text(t)
 	var ab := MOL.lbl("숫자 몰랑이 %s · %s" % [name_s, Save.mol_abil_text(t, lv1)], 22, MOL.TEXT, "m")
 	ab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

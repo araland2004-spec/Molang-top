@@ -285,6 +285,19 @@ static func skin(b: BaseButton, kind: String, pad := Vector2(30, 16)) -> void:
 
 
 ## 닫기 X: 글꼴의 ✕ 대신 HD 그림 (크림 둥근 버튼)
+## 한국어 조사: 앞말 끝 글자 받침에 맞춰 (은/는 · 이/가 · 을/를 · 으로/로 — ㄹ 받침은 「로」) [자동 결정 2026-12-09]
+static func josa(word: String, with_b: String, without_b: String) -> String:
+	if word.is_empty():
+		return word + without_b
+	var c := word.unicode_at(word.length() - 1)
+	if c < 0xAC00 or c > 0xD7A3:
+		return word + without_b if c < 48 or c > 57 else word + (with_b if "013678".contains(char(c)) else without_b)
+	var jong := (c - 0xAC00) % 28
+	if with_b == "으로" and jong == 8:
+		return word + "로"
+	return word + (with_b if jong != 0 else without_b)
+
+
 ## [사용자 요청 2026-12-09] 창의 X 를 오른쪽 위 모서리 테두리에 걸쳐서(절반은 창 안, 절반은 밖) — 스위치 data/features.json `x_corner`
 static func x_corner_on() -> bool:
 	return Save.feat("x_corner", true)

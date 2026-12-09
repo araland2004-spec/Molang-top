@@ -832,6 +832,30 @@ const BOX_MOLS := [
 ]
 
 
+## 숫자 몰랑이 종 (data/species.json: 동물 · 사는 섬 · 2단계 귀·꼬리) [사용자 결정 2026-12-09]
+static var _species: Array = []
+static func species(t: int) -> Dictionary:
+	if _species.is_empty():
+		var j = JSON.parse_string(FileAccess.get_file_as_string("res://data/species.json"))
+		if j is Dictionary:
+			_species = j.get("list", [])
+	for e in _species:
+		if int(e.get("t", 0)) == t:
+			return e
+	return {}
+
+
+## 1차 각성(Lv1)을 하면 그 숫자 몰랑이가 어떤 동물로 자랄지 알 수 있어요 [사용자 요청 2026-12-09] — 스위치 species_reveal
+func species_known(t: int) -> bool:
+	return feat("species_reveal", true) and mol_lv(t) >= 1 and not species(t).is_empty()
+
+
+## 알면 「8 고양이」, 모르면 「8」
+func mol_label(t: int) -> String:
+	var n := preload("res://scripts/game_core.gd").num_text(t)
+	return ("%s %s" % [n, str(species(t).get("animal", ""))]) if species_known(t) else n
+
+
 static func box_mol(id: String) -> Dictionary:
 	for m in BOX_MOLS:
 		if m["id"] == id:

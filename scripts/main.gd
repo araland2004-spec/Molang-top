@@ -558,14 +558,14 @@ func check_isle_news() -> bool:
 	var id := ISLES.next_new(Save)
 	if id != "":
 		var who: Array = ISLES.residents(Save, id)
-		var nm: String = GameCore.num_text(int(who[0])) if not who.is_empty() else ""
+		var nm: String = Save.mol_label(int(who[0])) if not who.is_empty() else ""
 		ISLES.mark_seen(Save, id)
 		Save.save()
 		var inf := ISLES.info(id)
 		var first := "%s 몰랑이가 분화했어요!" % nm
 		if ISLES.is_box_isle(id):      # 물속 섬: 수중생물 상자 몰랑이를 모아서 열림
 			first = "물속 친구들이 %d마리 모였어요!" % ISLES.count(Save, id)
-		menus.say([first, "「%s」이 열렸어요.\n%s" % [str(inf.get("name", "")), str(inf.get("life", ""))], "이제 그 섬에서 지내요. 섬 옆 화살표로 구경 가요!"], func():
+		menus.say([first, "「%s」%s 열렸어요.\n%s" % [str(inf.get("name", "")), Mol.josa(str(inf.get("name", "")), "이", "가").right(1), str(inf.get("life", ""))], "이제 그 섬에서 지내요. 섬 옆 화살표로 구경 가요!"], func():
 			sfx_tone("jg_awaken", 520, 1560, 0.32, 0.1)
 			var ids := ISLES.unlocked(Save)
 			switch_isle(id, 1 if ids.find(id) > ids.find(isle) else -1, true))
@@ -576,7 +576,7 @@ func check_isle_news() -> bool:
 			ISLES.mark_moved(Save, int(t))
 		Save.save()
 		var to: String = ISLES.isle_of(int(mv[0]))
-		_toast("%s 몰랑이가 분화해서 「%s」으로 건너갔어요!" % [GameCore.num_text(int(mv[0])), ISLES.name_of(to)])
+		_toast("%s 몰랑이가 분화해서 「%s」%s 건너갔어요!" % [Save.mol_label(int(mv[0])), ISLES.name_of(to), Mol.josa(ISLES.name_of(to), "으로", "로").substr(ISLES.name_of(to).length())])
 		if isle == "" or isle == to:
 			spawn_molangs()
 		if island_home:
