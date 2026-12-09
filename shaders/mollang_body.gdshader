@@ -1,4 +1,5 @@
 shader_type spatial;
+render_mode diffuse_lambert_wrap;   // [12-09 손봄] 빛이 뒤쪽까지 감싸 돌아 봉제인형처럼 부드럽게 (거칠기 0.9 라 많이 감쌈)
 // 몰랑이 3D 몸: 흑백 명암 텍스처로 그늘색과 몸색을 섞어요. 색은 scripts/mollang3d.gd 가 넣어요.
 uniform sampler2D shade_tex : hint_default_white, filter_linear_mipmap;
 uniform vec3 body_color : source_color = vec3(0.96, 0.93, 0.85);

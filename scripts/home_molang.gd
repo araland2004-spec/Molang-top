@@ -201,6 +201,10 @@ func _build_3d(col: Color) -> void:
 
 
 func _build_shadow() -> void:
+	var sv := get_node_or_null("/root/Save")
+	if sv and sv.feat("m3d_soft_shadow", true) and not bool(sv.d.get("pixel_art", not sv.feat("coral_island", true))):
+		_build_soft_shadow()
+		return
 	# 발밑 그림자: 도트 화면은 반투명이 안 보여서, 잔디보다 어두운 불투명 원으로 (뛰면 작아져요)
 	if _sh_mat == null:
 		_sh_mat = StandardMaterial3D.new()
@@ -218,6 +222,35 @@ func _build_shadow() -> void:
 	shadow.position.y = 0.012
 	add_child(shadow)
 
+
+## [12-09 손봄] 도트 화면이 꺼져 있으면 발밑 그림자를 가장자리가 흐린 반투명 원으로 (스티커처럼 딱딱한 초록 원 대신). 재질은 모두 같이 써요
+static var _soft_mat: StandardMaterial3D
+func _build_soft_shadow() -> void:
+	if _soft_mat == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(0.05, 0.08, 0.04, 0.42))
+		g.set_color(1, Color(0.05, 0.08, 0.04, 0.0))
+		var gt := GradientTexture2D.new()
+		gt.gradient = g
+		gt.fill = GradientTexture2D.FILL_RADIAL
+		gt.fill_from = Vector2(0.5, 0.5)
+		gt.fill_to = Vector2(1.0, 0.5)
+		gt.width = 64
+		gt.height = 64
+		_soft_mat = StandardMaterial3D.new()
+		_soft_mat.albedo_texture = gt
+		_soft_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_soft_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_soft_mat.no_depth_test = false
+		_soft_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	shadow = MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(r * 2.3, r * 2.3)
+	shadow.mesh = pm
+	shadow.material_override = _soft_mat
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shadow.position.y = 0.012
+	add_child(shadow)
 
 func _build_extras() -> void:
 	# 머리 위 숫자

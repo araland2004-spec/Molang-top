@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, diffuse_lambert_wrap;   // [12-09 손봄] 부드럽게 감싸는 빛
 // 몰랑이 3D 털 카드. fur_tex: R = 털 모양(알파), G = 명암, B = 뿌리(0) → 끝(1)
 // 버텍스 컬러: R = 카드 밝기, G = 뿌리 쪽 투명도, A = 흔들림 세기(얼굴 털은 0)
 uniform sampler2D fur_tex : hint_default_white, filter_linear_mipmap, repeat_disable;
@@ -12,7 +12,8 @@ uniform float shade_strength : hint_range(0.0, 1.0) = 0.32;   // 털 결 명암 
 uniform float sway_amount = 0.006;
 uniform float sway_speed = 1.6;
 uniform float rainbow = 0.0;
-uniform float glow : hint_range(0.0, 1.0) = 0.35;   // 가장자리 털이 빛을 머금은 느낌
+uniform float glow : hint_range(0.0, 1.0) = 0.35;
+uniform float edge_sharp : hint_range(0.0, 1.0) = 1.0;   // [12-09 손봄] 1 = 작게 보일 때도 털 가장자리가 지글거리지 않게(알파를 화면 픽셀 폭으로 다듬음) · 0 = 예전   // 가장자리 털이 빛을 머금은 느낌
 varying float v_h;
 varying float v_b;
 // 위(등) 색 ↔ 아래(배·얼굴 밑) 색: 아래쪽·앞쪽일수록 배 색
@@ -26,8 +27,11 @@ void vertex() {
 }
 void fragment() {
 	vec3 t = texture(fur_tex, UV).rgb;
-	ALPHA = t.r * COLOR.g;
-	ALPHA_SCISSOR_THRESHOLD = alpha_cut;
+	float a = t.r * COLOR.g;
+	// 작게 보일수록(밉맵) 털 알파가 옅어져 듬성듬성 지글거리던 것: 문턱 근처를 화면 픽셀 폭으로 다듬어 또렷하게
+	float a_sharp = clamp((a - alpha_cut) / max(fwidth(a), 0.0001) + 0.5, 0.0, 1.0);
+	ALPHA = mix(a, a_sharp, edge_sharp);
+	ALPHA_SCISSOR_THRESHOLD = mix(alpha_cut, 0.5, edge_sharp);
 	if (!FRONT_FACING) { NORMAL = -NORMAL; }   // 카드 뒷면도 앞면처럼 빛을 받아요
 	vec3 rb = rainbow_col(v_h * 0.95 + 0.02);
 	vec3 rc = mix(root_color, root_color2, v_b);
