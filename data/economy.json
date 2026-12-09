@@ -36,5 +36,7 @@
   "shop_free_note": "상점 「추천」 탭 맨 위 「오늘의 무료 선물」(스위치 features.shop_free). 한국 날짜로 하루 한 번 젤리 = max(min, 섬 시간당 × hours). 섬 1시간치라 오프라인 2배(12시간치)·보석 교환(2시간치~)보다 작고, 판 보상 하루 110~180 의 1/4~1/6 — 상점을 하루 한 번 열어 볼 이유 정도. [자동 결정 2026-12-09 02시]",
   "shop_free": {"min": 30, "hours": 1},
 
-  "farm_note": "섬 농장(각성 몰랑이 시간당 젤리·상한)은 data/growth.json 의 farm_base · farm_tier · farm_cap_h"
+  "farm_note": "섬 농장(각성 몰랑이 시간당 젤리·상한)은 data/growth.json 의 farm_base · farm_tier · farm_cap_h",
+  "mission_note": "오늘의 미션·출석 (로드맵 F6, 스위치 features.json daily_mission) [자동 결정 2026-12-10 03시]. per_day = 하루 미션 수(판 미션 per_day−1 + 섬 미션 1, 각성 몰랑이가 없으면 모두 판), 같은 kind 는 하루 하나. 미션 젤리 = max(jelly, 섬 시간당 × jelly_hours). all_gem = 하루 미션 다 받으면 보석. kind: endless(무한 판 끝) · daily(오늘의 판) · stage_win(스테이지 깸) · farm(섬 젤리 받기). attend = 출석 7칸(받은 날 수로 돌아요, gem 이 있으면 보석). 줄을 더하면 바로 뽑힘",
+  "mission": {"per_day": 3, "all_gem": 10, "jelly_hours": 0.5, "play": [{"id": "endless1", "t": "무한 모드 1판 끝내기", "kind": "endless", "need": 1, "jelly": 40}, {"id": "endless2", "t": "무한 모드 2판 끝내기", "kind": "endless", "need": 2, "jelly": 70}, {"id": "daily1", "t": "오늘의 판 하기", "kind": "daily", "need": 1, "jelly": 40}, {"id": "stage1", "t": "스테이지 1번 깨기", "kind": "stage_win", "need": 1, "jelly": 40}, {"id": "stage2", "t": "스테이지 2번 깨기", "kind": "stage_win", "need": 2, "jelly": 70}], "isle": [{"id": "farm1", "t": "섬에서 젤리 받기", "kind": "farm", "need": 1, "jelly": 30}, {"id": "farm2", "t": "섬에서 젤리 2번 받기", "kind": "farm", "need": 2, "jelly": 50}], "attend": [{"jelly": 50}, {"jelly": 60}, {"gem": 10}, {"jelly": 80}, {"jelly": 100}, {"gem": 10}, {"gem": 30}]}
 }

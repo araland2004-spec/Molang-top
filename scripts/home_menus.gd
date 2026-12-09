@@ -558,6 +558,7 @@ func open_quests() -> void:
 	var hl := Mol.lbl("보석 %d개 · 입장 1회에 보석 %d개" % [Save.gem(), Save.STAGE_ENTRY_GEM], 22, Mol.TEXT, "m")
 	hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(hl)
+	preload("res://scripts/ui/daily_panel.gd").build(self, v)      # 출석 7일 + 오늘의 미션 (F6, 스위치 daily_mission)
 	var idx := Save.quest_idx()
 	for i in Save.QUESTS.size():
 		var q: Dictionary = Save.QUESTS[i]

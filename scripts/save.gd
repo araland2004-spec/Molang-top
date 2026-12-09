@@ -235,6 +235,8 @@ func add_gem(n: int) -> void:
 
 ## 횟수 기록: endless(무한 모드 끝낸 판) · daily(오늘의 판 한 수) · box(몰랑이 상자 연 수)
 func bump(kind: String, n := 1) -> void:
+	if dm_on():
+		dm_state()      # 오늘의 미션 기준 횟수를 세기 전에 먼저 잡아요 (오늘 첫 판도 미션에 들어가게)
 	if not (d.get("cnt") is Dictionary):
 		d["cnt"] = {}
 	d["cnt"][kind] = int(d["cnt"].get(kind, 0)) + n
@@ -281,6 +283,178 @@ func quest_claim() -> Dictionary:
 	d["quest"] = quest_idx() + 1
 	save()
 	return q
+
+
+# ───────────── 오늘의 미션 · 출석 (로드맵 F6, 스위치 daily_mission, 수치 economy.json mission) [자동 결정 2026-12-10 03시] ─────────────
+## 미션: 하루(KST) 3개 — 판 미션 2개(겹치지 않게) + 섬 미션 1개(각성 몰랑이가 없으면 판 미션). 진행 = 오늘 처음 본 때부터 센 횟수(cnt) 차이.
+## 저장 d["dm"] = {day, ids, base{kind: 그때 cnt}, got[id]} · d["att"] = {last: 받은 날, n: 받은 날 수}. 키가 없으면 새로 만들어요(예전 저장 호환).
+const DM_DEF := {
+	"per_day": 3, "all_gem": 10, "jelly_hours": 0.5,
+	"play": [
+		{"id": "endless1", "t": "무한 모드 1판 끝내기", "kind": "endless", "need": 1, "jelly": 40},
+		{"id": "endless2", "t": "무한 모드 2판 끝내기", "kind": "endless", "need": 2, "jelly": 70},
+		{"id": "daily1", "t": "오늘의 판 하기", "kind": "daily", "need": 1, "jelly": 40},
+		{"id": "stage1", "t": "스테이지 1번 깨기", "kind": "stage_win", "need": 1, "jelly": 40},
+		{"id": "stage2", "t": "스테이지 2번 깨기", "kind": "stage_win", "need": 2, "jelly": 70},
+	],
+	"isle": [
+		{"id": "farm1", "t": "섬에서 젤리 받기", "kind": "farm", "need": 1, "jelly": 30},
+		{"id": "farm2", "t": "섬에서 젤리 2번 받기", "kind": "farm", "need": 2, "jelly": 50},
+	],
+	"attend": [{"jelly": 50}, {"jelly": 60}, {"gem": 10}, {"jelly": 80}, {"jelly": 100}, {"gem": 10}, {"gem": 30}],
+}
+
+
+func dm_on() -> bool:
+	return feat("daily_mission", true)
+
+
+func dm_cfg(k: String):
+	var o = economy.get("mission")
+	if o is Dictionary and o.has(k):
+		return o[k]
+	return DM_DEF[k]
+
+
+func _dm_find(id: String) -> Dictionary:
+	for g in ["play", "isle"]:
+		for m in dm_cfg(g):
+			if str(m.get("id", "")) == id:
+				return m
+	return {}
+
+
+func _cnt(kind: String) -> int:
+	var c: Dictionary = d.get("cnt", {}) if d.get("cnt") is Dictionary else {}
+	return int(c.get(kind, 0))
+
+
+## 오늘 미션 상태 (날이 바뀌었거나 없으면 새로 뽑아요 — 같은 날엔 늘 같은 3개)
+func dm_state() -> Dictionary:
+	var day := kst_day()
+	var s = d.get("dm")
+	if s is Dictionary and str(s.get("day", "")) == day and s.get("ids") is Array:
+		return s
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(day)
+	var play: Array = (dm_cfg("play") as Array).duplicate()
+	var ids: Array = []
+	var kinds := {}
+	var n := int(dm_cfg("per_day"))
+	var isle_n := 1 if farm_rate() > 0 else 0
+	while ids.size() < n - isle_n and not play.is_empty():
+		var m: Dictionary = play.pop_at(rng.randi() % play.size())
+		if kinds.has(m["kind"]):
+			continue      # 같은 종류(무한 1판·2판)는 하루에 하나만
+		kinds[m["kind"]] = true
+		ids.append(m["id"])
+	if isle_n > 0:
+		var isle: Array = dm_cfg("isle")
+		if not isle.is_empty():
+			ids.append(isle[rng.randi() % isle.size()]["id"])
+	var base := {}
+	for id in ids:
+		var m := _dm_find(id)
+		base[m["kind"]] = _cnt(m["kind"])
+	s = {"day": day, "ids": ids, "base": base, "got": []}
+	d["dm"] = s
+	save()      # 기준 횟수를 바로 남겨요(앱을 껐다 켜도 오늘 한 것이 그대로)
+	return s
+
+
+## 오늘 미션 목록: [{id, t, kind, need, jelly, val, ready, got}]
+func dm_list() -> Array:
+	var s := dm_state()
+	var out: Array = []
+	for id in s["ids"]:
+		var m := _dm_find(str(id)).duplicate()
+		if m.is_empty():
+			continue
+		m["val"] = mini(int(m["need"]), maxi(0, _cnt(m["kind"]) - int(s["base"].get(m["kind"], 0))))
+		m["got"] = (s["got"] as Array).has(id)
+		m["ready"] = not m["got"] and int(m["val"]) >= int(m["need"])
+		m["jelly"] = dm_jelly(m)
+		out.append(m)
+	return out
+
+
+## 미션 젤리 = max(정한 값, 섬 시간당 × jelly_hours) — 섬이 커져도 늘 쓸모 있게
+func dm_jelly(m: Dictionary) -> int:
+	return maxi(int(m.get("jelly", 30)), int(round(farm_rate() * float(dm_cfg("jelly_hours")))))
+
+
+func dm_any_ready() -> bool:
+	if not dm_on():
+		return false
+	for m in dm_list():
+		if m["ready"]:
+			return true
+	return dm_all_ready()
+
+
+## 3개 다 받으면 보석 보너스 한 번
+func dm_all_ready() -> bool:
+	var s := dm_state()
+	return not bool(s.get("all", false)) and (s["got"] as Array).size() >= (s["ids"] as Array).size() and not (s["ids"] as Array).is_empty()
+
+
+## 받은 젤리 (못 받으면 0)
+func dm_claim(id: String) -> int:
+	for m in dm_list():
+		if m["id"] == id and m["ready"]:
+			(d["dm"]["got"] as Array).append(id)
+			var j := int(m["jelly"])
+			add_jelly(j)
+			save()
+			return j
+	return 0
+
+
+func dm_claim_all() -> int:
+	if not dm_all_ready():
+		return 0
+	d["dm"]["all"] = true
+	var g := int(dm_cfg("all_gem"))
+	add_gem(g)
+	return g
+
+
+## 출석: 하루 한 번, 받은 날 수로 7칸을 돌아요(빠진 날이 있어도 이어서 — 끊기면 처음부터가 아님) [자동 결정]
+func att_n() -> int:
+	var a = d.get("att")
+	return int(a.get("n", 0)) if a is Dictionary else 0
+
+
+func att_ready() -> bool:
+	if not dm_on():
+		return false
+	var a = d.get("att")
+	return not (a is Dictionary) or str(a.get("last", "")) != kst_day()
+
+
+## 지금 칸(0~6) — 오늘 받았으면 받은 칸
+func att_slot() -> int:
+	var n := att_n()
+	return (n if att_ready() else n - 1) % (dm_cfg("attend") as Array).size()
+
+
+## 받은 것 {jelly|gem} (오늘 이미 받았으면 빈 것)
+func att_claim() -> Dictionary:
+	if not att_ready():
+		return {}
+	var row: Dictionary = (dm_cfg("attend") as Array)[att_slot()]
+	d["att"] = {"last": kst_day(), "n": att_n() + 1}
+	if row.has("gem"):
+		add_gem(int(row["gem"]))      # add_gem 이 저장해요
+	else:
+		add_jelly(int(row.get("jelly", 0)))
+		save()
+	return row
+
+
+## 홈 퀘스트 빨간 점: 이어지는 퀘스트 · 오늘의 미션 · 출석 중 받을 게 있으면
+func quest_dot() -> bool:
+	return quest_ready() or dm_any_ready() or att_ready()
 
 
 ## 보석으로 오늘 스테이지 입장 1번 더
