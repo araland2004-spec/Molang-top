@@ -134,10 +134,13 @@ func _layout() -> void:
 	bubble_l = UI.label(bubble, "", 86 * u, 0, bw - 96 * u, bhh, int(24 * u), UI.DARK)
 	bubble.pivot_offset = Vector2(bw, bhh) * 0.5
 	# 친구 동그란 버튼 (섬 오른쪽 위)
-	var fs := 84.0 * u
-	var fr := UI.hit(self, "친구", area.end.x - fs - gap, area.position.y + 10 * u, fs, fs, func(): main.menus.open_friends())
-	part(fr, IC_FRIEND, -fs * 0.1, -fs * 0.1, fs * 1.2, fs * 1.2)
-	for n in [dbtn, goal, en, sg, bubble, fr]:
+	var blocks := [dbtn, goal, en, sg, bubble]
+	if not Save.feat("friend_top", true):      # 켜져 있으면 친구는 위 줄 설정 옆 (island_home)
+		var fs := 84.0 * u
+		var fr := UI.hit(self, "친구", area.end.x - fs - gap, area.position.y + 10 * u, fs, fs, func(): main.menus.open_friends())
+		part(fr, IC_FRIEND, -fs * 0.1, -fs * 0.1, fs * 1.2, fs * 1.2)
+		blocks.append(fr)
+	for n in blocks:
 		main.hud_blocks.append(n)
 	# 알림 줄: 예전 홈 자리(296)면 목표 알약·젤리 말풍선을 덮어요 → 말풍선 아래로 [자동 결정 2026-12-09 02시]
 	if main.toast_label:

@@ -195,12 +195,16 @@ func _sheet(title: String, width := 636, closable := true) -> VBoxContainer:
 			elif c is Button and not c.has_meta("wide"):
 				c.custom_minimum_size.x = bw
 				c.size_flags_horizontal = Control.SIZE_SHRINK_CENTER).call_deferred()
-	p.scale = Vector2.ONE * 0.94
+	# [사용자 요청 2026-12-09] 창도 화면 폭에 맞춰 같은 배율로 (폰 세로 720 폭은 1배 그대로, 스위치 ui_fill)
+	var fs: float = clampf(ui.size.x / 720.0, 1.0, 1.25) if main.ui_fill() else 1.0
+	p.scale = Vector2.ONE * 0.94 * fs
 	p.modulate.a = 0.0
 	(func():
 		p.pivot_offset = p.size / 2
+		if fs > 1.0 and p.size.y > 0:      # 긴 창은 화면 높이 안에 들어오게
+			fs = maxf(1.0, minf(fs, (ui.size.y - 48.0) / p.size.y))
 		var tw := p.create_tween().set_parallel()
-		tw.tween_property(p, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(p, "scale", Vector2.ONE * fs, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_property(p, "modulate:a", 1.0, 0.14)).call_deferred()
 	return v
 

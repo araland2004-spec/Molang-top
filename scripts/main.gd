@@ -1377,10 +1377,18 @@ func page_inset() -> float:
 	var ratio:=vs.x/maxf(1,vs.y)
 	return 12.0 if ratio<0.49 else (16.0 if ratio<0.7 else 24.0)
 
+## 화면 폭에 맞춰 늘리기 (data/features.json `ui_fill`, 끄면 예전 최대 폭)
+func ui_fill() -> bool:
+	return Save.feat("ui_fill", true)
+
+
 func page_rect() -> Rect2:
 	var top := 252.0
 	# The dock has not completed its first container layout when a page opens.
 	var bottom: float = ui_root.size.y - 224.0
+	if ui_fill() and shared_top:
+		top = 271.0*shared_top.scale.y + 20.0      # 폰 세로(0.855배)에선 예전 252 그대로
+		bottom = ui_root.size.y - 184.0*shared_dock.scale.y - 40.0
 	var gap:=page_inset()
 	return Rect2(gap, top, ui_root.size.x - 2*gap, maxf(400, bottom - top))
 
@@ -1470,8 +1478,11 @@ func _build_hud() -> void:
 	layer.add_child(ui_root)
 	# 폴더블(펼친 화면)처럼 넓으면 가운데 최대 960 폭으로 모아요
 	var fit := func():
-		var w := get_viewport().get_visible_rect().size.x
+		var vs := get_viewport().get_visible_rect().size
+		var w := vs.x
 		var limit:=960.0 if page_inset()>16 else 780.0
+		if ui_fill():      # [사용자 요청 2026-12-09] 세로 화면은 폭 전체를 써요(폴드 펼친 화면 양옆 빈칸 없앰), 가로·정사각형만 가운데로
+			limit = maxf(780.0, vs.y * 0.72)
 		var m := maxf(0.0, (w - limit) / 2.0)
 		ui_root.offset_left = m
 		ui_root.offset_right = -m
@@ -1778,6 +1789,16 @@ func _build_hud() -> void:
 	ui_root.add_child(dock)
 	dock.add_theme_constant_override("separation",10)
 	var arrange:=func():
+		if ui_fill():
+			# [사용자 요청 2026-12-09] 위 줄·아래 탭도 화면 폭에 맞춰 같은 배율로 (폰 세로 720 폭은 예전과 똑같음)
+			var k:=minf(ui_root.size.x/842.0,1.2)
+			shared_top.scale=Vector2.ONE*k
+			shared_top.position=Vector2((ui_root.size.x-842*k)/2,0)
+			var s:=clampf(ui_root.size.x/720.0,1.0,1.3)
+			dock.size=Vector2(minf(680,ui_root.size.x/s-40),168)
+			dock.scale=Vector2.ONE*s
+			dock.position=Vector2((ui_root.size.x-dock.size.x*s)/2,ui_root.size.y-184*s)
+			return
 		var k:=minf(ui_root.size.x/842.0,0.88)
 		shared_top.scale=Vector2.ONE*k
 		shared_top.position=Vector2((ui_root.size.x-842*k)/2,0)

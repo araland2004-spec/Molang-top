@@ -137,7 +137,9 @@ void fragment(){
 	if Save.feat("home_v2", true):
 		# [사용자 승인 2026-12-09] 홈 v2: 공유·친구는 프로필 창으로(위 줄에서 숨김), 퀘스트는 목표 알약으로, 나머지는 home_v2.gd 가 화면에 맞춰 배치
 		share.hide()
-		friends.hide()
+		# [사용자 요청 2026-12-09] 친구는 다시 위 줄 설정 옆에 (섬 위 동그란 친구 버튼 없앰) — 스위치 friend_top, 끄면 v2 처음 모양
+		if not Save.feat("friend_top", true):
+			friends.hide()
 		v2=preload("res://scripts/ui/home_v2.gd").new()
 		add_child(v2)
 		v2.setup(main,self)
