@@ -1,0 +1,9 @@
+; 몰랑탑 판 물리 C++ 확장 — 못 불러오면 game_core.gd 가 예전 GDScript 계산으로 돌아가요
+[configuration]
+entry_symbol = "molphys_init"
+compatibility_minimum = "4.7"
+reloadable = false
+
+[libraries]
+linux.x86_64 = "res://native/bin/libmolphys.so"
+web.wasm32 = "res://native/bin/libmolphys.wasm"

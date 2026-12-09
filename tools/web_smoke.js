@@ -1,0 +1,44 @@
+// 웹 빌드가 실제 크롬에서 켜지는지 확인 (판 물리 C++ 확장을 켠 빌드는 .wasm 이 잘못되면 엔진이 아예 안 떠요)
+// 쓰는 법: node tools/web_smoke.js <내보낸 폴더> [native]
+//   native 를 붙이면 「판 물리: molphys」 줄(C++ 확장 불러옴)까지 있어야 통과. 통과 0 · 실패 1
+// playwright 필요 (CI: npm i playwright && npx playwright install --with-deps chromium)
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { chromium } = require('playwright');
+
+const dir = path.resolve(process.argv[2] || 'build/web');
+const wantNative = process.argv[3] === 'native';
+const MIME = { '.html': 'text/html', '.js': 'application/javascript', '.wasm': 'application/wasm', '.pck': 'application/octet-stream', '.png': 'image/png', '.json': 'application/json' };
+
+const server = http.createServer((req, res) => {
+  const f = path.join(dir, decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '') || 'index.html');
+  if (!f.startsWith(dir) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream' });
+  fs.createReadStream(f).pipe(res);
+});
+
+server.listen(0, async () => {
+  const url = `http://127.0.0.1:${server.address().port}/index.html`;
+  const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const p = await b.newPage({ viewport: { width: 412, height: 915 } });
+  const logs = [];
+  p.on('console', m => logs.push(m.text()));
+  p.on('pageerror', e => logs.push('PAGEERROR: ' + e.message));
+  await p.goto(url);
+  const t0 = Date.now();
+  let ok = false;
+  while (Date.now() - t0 < 120000) {
+    await p.waitForTimeout(2000);
+    const started = logs.some(l => l.startsWith('Godot Engine'));
+    const phys = logs.find(l => l.startsWith('판 물리:'));
+    if (logs.some(l => l.startsWith('PAGEERROR'))) break;
+    if (started && phys && (!wantNative || phys.includes('molphys'))) { ok = true; break; }
+    if (started && phys && wantNative) break;
+  }
+  console.log(logs.slice(0, 30).join('\n'));
+  console.log(ok ? 'WEB_SMOKE OK' : 'WEB_SMOKE FAIL');
+  await b.close();
+  server.close();
+  process.exit(ok ? 0 : 1);
+});

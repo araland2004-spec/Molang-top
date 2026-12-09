@@ -557,6 +557,9 @@ func internal_constraints(b: Blob) -> void:
 
 
 func walls(b: Blob) -> void:
+	if nat:
+		_walls_nat(b)
+		return
 	var n := b.n
 	var x := b.x
 	var y := b.y
@@ -719,7 +722,86 @@ func walls(b: Blob) -> void:
 	b.y = y
 
 
+## ───── 판 물리 C++ 확장 (native/ · 스위치 data/features.json native_phys) [사용자 요청 2026-12-09 · 판 버벅임] ─────
+## 가장 무거운 계산(몸 모양·벽·파고듦·밀어내기·속도 정리)을 C++(MolPhys)로 해요. 식은 아래 GDScript 와 한 줄씩 같아서
+## 결과도 같아요(같은 난수로 나란히 돌려 비교함). 확장을 못 불러오면(앱·에디터에 없음) nat = null 이라 예전 GDScript 로 계산해요.
+## GDScript 쪽 물리를 바꾸면 native/src/molphys.cpp 도 같이 바꿔야 해요.
+var nat = null
+var use_native := true       # 시험용: false 면 확장이 있어도 GDScript 로
+var _pb := PackedFloat64Array()
+var _pw := PackedFloat64Array()
+var _pi := PackedFloat64Array()
+var _pp := PackedFloat64Array()
+
+
+func _nat_setup() -> void:
+	nat = null
+	if use_native and Save.feat("native_phys", true) and ClassDB.class_exists("MolPhys"):
+		nat = ClassDB.instantiate("MolPhys")
+	if nat:
+		_pb.resize(22); _pw.resize(11); _pi.resize(14); _pp.resize(16)
+		nat.set_obstacles(bars, pegs)
+
+
+## substep 의 한 숫자 몫: 움직이기 + internal_constraints + walls (C++)
+func _body_step_nat(b: Blob, gx: float, gy: float, damp: float, h: float) -> void:
+	_pb[0] = h; _pb[1] = gx; _pb[2] = gy; _pb[3] = damp; _pb[4] = b.s; _pb[5] = b.L; _pb[6] = b.r; _pb[7] = b.sq
+	_pb[8] = b.ga; _pb[9] = b.gb; _pb[10] = b.wob; _pb[11] = b.load; _pb[12] = b.A0; _pb[13] = b.af; _pb[14] = b.age
+	_pb[15] = b.id; _pb[16] = chamfer; _pb[17] = sensor_y; _pb[18] = gauge[0]; _pb[19] = gauge[1]; _pb[20] = press[0]; _pb[21] = press[1]
+	var f := (1 if b.row else 0) | (2 if b.lane else 0) | (4 if b == sel else 0) | (8 if b.entering else 0)
+	var r: Array = nat.body_step(b.x, b.y, b.px, b.py, b.vx, b.vy, b.rx, b.ry, b.sx, b.sy, _pb, f)
+	b.x = r[0]; b.y = r[1]; b.px = r[2]; b.py = r[3]; b.vx = r[4]; b.vy = r[5]; b.cx = r[6]; b.cy = r[7]
+	if r[8]:
+		b.touch = true
+	gauge[0] = r[9]; gauge[1] = r[10]; press[0] = r[11]; press[1] = r[12]
+
+
+func _walls_nat(b: Blob) -> void:
+	_pw[0] = b.cx; _pw[1] = b.r; _pw[2] = b.s; _pw[3] = b.age; _pw[4] = b.id; _pw[5] = chamfer; _pw[6] = sensor_y
+	_pw[7] = gauge[0]; _pw[8] = gauge[1]; _pw[9] = press[0]; _pw[10] = press[1]
+	var f := (1 if b.row else 0) | (2 if b.lane else 0) | (8 if b.entering else 0)
+	var r: Array = nat.walls(b.x, b.y, b.px, b.py, b.vx, b.vy, _pw, f)
+	b.x = r[0]; b.y = r[1]
+	if r[2]:
+		b.touch = true
+	gauge[0] = r[3]; gauge[1] = r[4]; press[0] = r[5]; press[1] = r[6]
+
+
+## collide 의 한 쌍: points_into(a, b) 다음 points_into(b, a) (C++) → [h1, h2]
+func _pair_into_nat(a: Blob, b: Blob) -> Array:
+	_pi[0] = a.w; _pi[1] = a.cx; _pi[2] = a.cy; _pi[3] = a.x0; _pi[4] = a.x1; _pi[5] = a.y0; _pi[6] = a.y1
+	_pi[7] = b.w; _pi[8] = b.cx; _pi[9] = b.cy; _pi[10] = b.x0; _pi[11] = b.x1; _pi[12] = b.y0; _pi[13] = b.y1
+	var f := (1 if a.launch else 0) | (2 if a.launch_up else 0) | (4 if a.row else 0) | (8 if a.rest else 0) \
+		| (16 if b.launch else 0) | (32 if b.launch_up else 0) | (64 if b.row else 0) | (128 if b.rest else 0)
+	var r: Array = nat.pair_into(a.x, a.y, a.px, a.py, b.x, b.y, b.px, b.py, _pi, f)
+	a.x = r[0]; a.y = r[1]; b.x = r[2]; b.y = r[3]
+	var bits: int = r[6]
+	if bits & 1:
+		a.touch = true
+	if bits & 2:
+		b.touch = true
+	if bits & 4:
+		a.hit = true
+	if bits & 8:
+		b.hit = true
+	return [r[4], r[5]]
+
+
+## collide 의 겹침 밀어내기 (C++)
+func _pair_push_nat(a: Blob, b: Blob) -> void:
+	_pp[0] = a.cx; _pp[1] = a.cy; _pp[2] = a.r; _pp[3] = a.s; _pp[4] = b.cx; _pp[5] = b.cy; _pp[6] = b.r; _pp[7] = b.s
+	_pp[8] = a.x0; _pp[9] = a.x1; _pp[10] = a.y0; _pp[11] = a.y1; _pp[12] = b.x0; _pp[13] = b.x1; _pp[14] = b.y0; _pp[15] = b.y1
+	var f := (1 if a.row else 0) | (2 if a.rest else 0) | (4 if b.row else 0) | (8 if b.rest else 0)
+	var r: Array = nat.pair_push(a.x, a.y, b.x, b.y, _pp, f)
+	if r.size():
+		a.x = r[0]; a.y = r[1]; b.x = r[2]; b.y = r[3]
+
+
 func bounds(b: Blob) -> void:
+	if nat:
+		var o: PackedFloat64Array = nat.bounds(b.x, b.y)
+		b.x0 = o[0]; b.x1 = o[1]; b.y0 = o[2]; b.y1 = o[3]; b.min_y = o[2]
+		return
 	var a := 1e9; var c := -1e9; var d := 1e9; var e := -1e9
 	var x := b.x
 	var y := b.y
@@ -857,8 +939,14 @@ func collide() -> void:
 					_wake(a if a.rest else b)
 			var wild_pair := (a.wild or b.wild) and not (a.wild and b.wild) and not (a.wild and a.row) and not (b.wild and b.row)
 			var same := not a.rock and not b.rock and ((a.t == b.t and not a.wild and not b.wild) or wild_pair) and maxi(0 if a.wild else a.t, 0 if b.wild else b.t) < TIER_MAX and not (a.sleep and b.sleep)
-			var h1 := points_into(a, b, true)
-			var h2 := points_into(b, a, true)
+			var h1: bool
+			var h2: bool
+			if nat:
+				var hh := _pair_into_nat(a, b)
+				h1 = hh[0]; h2 = hh[1]
+			else:
+				h1 = points_into(a, b, true)
+				h2 = points_into(b, a, true)
 			if not a.row and not b.row and (h1 or h2):
 				var up: Blob = a if a.cy < b.cy else b
 				var low: Blob = b if up == a else a
@@ -875,6 +963,9 @@ func collide() -> void:
 					a.flag = true; b.flag = true
 					pending.append([a, b])
 					break
+			if nat:
+				_pair_push_nat(a, b)
+				continue
 			var dx := b.cx - a.cx
 			var dy := b.cy - a.cy
 			var d := sqrt(dx * dx + dy * dy)
@@ -1134,6 +1225,12 @@ func substep(h: float) -> void:
 			row_force(b, h)
 		elif b.lane:
 			lane_force(b, h)
+		var gx := (tilt_g * (g / GRAV) + shake_ax) * h if g != 0.0 else 0.0
+		# 기울이면 아래로 당기는 힘도 그만큼 줄어요 (진짜 판을 기울인 것처럼 → 옆으로 와르르)
+		var gy := (g * tilt_cos + (shake_ay if g != 0.0 else 0.0)) * h
+		if nat:
+			_body_step_nat(b, gx, gy, damp, h)
+			continue
 		var vx: PackedFloat64Array = b.vx
 		var vy: PackedFloat64Array = b.vy
 		var x: PackedFloat64Array = b.x
@@ -1141,9 +1238,6 @@ func substep(h: float) -> void:
 		var px: PackedFloat64Array = b.px
 		var py: PackedFloat64Array = b.py
 		b.vx = _E; b.vy = _E; b.x = _E; b.y = _E; b.px = _E; b.py = _E
-		var gx := (tilt_g * (g / GRAV) + shake_ax) * h if g != 0.0 else 0.0
-		# 기울이면 아래로 당기는 힘도 그만큼 줄어요 (진짜 판을 기울인 것처럼 → 옆으로 와르르)
-		var gy := (g * tilt_cos + (shake_ay if g != 0.0 else 0.0)) * h
 		for i in n:
 			vy[i] += gy; vx[i] += gx
 			vx[i] *= damp; vy[i] *= damp
@@ -1169,30 +1263,38 @@ func substep(h: float) -> void:
 			continue
 		walls(b)
 		var n: int = b.n
-		var x: PackedFloat64Array = b.x
-		var y: PackedFloat64Array = b.y
-		var px: PackedFloat64Array = b.px
-		var py: PackedFloat64Array = b.py
-		var vx: PackedFloat64Array = b.vx
-		var vy: PackedFloat64Array = b.vy
-		b.x = _E; b.y = _E; b.vx = _E; b.vy = _E
+		var x: PackedFloat64Array
+		var y: PackedFloat64Array
+		var vx: PackedFloat64Array
+		var vy: PackedFloat64Array
 		var mx := 0.0
 		var my := 0.0
-		for i in n:
-			var ux := (x[i] - px[i]) / h
-			var uy := (y[i] - py[i]) / h
-			if is_nan(ux) or is_nan(uy):
-				ux = 0; uy = 0; x[i] = b.cx; y[i] = b.cy
-			vx[i] = ux; vy[i] = uy; mx += ux; my += uy
-		mx /= n; my /= n
-		var ox := vx.duplicate()
-		var oy := vy.duplicate()
 		var v := VISC * 0.5 if b.wob > 0 else VISC
-		for i in n:
-			var j := 0 if i + 1 == n else i + 1
-			var k := n - 1 if i == 0 else i - 1
-			vx[i] = ox[i] + v * ((ox[k] + ox[j]) / 2 - ox[i])
-			vy[i] = oy[i] + v * ((oy[k] + oy[j]) / 2 - oy[i])
+		if nat:
+			var ra: Array = nat.vel_a(b.x, b.y, b.px, b.py, b.vx, b.vy, h, b.cx, b.cy, v)
+			x = ra[0]; y = ra[1]; vx = ra[2]; vy = ra[3]; mx = ra[4]; my = ra[5]
+		else:
+			x = b.x
+			y = b.y
+			var px: PackedFloat64Array = b.px
+			var py: PackedFloat64Array = b.py
+			vx = b.vx
+			vy = b.vy
+			b.x = _E; b.y = _E; b.vx = _E; b.vy = _E
+			for i in n:
+				var ux := (x[i] - px[i]) / h
+				var uy := (y[i] - py[i]) / h
+				if is_nan(ux) or is_nan(uy):
+					ux = 0; uy = 0; x[i] = b.cx; y[i] = b.cy
+				vx[i] = ux; vy[i] = uy; mx += ux; my += uy
+			mx /= n; my /= n
+			var ox := vx.duplicate()
+			var oy := vy.duplicate()
+			for i in n:
+				var j := 0 if i + 1 == n else i + 1
+				var k := n - 1 if i == 0 else i - 1
+				vx[i] = ox[i] + v * ((ox[k] + ox[j]) / 2 - ox[i])
+				vy[i] = oy[i] + v * ((oy[k] + oy[j]) / 2 - oy[i])
 		var spd := sqrt(mx * mx + my * my)
 		b.spd = spd
 		b.spd_avg += (spd - b.spd_avg) * 0.04
@@ -1224,14 +1326,19 @@ func substep(h: float) -> void:
 		if b.woke > 0:
 			b.woke -= h
 			vmax = 260.0       # 막 깨어난 숫자는 모양이 돌아오는 힘으로 튀어 오르지 않게
-		for i in n:
-			var wx := mx_out + (vx[i] - mx) * jg
-			var wy := my_out + (vy[i] - my) * jg
-			var sp := wx * wx + wy * wy
-			if sp > vmax * vmax:
-				var f := vmax / sqrt(sp)
-				wx *= f; wy *= f
-			vx[i] = wx; vy[i] = wy
+		if nat:
+			b.x = x; b.y = y
+			var rb: Array = nat.vel_b(vx, vy, mx, my, mx_out, my_out, jg, vmax)
+			vx = rb[0]; vy = rb[1]
+		else:
+			for i in n:
+				var wx := mx_out + (vx[i] - mx) * jg
+				var wy := my_out + (vy[i] - my) * jg
+				var sp := wx * wx + wy * wy
+				if sp > vmax * vmax:
+					var f := vmax / sqrt(sp)
+					wx *= f; wy *= f
+				vx[i] = wx; vy[i] = wy
 		b.x = x; b.y = y; b.vx = vx; b.vy = vy
 		if b.still > REST_AFTER and blobs.size() >= REST_MIN:
 			b.rest = true
@@ -1750,6 +1857,7 @@ func new_game() -> void:
 	bars = []
 	for w in (stage_opt("walls") if stage_opt("walls") else []):
 		bars.append([float(w[0]), float(w[1]), float(w[2]), float(w[3]), float(w[4])])
+	_nat_setup()
 	warps = []
 	for w in (stage_opt("warps") if stage_opt("warps") else []):
 		warps.append([float(w[0]), float(w[1]), float(w[2]), float(w[3]), float(w[4])])
