@@ -1,28 +1,28 @@
 {
   "note": "숫자 몰랑이 14종 = 동물 14종 [사용자 결정 2026-12-09] (세계관 기획 v0.4 표 + 2 = 햄스터, 같은 날 64 고슴도치 · 4096 날다람쥐 · 8192 여우 · 16384 레서판다로 바꿈). 저장·도감은 숫자(t: 1=2 … 14=16384) 기준이라 동물을 바꿔도 저장엔 영향 없음. 지금은 게임 코드가 읽지 않는 기준표 — 캐릭터 아트(몸 1개 + 종마다 귀·꼬리 부품)와 분화 섬 배정(data/islands.json)의 기준. stage2 = Lv5(분화·섬으로 건너감) 때 돋는 귀·꼬리, adult = 4단계 성체(나중). fur = 섬·도감용 털 색(판 위는 숫자 단색 그대로), eye = 공용 눈 텍스처의 눈동자에 칠할 색 [사용자 요청 2026-12-09]. 16384 는 판 색이 2 와 같아 털만 적갈색.",
   "list": [
-    {"t": 1, "num": 2, "animal": "햄스터", "isle": "burrow", "stage2": "작고 둥근 귀, 아주 짧은 꼬리 (볼이 통통)", "adult": "볼주머니, 짧은 팔다리", "fur": "#DFD496", "eye": "#4A3426"},
-    {"t": 2, "num": 4, "animal": "강아지", "isle": "meadow", "stage2": "처진 귀, 살랑이는 꼬리", "adult": "처진 귀, 둥근 코, 큰 앞발", "fur": "#A7DF99", "eye": "#3B2A1E"},
-    {"t": 3, "num": 8, "animal": "고양이", "isle": "burrow", "stage2": "세모 귀, 가는 꼬리", "adult": "유연한 몸, 긴 꼬리, 호기심 많은 눈", "fur": "#92D8BE", "eye": "#B8741A"},
-    {"t": 4, "num": 16, "animal": "다람쥐", "isle": "forest", "stage2": "작은 귀, 몸만 한 복슬 꼬리", "adult": "볼주머니, 말린 꼬리", "fur": "#A3BCE0", "eye": "#4A2E20"},
-    {"t": 5, "num": 32, "animal": "양", "isle": "meadow", "stage2": "말린 귀, 짧은 꼬리 (털은 구름처럼)", "adult": "구름 털 망토, 작은 말린 뿔", "fur": "#CBB1E4", "eye": "#3B3266"},
-    {"t": 6, "num": 64, "animal": "고슴도치", "isle": "burrow", "stage2": "작은 귀, 등에 솜 가시(아프지 않음)", "adult": "솜 가시 등, 작은 코", "fur": "#E09ABE", "eye": "#2A1F2E"},
-    {"t": 7, "num": 128, "animal": "너구리", "isle": "lake", "stage2": "둥근 귀, 줄무늬 꼬리 (+ 눈가 무늬)", "adult": "줄무늬 꼬리, 눈가 무늬", "fur": "#DFB195", "eye": "#2B2430"},
-    {"t": 8, "num": 256, "animal": "수달", "isle": "lake", "stage2": "작은 귀, 넓적 꼬리", "adult": "매끈한 털, 넓적 꼬리", "fur": "#D1DE95", "eye": "#3A2A1A"},
-    {"t": 9, "num": 512, "animal": "곰", "isle": "lake", "stage2": "동그란 귀, 짧은 꼬리 (흰 털 — 둥근 귀·무늬로 구분)", "adult": "크고 듬직한 몸, 동그란 귀", "fur": "#E1E1DF", "eye": "#2C3A6B"},
-    {"t": 10, "num": 1024, "animal": "알파카", "isle": "meadow", "stage2": "길쭉한 귀, 복슬 꼬리", "adult": "복슬 머리털, 긴 목", "fur": "#95D9DC", "eye": "#3A2F55"},
-    {"t": 11, "num": 2048, "animal": "사슴", "isle": "meadow", "stage2": "작은 귀 + 뿔 싹, 짧은 꼬리", "adult": "가지 뿔, 긴 다리", "fur": "#B7BBE6", "eye": "#4A3020"},
-    {"t": 12, "num": 4096, "animal": "날다람쥐", "isle": "forest", "stage2": "작은 귀, 납작한 꼬리 (+ 몸 옆 얇은 막)", "adult": "막을 펴고 층 사이를 활공", "fur": "#D7A4E0", "eye": "#2A2140"},
-    {"t": 13, "num": 8192, "animal": "여우", "isle": "burrow", "stage2": "뾰족 귀, 붓 같은 꼬리(끝만 흰색)", "adult": "날렵한 얼굴, 꼬리 끝만 흰색", "fur": "#DF9B95", "eye": "#A8661A"},
-    {"t": 14, "num": 16384, "animal": "레서판다", "isle": "forest", "stage2": "둥근 귀, 줄무늬 꼬리 (+ 볼 무늬)", "adult": "무늬 꼬리, 짧은 다리", "fur": "#C98B5E", "eye": "#2A1A14"}
+    {"t": 1, "num": 2, "animal": "햄스터", "isle": "burrow", "stage2": "작고 둥근 귀, 아주 짧은 꼬리 (볼이 통통)", "adult": "볼주머니, 짧은 팔다리", "fur": "#E2A450", "belly": "#F7E9D0", "eye": "#4A3426"},
+    {"t": 2, "num": 4, "animal": "강아지", "isle": "meadow", "stage2": "처진 귀, 살랑이는 꼬리", "adult": "처진 귀, 둥근 코, 큰 앞발", "fur": "#E2C79C", "belly": "#F4E4C8", "eye": "#3B2A1E"},
+    {"t": 3, "num": 8, "animal": "고양이", "isle": "burrow", "stage2": "세모 귀, 가는 꼬리", "adult": "유연한 몸, 긴 꼬리, 호기심 많은 눈", "fur": "#8D94A8", "belly": "#E9E6E2", "eye": "#B8741A"},
+    {"t": 4, "num": 16, "animal": "다람쥐", "isle": "forest", "stage2": "작은 귀, 몸만 한 복슬 꼬리", "adult": "볼주머니, 말린 꼬리", "fur": "#C8763A", "belly": "#F5E7D2", "eye": "#4A2E20"},
+    {"t": 5, "num": 32, "animal": "양", "isle": "meadow", "stage2": "말린 귀, 짧은 꼬리 (털은 구름처럼)", "adult": "구름 털 망토, 작은 말린 뿔", "fur": "#F1E4CE", "belly": "#FAF2E6", "eye": "#3B3266"},
+    {"t": 6, "num": 64, "animal": "고슴도치", "isle": "burrow", "stage2": "작은 귀, 등에 솜 가시(아프지 않음)", "adult": "솜 가시 등, 작은 코", "fur": "#8B6B50", "belly": "#EFDCBC", "eye": "#2A1F2E"},
+    {"t": 7, "num": 128, "animal": "너구리", "isle": "lake", "stage2": "둥근 귀, 줄무늬 꼬리 (+ 눈가 무늬)", "adult": "줄무늬 꼬리, 눈가 무늬", "fur": "#8E7D70", "belly": "#EADFCC", "eye": "#2B2430"},
+    {"t": 8, "num": 256, "animal": "수달", "isle": "lake", "stage2": "작은 귀, 넓적 꼬리", "adult": "매끈한 털, 넓적 꼬리", "fur": "#7C5B49", "belly": "#EBDCC6", "eye": "#3A2A1A"},
+    {"t": 9, "num": 512, "animal": "곰", "isle": "lake", "stage2": "동그란 귀, 짧은 꼬리 (흰 털 — 둥근 귀·무늬로 구분)", "adult": "크고 듬직한 몸, 동그란 귀", "fur": "#643F2C", "belly": "#C09562", "eye": "#2C3A6B"},
+    {"t": 10, "num": 1024, "animal": "알파카", "isle": "meadow", "stage2": "길쭉한 귀, 복슬 꼬리", "adult": "복슬 머리털, 긴 목", "fur": "#EFDBB4", "belly": "#F9F0DF", "eye": "#3A2F55"},
+    {"t": 11, "num": 2048, "animal": "사슴", "isle": "meadow", "stage2": "작은 귀 + 뿔 싹, 짧은 꼬리", "adult": "가지 뿔, 긴 다리", "fur": "#CB8B4F", "belly": "#F4E3C8", "eye": "#4A3020"},
+    {"t": 12, "num": 4096, "animal": "날다람쥐", "isle": "forest", "stage2": "작은 귀, 납작한 꼬리 (+ 몸 옆 얇은 막)", "adult": "막을 펴고 층 사이를 활공", "fur": "#9C9892", "belly": "#F2EBE1", "eye": "#2A2140"},
+    {"t": 13, "num": 8192, "animal": "여우", "isle": "burrow", "stage2": "뾰족 귀, 붓 같은 꼬리(끝만 흰색)", "adult": "날렵한 얼굴, 꼬리 끝만 흰색", "fur": "#E2863C", "belly": "#F9ECDD", "eye": "#A8661A"},
+    {"t": 14, "num": 16384, "animal": "레서판다", "isle": "forest", "stage2": "둥근 귀, 줄무늬 꼬리 (+ 볼 무늬)", "adult": "무늬 꼬리, 짧은 다리", "fur": "#B5552C", "belly": "#F7E7D5", "eye": "#2A1A14"}
   ],
-  "box_furry_note": "털 있는 상자 몰랑이 6종 (save.gd BOX_MOLS id) — 털 색·눈 색. 용(비늘)·펭귄(깃털)·나머지 수중생물은 털 없음",
+  "box_furry_note": "털 있는 상자 몰랑이 6종 (save.gd BOX_MOLS id) — 털 색(fur = 위쪽·등) · 배 색(belly = 아래·얼굴 밑, 크림빛) · 눈 색. 색은 사용자가 준 동물 그림 기준 [2026-12-09 밤]. 용(비늘)·펭귄(깃털)·나머지 수중생물은 털 없음",
   "box_furry": [
-    {"id": "cat", "fur": "#FFF1D6", "eye": "#3B7A5A"},
-    {"id": "bunny", "fur": "#FFD0DC", "eye": "#6A2A44"},
-    {"id": "bear", "fur": "#C9946A", "eye": "#2A1A10"},
-    {"id": "tiger", "fur": "#FFB26B", "eye": "#4A8A3A", "stripe": "#E08A3A"},
-    {"id": "rainbow", "fur": "rainbow", "eye": "#3A2A6A"},
-    {"id": "santa", "fur": "#FFF6F0", "eye": "#1F2A44"}
+    {"id": "cat", "fur": "#F2C58C", "belly": "#FCF2E3", "eye": "#3B7A5A"},
+    {"id": "bunny", "fur": "#F1C2CB", "belly": "#FCEEEA", "eye": "#6A2A44"},
+    {"id": "bear", "fur": "#B8784F", "belly": "#ECD4B2", "eye": "#2A1A10"},
+    {"id": "tiger", "fur": "#E9A04F", "belly": "#F9E9CE", "eye": "#4A8A3A", "stripe": "#E08A3A"},
+    {"id": "rainbow", "fur": "rainbow", "belly": "#FBF3E8", "eye": "#3A2A6A"},
+    {"id": "santa", "fur": "#B7BCC6", "belly": "#F5F5F3", "eye": "#1F2A44"}
   ]
 }

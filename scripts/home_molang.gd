@@ -38,6 +38,9 @@ static var _sh_mat: StandardMaterial3D
 
 
 var body_mat: StandardMaterial3D
+var m3d: Node3D         # 털 몰랑이 3D 모델 (스위치 mollang3d_home · scripts/mollang3d.gd). 없으면 예전 젤리 공
+const M3D := preload("res://scripts/mollang3d.gd")
+const M3D_H := 0.95        # 모델 키(1배일 때)
 var rare := -1          # 상자 몰랑이 희귀도 (0 보통 · 1 희귀 · 2 전설), 숫자 몰랑이는 -1
 
 
@@ -78,6 +81,10 @@ func _build() -> void:
 	var col := GameCore.tier_color(t)
 	if not look.is_empty():
 		col = Color("#ffffff") if look["col"] == "rainbow" else Color(str(look["col"]))
+	var sv := get_node_or_null("/root/Save")
+	if sv and sv.feat("mollang3d_home", true):
+		_build_3d(col)
+		return
 	mesh = MeshInstance3D.new()
 	var sm := SphereMesh.new()
 	sm.radius = r
@@ -122,22 +129,7 @@ func _build() -> void:
 	body.add_child(mesh)
 	if not look.is_empty():
 		_add_parts(col)
-	# 발밑 그림자: 도트 화면은 반투명이 안 보여서, 잔디보다 어두운 불투명 원으로 (뛰면 작아져요)
-	if _sh_mat == null:
-		_sh_mat = StandardMaterial3D.new()
-		_sh_mat.albedo_color = Color(0.25, 0.42, 0.2)
-		_sh_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	shadow = MeshInstance3D.new()
-	var sc := CylinderMesh.new()
-	sc.top_radius = r * 0.95
-	sc.bottom_radius = r * 0.95
-	sc.height = 0.01
-	sc.radial_segments = 16
-	shadow.mesh = sc
-	shadow.material_override = _sh_mat
-	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	shadow.position.y = 0.012
-	add_child(shadow)
+	_build_shadow()
 	# 눈 두 개 + 볼
 	var em := StandardMaterial3D.new()
 	em.albedo_color = Color("#2a2533")
@@ -169,6 +161,58 @@ func _build() -> void:
 		b.material_override = bm
 		b.position = Vector3(sx * r * 0.58, r * 0.78, r * 0.76)
 		body.add_child(b)
+	_build_extras()
+
+
+## 털 몰랑이 3D 모델로 만들기: 털 색·눈 색은 data/species.json (숫자 = list, 상자 = box_furry, 없으면 예전 몸 색)
+func _build_3d(col: Color) -> void:
+	var fur := "#" + col.to_html(false)
+	var eye := "#2a2533"
+	var belly := ""
+	if look.is_empty():
+		var sp: Dictionary = SaveS.species(t)
+		fur = str(sp.get("fur", fur))
+		eye = str(sp.get("eye", eye))
+		belly = str(sp.get("belly", ""))
+	else:
+		var bc: Dictionary = M3D.box_colors(str(look.get("id", "")))
+		fur = str(bc.get("fur", "rainbow" if look["col"] == "rainbow" else fur))
+		eye = str(bc.get("eye", eye))
+		belly = str(bc.get("belly", ""))
+	m3d = M3D.new()
+	body.add_child(m3d)
+	m3d.scale = Vector3.ONE * (r * 1.7 / M3D_H)
+	m3d.setup(fur, eye, 6, belly)
+	if not look.is_empty():
+		var keep := look
+		look = look.duplicate()
+		look["pat"] = "none"          # 점·줄무늬 도형은 털 모델에 안 맞아 빼요 (귀·모자는 그대로)
+		_add_parts(M3D.palette(Color(fur)).body if fur != "rainbow" else Color("#fff4e4"))
+		look = keep
+	_build_shadow()
+	_build_extras()
+
+
+func _build_shadow() -> void:
+	# 발밑 그림자: 도트 화면은 반투명이 안 보여서, 잔디보다 어두운 불투명 원으로 (뛰면 작아져요)
+	if _sh_mat == null:
+		_sh_mat = StandardMaterial3D.new()
+		_sh_mat.albedo_color = Color(0.25, 0.42, 0.2)
+		_sh_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shadow = MeshInstance3D.new()
+	var sc := CylinderMesh.new()
+	sc.top_radius = r * 0.95
+	sc.bottom_radius = r * 0.95
+	sc.height = 0.01
+	sc.radial_segments = 16
+	shadow.mesh = sc
+	shadow.material_override = _sh_mat
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shadow.position.y = 0.012
+	add_child(shadow)
+
+
+func _build_extras() -> void:
 	# 머리 위 숫자
 	label = Label3D.new()
 	label.text = GameCore.num_text(t)
@@ -328,6 +372,7 @@ func _process(dt: float) -> void:
 		# 숨쉬기: 가만히 있을 때도 말랑말랑
 		var br := sin(clock * 2.4) * 0.03
 		var sq := squash * 0.22
+		if m3d: sq = squash * 0.26 * cos((1.0 - squash) * 7.0)      # 털 몰랑이는 착지하고 뽀잉뽀잉 한두 번 출렁
 		body.scale = Vector3(1.0 + sq + br, 1.0 - sq - br, 1.0 + sq + br)
 		wait -= dt
 		if wait <= 0.0:
@@ -381,6 +426,7 @@ func poke() -> void:
 	hop_to = position
 	hop_t = 0.0
 	wait = 1.5
+	if m3d: m3d.react([11, 13, 10].pick_random(), 1.6)       # 누르면 웃어요
 	var h := Label3D.new()
 	h.text = "♥"
 	h.billboard = BaseMaterial3D.BILLBOARD_ENABLED

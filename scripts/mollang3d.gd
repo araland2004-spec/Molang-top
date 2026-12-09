@@ -36,26 +36,47 @@ static func _mat(key: String, shader: String, params: Dictionary) -> ShaderMater
 	_mats[key] = m
 	return m
 
-## 털 색 하나에서 나머지 색을 정하는 규칙 (털 끝은 밝게, 뿌리·그늘은 어둡고 살짝 붉게, 볼터치는 털 색이 붉을수록 진하게)
+## 털 색 하나에서 나머지 색을 정하는 규칙 [색 손봄 2026-12-09 밤]
+## 밝게 = 하양을 섞지 않고 채도는 지키면서 / 어둡게 = 채도를 올리고 색상을 조금 돌려서(따뜻한 색은 붉은 쪽, 찬 색은 보라 쪽) 탁해지지 않게
+static func _hsv(c: Color, dh: float, sm: float, sa: float, vm: float) -> Color:
+	return Color.from_hsv(fposmod(c.h + dh, 1.0), clampf(c.s * sm + sa, 0.0, 1.0), clampf(c.v * vm, 0.0, 1.0))
+
 static func palette(fur: Color) -> Dictionary:
-	var warm := Color(0.42, 0.24, 0.30)
-	var reddish := fur.h < 0.07 or fur.h > 0.88
+	var warm := fur.h < 0.2 or fur.h > 0.9            # 노랑·주황·빨강 쪽
+	var d := (-0.025 if warm else 0.03) if fur.s > 0.06 else 0.0
+	var base := fur
+	if fur.s < 0.08:                                   # 흰색·회색 털은 크림빛을 살짝
+		base = Color.from_hsv(0.09, 0.07, fur.v)
+		d = -0.01
+	var reddish := base.s > 0.15 and (base.h < 0.07 or base.h > 0.86)
 	return {
-		"body": fur,
-		"shadow": fur.darkened(0.42).lerp(warm, 0.22),
-		"root": fur.darkened(0.06),
-		"tip": fur.lightened(0.30),
-		"blush": Color("#E8506A").lerp(fur, 0.15) if reddish else Color("#FF7E6B").lerp(fur, 0.2),
+		"body": _hsv(base, d * 0.4, 1.04, 0.0, 0.98),
+		"shadow": _hsv(base, d * 2.0, 1.30, 0.08, 0.62),
+		"root": _hsv(base, d, 1.14, 0.03, 0.86),
+		"tip": _hsv(base, -d * 0.5, 0.84, 0.0, 1.07),
+		"blush": Color("#F0567A") if reddish else Color("#FF7A6E"),
 	}
 
-## fur = "#RRGGBB" 또는 "rainbow", eye = 눈동자 색, lod = 4(디테일) 또는 6(가벼움)
-func setup(fur: String, eye: String, lod := 6) -> void:
+static var _box := {}
+## 상자 몰랑이 털 색·눈 색 (data/species.json box_furry). 없으면 빈 사전
+static func box_colors(id: String) -> Dictionary:
+	if _box.is_empty():
+		var j = JSON.parse_string(FileAccess.get_file_as_string("res://data/species.json"))
+		if j is Dictionary:
+			for b in j.get("box_furry", []): _box[str(b.get("id", ""))] = b
+		_box["_"] = {}
+	return _box.get(id, {})
+
+## fur = "#RRGGBB"(위·등 색) 또는 "rainbow", eye = 눈동자 색, lod = 4(디테일) 또는 6(가벼움), belly = 배·얼굴 밑 색("" 이면 털 색과 같게)
+func setup(fur: String, eye: String, lod := 6, belly := "") -> void:
 	for c in get_children(): c.queue_free()
 	var rainbow := fur == "rainbow"
 	var fc := Color("#FFF4E4") if rainbow else Color(fur)
 	_eye = Color(eye)
 	_key = fur + "|" + eye
 	var p := palette(fc)
+	var q := palette(Color(belly)) if belly != "" else p
+	var fk := fur + "|" + belly
 	_lid = Color("#A9EFEA") if rainbow else p.body.lerp(p.shadow, 0.12)
 	var rb := 1.0 if rainbow else 0.0
 	var root: Node3D = (load(MODELS.get(lod, MODELS[6])) as PackedScene).instantiate()
@@ -64,14 +85,16 @@ func setup(fur: String, eye: String, lod := 6) -> void:
 		var mi := n as MeshInstance3D
 		var nm := String(mi.name)
 		if nm.contains("FurCards"):
-			mi.material_override = _mat("fur|" + fur, "mollang_fur", {"fur_tex": _t("fur_packed.png"), "root_color": p.root, "tip_color": p.tip, "rainbow": rb})
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.material_override = _mat("fur|" + fk, "mollang_fur", {"fur_tex": _t("fur_packed.png"), "root_color": p.root, "tip_color": p.tip, "root_color2": q.root, "tip_color2": q.tip, "rainbow": rb})
 		elif nm.contains("Eyes"):
 			_face = mi
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif nm.contains("Blush"):
-			mi.material_override = _mat("blush|" + fur, "mollang_blush", {"mask_tex": _t("blush_mask.png"), "blush_color": p.blush})
+			mi.material_override = _mat("blush|" + fk, "mollang_blush", {"mask_tex": _t("blush_mask.png"), "blush_color": q.blush, "blush_strength": 0.8})
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		else:
-			mi.material_override = _mat("body|" + fur, "mollang_body", {"shade_tex": _t("body_shade.png"), "body_color": p.body, "shadow_color": p.shadow, "rainbow": rb})
+			mi.material_override = _mat("body|" + fk, "mollang_body", {"shade_tex": _t("body_shade.png"), "body_color": p.body, "shadow_color": p.shadow, "body_color2": q.body, "shadow_color2": q.shadow, "rainbow": rb})
 	set_expression(0)
 	if _timer == null:
 		_timer = Timer.new()
@@ -85,6 +108,13 @@ func set_expression(i: int) -> void:
 	if _face == null: return
 	i = clampi(i, 0, GRID * GRID - 1)
 	_face.material_override = _mat("face|%s|%d" % [_key, i], "mollang_face", {"face_tex": _t("face_atlas.png"), "grid": Vector2(GRID, GRID), "cell": Vector2(i % GRID, i / GRID), "pupil_color": _eye, "lid_color": _lid})
+
+## 잠깐 다른 표정 (누르면 웃기 등) — sec 초 뒤 정면으로 돌아와요
+func react(cell: int, sec := 1.4) -> void:
+	if _face == null or _timer == null: return
+	_back = 0
+	set_expression(cell)
+	_timer.start(sec)
 
 func _tick() -> void:
 	if not expr_auto: return

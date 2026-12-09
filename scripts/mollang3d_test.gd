@@ -25,15 +25,15 @@ func _ready() -> void:
 	var f := FileAccess.open("res://data/species.json", FileAccess.READ)
 	var d = JSON.parse_string(f.get_as_text()) if f else null
 	if d is Dictionary:
-		for s in d.get("list", []): list.append([str(int(s.get("num", 0))) + " " + str(s.get("animal", "")), s.get("fur", "#FFFFFF"), s.get("eye", "#222222")])
-		for s in d.get("box_furry", []): list.append([str(s.get("id", "")), s.get("fur", "#FFFFFF"), s.get("eye", "#222222")])
+		for s in d.get("list", []): list.append([str(int(s.get("num", 0))) + " " + str(s.get("animal", "")), s.get("fur", "#FFFFFF"), s.get("eye", "#222222"), s.get("belly", "")])
+		for s in d.get("box_furry", []): list.append([str(s.get("id", "")), s.get("fur", "#FFFFFF"), s.get("eye", "#222222"), s.get("belly", "")])
 	var cols := 4
 	var rows := int(ceil(list.size() / float(cols)))
 	for i in list.size():
 		var m := M3D.new()
 		add_child(m)
 		m.position = Vector3((i % cols - (cols - 1) / 2.0) * 1.35, 0, (i / cols - (rows - 1) / 2.0) * 2.0)
-		m.setup(list[i][1], list[i][2], lod)
+		m.setup(list[i][1], list[i][2], lod, list[i][3])
 		var lb := Label3D.new()
 		lb.text = list[i][0]
 		lb.font_size = 40

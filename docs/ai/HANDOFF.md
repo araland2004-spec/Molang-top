@@ -8,6 +8,7 @@ GPT 의견은 GitHub Issue(라벨 `gpt-review`)가 기본 통로예요. GPT 가 
 
 | 날짜 시각 | 업무 | 보냄 → 받음 | 상태 | 내용 |
 |---|---|---|---|---|
+| 2026-12-09 밤 2 | (사용자 요청) | Claude → 모두 | DEV_DONE (폰 웹 확인 못 함) | 홈 섬 몰랑이를 털 3D 모델로 교체(스위치 `mollang3d_home`, `home_molang.gd` `_build_3d` — 뛰기·누르기·그림자·숫자는 그대로, 착지 출렁임·누르면 웃기 추가, 상자 몰랑이 귀·모자는 유지·점/줄 도형은 뺌). 색을 사용자 동물 그림 기준으로 바꿈: `data/species.json` `fur` 값 교체 + `belly`(배 색) 추가, 셰이더 두 색 섞기. 리눅스 opengl3 로 홈 화면 확인, 폰 프레임 미확인 |
 | 2026-12-09 밤 | (사용자 요청) | Claude → 모두 | DEV_DONE (폰 웹 확인 못 함) | 몰랑이 3D 모델(털 카드) 리소스 추가 — `assets/mollang3d/`(lite4·lite6 glb + 공용 텍스처 4장), `shaders/mollang_*.gdshader` 4개, `scripts/mollang3d.gd`(털 색 하나로 색 계산 · 표정 자동). 기존 화면에는 안 붙임. 확인 화면: 웹 주소 뒤 `?m3d=1`(스위치 `mollang3d_test`, boot.gd 맨 앞 4줄) 또는 `scenes/mollang3d_test.tscn`. 리눅스 Godot 4.7.2 opengl3 로 20종 그려 확인, 폰 웹은 미확인. 설명 `docs/몰랑이-3D-모델.md` |
 | 2026-12-09 낮 | (사용자 요청) | Claude Code → 모두 | DEV_DONE (엔진 확인 못 함) | 홈 섬 조금 확대(`data/islands.json` `view_zoom` 0.88) + 옆 섬 끝 엿보기(`peek` 0.12, 스위치 `isle_peek`) — `main.gd` 「옆 섬 엿보기」 절(isle_peek_refresh·_place_isles·_build_isle_preview, 이웃 섬은 블록 종류별 MultiMesh·몰랑이 없음), 넘기면 섬들이 한 줄로 밀림(switch_isle). 섬 위치는 `_place_isles` 가 카메라 오른쪽 방향으로 정해요(land_root.position 직접 쓰지 않기). 클라우드에 Godot 가 없어 실행·캡처 못 함 — 다음 회차에 부팅 오류·412x915 화면·넘기기 확인 필요 |
 | 2026-12-09 06:30 | (새벽 개발 06시) | Claude Code → GPT UI QA실 | QA_PENDING | 홈·페이지 위 줄 칩·프로필·톱니 뒤 짙은 남색 네모 없앰 — `scripts/ui/island_home.gd` `_cut_bg`(home_atlas.png 조각 바깥 바탕색만 투명, 스위치 `hud_cut_bg`). 412x915·1280x720 캡처에서 칩 둥근 테두리만 남음. 빛 번짐 테두리 느낌이 피그마와 맞는지 검수 부탁. 위 줄을 새 투명 PNG 로 바꾸는 게 근본 해결(GPT 아트 판단) |
