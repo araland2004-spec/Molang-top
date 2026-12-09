@@ -9,7 +9,7 @@ const HomeMenus := preload("res://scripts/home_menus.gd")
 const GameCore := preload("res://scripts/game_core.gd")
 
 const FLOOR_TOP := 1.0
-const ZOOM_MIN := 16.0
+const ZOOM_MIN := 11.0      # [사용자 요청 2026-12-09] 섬을 더 가깝게 볼 수 있게 (예전 16)
 const ZOOM_MAX := 60.0
 const BLOCK_DIR := "res://assets/blocks/"
 const GRASS := ["Block_Grass_01", "Block_Grass_02", "Block_Grass_03_flower"]
@@ -1536,6 +1536,8 @@ func _apply_page() -> void:
 	var active := keys.find(selection)
 	for i in keys.size():
 		var key:String = keys[i]
+		if key == "play":      # 가운데 플레이 칸은 늘 민트로 돋보이게 (고른 칸 움직임에서 빼요)
+			continue
 		var b:Button = dock_btns[key]
 		var art:Control = b.get_child(0)
 		var selected := i == active
@@ -1615,6 +1617,42 @@ func dock_quest() -> bool:
 	return Save.feat("dock_quest", true)
 
 
+func dock_play() -> bool:
+	return Save.feat("dock_play", true) and Save.feat("home_v2", true)
+
+
+## 가운데 「플레이」 칸: 빈 유리 칸(민트) + 흰 재생 아이콘 + 글자, 살짝 크게
+func _play_tab_art(art:TextureRect) -> void:
+	var mat:ShaderMaterial=art.material
+	mat.set_shader_parameter("origin",Vector2(233,1599))
+	mat.set_shader_parameter("span",Vector2(190,205))
+	mat.set_shader_parameter("house",false)
+	mat.set_shader_parameter("blank",true)
+	mat.set_shader_parameter("active",1.0)
+	var ic:Control=preload("res://scripts/ui/home_v2.gd").PlayIcon.new()
+	ic.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	ic.anchor_left=0.22; ic.anchor_right=0.78; ic.anchor_top=0.1; ic.anchor_bottom=0.58
+	art.add_child(ic)
+	ic.resized.connect(func():
+		var m:=minf(ic.size.x,ic.size.y)
+		ic.custom_minimum_size=Vector2.ZERO
+		ic.pivot_offset=ic.size*0.5)
+	var l:=Label.new()
+	l.text="플레이"
+	l.add_theme_font_override("font",preload("res://assets/fonts/Jua-Regular.ttf"))
+	l.add_theme_font_size_override("font_size",40)
+	l.add_theme_color_override("font_color",Color.WHITE)
+	l.add_theme_color_override("font_outline_color",Color("#0d5a4c"))
+	l.add_theme_constant_override("outline_size",8)
+	l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	l.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	l.anchor_left=0.0; l.anchor_right=1.0; l.anchor_top=0.58; l.anchor_bottom=0.92
+	art.add_child(l)
+	art.scale=Vector2.ONE*1.08
+	art.position.y=-10
+
+
 func _quest_tab_art(art:TextureRect) -> void:
 	var mat:ShaderMaterial=art.material
 	mat.set_shader_parameter("origin",Vector2(233,1599))
@@ -1643,6 +1681,7 @@ func _quest_tab_art(art:TextureRect) -> void:
 
 
 func _dock_art(b:Button, key:String, index:int, shader:Shader) -> Control:
+	index={"home":0,"dex":1,"rank":2,"shop":3,"quests":1,"play":1}.get(key,clampi(index,0,3))      # 그림 칸은 탭 이름으로 (5칸이어도)
 	var art:=TextureRect.new()
 	art.texture=preload("res://assets/ui/jelly26/home_review.png")
 	art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
@@ -2130,6 +2169,8 @@ void fragment(){
 	var tabs:=[["home","홈"],["book","도감"],["rank","랭킹"],["shop","상점"]]
 	if dock_quest():      # [사용자 요청 2026-12-09] 페이지가 팝업(X 로 홈)이라 홈 탭 대신 퀘스트 탭
 		tabs[0]=["list","퀘스트"]
+	if dock_play():      # [사용자 요청 2026-12-09] 아래 탭 5칸, 가운데 「플레이」
+		tabs.insert(2, ["play","플레이"])
 	for d in tabs:
 		var b:=Button.new()
 		b.set_meta("snd","ui_tab")
@@ -2138,7 +2179,7 @@ void fragment(){
 		for state in ["normal","hover","pressed","hover_pressed","focus","disabled"]:
 			b.add_theme_stylebox_override(state,StyleBoxEmpty.new())
 		b.custom_minimum_size=Vector2(0,134)
-		var key:String={"home":"home","book":"dex","rank":"rank","shop":"shop","list":"quests"}[d[0]]
+		var key:String={"home":"home","book":"dex","rank":"rank","shop":"shop","list":"quests","play":"play"}[d[0]]
 		dock_btns[key]=b
 		var art:=_dock_art(b,key,dock.get_child_count(),shader)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2153,6 +2194,11 @@ void fragment(){
 				else: menus.open_quests())
 		if d[0]=="list":
 			_quest_tab_art(art)
+		if d[0]=="play":
+			_play_tab_art(art)
+			b.pressed.connect(func():
+				if island_home and island_home.v2 and island_home.row3(): island_home.v2.open_play_pick()
+				else: _go_game("endless"))
 		dock.add_child(b)
 		hud_blocks.append(b)
 

@@ -364,7 +364,19 @@ func _layout3() -> void:
 	var en: Button
 	var sg: Button
 	var dbtn: Button
-	if Save.feat("play_one", true):
+	if main.dock_play():
+		# [사용자 요청 2026-12-09] 플레이는 아래 탭 가운데 칸 → 홈엔 따로 버튼 없음. 오늘의 판 빨간 점은 그 칸 위에
+		by = b.y - 6 * s
+		en = null; sg = null; dbtn = null
+		if main.dock_btns.has("play"):
+			var pb: Control = main.dock_btns["play"]
+			daily_dot = _dot(pb, 0, -4, 1.0)
+			daily_dot.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			daily_dot.offset_left = -34; daily_dot.offset_right = -10; daily_dot.offset_top = -4; daily_dot.offset_bottom = 20
+		else:
+			daily_dot = _dot(self, -100, -100, s)
+		best_l = null
+	elif Save.feat("play_one", true):
 		# [사용자 요청 2026-12-09] 버튼 하나 「게임 플레이」 → 팝업에서 무한 모드 · 스테이지 · 오늘의 판 고르기 (스위치 play_one)
 		var hh := 164.0 * s
 		var rw := 190.0 * s
@@ -494,7 +506,7 @@ func _layout3() -> void:
 		part(bubble, IC_JELLY, -6 * s, bhh * 0.5 - 56 * s, 112 * s, 112 * s)
 		bubble_l = UI.label(bubble, "", 86 * s, 0, bw2 - 96 * s, bhh, int(24 * s), UI.DARK)
 		bubble.pivot_offset = Vector2(bw2, bhh) * 0.5
-	for n in [tracker, en, sg, dbtn, bubble]:
+	for n in [tracker, en, sg, dbtn, bubble].filter(func(x): return x != null):
 		main.hud_blocks.append(n)
 	if main.toast_label:
 		main.toast_label.offset_top = (atop if Save.feat("farm_simple", true) else area.position.y + bhh) + 22 * s - off.y
@@ -619,7 +631,8 @@ func _refresh3() -> void:
 	if is_instance_valid(stage_l):
 		UI.set_label(stage_l, "스테이지 %d" % mini(int(Save.d.get("prog", 0)) + 1, Save.data["stages"].size()), stage_l.get_theme_font_size("font_size"))
 	var best := int(Save.d.get("best", 0))
-	UI.set_label(best_l, ("최고 " + GameCore.score_text(best)) if best > 0 else "끝없이 던져요", best_l.get_theme_font_size("font_size"))
+	if is_instance_valid(best_l):
+		UI.set_label(best_l, ("최고 " + GameCore.score_text(best)) if best > 0 else "끝없이 던져요", best_l.get_theme_font_size("font_size"))
 	var rate := Save.farm_rate()
 	if is_instance_valid(farm_line):      # 글자 줄 + 작은 받기 버튼
 		var p := Save.farm_pending()

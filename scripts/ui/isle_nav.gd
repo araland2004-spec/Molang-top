@@ -3,6 +3,7 @@ extends Control
 ## 좌우로 끄는 건 섬 돌리기라서, 넘기기는 화살표·점을 눌러서만 해요.
 const ISLES := preload("res://scripts/isles.gd")
 const UI := preload("res://scripts/ui/jelly.gd")
+const GameCore := preload("res://scripts/game_core.gd")
 var main
 var left: Button
 var right: Button
@@ -13,14 +14,22 @@ var _ids: Array = []
 
 class Arrow extends Control:
 	var dir := 1
+	var simple := true      # [사용자 요청 2026-12-09] 단순한 V 화살표 (스위치 isle_arrow_simple)
 	func _draw():
 		var c := size * 0.5
 		var r := minf(c.x, c.y) - 3
+		var w := r * 0.32
+		var pts := PackedVector2Array([c + Vector2(-w * dir, -w * 1.7), c + Vector2(w * dir, 0), c + Vector2(-w * dir, w * 1.7)])
+		if simple:
+			var sh := PackedVector2Array()
+			for p in pts: sh.append(p + Vector2(0, 3))
+			draw_polyline(sh, Color("#0b042e", 0.45), 11.0, true)
+			draw_polyline(pts, Color.WHITE, 8.0, true)
+			return
 		draw_circle(c + Vector2(0, 3), r + 1, Color("#0b042e", 0.5), true, -1, true)
 		draw_circle(c, r, Color("#2f2670"), true, -1, true)
 		draw_arc(c, r, 0, TAU, 40, Color("#b6aaff"), 3.0, true)
-		var w := r * 0.3
-		draw_polyline(PackedVector2Array([c + Vector2(-w * dir, -w * 1.5), c + Vector2(w * dir, 0), c + Vector2(-w * dir, w * 1.5)]), Color.WHITE, 6.0, true)
+		draw_polyline(pts, Color.WHITE, 6.0, true)
 
 
 ## rect = 섬이 보이는 영역 (부모 좌표)
@@ -51,24 +60,61 @@ func _layout_to(sz: Vector2) -> void:
 
 
 func _arrow(dir: int, x: float) -> Button:
-	var b := UI.hit(self, "이전 섬" if dir < 0 else "다음 섬", x, size.y * 0.5 - 44, 88, 88, func(): main.isle_step(dir))
+	var b := UI.hit(self, "이전 섬" if dir < 0 else "다음 섬", x, size.y * 0.5 - 44, 88, 88, func(): _step(dir))
 	var a := Arrow.new()
 	a.dir = dir
+	a.simple = Save.feat("isle_arrow_simple", true)
 	UI.place(b, a, 0, 0, 88, 88)
 	main.hud_blocks.append(b)
 	return b
+
+
+## 화살표: 열린 섬끼리 넘겨요. 더 갈 섬이 없고 잠긴 섬이 남았으면 어떻게 여는지 알려 줘요 [사용자 요청 2026-12-09]
+func _step(dir: int) -> void:
+	_ids = ISLES.unlocked(Save)
+	var i := maxi(0, _ids.find(main.isle)) + dir
+	if i >= 0 and i < _ids.size():
+		main.isle_step(dir)
+		return
+	if dir > 0:
+		var nxt := _next_locked()
+		if not nxt.is_empty():
+			Snd.sfx("ui_tab")
+			main.toast("「%s」은 아직 잠겨 있어요 · %s" % [str(nxt.get("name", "새 섬")), _how(nxt)])
+
+
+func _next_locked() -> Dictionary:
+	for e in ISLES.conf()["list"]:
+		if not _ids.has(str(e.get("id", ""))):
+			return e
+	return {}
+
+
+func _how(e: Dictionary) -> String:
+	if bool(e.get("box", false)):
+		return "상자 몰랑이를 %d마리 모으면 열려요" % maxi(1, int(e.get("need", 3)))
+	var ts: Array = e.get("tiers", [])
+	var names := []
+	for t in ts:
+		names.append(GameCore.num_text(int(t)))
+	return "%s 몰랑이를 Lv.%d 로 키우면 열려요" % [" · ".join(names) if not names.is_empty() else "몰랑이", ISLES.evolve_lv()]
 
 
 func refresh() -> void:
 	main.isle_peek_refresh()      # 옆 섬 끝 엿보기 (스위치 isle_peek) — 이웃이 그대로면 아무것도 안 해요
 	_ids = ISLES.unlocked(Save)
 	var many := _ids.size() > 1
-	visible = many
-	if not many:
+	var always: bool = ISLES.on(Save) and Save.feat("isle_arrow_simple", true)      # 섬이 하나여도 화살표는 보여요 (잠긴 섬 안내)
+	visible = many or always
+	if not visible:
 		return
 	var i := maxi(0, _ids.find(main.isle))
 	left.visible = i > 0
-	right.visible = i < _ids.size() - 1
+	right.visible = i < _ids.size() - 1 or (always and not _next_locked().is_empty())
+	name_l.visible = many
+	dots.visible = many
+	if not many:
+		return
 	var n := ISLES.count(Save, main.isle)
 	UI.set_label(name_l, ISLES.name_of(main.isle) + ("" if main.isle == "" else " · %d마리" % n), 34)
 	dots.queue_redraw()
