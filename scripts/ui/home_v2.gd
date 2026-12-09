@@ -357,30 +357,36 @@ func _layout3() -> void:
 		# [사용자 요청 2026-12-09] 더 작게: 무한 모드는 오른쪽 끝에 붙여서, 오늘의 판·스테이지는 왼쪽 끝에 붙여서 좁게 (가운데는 섬이 보이게)
 		var hh := 164.0 * s
 		by = b.y - 14 * s - hh
-		var lw := 214.0 * s
+		var lw := 232.0 * s
 		var rw := 190.0 * s
 		var sh := (hh - 10 * s) * 0.5
 		var lx := col_x + gap
 		var rx := col_x + col_w - gap - rw
+		if is_instance_valid(main.shared_dock):      # [사용자 요청 2026-12-09] 아래 탭(퀘스트 왼쪽 끝 · 상점 오른쪽 끝)과 줄을 맞춰요
+			var dk: Control = main.shared_dock
+			var dl: float = off.x + dk.position.x + 8 * s
+			var dr: float = off.x + dk.position.x + dk.size.x * dk.scale.x - 8 * s
+			lx = dl
+			rx = dr - rw
 		# 오른쪽: 무한 모드
 		en = UI.hit(self, "무한 모드", rx, by, rw, hh, func(): main._go_game("endless"))
 		UI.art(en, "violet", 0, 0, rw, hh)
-		part(en, IC_INF, rw * 0.5 - 50 * s, 2 * s, 100 * s, 100 * s)
-		UI.label(en, "무한 모드", 6 * s, hh * 0.54, rw - 12 * s, hh * 0.22, int(30 * s))
-		best_l = UI.label(en, "", 6 * s, hh * 0.76, rw - 12 * s, hh * 0.16, int(19 * s), Color("#fff1a8"))
+		part(en, IC_INF, rw * 0.5 - 70 * s, -16 * s, 140 * s, 140 * s)
+		UI.label(en, "무한 모드", 6 * s, hh * 0.58, rw - 12 * s, hh * 0.22, int(31 * s))
+		best_l = UI.label(en, "", 6 * s, hh * 0.79, rw - 12 * s, hh * 0.15, int(19 * s), Color("#fff1a8"))
 		# 왼쪽 위: 오늘의 판
 		dbtn = UI.hit(self, "오늘의 판", lx, by, lw, sh, main.open_daily_or_rank)
 		UI.art(dbtn, "apricot", 0, 0, lw, sh)
-		part(dbtn, IC_CAL, 6 * s, sh * 0.5 - 28 * s, 56 * s, 56 * s)
-		UI.label(dbtn, "오늘의 판", 64 * s, sh * 0.08, lw - 70 * s, sh * 0.5, int(24 * s), Color("#5a2a12"))
-		daily_l = UI.label(dbtn, "", 64 * s, sh * 0.56, lw - 70 * s, sh * 0.34, int(18 * s), Color("#7a3d1c"))
+		part(dbtn, IC_CAL, -10 * s, sh * 0.5 - 52 * s, 104 * s, 104 * s)
+		UI.label(dbtn, "오늘의 판", 86 * s, sh * 0.08, lw - 92 * s, sh * 0.5, int(26 * s), Color("#5a2a12"))
+		daily_l = UI.label(dbtn, "", 86 * s, sh * 0.56, lw - 92 * s, sh * 0.34, int(18 * s), Color("#7a3d1c"))
 		daily_dot = _dot(dbtn, lw - 20 * s, -6 * s, s)
 		# 왼쪽 아래: 스테이지
 		sg = UI.hit(self, "스테이지", lx, by + sh + 10 * s, lw, sh, home._stage)
 		UI.art(sg, "mint", 0, 0, lw, sh)
-		part(sg, IC_FLAG, 4 * s, sh * 0.5 - 30 * s, 60 * s, 60 * s)
-		stage_l = UI.label(sg, "", 64 * s, sh * 0.08, lw - 70 * s, sh * 0.5, int(24 * s), UI.DARK)
-		UI.label(sg, "단계 깨기", 64 * s, sh * 0.56, lw - 70 * s, sh * 0.34, int(18 * s), Color(UI.DARK, 0.75))
+		part(sg, IC_FLAG, -8 * s, sh * 0.5 - 54 * s, 104 * s, 104 * s)
+		stage_l = UI.label(sg, "", 86 * s, sh * 0.08, lw - 92 * s, sh * 0.5, int(26 * s), UI.DARK)
+		UI.label(sg, "단계 깨기", 86 * s, sh * 0.56, lw - 92 * s, sh * 0.34, int(18 * s), Color(UI.DARK, 0.75))
 	else:
 		var bh := 150.0 * s
 		var bw := minf(212.0 * s, (col_w - gap * 2 - g * 2) / 3.0)
@@ -418,7 +424,12 @@ func _layout3() -> void:
 		var fbh := 58.0 * s
 		bubble = UI.hit(self, "젤리 받기", col_x + (col_w - fbw) * 0.5, fy, fbw, fbh, home._collect)
 		UI.art(bubble, "mint", 0, 0, fbw, fbh)
-		part(bubble, IC_JELLY, -4 * s, fbh * 0.5 - 40 * s, 80 * s, 80 * s)
+		# 젤리 그림: 위 줄 젤리 칩과 같은 깨끗한 그림 (예전 오린 그림은 위에 남색 그림자가 깔려 보였어요)
+		var jic := TextureRect.new()
+		jic.texture = main._jelly_icon()
+		jic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		jic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		UI.place(bubble, jic, 8 * s, fbh * 0.5 - 24 * s, 54 * s, 48 * s)
 		farm_amt = UI.label(bubble, "받기", 64 * s, 0, fbw - 72 * s, fbh, int(23 * s), UI.DARK)
 		bubble.pivot_offset = Vector2(fbw, fbh) * 0.5
 		farm_line = _text_pill(s)
@@ -426,10 +437,10 @@ func _layout3() -> void:
 			if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
 				home._collect())
 		bubble_l = farm_line.get_meta("label")
-		farm_y = fy + fbh + 6 * s
+		farm_y = fy + fbh + 16 * s      # 버튼과 글자 줄 사이를 조금 띄워요
 		farm_line.resized.connect(func(): farm_line.position = Vector2(col_x + (col_w - farm_line.size.x) * 0.5, farm_y))
 		main.hud_blocks.append(farm_line)
-		atop = farm_y + 44 * s
+		atop = farm_y + 48 * s
 		bhh = fbh + 50 * s
 	else:
 		atop = tr_top + 58 * s
