@@ -16,6 +16,7 @@ var done:PackedScene
 var state := -1
 var dots := []
 var content:Control
+var lb      # 공용 로딩 막대 (scripts/ui/load_bar.gd, 스위치 load_bar_new)
 
 func _ready():
 	# 몰랑이 3D 모델 확인 화면: 주소 뒤에 ?m3d=1 (스위치 data/features.json mollang3d_test) — docs/몰랑이-3D-모델.md
@@ -24,10 +25,22 @@ func _ready():
 		return
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(ui)
-	var logo := UI.label(ui.canvas,"몰랑탑",0,106,412,124,83)
-	logo.add_theme_color_override("font_shadow_color",Color("#6851c8"))
-	logo.add_theme_constant_override("shadow_offset_y",7)
-	UI.label(ui.canvas,"v"+str(ProjectSettings.get_setting("application/config/version")),0,840,412,32,17,Color("#dfdaff"))
+	if art_on():
+		# [사용자 요청 2026-12-09] 로딩 화면: 배경 그림(왕관 털뭉치 몰랑이·섬이 그려진 밤하늘, 화면 꽉 채움) + 몰랑팝 로고 (디렉터 시안)
+		var bg:=TextureRect.new()
+		bg.texture=load(UI.ROOT+"load_bg.jpg")
+		bg.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		bg.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		bg.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		ui.add_child(bg)
+		ui.move_child(bg,0)
+		bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		_img(ui.canvas,"load_logo",90,72,232,175)      # 시안 비율(폭 56%) · 시안보다 살짝 아래
+	else:
+		var logo := UI.label(ui.canvas,"몰랑탑",0,106,412,124,83)
+		logo.add_theme_color_override("font_shadow_color",Color("#6851c8"))
+		logo.add_theme_constant_override("shadow_offset_y",7)
+	UI.label(ui.canvas,"v"+str(ProjectSettings.get_setting("application/config/version")),0,892 if art_on() else 840,412,22,13,Color("#dfdaff"))
 	_start()
 	if OS.has_feature("web") and bool(JavaScriptBridge.eval("(()=>{try{return Number(sessionStorage.getItem('mlupd'))>0}catch(e){return false}})()")):
 		if state==0: _show_state(1)
@@ -55,17 +68,31 @@ func _show_state(i:int):
 	content=Control.new()
 	UI.place(ui.canvas,content,0,0,412,915)
 	var a=STATES[i]
-	UI.art(content,a[0],a[1],a[2],a[3],a[4])
-	pct=UI.label(content,a[5],0,590,412,60,30)
+	var ly:=0.0      # 로딩 그림을 쓰면 글자·막대를 몰랑이 아래로 내려요
+	if art_on() and i==0:
+		ly=44.0      # 몰랑이는 배경 그림에 있어요
+	else:
+		UI.art(content,a[0],a[1],a[2],a[3],a[4])
 	dots.clear()
+	lb=null
+	if i==0 and bool(Save.features.get("load_bar_new", true)):
+		# [사용자 요청 2026-12-09] 로딩바 시트 그림으로 · 화면 가운데 정렬
+		lb=preload("res://scripts/ui/load_bar.gd").new()
+		content.add_child(lb)
+		lb.setup(332.0)
+		lb.center_in(412.0, 772.0 if art_on() else 640.0)      # 시안(막대 가운데 91%)보다 살짝 위
+		pct=lb.title
+		bar=null
+		return
+	pct=UI.label(content,a[5],0,590+ly,412,60,30)
 	if i==0:
-		UI.art(content,"track",76,679,260,18)
+		UI.art(content,"track",76,679+ly,260,18)
 		bar=TextureProgressBar.new()
 		bar.texture_progress=load(UI.ROOT+"progress.png")
 		bar.nine_patch_stretch=true
 		bar.stretch_margin_left=32
 		bar.stretch_margin_right=32
-		UI.place(content,bar,69,676,548,64)
+		UI.place(content,bar,69,676+ly,548,64)
 		bar.scale=Vector2.ONE*0.5
 	elif i==3:
 		UI.action(content,"다시 시도","mint",64,680,284,54,_start)
@@ -73,11 +100,27 @@ func _show_state(i:int):
 		for x in [180,202,224]:
 			dots.append(UI.label(content,"•",x-5,666,20,38,24))
 
+## 로딩 그림 쓰기 (data/features.json `boot_art`, 끄면 글자 로고 + 예전 그림)
+func art_on() -> bool:
+	return bool(Save.features.get("boot_art", true))
+
+
+func _img(parent:Control,key:String,x:float,y:float,w:float,h:float) -> TextureRect:
+	var r:=TextureRect.new()
+	r.texture=load(UI.ROOT+key+".png")
+	r.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	UI.place(parent,r,x,y,w,h)
+	return r
+
+
 func _process(delta:float):
 	t+=delta
 	var real := 100.0
 	shown=move_toward(shown,minf(real,30+t*90),delta*140)
-	if state==0:
+	if state==0 and lb:
+		lb.set_ratio(shown/100.0)
+	elif state==0 and bar:
 		bar.value=shown
 		bar.visible=shown>1
 	for i in dots.size(): dots[i].modulate.a=1.0 if int(t*4)%3==i else 0.35
