@@ -690,27 +690,47 @@ func _maybe_complete() -> void:
 
 ## 「게임 플레이」 팝업: 무한 모드 · 스테이지 · 오늘의 판 중 하나 고르기 [사용자 요청 2026-12-09]
 func open_play_pick() -> void:
-	var M = main.menus
-	var v: VBoxContainer = M._sheet("게임 플레이", 636)
-	var best := int(Save.d.get("best", 0))
-	var stage_n := mini(int(Save.d.get("prog", 0)) + 1, Save.data["stages"].size())
-	var played: bool = Save.league.played_today()
-	var rows := [
-		["무한 모드", ("최고 " + GameCore.score_text(best)) if best > 0 else "끝없이 던져 합쳐요", "violet", IC_INF, Color.WHITE, Color("#fff1a8"), func(): M.close_sheet(); main._go_game("endless")],
-		["스테이지 %d" % stage_n, "목표를 깨는 퍼즐", "mint", IC_FLAG, UI.DARK, Color(UI.DARK, 0.75), func(): M.close_sheet(); home._stage()],
-		["오늘의 판", "랭킹 보기" if played else ("오늘 규칙 · " + str(Save.league.rule()["n"])), "apricot", IC_CAL, Color("#5a2a12"), Color("#7a3d1c"), func(): M.close_sheet(); main.open_daily_or_rank()],
-	]
-	for r in rows:
-		var holder := Control.new()
-		holder.custom_minimum_size = Vector2(540, 116)
-		holder.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		v.add_child(holder)
-		var bt := UI.hit(holder, str(r[0]), 0, 0, 540, 116, r[6])
-		UI.art(bt, str(r[2]), 0, 0, 540, 116)
-		part(bt, r[3], 14, 8, 100, 100)
-		var tl := UI.label(bt, str(r[0]), 130, 14, 390, 52, 34, r[4])
-		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		var sl := UI.label(bt, str(r[1]), 130, 64, 390, 38, 22, r[5])
-		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		if r[0] == "오늘의 판" and not played:
-			_dot(bt, 540 - 24, -6, 1.0)
+	var menus = main.menus
+	menus.close_sheet()
+	Snd.sfx("ui_open")
+	var dim := ColorRect.new()
+	dim.color = Color("#100a32ad")
+	menus.ui.add_child(dim)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.offset_left = -2000
+	dim.offset_right = 2000
+	menus.sheet = dim
+	main.hud_blocks.append(dim)
+	var panel := Control.new()
+	dim.add_child(panel)
+	panel.size = Vector2(887,1246)
+	var fit := func():
+		var factor := minf((menus.ui.size.x-16)/887.0,(dim.size.y-36)/1246.0)
+		panel.scale = Vector2.ONE * maxf(0.01,factor)
+		panel.position = (dim.size-panel.size*panel.scale)/2
+	dim.resized.connect(fit)
+	fit.call()
+	_picker_art(panel,"frame",panel.size)
+	var best := GameCore.score_text(int(Save.d.get("best",0)))
+	var stage := mini(int(Save.d.get("prog",0))+1,Save.data["stages"].size())
+	var daily := "랭킹 보기" if Save.league.played_today() else "오늘 규칙 · "+str(Save.league.rule()["n"])
+	var endless := UI.hit(panel,"무한 모드",31,168,825,359,func(): menus.close_sheet(); main._go_game("endless"))
+	_picker_art(endless,"endless",endless.size)
+	UI.label(endless,best,513,211,225,78,48,Color("#ffe48c"))
+	var stage_label := "스테이지 %d"%stage
+	var choice := UI.hit(panel,stage_label,31,545,825,308,func(): menus.close_sheet(); home._stage())
+	_picker_art(choice,"stage",choice.size)
+	UI.label(choice,stage_label,430,65,336,95,62,Color("#093c30"))
+	var today := UI.hit(panel,"오늘의 판 · "+daily,31,872,825,312,func(): menus.close_sheet(); main.open_daily_or_rank())
+	_picker_art(today,"daily",today.size)
+	UI.label(today,daily,422,184,346,70,40,Color("#653410"))
+	var close := UI.hit(panel,"닫기",761,8,98,98,menus.close_sheet)
+	_picker_art(close,"close",close.size)
+
+func _picker_art(parent:Control,key:String,extent:Vector2) -> void:
+	var image := TextureRect.new()
+	parent.add_child(image)
+	image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	image.texture=load("res://assets/ui/mode_picker/%s.png"%key)
+	image.size=extent
+	image.mouse_filter=Control.MOUSE_FILTER_IGNORE
