@@ -804,31 +804,56 @@ var BOX_DUP_JELLY := 40        # 이미 있는 몰랑이가 나오면 돌려받�
 const RARITY := ["일반", "희귀", "에픽", "이벤트"]
 const RARITY_COL := ["#9fbcb6", "#8fc8ff", "#ffc171", "#ff8fd0"]
 var RARITY_W := [70.0, 25.0, 5.0]      # box.rarity_w
+## [사용자 요청 2026-12-09] 동물이 없던 상자 몰랑이 16종 → 수중생물 ("sea": true, "a" = 생물). id·등급·그림 부품은 그대로(저장 호환) — 새 아트가 오면 모양을 바꿔요. 물속 섬(data/islands.json "box") 이 열리면 거기서 지내요 (scripts/isles.gd)
 const BOX_MOLS := [
 	{"id": "cat", "n": "고양이 몰랑", "r": 0, "col": "#fff1d6", "ear": "cat", "hat": "none", "pat": "none"},
 	{"id": "bunny", "n": "토끼 몰랑", "r": 0, "col": "#ffd0dc", "ear": "bunny", "hat": "none", "pat": "none"},
 	{"id": "bear", "n": "곰돌 몰랑", "r": 0, "col": "#c9946a", "ear": "bear", "hat": "none", "pat": "none"},
-	{"id": "sprout", "n": "새싹 몰랑", "r": 0, "col": "#b8f0c8", "ear": "none", "hat": "leaf", "pat": "none"},
-	{"id": "flower", "n": "꽃 몰랑", "r": 0, "col": "#ffe3f0", "ear": "none", "hat": "flower", "pat": "none"},
-	{"id": "ribbon", "n": "리본 몰랑", "r": 0, "col": "#e2d6ff", "ear": "none", "hat": "ribbon", "pat": "none"},
-	{"id": "cloud", "n": "구름 몰랑", "r": 0, "col": "#ffffff", "ear": "none", "hat": "none", "pat": "none"},
-	{"id": "dot", "n": "점박이 몰랑", "r": 0, "col": "#fff08a", "ear": "none", "hat": "none", "pat": "spots"},
-	{"id": "king", "n": "왕관 몰랑", "r": 1, "col": "#ffe9a8", "ear": "none", "hat": "crown", "pat": "none"},
+	{"id": "sprout", "n": "거북이 몰랑", "sea": true, "a": "거북이", "r": 0, "col": "#b8f0c8", "ear": "none", "hat": "leaf", "pat": "none"},
+	{"id": "flower", "n": "불가사리 몰랑", "sea": true, "a": "불가사리", "r": 0, "col": "#ffe3f0", "ear": "none", "hat": "flower", "pat": "none"},
+	{"id": "ribbon", "n": "열대어 몰랑", "sea": true, "a": "열대어", "r": 0, "col": "#e2d6ff", "ear": "none", "hat": "ribbon", "pat": "none"},
+	{"id": "cloud", "n": "해파리 몰랑", "sea": true, "a": "해파리", "r": 0, "col": "#ffffff", "ear": "none", "hat": "none", "pat": "none"},
+	{"id": "dot", "n": "복어 몰랑", "sea": true, "a": "복어", "r": 0, "col": "#fff08a", "ear": "none", "hat": "none", "pat": "spots"},
+	{"id": "king", "n": "소라게 몰랑", "sea": true, "a": "소라게", "r": 1, "col": "#ffe9a8", "ear": "none", "hat": "crown", "pat": "none"},
 	{"id": "tiger", "n": "줄무늬 고양이", "r": 1, "col": "#ffb26b", "ear": "cat", "hat": "none", "pat": "stripe"},
-	{"id": "night", "n": "밤하늘 몰랑", "r": 1, "col": "#3b4a8a", "ear": "none", "hat": "star", "pat": "stars"},
-	{"id": "berry", "n": "딸기 몰랑", "r": 1, "col": "#ff6b7a", "ear": "none", "hat": "leaf", "pat": "spots"},
-	{"id": "devil", "n": "뿔 몰랑", "r": 1, "col": "#b98cff", "ear": "none", "hat": "horn", "pat": "none"},
-	{"id": "santa", "n": "산타 몰랑", "r": 3, "col": "#fff6f0", "ear": "none", "hat": "santa", "pat": "none"},
+	{"id": "night", "n": "가오리 몰랑", "sea": true, "a": "가오리", "r": 1, "col": "#3b4a8a", "ear": "none", "hat": "star", "pat": "stars"},
+	{"id": "berry", "n": "문어 몰랑", "sea": true, "a": "문어", "r": 1, "col": "#ff6b7a", "ear": "none", "hat": "leaf", "pat": "spots"},
+	{"id": "devil", "n": "해마 몰랑", "sea": true, "a": "해마", "r": 1, "col": "#b98cff", "ear": "none", "hat": "horn", "pat": "none"},
+	{"id": "santa", "n": "산타 물범 몰랑", "sea": true, "a": "물범", "r": 3, "col": "#fff6f0", "ear": "none", "hat": "santa", "pat": "none"},
 	{"id": "rainbow", "n": "무지개 몰랑", "r": 2, "col": "rainbow", "ear": "bunny", "hat": "star", "pat": "none"},
-	{"id": "gold", "n": "황금 몰랑", "r": 2, "col": "#ffd84a", "ear": "none", "hat": "crown", "pat": "none"},
-	{"id": "ghost", "n": "유령 몰랑", "r": 2, "col": "#e8f4ff", "ear": "none", "hat": "none", "pat": "none"},
+	{"id": "gold", "n": "황금 금붕어 몰랑", "sea": true, "a": "금붕어", "r": 2, "col": "#ffd84a", "ear": "none", "hat": "crown", "pat": "none"},
+	{"id": "ghost", "n": "벨루가 몰랑", "sea": true, "a": "벨루가", "r": 2, "col": "#e8f4ff", "ear": "none", "hat": "none", "pat": "none"},
 	{"id": "dragon", "n": "용 몰랑", "r": 2, "col": "#5fd38a", "ear": "none", "hat": "horn", "pat": "spots"},
 	# [사용자 요청 2026-12-08] 숫자 몰랑이 도감에 섞여 있던 특별한 그림들을 상자 몰랑이로 옮겼어요 (256 황금 그림은 원래 있던 「황금 몰랑」)
-	{"id": "opal", "n": "오팔 몰랑", "r": 2, "col": "#eadcff", "ear": "none", "hat": "none", "pat": "none", "img": "chr_opal"},
-	{"id": "starlight", "n": "별빛 몰랑", "r": 1, "col": "#b8a6ff", "ear": "none", "hat": "star", "pat": "stars"},
-	{"id": "crystal", "n": "크리스탈 몰랑", "r": 2, "col": "#cfeaff", "ear": "none", "hat": "none", "pat": "spots"},
-	{"id": "holo", "n": "홀로 몰랑", "r": 2, "col": "rainbow", "ear": "none", "hat": "none", "pat": "stars"},
+	{"id": "opal", "n": "진주조개 몰랑", "sea": true, "a": "진주조개", "r": 2, "col": "#eadcff", "ear": "none", "hat": "none", "pat": "none", "img": "chr_opal"},
+	{"id": "starlight", "n": "돌고래 몰랑", "sea": true, "a": "돌고래", "r": 1, "col": "#b8a6ff", "ear": "none", "hat": "star", "pat": "stars"},
+	{"id": "crystal", "n": "펭귄 몰랑", "sea": true, "a": "펭귄", "r": 2, "col": "#cfeaff", "ear": "none", "hat": "none", "pat": "spots"},
+	{"id": "holo", "n": "고래 몰랑", "sea": true, "a": "고래", "r": 2, "col": "rainbow", "ear": "none", "hat": "none", "pat": "stars"},
 ]
+
+
+## 숫자 몰랑이 종 (data/species.json: 동물 · 사는 섬 · 2단계 귀·꼬리) [사용자 결정 2026-12-09]
+static var _species: Array = []
+static func species(t: int) -> Dictionary:
+	if _species.is_empty():
+		var j = JSON.parse_string(FileAccess.get_file_as_string("res://data/species.json"))
+		if j is Dictionary:
+			_species = j.get("list", [])
+	for e in _species:
+		if int(e.get("t", 0)) == t:
+			return e
+	return {}
+
+
+## 1차 각성(Lv1)을 하면 그 숫자 몰랑이가 어떤 동물로 자랄지 알 수 있어요 [사용자 요청 2026-12-09] — 스위치 species_reveal
+func species_known(t: int) -> bool:
+	return feat("species_reveal", true) and mol_lv(t) >= 1 and not species(t).is_empty()
+
+
+## 알면 「8 고양이」, 모르면 「8」
+func mol_label(t: int) -> String:
+	var n := preload("res://scripts/game_core.gd").num_text(t)
+	return ("%s %s" % [n, str(species(t).get("animal", ""))]) if species_known(t) else n
 
 
 static func box_mol(id: String) -> Dictionary:

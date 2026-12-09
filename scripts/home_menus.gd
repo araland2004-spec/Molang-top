@@ -3,6 +3,9 @@ extends Node
 
 const GameCore := preload("res://scripts/game_core.gd")
 const MolIcon := preload("res://scripts/ui/mol_icon.gd")
+const LvupCard := preload("res://scripts/ui/lvup_card.gd")
+const NameFilter := preload("res://scripts/name_filter.gd")
+const ISLES := preload("res://scripts/isles.gd")      # 이름에 못 쓰는 말 (data/name_filter.json)      # 각성·레벨 업 축하 카드 (스위치 lvup_card)
 
 var main: Node3D
 var ui: Control
@@ -43,7 +46,7 @@ static func _pass_through(n: Node) -> void:
 	for c in n.get_children():
 		if c is Control and not (c is LineEdit or c is TextEdit or c is Range or c is ScrollContainer or c is ScrollBar):
 			# 버튼도 PASS: 누르면 그대로 눌리고, 버튼 위에서 시작해 끌면 스크롤돼요 (손가락이 버튼 밖에서 떨어지면 안 눌려요)
-			if (c as Control).mouse_filter == Control.MOUSE_FILTER_STOP:
+			if (c as Control).mouse_filter == Control.MOUSE_FILTER_STOP and not c.has_meta("keep_stop"):
 				(c as Control).mouse_filter = Control.MOUSE_FILTER_PASS
 		_pass_through(c)
 
@@ -86,7 +89,17 @@ func _page(tab: String) -> VBoxContainer:
 		ui.move_child(root, bot.get_index())
 	sheet = root
 	# Backdrop behind the existing profile and tab controls, above the island.
-	var bg := preload("res://scripts/ui/jelly.gd").new()
+	# [사용자 요청 2026-12-09] 페이지를 팝업처럼: 뒤 섬이 어둡게 비치고 오른쪽 위 X 로 바로 홈 (스위치 page_popup)
+	var popup_on := Save.feat("page_popup", true)
+	var bg: Control
+	if popup_on:
+		var dim := ColorRect.new()
+		dim.color = Color(0.045, 0.03, 0.16, 0.62)
+		dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+		dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bg = dim
+	else:
+		bg = preload("res://scripts/ui/jelly.gd").new()
 	ui.add_child(bg)
 	ui.move_child(bg,0)
 	bg.offset_left = -ui.global_position.x
@@ -123,6 +136,27 @@ func _page(tab: String) -> VBoxContainer:
 	v.add_theme_constant_override("separation", 14)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mg.add_child(v)
+	if popup_on:      # 제목 + 오른쪽 위 X (팝업 창과 같은 모양)
+		var tl := Mol.lbl({"shop": "상점", "dex": "도감", "rank": "랭킹", "quests": "퀘스트"}.get(tab, ""), 34, Mol.CREAM, "b")
+		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		tl.custom_minimum_size.y = 60
+		v.add_child(tl)
+		Mol.ribbon(tl)
+		var xs := 64.0
+		var x := Mol.close_btn(int(xs))
+		x.mouse_filter = Control.MOUSE_FILTER_STOP
+		x.set_meta("keep_stop", true)
+		x.pressed.connect(close_sheet)
+		root.add_child(x)      # 판(스크롤) 밖에 붙여서 내려도 그 자리
+		x.size = Vector2(xs, xs)
+		var xpos := func(rr: Rect2) -> Vector2:
+			if Mol.x_corner_on():      # 모서리 테두리에 걸쳐서 (절반 밖)
+				return rr.position + Vector2(rr.size.x - xs * 0.5 - xs * 0.12, -xs * 0.5 + xs * 0.12)
+			return rr.position + Vector2(rr.size.x - xs - 14, 16)
+		x.position = xpos.call(r)
+		root.resized.connect(func(): x.position = xpos.call(main.page_rect()))
+		main.hud_blocks.append(x)
 	root.resized.connect(func():
 		adapt.call()
 		var rect:Rect2=main.page_rect()
@@ -174,7 +208,9 @@ func _sheet(title: String, width := 636, closable := true) -> VBoxContainer:
 	var artwork:={"음악":2,"처음부터 새로 할까요?":15,"다녀왔어요!":6,"내 이름":14}
 	if artwork.has(title):
 		v.add_child(Mol.hero(artwork[title],108 if title in ["친구","음악"] else 174))
-	if closable:
+	if closable and Mol.x_corner_on():
+		Mol.corner_close(p, close_sheet, 64)
+	elif closable:
 		var x := Mol.close_btn(60)
 		x.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
 		x.offset_left = -68
@@ -194,12 +230,16 @@ func _sheet(title: String, width := 636, closable := true) -> VBoxContainer:
 			elif c is Button and not c.has_meta("wide"):
 				c.custom_minimum_size.x = bw
 				c.size_flags_horizontal = Control.SIZE_SHRINK_CENTER).call_deferred()
-	p.scale = Vector2.ONE * 0.94
+	# [사용자 요청 2026-12-09] 창도 화면 폭에 맞춰 같은 배율로 (폰 세로 720 폭은 1배 그대로, 스위치 ui_fill)
+	var fs: float = clampf(ui.size.x / 720.0, 1.0, 1.25) if main.ui_fill() else 1.0
+	p.scale = Vector2.ONE * 0.94 * fs
 	p.modulate.a = 0.0
 	(func():
 		p.pivot_offset = p.size / 2
+		if fs > 1.0 and p.size.y > 0:      # 긴 창은 화면 높이 안에 들어오게
+			fs = maxf(1.0, minf(fs, (ui.size.y - 48.0) / p.size.y))
 		var tw := p.create_tween().set_parallel()
-		tw.tween_property(p, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(p, "scale", Vector2.ONE * fs, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_property(p, "modulate:a", 1.0, 0.14)).call_deferred()
 	return v
 
@@ -304,10 +344,46 @@ func ask_name(_title: String, def: String, cb: Callable) -> void:
 	cancel.pressed.connect(func():
 		close_sheet()
 		cb.call(def))
+	var err := Mol.lbl("", 20, Color("#ff8a9a"), "b")
+	err.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	err.visible = false
+	v.add_child(err)
+	v.move_child(err, row.get_index())
 	save.pressed.connect(func():
 		var nm:=le.text.strip_edges()
+		if NameFilter.bad(nm):      # [사용자 요청 2026-12-09] 욕·비방 말 막기
+			err.text = "쓸 수 없는 말이 들어 있어요. 다른 이름을 지어 주세요"
+			err.visible = true
+			Save.buzz(20)
+			return
 		close_sheet()
 		cb.call(nm if nm!="" else def))
+
+
+## 이름 바꾸기 [사용자 요청 2026-12-09]: 처음 지은 뒤 무료로 한 번 더만 (저장 name_edit, 없으면 0 = 아직 안 바꿈). 스위치 name_once
+func name_edits_left() -> int:
+	if not Save.feat("name_once", true):
+		return 99
+	return maxi(0, 1 - int(Save.d.get("name_edit", 0)))
+
+
+func _rename_btn(after: Callable) -> Button:
+	var left := name_edits_left()
+	var b: Button = _jbtn(("이름 바꾸기 · 무료 %d번" % left) if left < 99 and left > 0 else ("이름 바꾸기" if left > 0 else "이름은 더 바꿀 수 없어요"), "cream", 24)
+	b.disabled = left <= 0
+	b.pressed.connect(func():
+		if name_edits_left() <= 0:
+			return
+		var old := str(Save.home()["name"])
+		ask_name("내 이름 (랭킹에 보여요)", old, func(nm: String):
+			if nm.left(10) != old:
+				Save.home()["name"] = nm.left(10)
+				Save.d["name_edit"] = int(Save.d.get("name_edit", 0)) + 1
+				Save.save()
+				main.refresh_names()
+				Save.league.push_profile()
+			after.call()))
+	return b
 
 
 # ───────────────────────── 말풍선 ─────────────────────────
@@ -427,6 +503,8 @@ func run_onboarding() -> bool:
 
 func quest_greet() -> bool:
 	if str(Save.d.get("onb", "")) != "done" or not Save.quest_ready():
+		return false
+	if main.island_home and main.island_home.row3():      # 홈 v3: 미션 줄이 줄 긋고 바로 받아요 (창 없이)
 		return false
 	say(["퀘스트를 깼어요! 「%s」" % Save.quest_cur()["t"], "퀘스트 창에서 보석을 받아요."], func(): open_quests())
 	return true
@@ -723,7 +801,7 @@ func open_dex(tab := "") -> void:
 ## 도감 상세 (시안 05_collection 오른쪽): 큰 몰랑이 + 실제 기록
 func open_dex_detail(t: int, e: Dictionary) -> void:
 	# 피그마 34 · 35: 가운데 동그란 몰랑이 → 금색 상태(각성 전 · Lv) → 크림 줄 3개 → 능력 글 → 알약 버튼
-	var v := _sheet("숫자 몰랑이 · " + GameCore.num_text(t), 636)
+	var v := _sheet("숫자 몰랑이 · " + Save.mol_label(t), 636)      # 1차 각성 뒤엔 「16 다람쥐」처럼 동물 이름까지
 	var cc := CenterContainer.new()
 	v.add_child(cc)
 	var ring := PanelContainer.new()
@@ -735,6 +813,16 @@ func open_dex_detail(t: int, e: Dictionary) -> void:
 	ring.add_child(big)
 	var lv := Save.mol_lv(t)
 	v.add_child(Mol.lbl("각성 전" if lv == 0 else "Lv.%d / %d" % [lv, Save.MOL_LV_MAX], 28, Mol.AMBER, "b"))
+	if Save.feat("species_reveal", true) and not Save.species(t).is_empty():
+		# [사용자 요청 2026-12-09] 1차 각성을 하면 어떤 동물로 자랄지 알 수 있어요 (각성 전엔 비밀)
+		var sp: Dictionary = Save.species(t)
+		var stxt := "각성하면 어떤 동물로 자랄지 알 수 있어요"
+		if Save.species_known(t):
+			var isle_nm: String = ISLES.name_of(str(sp.get("isle", "")))
+			stxt = "%s 자라요 · Lv.%d 에 %s 돋고 「%s」에서 살아요" % [Mol.josa(str(sp.get("animal", "")), "으로", "로"), ISLES.evolve_lv(), Mol.josa(str(sp.get("stage2", "귀·꼬리")).split(" (")[0], "이", "가"), isle_nm]
+		var sl := _wrap(stxt, 22, Mol.MINT if Save.species_known(t) else Mol.TEXT_SUB)
+		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(sl)
 	for row in [["만든 횟수", "%d번" % int(e.get("n", 0))], ["반짝이", "%d번" % int(e.get("s", 0))], ["발견 조건", "%s 만들기" % GameCore.num_text(t)]]:
 		v.add_child(_row(str(row[0]), str(row[1])))
 	v.add_child(Mol.lbl(("지금 · " + Save.mol_abil_text(t, lv) + "  (시간당 젤리 +%d)" % (lv * (2 + t))) if lv > 0 else "각성하면 능력이 생겨요", 22, Mol.TEXT, "m"))
@@ -767,13 +855,17 @@ func open_dex_detail(t: int, e: Dictionary) -> void:
 					main.sfx_tone("jg_awaken", 520, 1560, 0.32, 0.1)     # 각성 징글 (파일이 생기면 그 소리)
 				else:
 					main.sfx_tone("ui_reward", 660, 1320, 0.12, 0.12)
-				main._toast("%s %s! %s" % [num_name(t), "각성" if lv == 0 else "Lv.%d" % (lv + 1), Save.mol_abil_text(t, lv + 1)])
 				main.refresh_ui()
 				# 분화 레벨이 됐으면 창을 닫고 홈에서 새 섬(또는 건너간 알림)을 보여 줘요
 				if main.ISLES.on(Save) and lv + 1 == main.ISLES.evolve_lv() and main.ISLES.isle_of(t) != "":
+					main._toast("%s %s! %s" % [num_name(t), "각성" if lv == 0 else "Lv.%d" % (lv + 1), Save.mol_abil_text(t, lv + 1)])
 					close_sheet()
 					main.check_isle_news.call_deferred()
 					return
+				if LvupCard.on():      # 각성·레벨 업 축하 카드 (피그마 09 「08 · 레벨 업!」, 스위치 lvup_card)
+					LvupCard.open(main, t, lv, func(): open_dex_detail(t, Save.dex().get(str(t), e)))
+					return
+				main._toast("%s %s! %s" % [num_name(t), "각성" if lv == 0 else "Lv.%d" % (lv + 1), Save.mol_abil_text(t, lv + 1)])
 				open_dex_detail(t, Save.dex().get(str(t), e)))
 		v.add_child(ub)
 		if why != "":
@@ -1200,14 +1292,7 @@ func open_music() -> void:
 func open_settings() -> void:
 	var v := _sheet("설정", 636)
 	v.add_child(Mol.lbl("깬 단계 %d/%d · 도감 %d/%d · 플레이 %d분" % [int(Save.d["prog"]), Save.data.get("stages", []).size(), Save.dex_count(), Save.DEX_TO - Save.DEX_FROM + 1, int(float(Save.d["play_sec"]) / 60)], 20, Mol.TEXT, "m"))
-	var nb: Button = _jbtn("이름 바꾸기 (%s)" % Save.home()["name"], "cream", 24)
-	nb.pressed.connect(func():
-		ask_name("내 이름 (랭킹에 보여요)", str(Save.home()["name"]), func(nm: String):
-			Save.home()["name"] = nm.left(10)
-			Save.save()
-			main.refresh_names()
-			open_settings()))
-	v.add_child(nb)
+	v.add_child(_rename_btn(open_settings))
 	v.add_child(Mol.toggle_row("효과음", not bool(Save.d.get("muted", false)), func():
 		Save.d["muted"] = not bool(Save.d.get("muted", false))
 		Save.save()
@@ -1698,17 +1783,10 @@ func open_profile() -> void:
 	v.add_child(Mol.lbl("%s 리그 · 최고 %s" % [L.tier_name(), GameCore.score_text(int(Save.d.get("best", 0)))], 22, Mol.TEXT, "m"))
 	var code_l := Mol.lbl("친구 코드 · " + ("불러오는 중…" if L.online() else "랭킹 서버 연결 후"), 22, Mol.AMBER, "b")
 	v.add_child(code_l)
-	var nb: Button = _jbtn("이름 바꾸기", "cream", 24)
-	nb.pressed.connect(func():
-		ask_name("내 이름 (랭킹에 보여요)", str(Save.home()["name"]), func(nm: String):
-			Save.home()["name"] = nm.left(10)
-			Save.save()
-			main.refresh_names()
-			L.push_profile()
-			open_profile()))
-	v.add_child(nb)
-	v.add_child(Mol.lbl("프로필 사진을 골라요", 22, Mol.TEXT, "m"))
-	var list := _scroll(v, 620, 0.62)      # [12-08 사용자 요청] 끌어 넘기는 영역을 넓게 (예전 330 · 화면 절반까지)
+	v.add_child(_rename_btn(open_profile))
+	v.add_child(Mol.lbl("프로필 사진을 골라요 · 끌어서 더 보기", 22, Mol.TEXT, "m"))
+	# [사용자 요청 2026-12-09] 창이 세로로 너무 길어서 사진 목록은 두 줄 높이로 줄이고 안에서 스크롤 (예전 620 · 12-08)
+	var list := _scroll(v, 226, 0.3) if Save.feat("profile_compact", true) else _scroll(v, 620, 0.62)
 	var gc := CenterContainer.new()
 	gc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_child(gc)
@@ -1747,10 +1825,19 @@ func open_profile() -> void:
 		grid.add_child(b)
 	var fr: Button = _jbtn("친구", "mint", 24)
 	fr.pressed.connect(open_friends)
-	v.add_child(fr)
 	var sh: Button = _jbtn("공유", "gold", 24)
 	sh.pressed.connect(main.share_game)
-	v.add_child(sh)
+	if Save.feat("profile_compact", true):      # 친구 · 공유를 한 줄에
+		var brow := HBoxContainer.new()
+		brow.add_theme_constant_override("separation", 12)
+		v.add_child(brow)
+		for bb in [fr, sh]:
+			bb.set_meta("wide", true)
+			bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			brow.add_child(bb)
+	else:
+		v.add_child(fr)
+		v.add_child(sh)
 	if L.online():
 		var code: String = await L.ensure_code()
 		if is_instance_valid(code_l):

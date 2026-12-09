@@ -9,7 +9,7 @@ const HomeMenus := preload("res://scripts/home_menus.gd")
 const GameCore := preload("res://scripts/game_core.gd")
 
 const FLOOR_TOP := 1.0
-const ZOOM_MIN := 16.0
+const ZOOM_MIN := 11.0      # [사용자 요청 2026-12-09] 섬을 더 가깝게 볼 수 있게 (예전 16)
 const ZOOM_MAX := 60.0
 const BLOCK_DIR := "res://assets/blocks/"
 const GRASS := ["Block_Grass_01", "Block_Grass_02", "Block_Grass_03_flower"]
@@ -110,6 +110,10 @@ func _ready() -> void:
 	_grow_land_to(mini(seen, want) if seen > 0 else want)
 	zoom = _cam_zoom_for_land()
 	_build_sky()
+	if Save.feat("voxel_clouds", true):      # [사용자 요청 2026-12-09] 섬 뒤 하늘에 블록 에셋 모양의 반투명 구름
+		var vc := preload("res://scripts/voxel_clouds.gd").new()
+		add_child(vc)
+		vc.setup(self)
 	_build_hud()
 	_apply_theme.call_deferred()
 	synth = Synth.new()
@@ -131,7 +135,7 @@ func _ready() -> void:
 	_check_update()
 	if Save.home_popup == "stage":
 		Save.home_popup = ""
-		open_stage_popup.call_deferred(mini(int(Save.d.get("prog", 0)), 199), "")
+		open_stage_popup.call_deferred(mini(int(Save.d.get("prog", 0)), maxi(0, Save.data.get("stages", []).size() - 1)), "")      # 다 깨면 마지막 단계 (PR #4 옮김 — 199 면 50단계 다 깬 뒤 범위 밖)
 	else:
 		_greet.call_deferred()
 
@@ -256,6 +260,11 @@ func _stair_dir(c: Vector2i) -> Vector2i:
 
 ## (x, z) 자리의 땅 높이 — 몰랑이가 딛는 높이
 func ground_y(x: float, z: float) -> float:
+	var sk := _show_kind(isle)
+	if sk != "":
+		var h := SHOW.height(sk, Vector2(x, z), 0.0)
+		if h != -INF:
+			return h
 	return FLOOR_TOP + float(land_top.get(Vector2i(roundi(x), roundi(z)), 0.0))
 
 
@@ -327,6 +336,27 @@ func _decor_part(mesh: Mesh, col: Color, pos: Vector3, rot := Vector3.ZERO, glow
 ## 돔(흰 요람 조각)·산호 가지를 다시 놓고, 몰랑이가 다닐 칸을 정해요. 섬 칸이 바뀔 때마다
 func _decor_rebuild() -> void:
 	walk_cells.clear()
+	var sk := _show_kind(isle)
+	if sk != "":
+		if decor_root == null:
+			decor_root = Node3D.new()
+			add_child(decor_root)
+		for n in decor_root.get_children():
+			n.queue_free()
+		decor_root.add_child(SHOW.build(sk))
+		var bl: Array = SHOW.blocked.get(sk, [])
+		for c in land_cells:
+			var ok := true
+			for q in bl:
+				if Vector2(c.x, c.y).distance_to(q[0]) < float(q[1]) + 0.35:
+					ok = false
+					break
+			if ok:
+				walk_cells.append(c)
+		if walk_cells.is_empty():
+			walk_cells.append_array(land_cells)
+		_place_isles()
+		return
 	if not coral_on() or isle != "":      # 분화 섬은 그 섬의 블록 그대로 (돔·산호 가지는 처음 섬에만)
 		if decor_root:
 			for n in decor_root.get_children():
@@ -431,6 +461,8 @@ func _land_count_for(n: int) -> int:
 
 ## 섬 반지름(카메라 맞추기용): 칸 수로 어림
 func _land_radius() -> float:
+	if _show_kind(isle) != "":
+		return SHOW.radius(_show_kind(isle))
 	return sqrt(float(land_cells.size()) / PI)
 
 
@@ -447,13 +479,66 @@ func _land_noise() -> FastNoiseLite:
 
 # ───────────────────────── 분화 섬 (스위치 isles, 규칙 scripts/isles.gd) ─────────────────────────
 const ISLES := preload("res://scripts/isles.gd")
+const SHOW := preload("res://scripts/isle_showcase.gd")      # 디자인 보기 섬 (스위치 isle_showcase, 사용자 요청 2026-12-09)
+
+
+## 그 섬을 isle_showcase.gd 모양으로 짓나 → 모양 이름 ("" = 예전 칸 블록 섬).
+## 처음 섬은 스위치 main_show_coral 이면 넓은 흰 산호 이끼섬 (사용자 요청 2026-12-09: 몰랑이네 섬 대신)
+func _show_kind(id: String) -> String:
+	if id == "":
+		if Save.feat("main_stage_land", true):      # 블록 스테이지 섬 (사용자 요청 2026-12-10 · isle_showcase.gd stage_land)
+			return "stage_land"
+		return "coral_main" if Save.feat("main_show_coral", true) else ""
+	if ISLES.is_show(id):
+		return str(ISLES.info(id).get("show", "coral"))
+	return ""
+
+
+var _show_built := ""      # 지금 지어 둔 모양 (같으면 다시 안 지어요)
+
+
+## 모양 섬의 칸·높이를 맞추고 섬을 지어요 (칸은 몰랑이가 다니는 자리)
+func _show_land() -> void:
+	var kind := _show_kind(isle)
+	if _show_built == kind and not land_cells.is_empty():
+		return
+	_show_built = kind
+	land_cells = SHOW.cells(kind)
+	land_set.clear()
+	land_top.clear()
+	for c in land_cells:
+		land_set[c] = true
+		land_top[c] = SHOW.height(kind, Vector2(c.x, c.y), 0.0) - FLOOR_TOP
+	_land_shadow_rebuild()
+	_decor_rebuild()
+
+
+## 그 섬의 기본 카메라 거리
+func _zoom_for_isle(id: String) -> float:
+	var k := _show_kind(id)
+	if k != "":
+		var kk := _peek_conf("view_zoom", 0.88) if isle_peek_on() else 1.0
+		return clampf(27.0 * (SHOW.radius(k) + 0.8) / 3.6 * kk * (CAM_CLOSE if id == "" else 1.0), ZOOM_MIN, ZOOM_MAX)
+	return _zoom_for_cells(_isle_cells_for(id).size())
+
+
+## [사용자 요청 2026-12-09] 확대 상한·하한: 그 섬 기본 거리의 0.7배 ~ 1.8배 (너무 가까워서 몰랑이 안으로 들어가지 않게, 절대 하한 ZOOM_LO_ABS)
+const CAM_CLOSE := 0.6      # 처음 섬 기본 거리를 예전보다 40% 가깝게 (디자인 보기 섬은 섬 전체가 보이게 그대로)
+const ZOOM_LO_ABS := 13.0
+func _zoom_lo() -> float:
+	return maxf(ZOOM_LO_ABS, _zoom_for_isle(isle) * 0.7)
+
+
+func _zoom_hi() -> float:
+	return minf(ZOOM_MAX, maxf(_zoom_lo() + 1.0, _zoom_for_isle(isle) * 1.8))
 var isle := ""            # 지금 보고 있는 섬 ("" = 처음 섬)
 var isle_busy := false    # 넘기는 연출 중
 const ISLE_SLIDE := 16.0  # 옆으로 밀려 나가는 거리 (3D 단위)
 
 
-func _isle_blocks(k: String, def: Array) -> Array:
-	var a = ISLES.info(isle).get(k, def) if isle != "" else def
+func _isle_blocks(k: String, def: Array, id: Variant = null) -> Array:
+	var who: String = isle if id == null else str(id)
+	var a = ISLES.info(who).get(k, def) if who != "" else def
 	if not (a is Array) or a.size() < 3:
 		return def
 	for n in a:
@@ -463,9 +548,11 @@ func _isle_blocks(k: String, def: Array) -> Array:
 
 
 func _want_cells() -> int:
+	if _show_kind(isle) != "":
+		return SHOW.cells(_show_kind(isle)).size()
 	if isle == "":
 		return _land_count_for(_mol_list_count())
-	return _land_count_for(ISLES.residents(Save, isle).size())
+	return _land_count_for(ISLES.count(Save, isle))
 
 
 ## 화살표: 옆 섬으로 (dir −1 왼쪽 · +1 오른쪽)
@@ -478,13 +565,17 @@ func isle_step(dir: int) -> void:
 	switch_isle(ids[i], dir)
 
 
+## 섬을 화면 가로 방향(카메라 오른쪽)으로 x 만큼 옮겨요 (옆 섬 엿보기도 같이 움직여요)
 func _isle_shift(x: float) -> void:
-	land_root.position.x = x
-	mol_root.position.x = x
-	if land_shadow:
-		land_shadow.position.x = x
-	if decor_root:
-		decor_root.position.x = x
+	_isle_ofs = x
+	_place_isles()
+
+
+## 엿보기 넘기기 한 프레임: t 0 → 1 동안 옆 섬이 가운데로 오고, 카메라 거리도 그 섬에 맞춰 가요
+func _isle_slide_step(t: float, z0: float, z1: float) -> void:
+	_isle_slide_t = t
+	zoom = clampf(lerpf(z0, z1, t), ZOOM_MIN, ZOOM_MAX)
+	_update_camera()
 
 
 ## 섬 바꾸기: 지금 섬이 옆으로 밀려 나가고 새 섬이 반대쪽에서 미끄러져 들어와요. fresh = 처음 열리는 섬(칸이 쏙쏙 올라옴)
@@ -492,6 +583,30 @@ func switch_isle(id: String, dir: int, fresh := false) -> void:
 	if isle_busy or id == isle or not ISLES.unlocked(Save).has(id):
 		return
 	isle_busy = true
+	if not fresh and _peek.has(dir) and str(_peek[dir]["id"]) == id:
+		# 옆 섬 엿보기가 있으면: 섬들이 한 줄로 밀려서 엿보던 섬이 가운데로 (사용자 요청 2026-12-09)
+		var z1 := _zoom_for_isle(id)
+		_isle_slide_dir = dir
+		var tws := create_tween()
+		tws.tween_method(_isle_slide_step.bind(zoom, z1), 0.0, 1.0, 0.42).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		await tws.finished
+		isle = id
+		for c in land_root.get_children():
+			c.free()
+		land_cells.clear()
+		land_set.clear()
+		land_top.clear()
+		_grow_land_to(_want_cells())
+		_isle_slide_dir = 0
+		_isle_slide_t = 0.0
+		spawn_molangs()
+		_zoom_to(z1)
+		isle_peek_refresh(true)
+		_update_mood()
+		if island_home:
+			island_home.refresh()
+		isle_busy = false
+		return
 	var tw := create_tween()
 	tw.tween_method(_isle_shift, 0.0, -dir * ISLE_SLIDE, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	await tw.finished
@@ -509,8 +624,10 @@ func switch_isle(id: String, dir: int, fresh := false) -> void:
 		_isle_shift(dir * ISLE_SLIDE)
 	spawn_molangs()
 	_zoom_to(_cam_zoom_for_land())
+	isle_peek_refresh(true)
 	if island_home:
 		island_home.refresh()
+	_update_mood()
 	if not fresh:
 		var tw2 := create_tween()
 		tw2.tween_method(_isle_shift, dir * ISLE_SLIDE, 0.0, 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -525,11 +642,14 @@ func check_isle_news() -> bool:
 	var id := ISLES.next_new(Save)
 	if id != "":
 		var who: Array = ISLES.residents(Save, id)
-		var nm: String = GameCore.num_text(int(who[0])) if not who.is_empty() else ""
+		var nm: String = Save.mol_label(int(who[0])) if not who.is_empty() else ""
 		ISLES.mark_seen(Save, id)
 		Save.save()
 		var inf := ISLES.info(id)
-		menus.say(["%s 몰랑이가 분화했어요!" % nm, "「%s」이 열렸어요.\n%s" % [str(inf.get("name", "")), str(inf.get("life", ""))], "이제 그 섬에서 지내요. 섬 옆 화살표로 구경 가요!"], func():
+		var first := "%s 몰랑이가 분화했어요!" % nm
+		if ISLES.is_box_isle(id):      # 물속 섬: 수중생물 상자 몰랑이를 모아서 열림
+			first = "물속 친구들이 %d마리 모였어요!" % ISLES.count(Save, id)
+		menus.say([first, "「%s」%s 열렸어요.\n%s" % [str(inf.get("name", "")), Mol.josa(str(inf.get("name", "")), "이", "가").right(1), str(inf.get("life", ""))], "이제 그 섬에서 지내요. 섬 옆 화살표로 구경 가요!"], func():
 			sfx_tone("jg_awaken", 520, 1560, 0.32, 0.1)
 			var ids := ISLES.unlocked(Save)
 			switch_isle(id, 1 if ids.find(id) > ids.find(isle) else -1, true))
@@ -540,7 +660,7 @@ func check_isle_news() -> bool:
 			ISLES.mark_moved(Save, int(t))
 		Save.save()
 		var to: String = ISLES.isle_of(int(mv[0]))
-		_toast("%s 몰랑이가 분화해서 「%s」으로 건너갔어요!" % [GameCore.num_text(int(mv[0])), ISLES.name_of(to)])
+		_toast("%s 몰랑이가 분화해서 「%s」%s 건너갔어요!" % [Save.mol_label(int(mv[0])), ISLES.name_of(to), Mol.josa(ISLES.name_of(to), "으로", "로").substr(ISLES.name_of(to).length())])
 		if isle == "" or isle == to:
 			spawn_molangs()
 		if island_home:
@@ -559,11 +679,237 @@ func _mol_list_count() -> int:
 
 
 func _cam_zoom_for_land() -> float:
-	return clampf(27.0 * (_land_radius() + 0.8) / 3.6, ZOOM_MIN, ZOOM_MAX)
+	return _zoom_for_isle(isle)
+
+
+## 칸 수 n 인 섬에 맞는 카메라 거리. 스위치 isle_peek 이면 data/islands.json view_zoom 만큼 더 가깝게(확대)
+func _zoom_for_cells(n: int) -> float:
+	var k := _peek_conf("view_zoom", 0.88) if isle_peek_on() else 1.0
+	return clampf(27.0 * (sqrt(float(n) / PI) + 0.8) / 3.6 * k * CAM_CLOSE, ZOOM_MIN, ZOOM_MAX)
+
+
+# ───────────────────────── 옆 섬 엿보기 (스위치 isle_peek, 사용자 요청 2026-12-09) ─────────────────────────
+## 섬이 둘 이상이면 지금 섬 양옆에 이웃 섬 끝이 섬 영역 폭의 peek(기본 12%)만큼 보여요.
+## 이웃 섬은 가벼운 미리보기: 블록 종류마다 MultiMesh 하나(그리기 몇 번), 몰랑이·그림자 없음.
+## 화면 가로 방향(카메라 오른쪽)에 놓아서 섬을 돌려도 늘 화면 양옆에 있어요. 넘기면 섬들이 한 줄로 밀려 엿보던 섬이 가운데로.
+var isle_peek_root: Node3D
+var _peek := {}            # -1 왼쪽 / 1 오른쪽 → {"id", "node", "r"}
+var _peek_key := ""
+var _isle_ofs := 0.0       # 예전 넘기기(처음 열리는 섬)의 밀린 거리
+var _isle_slide_dir := 0   # 엿보기 넘기기 중인 방향 (0 = 아님)
+var _isle_slide_t := 0.0
+var _part_cache := {}      # 블록 이름 → [[메시, 모양 변환, 재질], ...]
+
+
+func isle_peek_on() -> bool:
+	return Save.feat("isle_peek", true)
+
+
+func _peek_conf(k: String, def: float) -> float:
+	return float(ISLES.conf().get(k, def))
+
+
+## 그 섬의 칸들 (지금 섬과 같은 규칙: 처음 섬 = 모은 몰랑이 수, 분화 섬 = 사는 몰랑이 수)
+func _isle_cells_for(id: String) -> Array:
+	var n := _land_count_for(_mol_list_count() if id == "" else ISLES.count(Save, id))
+	if _show_kind(id) != "":
+		return SHOW.cells(_show_kind(id))
+	var o := _order()
+	return o.slice(0, mini(n, o.size()))
+
+
+## 이웃 섬 미리보기를 맞춰요. 이웃·칸 수가 그대로면 아무것도 안 해요 (isle_nav.refresh 에서 불러요)
+func isle_peek_refresh(force := false) -> void:
+	if land_root == null:
+		return
+	var want := {}
+	var ids := ISLES.unlocked(Save)
+	if isle_peek_on() and ids.size() > 1:
+		var i := ids.find(isle)
+		if i > 0:
+			want[-1] = str(ids[i - 1])
+		if i >= 0 and i < ids.size() - 1:
+			want[1] = str(ids[i + 1])
+	var key := str(coral_on())
+	for s in want:
+		key += ";%d:%s:%d" % [s, want[s], _isle_cells_for(want[s]).size()]
+	if key == _peek_key and not force:
+		return
+	_peek_key = key
+	for s in _peek:
+		(_peek[s]["node"] as Node).queue_free()
+	_peek.clear()
+	if want.is_empty():
+		return
+	if isle_peek_root == null:
+		isle_peek_root = Node3D.new()
+		add_child(isle_peek_root)
+	for s in want:
+		var cells := _isle_cells_for(want[s])
+		var nd := _build_isle_preview(want[s], cells)
+		isle_peek_root.add_child(nd)
+		_peek[s] = {"id": want[s], "node": nd, "r": (SHOW.radius(_show_kind(want[s])) if _show_kind(want[s]) != "" else sqrt(float(cells.size()) / PI) + 0.5)}
+	_place_isles()
+
+
+## 지금 섬 가운데에서 side 쪽 이웃 섬 가운데까지 거리: 이웃 섬 끝이 섬 영역 가장자리 안쪽 peek 만큼 들어오게, 단 두 섬이 겹치진 않게
+func _isle_gap(side: int) -> float:
+	if not _peek.has(side) or cam == null:
+		return ISLE_SLIDE
+	var vp := get_viewport().get_visible_rect().size
+	var half := zoom * _dist_k() * tan(deg_to_rad(cam.fov) * 0.5) * vp.x / maxf(1.0, vp.y)
+	if island_home:
+		var wr: Rect2 = island_home.world_rect()
+		if wr.size.x > 0.0:
+			half *= minf(1.0, wr.size.x / maxf(1.0, vp.x))
+	var rn: float = _peek[side]["r"]
+	return maxf(half * (1.0 - 2.0 * _peek_conf("peek", 0.12)) + rn, _land_radius() + 0.5 + rn + 1.0)
+
+
+## 지금 섬·이웃 섬 자리 (매 카메라 갱신마다 — 섬을 돌리거나 확대해도 이웃 섬은 화면 양옆에)
+func _place_isles() -> void:
+	if land_root == null or mol_root == null:
+		return
+	var right := Vector3.RIGHT.rotated(Vector3.UP, yaw)
+	var base := right * _isle_ofs
+	if _isle_slide_dir != 0 and _peek.has(_isle_slide_dir):
+		base -= right * (_isle_slide_dir * _isle_slide_t * _isle_gap(_isle_slide_dir))
+	land_root.position = base
+	mol_root.position = base
+	if land_shadow:
+		land_shadow.position = base
+	if decor_root:
+		decor_root.position = base
+	for s in _peek:
+		(_peek[s]["node"] as Node3D).position = base + right * (float(s) * _isle_gap(s))
+
+
+## 칸 c 의 기둥 깊이 (set = 그 섬의 칸들). _col_depth 와 같은 규칙
+static func _depth_in(cs: Dictionary, c: Vector2i) -> int:
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		if not cs.has(c + d):
+			return 2
+	for d in [Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
+		if not cs.has(c + d):
+			return 3
+	return 4
+
+
+## 이웃 섬 미리보기 한 개 (섬 가운데가 원점). 블록 섬은 _put_column 과 같은 블록 고르기, 처음 섬(흰 산호)은 기둥 + 흰 돔
+func _build_isle_preview(id: String, cells: Array) -> Node3D:
+	if _show_kind(id) != "":
+		return SHOW.build(_show_kind(id))
+	var root := Node3D.new()
+	var cs := {}
+	for c in cells:
+		cs[c] = true
+	if id == "" and coral_on():
+		if _coral_box == null:
+			_coral_box = BoxMesh.new()
+		var xs: Array[Transform3D] = []
+		for c in cells:
+			var lv := _cell_level(c)
+			var k := float(_depth_in(cs, c)) + lv
+			xs.append(Transform3D(Basis.from_scale(Vector3(1, k, 1)), Vector3(c.x, FLOOR_TOP + lv - k * 0.5, c.y)))
+		root.add_child(_multi_part(_coral_box, xs, _coral_mat(true)))
+		if cs.has(DOME_CELL):
+			var big := true
+			for dx in [-1, 0, 1]:
+				for dz in [-1, 0, 1]:
+					if not cs.has(DOME_CELL + Vector2i(dx, dz)):
+						big = false
+			var r := 1.2 if big else 0.56
+			var sp := SphereMesh.new()
+			sp.radius = r
+			sp.height = r * 1.05
+			sp.is_hemisphere = true
+			sp.radial_segments = 20
+			sp.rings = 8
+			var dm := StandardMaterial3D.new()
+			dm.albedo_color = Color("#f1ece4")
+			dm.roughness = 0.85
+			var dome := MeshInstance3D.new()
+			dome.mesh = sp
+			dome.material_override = dm
+			dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			dome.position = Vector3(DOME_CELL.x, FLOOR_TOP + _cell_level(DOME_CELL), DOME_CELL.y)
+			root.add_child(dome)
+		return root
+	var n1 := _land_noise()
+	var tops := _isle_blocks("top", GRASS, id)
+	var unders := _isle_blocks("under", UNDER, id)
+	var groups := {}      # 블록 이름 → 자리들
+	for c in cells:
+		var v := n1.get_noise_2d(c.x, c.y)
+		var top: String = tops[0]
+		if v > 0.25:
+			top = tops[1]
+		elif absi(hash(c)) % 9 == 0:
+			top = tops[2]
+		var depth := _depth_in(cs, c)
+		var layers := [[top, 0], [unders[0], -1]]
+		if depth >= 3:
+			layers.append([unders[1], -2])
+		if depth >= 4:
+			layers.append([unders[2], -3])
+		for L in layers:
+			if not groups.has(L[0]):
+				groups[L[0]] = []
+			groups[L[0]].append(Vector3(c.x, FLOOR_TOP - 1.0 + L[1], c.y))
+	for nm in groups:
+		for part in _block_parts(str(nm)):
+			var xs: Array[Transform3D] = []
+			for p in groups[nm]:
+				xs.append(Transform3D(Basis(), p) * (part[1] as Transform3D))
+			root.add_child(_multi_part(part[0], xs, part[2]))
+	return root
+
+
+## 블록 모델 안의 메시들 (모델 기준 변환·재질과 함께). 한 번 꺼내면 기억해요
+func _block_parts(name: String) -> Array:
+	if not _part_cache.has(name):
+		var out := []
+		var n := _block(name)
+		if n:
+			_collect_parts(n, Transform3D(n.transform.basis, Vector3.ZERO), out)
+			n.free()
+		_part_cache[name] = out
+	return _part_cache[name]
+
+
+func _collect_parts(n: Node, xf: Transform3D, out: Array) -> void:
+	if n is MeshInstance3D and n.mesh:
+		var mat: Material = n.material_override
+		if mat == null and n.get_surface_override_material_count() > 0:
+			mat = n.get_surface_override_material(0)
+		out.append([n.mesh, xf, mat])
+	for c in n.get_children():
+		var cx := xf
+		if c is Node3D:
+			cx = xf * (c as Node3D).transform
+		_collect_parts(c, cx, out)
+
+
+func _multi_part(mesh: Mesh, xs: Array[Transform3D], mat: Material) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = xs.size()
+	for i in xs.size():
+		mm.set_instance_transform(i, xs[i])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if mat:
+		mi.material_override = mat
+	return mi
 
 
 ## 칸 수를 맞춰요. 늘어난 칸만 새로 놓고(쏙 올라오는 연출), 줄면(처음부터 새로 등) 다시 지어요. 늘어난 칸 수를 돌려줘요
 func _grow_land(animate: bool) -> int:
+	if _show_kind(isle) != "":
+		_show_land()
+		return 0
 	var want := _want_cells()
 	var order := _order()
 	if want < land_cells.size():
@@ -620,6 +966,9 @@ func _land_shadow_rebuild() -> void:
 		land_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		add_child(land_shadow)
 	var mm2 := land_shadow.multimesh
+	if _show_kind(isle) != "":      # 모양 섬은 제 땅이 그림자를 드리워요
+		mm2.instance_count = 0
+		return
 	mm2.instance_count = land_cells.size()
 	for i in land_cells.size():
 		var c: Vector2i = land_cells[i]
@@ -630,6 +979,9 @@ func _land_shadow_rebuild() -> void:
 
 ## 칸 하나: 위 잔디 + 아래로 흙(늘) · 돌(이웃 4칸이 다 땅) · 돌(두 칸 안쪽)
 func _put_column(c: Vector2i, n1: FastNoiseLite, fresh: bool, idx: int) -> void:
+	if _show_kind(isle) != "":      # 모양 섬: 땅은 _decor_rebuild 에서 통째로 지어요
+		land_top[c] = 0.0
+		return
 	if coral_on() and isle == "":
 		_put_coral(c, fresh, idx)
 		return
@@ -681,6 +1033,10 @@ func _put(name: String, x: int, y: int, z: int) -> Node3D:
 ## 도감에 모은 숫자마다 몰랑이 한 마리 (반짝이를 만났으면 반짝이도 한 마리 더). 처음엔 2 몰랑이만.
 ## 처음 지을 때 칸 수를 정해서 (연출 없이)
 func _grow_land_to(k: int) -> void:
+	if _show_kind(isle) != "":
+		_show_built = ""
+		_show_land()
+		return
 	var order := _order()
 	var n1 := _land_noise()
 	land_cells.clear()
@@ -723,7 +1079,9 @@ func spawn_molangs() -> void:
 				list.append(["t:%d" % t, true, int(e["s"])])
 	for bm in Save.BOX_MOLS:
 		var n := int(Save.boxmol().get(bm["id"], 0))
-		if n > 0 and isle == "":
+		# 수중생물 상자 몰랑이는 물속 섬이 열리면 거기서 지내요 (isles.gd box_away)
+		var away_to: String = ISLES.box_away(Save, str(bm["id"]))
+		if n > 0 and ((isle == "" and away_to == "") or (isle != "" and away_to == isle)):
 			list.append(["b:" + str(bm["id"]), false, n])
 	if list.is_empty() and isle == "":
 		list.append(["t:1", false, 0])
@@ -764,6 +1122,30 @@ func _update_mood() -> void:
 	rim.light_energy = lerpf(0.35, 0.28, night)
 	rim.light_color = Color(1.0, 0.9, 0.78).lerp(Color(0.55, 0.95, 0.85), night)
 	env.glow_intensity = lerpf(0.2, 1.0, night)
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 0.9
+	if Save.feat("tone_soft", true):
+		# [사용자 요청 2026-12-09] ACES 는 파스텔 털을 칙칙하게 누르고 흰 털을 회색빛으로 만들어서 → Filmic + 노출 1.05 (털 색이 맑게)
+		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+		env.tonemap_exposure = 1.05
+	if ISLES.is_show(isle) or _show_kind(isle) != "":
+		# 디자인 보기 섬: 블렌더에서 본 색 그대로 보이게 — 밤에도 낮 조명, 약한 주변광, 글로우 거의 없음, 리니어 톤맵
+		sun.light_energy = 0.95
+		sun.light_color = Color(1.0, 0.96, 0.9)
+		env.ambient_light_color = Color(0.86, 0.9, 1.0)
+		env.ambient_light_energy = 0.42
+		fill.light_energy = 0.22
+		fill.light_color = Color(0.85, 0.92, 1.0)
+		rim.light_energy = 0.3
+		rim.light_color = Color(1.0, 0.92, 0.8)
+		env.glow_intensity = 0.08
+		env.tonemap_mode = Environment.TONE_MAPPER_LINEAR      # 텍스처 색 그대로 (블렌더 「Standard」 보기와 같은 방식)
+		env.tonemap_exposure = 1.0
+	if Save.feat("tone_blender", true):
+		# [사용자 요청 2026-12-09] 「블렌더에서 렌더한 정도의 색감」: 블렌더 4.x 기본 색 처리(AgX)와 같은 방식으로 모든 섬을 맞춰요.
+		# 리니어는 색이 쨍하고, ACES 는 칙칙했음. 노출은 data/islands.json tone_exposure
+		env.tonemap_mode = Environment.TONE_MAPPER_AGX
+		env.tonemap_exposure = float(ISLES.conf().get("tone_exposure", 1.0))
 
 
 var sky_pic: TextureRect
@@ -850,13 +1232,14 @@ func _update_camera() -> void:
 		# 홈 v2: 섬을 섬 영역 가운데에 (화면 가운데에서 얼마나 아래인지만큼 시선을 내려요)
 		cam.v_offset = -island_home.v2.view_shift() * 2.0 * dist * tan(deg_to_rad(cam.fov) * 0.5)
 	fill.rotation_degrees = Vector3(-18, rad_to_deg(yaw) + 20.0, 0)
+	_place_isles()
 
 
 const CAM_HFOV := 32.0
 
 
 func _zoom_to(z: float) -> void:
-	zoom = clampf(z, ZOOM_MIN, ZOOM_MAX)
+	zoom = clampf(z, _zoom_lo(), _zoom_hi())
 	_update_camera()
 
 
@@ -866,7 +1249,7 @@ func _restore_view() -> void:
 	if v.is_empty():
 		return
 	yaw = float(v.get("yaw", yaw))
-	zoom = float(v.get("zoom", zoom))
+	zoom = clampf(float(v.get("zoom", zoom)), _zoom_lo(), _zoom_hi())
 
 
 func _go_game(m: String) -> void:
@@ -948,8 +1331,9 @@ func share_game() -> void:
 	_toast("링크를 복사했어요 · 친구에게 붙여 넣어 보내요")
 
 
+## [사용자 요청 2026-12-09] 오늘의 판은 늘 오늘의 판 창으로 (예전엔 오늘 한 뒤 누르면 랭킹으로 갔어요). 오늘 한 뒤엔 창에서 오늘 기록 + 「내일 또 도전」
 func open_daily_or_rank() -> void:
-	if Save.league.played_today():
+	if Save.league.played_today() and not Save.feat("daily_no_rank", true):
 		menus.open_rank("daily")
 	else:
 		open_daily_popup()
@@ -985,10 +1369,18 @@ func open_daily_popup() -> void:
 	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	c.add_child(t2)
-	var go := Mol.btn("도전하기", "glow", 34)
+	var done: bool = Save.league.played_today()
+	if done:      # 하루 한 번: 오늘 이미 했으면 기록만 보여 주고 버튼은 잠가요
+		var rec := Mol.lbl("오늘 기록 %s" % GameCore.score_text(Save.league.today_score()), 28, Mol.AMBER, "b")
+		rec.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(rec)
+	var go := Mol.btn("내일 또 도전" if done else "도전하기", "sec" if done else "glow", 34)
 	go.set_meta("wide", true)
 	go.custom_minimum_size.y = 116
+	go.disabled = done
 	go.pressed.connect(func():
+		if Save.league.played_today():
+			return
 		menus.close_sheet()
 		_go_game("daily"))
 	v.add_child(go)
@@ -1278,6 +1670,8 @@ func _apply_page() -> void:
 	var active := keys.find(selection)
 	for i in keys.size():
 		var key:String = keys[i]
+		if key == "play":      # 가운데 플레이 칸은 늘 민트로 돋보이게 (고른 칸 움직임에서 빼요)
+			continue
 		var b:Button = dock_btns[key]
 		var art:Control = b.get_child(0)
 		var selected := i == active
@@ -1352,7 +1746,76 @@ func _apply_theme() -> void:
 
 
 # Sample the same four illustrated cards as the island, keeping their labels and artwork.
+## 퀘스트 탭 = 「도감」 칸 유리를 빈 칸으로 쓰고 그 위에 퀘스트 그림 + 글자 [사용자 요청 2026-12-09]
+func dock_quest() -> bool:
+	return Save.feat("dock_quest", true)
+
+
+func dock_play() -> bool:
+	return Save.feat("dock_play", true) and Save.feat("home_v2", true)
+
+
+## 가운데 「플레이」 칸: 빈 유리 칸(민트) + 흰 재생 아이콘 + 글자, 살짝 크게
+func _play_tab_art(art:TextureRect) -> void:
+	var mat:ShaderMaterial=art.material
+	mat.set_shader_parameter("origin",Vector2(233,1599))
+	mat.set_shader_parameter("span",Vector2(190,205))
+	mat.set_shader_parameter("house",false)
+	mat.set_shader_parameter("blank",true)
+	mat.set_shader_parameter("active",1.0)
+	var ic:Control=preload("res://scripts/ui/home_v2.gd").PlayIcon.new()
+	ic.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	ic.anchor_left=0.22; ic.anchor_right=0.78; ic.anchor_top=0.1; ic.anchor_bottom=0.58
+	art.add_child(ic)
+	ic.resized.connect(func():
+		var m:=minf(ic.size.x,ic.size.y)
+		ic.custom_minimum_size=Vector2.ZERO
+		ic.pivot_offset=ic.size*0.5)
+	var l:=Label.new()
+	l.text="플레이"
+	l.add_theme_font_override("font",preload("res://assets/fonts/Jua-Regular.ttf"))
+	l.add_theme_font_size_override("font_size",40)
+	l.add_theme_color_override("font_color",Color.WHITE)
+	l.add_theme_color_override("font_outline_color",Color("#0d5a4c"))
+	l.add_theme_constant_override("outline_size",8)
+	l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	l.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	l.anchor_left=0.0; l.anchor_right=1.0; l.anchor_top=0.58; l.anchor_bottom=0.92
+	art.add_child(l)
+	art.scale=Vector2.ONE*1.08
+	art.position.y=-10
+
+
+func _quest_tab_art(art:TextureRect) -> void:
+	var mat:ShaderMaterial=art.material
+	mat.set_shader_parameter("origin",Vector2(233,1599))
+	mat.set_shader_parameter("span",Vector2(190,205))
+	mat.set_shader_parameter("house",false)
+	mat.set_shader_parameter("blank",true)
+	var ic:=TextureRect.new()
+	ic.texture=load("res://assets/ui/art/quests.png")
+	ic.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	ic.anchor_left=0.14; ic.anchor_right=0.86; ic.anchor_top=0.05; ic.anchor_bottom=0.62
+	art.add_child(ic)
+	var l:=Label.new()
+	l.text="퀘스트"
+	l.add_theme_font_override("font",preload("res://assets/fonts/Jua-Regular.ttf"))
+	l.add_theme_font_size_override("font_size",40)
+	l.add_theme_color_override("font_color",Color.WHITE)
+	l.add_theme_color_override("font_outline_color",Color("#3a2370"))
+	l.add_theme_constant_override("outline_size",8)
+	l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	l.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	l.anchor_left=0.0; l.anchor_right=1.0; l.anchor_top=0.58; l.anchor_bottom=0.92
+	art.add_child(l)
+
+
 func _dock_art(b:Button, key:String, index:int, shader:Shader) -> Control:
+	index={"home":0,"dex":1,"rank":2,"shop":3,"quests":1,"play":1}.get(key,clampi(index,0,3))      # 그림 칸은 탭 이름으로 (5칸이어도)
 	var art:=TextureRect.new()
 	art.texture=preload("res://assets/ui/jelly26/home_review.png")
 	art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
@@ -1377,11 +1840,22 @@ func page_inset() -> float:
 	var ratio:=vs.x/maxf(1,vs.y)
 	return 12.0 if ratio<0.49 else (16.0 if ratio<0.7 else 24.0)
 
+## 화면 폭에 맞춰 늘리기 (data/features.json `ui_fill`, 끄면 예전 최대 폭)
+func ui_fill() -> bool:
+	return Save.feat("ui_fill", true)
+
+
 func page_rect() -> Rect2:
 	var top := 252.0
 	# The dock has not completed its first container layout when a page opens.
 	var bottom: float = ui_root.size.y - 224.0
+	if ui_fill() and shared_top:
+		top = 271.0*shared_top.scale.y + 20.0      # 폰 세로(0.855배)에선 예전 252 그대로
+		bottom = ui_root.size.y - 184.0*shared_dock.scale.y - 40.0
 	var gap:=page_inset()
+	if Save.feat("page_popup", true) and Mol.x_corner_on():
+		gap += 18.0      # 모서리 X 가 절반 밖으로 나가도 화면 안에 들어오게
+		top += 10.0
 	return Rect2(gap, top, ui_root.size.x - 2*gap, maxf(400, bottom - top))
 
 
@@ -1426,7 +1900,7 @@ func _paint_hud() -> void:
 	var L = Save.league
 	daily_title.text = "오늘의 판 · " + str(L.rule()["n"])
 	if L.played_today():
-		daily_sub.text = "오늘 기록 %s · 랭킹 보기" % GameCore.score_text(L.today_score())
+		daily_sub.text = "오늘 기록 %s" % GameCore.score_text(L.today_score())
 	else:
 		daily_sub.text = str(L.rule()["d"]) + ((" · %d일 연속" % L.streak()) if L.streak() > 0 else "")
 
@@ -1470,8 +1944,11 @@ func _build_hud() -> void:
 	layer.add_child(ui_root)
 	# 폴더블(펼친 화면)처럼 넓으면 가운데 최대 960 폭으로 모아요
 	var fit := func():
-		var w := get_viewport().get_visible_rect().size.x
+		var vs := get_viewport().get_visible_rect().size
+		var w := vs.x
 		var limit:=960.0 if page_inset()>16 else 780.0
+		if ui_fill():      # [사용자 요청 2026-12-09] 세로 화면은 폭 전체를 써요(폴드 펼친 화면 양옆 빈칸 없앰), 가로·정사각형만 가운데로
+			limit = maxf(780.0, vs.y * 0.72)
 		var m := maxf(0.0, (w - limit) / 2.0)
 		ui_root.offset_left = m
 		ui_root.offset_right = -m
@@ -1778,6 +2255,16 @@ func _build_hud() -> void:
 	ui_root.add_child(dock)
 	dock.add_theme_constant_override("separation",10)
 	var arrange:=func():
+		if ui_fill():
+			# [사용자 요청 2026-12-09] 위 줄·아래 탭도 화면 폭에 맞춰 같은 배율로 (폰 세로 720 폭은 예전과 똑같음)
+			var k:=minf(ui_root.size.x/842.0,1.2)
+			shared_top.scale=Vector2.ONE*k
+			shared_top.position=Vector2((ui_root.size.x-842*k)/2,0)
+			var s:=clampf(ui_root.size.x/720.0,1.0,1.3)
+			dock.size=Vector2(minf(680,ui_root.size.x/s-40),168)
+			dock.scale=Vector2.ONE*s
+			dock.position=Vector2((ui_root.size.x-dock.size.x*s)/2,ui_root.size.y-184*s)
+			return
 		var k:=minf(ui_root.size.x/842.0,0.88)
 		shared_top.scale=Vector2.ONE*k
 		shared_top.position=Vector2((ui_root.size.x-842*k)/2,0)
@@ -1793,11 +2280,16 @@ uniform vec2 origin;
 uniform float active;
 uniform vec2 span;
 uniform bool house;
+uniform bool blank;
 void fragment(){
 
 	vec2 p=abs((UV-.5)*span)-span*.5+vec2(46.);
 	float dist=length(max(p,vec2(0.)))+min(max(p.x,p.y),0.)-46.;
-	vec4 c=texture(TEXTURE,(origin+UV*span)*TEXTURE_PIXEL_SIZE);
+	vec2 sp=origin+UV*span;
+	// blank: 그림·글자 없는 빈 유리 칸 (테두리 안쪽은 왼쪽 깨끗한 세로줄 색으로 채움) — 퀘스트 탭
+	vec2 lp=UV*span;
+	if(blank && lp.x>16. && lp.x<span.x-16. && lp.y>16. && lp.y<span.y-20.){ sp=vec2(origin.x+18.,sp.y); }
+	vec4 c=texture(TEXTURE,sp*TEXTURE_PIXEL_SIZE);
 	float purple=smoothstep(.045,.19,c.b-max(c.r,c.g));
 	vec3 mint=vec3(.08,.97,.79)*(.48+.65*c.b);
 	if(house){
@@ -1808,7 +2300,12 @@ void fragment(){
 	COLOR.a*=1.-smoothstep(-1.5,.0,dist);
 }
 """
-	for d in [["home","홈"],["book","도감"],["rank","랭킹"],["shop","상점"]]:
+	var tabs:=[["home","홈"],["book","도감"],["rank","랭킹"],["shop","상점"]]
+	if dock_quest():      # [사용자 요청 2026-12-09] 페이지가 팝업(X 로 홈)이라 홈 탭 대신 퀘스트 탭
+		tabs[0]=["list","퀘스트"]
+	if dock_play():      # [사용자 요청 2026-12-09] 아래 탭 5칸, 가운데 「플레이」
+		tabs.insert(2, ["play","플레이"])
+	for d in tabs:
 		var b:=Button.new()
 		b.set_meta("snd","ui_tab")
 		b.focus_mode=Control.FOCUS_NONE
@@ -1816,7 +2313,7 @@ void fragment(){
 		for state in ["normal","hover","pressed","hover_pressed","focus","disabled"]:
 			b.add_theme_stylebox_override(state,StyleBoxEmpty.new())
 		b.custom_minimum_size=Vector2(0,134)
-		var key:String={"home":"home","book":"dex","rank":"rank","shop":"shop","list":"quests"}[d[0]]
+		var key:String={"home":"home","book":"dex","rank":"rank","shop":"shop","list":"quests","play":"play"}[d[0]]
 		dock_btns[key]=b
 		var art:=_dock_art(b,key,dock.get_child_count(),shader)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1825,6 +2322,17 @@ void fragment(){
 			"book": b.pressed.connect(func(): menus.open_dex())
 			"rank": b.pressed.connect(func(): menus.open_rank())
 			"shop": b.pressed.connect(_open_shop)
+			"list": b.pressed.connect(func():
+				# 홈에선 미션 줄 숨김/보임, 페이지가 열려 있으면 퀘스트 창
+				if menus.page_tab=="" and island_home and island_home.v2 and island_home.row3(): island_home.v2.toggle_tracker()
+				else: menus.open_quests())
+		if d[0]=="list":
+			_quest_tab_art(art)
+		if d[0]=="play":
+			_play_tab_art(art)
+			b.pressed.connect(func():
+				if island_home and island_home.v2 and island_home.row3(): island_home.v2.open_play_pick()
+				else: _go_game("endless"))
 		dock.add_child(b)
 		hud_blocks.append(b)
 
@@ -2787,7 +3295,8 @@ func open_stage_popup(cur: int, goal := "") -> void:
 	dim.offset_right = 2000
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	dim.gui_input.connect(func(ev):
-		if ev is InputEventMouseButton and ev.pressed:
+		# 왼쪽 클릭(폰 터치)만 닫기 — 휠·오른쪽 클릭까지 받으면 PC 웹에서 스크롤만 해도 창이 닫혔어요 (PR #8 옮김)
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			_close_stage_popup())
 	ui_root.add_child(dim)
 	stage_pop = dim
@@ -2810,14 +3319,17 @@ func open_stage_popup(cur: int, goal := "") -> void:
 	t.custom_minimum_size.y = 64
 	v.add_child(t)
 	Mol.ribbon(t)
-	var x := Mol.close_btn(60)
-	x.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	x.offset_left = -68
-	x.offset_right = -8
-	x.offset_top = -30
-	x.offset_bottom = 30
-	x.pressed.connect(_close_stage_popup)
-	t.add_child(x)
+	if Mol.x_corner_on():
+		Mol.corner_close(p, _close_stage_popup, 64)
+	else:
+		var x := Mol.close_btn(60)
+		x.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+		x.offset_left = -68
+		x.offset_right = -8
+		x.offset_top = -30
+		x.offset_bottom = 30
+		x.pressed.connect(_close_stage_popup)
+		t.add_child(x)
 	if goal != "":
 		var gl := Mol.lbl("목표 · " + goal, 28, Mol.AMBER, "b")
 		gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

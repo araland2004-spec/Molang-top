@@ -285,6 +285,49 @@ static func skin(b: BaseButton, kind: String, pad := Vector2(30, 16)) -> void:
 
 
 ## 닫기 X: 글꼴의 ✕ 대신 HD 그림 (크림 둥근 버튼)
+## 한국어 조사: 앞말 끝 글자 받침에 맞춰 (은/는 · 이/가 · 을/를 · 으로/로 — ㄹ 받침은 「로」) [자동 결정 2026-12-09]
+static func josa(word: String, with_b: String, without_b: String) -> String:
+	if word.is_empty():
+		return word + without_b
+	var c := word.unicode_at(word.length() - 1)
+	if c < 0xAC00 or c > 0xD7A3:
+		return word + without_b if c < 48 or c > 57 else word + (with_b if "013678".contains(char(c)) else without_b)
+	var jong := (c - 0xAC00) % 28
+	if with_b == "으로" and jong == 8:
+		return word + "로"
+	return word + (with_b if jong != 0 else without_b)
+
+
+## [사용자 요청 2026-12-09] 창의 X 를 오른쪽 위 모서리 테두리에 걸쳐서(절반은 창 안, 절반은 밖) — 스위치 data/features.json `x_corner`
+static func x_corner_on() -> bool:
+	return Save.feat("x_corner", true)
+
+
+## panel(PanelContainer) 의 바깥 오른쪽 위 모서리에 X 를 붙여요. 창이 커지고 작아져도 따라가요.
+static func corner_close(panel: PanelContainer, cb: Callable, sz := 60) -> Button:
+	var st: StyleBox = panel.get_theme_stylebox("panel")
+	var mr: float = st.content_margin_right if st else 0.0
+	var mt: float = st.content_margin_top if st else 0.0
+	var holder := Control.new()      # 판 안쪽(여백 뺀 칸)에 깔리는 빈 칸 — X 는 여기서 바깥 모서리로 나가요
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(holder)
+	var x := close_btn(sz)
+	x.anchor_left = 1.0
+	x.anchor_right = 1.0
+	x.anchor_top = 0.0
+	x.anchor_bottom = 0.0
+	var inset := sz * 0.12      # 둥근 모서리라 살짝 안쪽으로
+	x.offset_left = mr - sz * 0.5 - inset
+	x.offset_right = mr + sz * 0.5 - inset
+	x.offset_top = -mt - sz * 0.5 + inset
+	x.offset_bottom = -mt + sz * 0.5 + inset
+	x.mouse_filter = Control.MOUSE_FILTER_STOP
+	x.set_meta("keep_stop", true)
+	x.pressed.connect(cb)
+	holder.add_child(x)
+	return x
+
+
 static func close_btn(sz := 76) -> Button:
 	var x := Button.new()
 	x.set_meta("snd", "ui_close")

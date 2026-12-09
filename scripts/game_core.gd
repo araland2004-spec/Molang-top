@@ -1621,7 +1621,7 @@ func take_undo() -> void:
 
 
 func do_undo() -> bool:
-	if undo_snap == null or undo_left <= 0 or over:
+	if undo_snap == null or undo_left <= 0 or over or clear_t > 0:     # 깬 뒤 0.8초 사이에 되돌리면 던지기 수가 늘어 별이 부풀던 것 (PR #5 옮김)
 		return false
 	var S: Dictionary = undo_snap
 	blobs = S["blobs"].map(func(b): return b.clone())
@@ -1643,7 +1643,7 @@ func do_undo() -> bool:
 
 
 func do_shake() -> bool:
-	if shake_left <= 0 or over or shake_t > 0:
+	if shake_left <= 0 or over or shake_t > 0 or clear_t > 0:     # 깬 뒤 클리어 대기 중엔 아이템만 날아가서 막음 (PR #5 옮김)
 		return false
 	shake_left -= 1
 	for b: Blob in blobs:
@@ -1658,7 +1658,7 @@ func do_shake() -> bool:
 
 
 func do_tilt() -> bool:
-	if tilt_left <= 0 or over or tilt_t > 0:
+	if tilt_left <= 0 or over or tilt_t > 0 or clear_t > 0:
 		return false
 	tilt_left -= 1
 	tilt_t = TILT_SECS
@@ -1726,6 +1726,7 @@ func refresh_items() -> void:
 	undo_left = item_start("undo")
 	x2_left = item_start("x2")
 	tilt_left = item_start("tilt")
+	tilt_now = 0.0; tilt_g = 0.0; tilt_cos = 1.0     # 기울이던 중 끝난 판을 다시 하면 새 판이 기운 채 시작하던 것 (PR #5 옮김)
 	shake_left = item_start("shake")
 
 
@@ -1884,7 +1885,7 @@ func end_game(reason := "") -> void:
 func top_tier() -> int:
 	var top := 0
 	for b: Blob in blobs:
-		if not b.row:
+		if not b.row and not b.rock:      # 돌덩이(속은 32 크기)는 숫자가 아니라서 빼요 (PR #10 옮김)
 			top = maxi(top, b.t)
 	return top
 
@@ -2009,7 +2010,7 @@ func sim_step(dt: float) -> void:
 			sfx("pl_warning")
 		elif warn_on and gmin < 0.4:
 			warn_on = false
-	if not over and shake_safe <= 0 and gauge[0] >= 1 and gauge[1] >= 1:
+	if not over and clear_t <= 0 and shake_safe <= 0 and gauge[0] >= 1 and gauge[1] >= 1:     # 이미 깼으면(클리어 대기 중) 반원이 차도 실패로 안 바꿈 (PR #5 옮김)
 		end_game()
 	if not over:
 		since_merge += dt

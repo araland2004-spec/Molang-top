@@ -516,11 +516,13 @@ func persist() -> void:
 	# (「목록」 버튼은 목록을 열기 전에 먼저 저장하고, 진짜 게임 오버는 _on_finished 에서 run 을 비움)
 	if core and core.mode == "endless" and not core.over and int(Save.d.get("erew_rid", -1)) != core.run_id:
 		Save.d["run"] = core.snapshot()
+		Save.d["best"] = maxi(int(Save.d["best"]), core.best)      # 판 중간에 나가도 최고 점수는 바로 남겨요 (PR #7 옮김)
 		Save.save()
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
+	# 웹은 탭을 바꾸거나 화면을 끌 때 창 포커스 아웃(WM_WINDOW_FOCUS_OUT)으로 알려 줘요 (PR #7 옮김)
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
 		persist()
 
 
@@ -578,14 +580,14 @@ func _use_item(k: String) -> void:
 			if core.do_undo():
 				_spend("undo", endless)
 		"hammer":
-			if core.hammer_left > 0 and not core.over:
+			if core.hammer_left > 0 and not core.over and core.clear_t <= 0:
 				core.hammer_armed = not core.hammer_armed
 				_toast("판 안의 숫자를 눌러요" if core.hammer_armed else "뿅망치를 내려놨어요")
 		"tilt":
 			if core.do_tilt():
 				_spend("tilt", endless)
 		"x2":
-			if core.x2_left > 0 and not core.over:
+			if core.x2_left > 0 and not core.over and core.clear_t <= 0:
 				core.x2_armed = not core.x2_armed
 				_toast("다음에 던지는 숫자가 별이 돼요" if core.x2_armed else "별을 내려놨어요")
 	_paint_items()
@@ -609,7 +611,7 @@ func _board_input(e: InputEvent, from_tut := false) -> void:
 			if core.over or core.clear_t > 0 or dragging:
 				return
 			if core.hammer_armed:
-				if core.hammer_at(lp.x, lp.y) if board_area.get_rect().has_point(e.position) else false:
+				if core.hammer_at(lp.x, lp.y) if Rect2(Vector2.ZERO, board_area.size).has_point(lp * board_scale) else false:     # 판이 기울어 돌아가 있어도 판 안인지 정확히 (PR #5 옮김)
 					_spend("hammer", core.mode == "endless")
 					_paint_items()
 				return
@@ -632,7 +634,7 @@ func _board_input(e: InputEvent, from_tut := false) -> void:
 					pass
 				_paint_items()
 	elif e is InputEventMouseMotion and dragging:
-		var dv: Vector2 = (e.position - drag_start) / (board_scale / board_zoom)     # 판이 커져도 손가락 당기는 거리 느낌은 예전 그대로
+		var dv: Vector2 = ((e.position - drag_start) / (board_scale / board_zoom)).rotated(-board_area.rotation)     # 판이 커져도 손가락 당기는 거리 느낌은 예전 그대로 · 기울여 돌아간 판에선 끈 방향도 판 기준 (PR #5 옮김)
 		var l := dv.length()
 		core.pull = minf(1, maxf(0, l - 12) / 150.0)
 		if l > 12:

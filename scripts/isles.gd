@@ -38,7 +38,23 @@ static func info(id: String) -> Dictionary:
 	for e in conf()["list"]:
 		if str(e.get("id", "")) == id:
 			return e
+	for e in conf().get("showcase", []):
+		if str(e.get("id", "")) == id:
+			return e
 	return {}
+
+
+## 디자인 보기 섬인가 (data/islands.json "showcase", 스위치 isle_showcase, 사용자 요청 2026-12-09) — 해금 없이 늘 열려 있고 몰랑이는 안 살아요
+static func is_show(id: String) -> bool:
+	return id != "" and info(id).has("show")
+
+
+static func show_ids(s) -> Array:
+	var out := []
+	if s.feat("isle_showcase", true):
+		for e in conf().get("showcase", []):
+			out.append(str(e.get("id", "")))
+	return out
 
 
 static func name_of(id: String) -> String:
@@ -70,22 +86,69 @@ static func moved(s, t: int) -> bool:
 	return evolved(s, t) and isle_of(t) != ""
 
 
+# ── 물속 섬 (상자 몰랑이 섬, 사용자 요청 2026-12-09, 스위치 isle_sea) ──
+# data/islands.json 에서 "box": true 인 섬. 숫자 몰랑이 대신 save.gd BOX_MOLS 에서 "sea": true 인 상자 몰랑이(수중생물)가 살아요.
+# 그런 상자 몰랑이를 "need" 종류 넘게 모으면 열리고, 열린 뒤엔 수중생물 상자 몰랑이가 처음 섬 대신 거기서 지내요.
+
+## 상자 몰랑이 섬인가
+static func is_box_isle(id: String) -> bool:
+	return id != "" and bool(info(id).get("box", false))
+
+
+## 모은 수중생물 상자 몰랑이 id 들
+static func sea_owned(s) -> Array:
+	var out := []
+	for bm in s.BOX_MOLS:
+		if bool(bm.get("sea", false)) and int(s.boxmol().get(bm["id"], 0)) > 0:
+			out.append(str(bm["id"]))
+	return out
+
+
+static func _box_isle_open(s, e: Dictionary) -> bool:
+	return s.feat("isle_sea", true) and sea_owned(s).size() >= maxi(1, int(e.get("need", 3)))
+
+
+## 이 상자 몰랑이가 물속 섬에서 지내나 (수중생물이고 물속 섬이 열렸음)
+static func box_away(s, box_id: String) -> String:
+	if not on(s):
+		return ""
+	for bm in s.BOX_MOLS:
+		if str(bm["id"]) == box_id:
+			if not bool(bm.get("sea", false)):
+				return ""
+			break
+	for e in conf()["list"]:
+		if bool(e.get("box", false)) and _box_isle_open(s, e):
+			return str(e.get("id", ""))
+	return ""
+
+
+## 그 섬에 사는 몰랑이 수 (분화 섬 = 분화한 숫자 몰랑이, 물속 섬 = 수중생물 상자 몰랑이)
+static func count(s, id: String) -> int:
+	if is_box_isle(id):
+		return sea_owned(s).size()
+	return residents(s, id).size()
+
+
 ## 열린 섬 id 들 (처음 섬 "" 이 맨 앞, 그 뒤는 data 순서)
 static func unlocked(s) -> Array:
 	var out := [""]
 	if not on(s):
-		return out
+		return out + show_ids(s)
 	for e in conf()["list"]:
-		if not residents(s, str(e.get("id", ""))).is_empty():
+		if bool(e.get("box", false)):
+			if _box_isle_open(s, e):
+				out.append(str(e["id"]))
+		elif not residents(s, str(e.get("id", ""))).is_empty():
 			out.append(str(e["id"]))
-	return out
+	return out + show_ids(s)
 
 
 ## 아직 축하하지 않은 새 섬 (하나씩). 없으면 ""
 static func next_new(s) -> String:
 	var seen = s.d.get("isle_seen", [])
 	for id in unlocked(s):
-		if id != "" and not (seen is Array and seen.has(id)):
+		if id != "" and not is_show(id) and not (seen is Array and seen.has(id)):
 			return id
 	return ""
 

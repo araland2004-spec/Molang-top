@@ -39,9 +39,12 @@ func _go() -> void:
 	await wait(3)
 	bt.set_process(false)
 	bt.shown = 62.0
-	bt.bar.value = 62.0
-	bt.bar.visible = true
-	bt.pct.text = "몰랑이들을 깨우는 중... 62%"
+	if bt.lb:      # 공용 로딩 막대 (load_bar_new)
+		bt.lb.set_ratio(0.62)
+	elif bt.bar:
+		bt.bar.value = 62.0
+		bt.bar.visible = true
+		bt.pct.text = "몰랑이들을 깨우는 중... 62%"
 	await wait(3)
 	shot(mode + "_boot")
 	bt.queue_free()
