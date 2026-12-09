@@ -16,6 +16,8 @@ var _box: VBoxContainer
 var _title: Label
 var _sub: Label
 var _rows: VBoxContainer
+## 줄이 많으면(가게에 팔 것·늘린 물건이 많을 때) 화면 밖으로 넘치지 않게 스크롤 (2026-12-10 고침)
+var _scroll: ScrollContainer
 var _builder: Callable
 
 
@@ -58,7 +60,14 @@ func _ready() -> void:
 	_box.add_child(_sub)
 	_rows = VBoxContainer.new()
 	_rows.add_theme_constant_override("separation", 8)
-	_box.add_child(_rows)
+	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.follow_focus = true   # 게임패드·키보드로 아래 줄에 가면 따라 내려가요
+	_box.add_child(_scroll)
+	_scroll.add_child(_rows)
+	_rows.minimum_size_changed.connect(_fit_scroll)
+	get_viewport().size_changed.connect(_fit_scroll)
 	var close_btn := _button("닫기 (Esc)", true)
 	_close_btn = close_btn
 	close_btn.pressed.connect(close)
@@ -103,6 +112,7 @@ func _redraw() -> void:
 	_sub.text = String(data.get("sub", ""))
 	_sub.visible = _sub.text != ""
 	for c in _rows.get_children():
+		_rows.remove_child(c)   # 바로 빼야 높이 계산에 옛 줄이 안 섞여요
 		c.queue_free()
 	var rows: Array = data.get("rows", [])
 	if rows.is_empty():
@@ -132,6 +142,19 @@ func _redraw() -> void:
 			new_buttons.append(b)
 		_rows.add_child(h)
 	_focus_after_redraw(new_buttons, keep)
+	_fit_scroll.call_deferred()
+
+
+## 줄 높이만큼 보여 주되, 화면에 제목·닫기 버튼이 늘 보이게 높이를 제한해요
+func _fit_scroll() -> void:
+	if _scroll == null or not is_inside_tree():
+		return
+	var vh := get_viewport().get_visible_rect().size.y
+	var limit := maxf(160.0, vh - 250.0)
+	var need := _rows.get_combined_minimum_size().y
+	var h := minf(need, limit)
+	if absf(_scroll.custom_minimum_size.y - h) > 0.5:
+		_scroll.custom_minimum_size.y = h
 
 
 ## 게임패드·키보드용 포커스: 예전 자리 → 누를 수 있는 첫 버튼 → 닫기

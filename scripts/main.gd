@@ -62,6 +62,7 @@ var _done_queue: Array = []
 var activities: Activities
 var weather: Weather
 var friendship: Friendship
+var shop_stock: ShopStock   # 가게 늘리기 [제안 2026-12-10]
 ## 주인공 기운 (부드러운 전투 [제안 2026-12-08]) — 잠자면 다 차요
 var hp := 5
 var _invuln := 0.0
@@ -125,6 +126,7 @@ func _ready() -> void:
 
 	if lib.load_library():
 		_spawn_clouds()
+	shop_stock = ShopStock.new()
 	friendship = Friendship.new()
 	friendship.name = "Friendship"
 	friendship.add_to_group("friendship")
@@ -955,12 +957,17 @@ func _open_panel(builder: Callable) -> void:
 func _open_store() -> void:
 	_open_panel(func():
 		var rows := []
-		for item in npc_lines.get("shop", {}).get("sells", []):
+		var season := clock.season()
+		for item in shop_stock.seed_stock(state, npc_lines.get("shop", {}).get("sells", [])):
 			var id := String(item["seed"])
 			var price := int(item["price"])
 			var d := state.get_def(StringName(id))
+			# 계절 한정 꽃: 지금 못 심는 종자는 언제 심는지 알려 줘요 (사는 건 언제든)
+			var when := ""
+			if d and not d.can_plant_in(season):
+				when = " · %s에 심어요" % FlowerPlot.season_names_text(d.plant_seasons)
 			rows.append({"text": "%s 종자" % (d.display_name.split(" (")[0] if d else id),
-				"sub": "%d 코인 · 가진 것 %d" % [price, int(state.seeds.get(StringName(id), 0))],
+				"sub": "%d 코인 · 가진 것 %d%s" % [price, int(state.seeds.get(StringName(id), 0)), when],
 				"button": "사기", "enabled": state.coins >= price,
 				"do": func():
 					if state.spend(price):
@@ -978,6 +985,18 @@ func _open_store() -> void:
 						state._take_flowers(&"basic_b", 1)
 						state.add_seeds(&"special_a", 1)
 						Sfx.play("pickup")})
+		# 가게를 늘려 새로 파는 아이템 [제안 2026-12-10]
+		for it in shop_stock.item_stock(state):
+			var iid := String(it["item"])
+			var iprice := int(it["price"])
+			rows.append({"text": "%s 사기" % state.item_name(iid),
+				"sub": "%d 코인 · 가진 것 %d" % [iprice, state.item_count(iid)],
+				"button": "사기", "enabled": state.coins >= iprice,
+				"do": func():
+					if state.spend(iprice):
+						state.add_item(iid, 1)
+						Sfx.play("pickup")
+						quests.report("bought_item", {"item": iid})})
 		# 주운 것·낚은 것·캔 것 팔기
 		var ids := state.items.keys()
 		ids.sort()
@@ -997,7 +1016,38 @@ func _open_store() -> void:
 						state.changed.emit()
 						Sfx.play("harvest")
 						quests.report("sold_item", {"item": sid})})
-		return {"title": "상점", "sub": "가진 돈 %d 코인 · 종자 사기 / 주운 것 팔기" % state.coins, "rows": rows})
+		_shop_upgrade_rows(rows)
+		return {"title": "상점", "sub": "가진 돈 %d 코인 · 종자 사기 / 주운 것 팔기 / 가게 늘리기" % state.coins, "rows": rows})
+
+
+## 가게 목록 맨 아래: '가게 늘리기' 줄 (코인·재료를 내고 부탁 → 며칠 뒤 아침부터 새 물건) [제안 2026-12-10]
+func _shop_upgrade_rows(rows: Array) -> void:
+	var done := _quests_done()
+	var today := StoryEvents.abs_day(clock)
+	for up: ShopUpgradeData in shop_stock.defs:
+		if shop_stock.is_done(state, up.id):
+			continue
+		if up.hidden_until_unlocked and not shop_stock.unlocked(state, up, done):
+			continue
+		if shop_stock.is_ordered(state, up.id):
+			var left := shop_stock.days_left(state, up, today)
+			rows.append({"text": "가게 늘리기: %s" % up.display_name,
+				"sub": "들여오는 중 — %s" % ("내일 아침부터 팔아요" if left <= 1 else "%d일 뒤 아침부터 팔아요" % left)})
+			continue
+		var cost := "%d 코인" % up.coins
+		var mids := up.materials.keys()
+		mids.sort()
+		for iid in mids:
+			cost += " + %s %d" % [state.item_name(String(iid)), int(up.materials[iid])]
+		var why := shop_stock.block_reason(state, up, done)
+		rows.append({"text": "가게 늘리기: %s" % up.display_name,
+			"sub": "%s · %s%s" % [up.description, cost, (" — " + why) if why != "" else ""],
+			"button": "부탁", "enabled": why == "",
+			"do": func():
+				if shop_stock.place_order(state, up, StoryEvents.abs_day(clock), _quests_done()):
+					Sfx.play("quest")
+					hud.toast("%s — %s" % [up.ordered_text, "내일 아침부터 팔아요" if up.days <= 1 else "%d일 뒤 아침부터 팔아요" % up.days], 4.0)
+					quests.report("shop_upgraded", {"upgrade": String(up.id)})})
 
 
 # ---------------- 마을 짓기 의뢰 (코인 쓰임 첫 조각) [제안 2026-12-10] ----------------
@@ -1239,6 +1289,7 @@ func _wake_up() -> void:
 	get_tree().call_group("soil_source", "skip_time", skipped)
 	# 마을 짓기 의뢰가 다 찼으면 아침에 완성 [제안 2026-12-10] — 잠든 시간이 지난 뒤라 새 화단은 깨끗한 채로
 	var built_msgs := _finish_builds()
+	built_msgs.append_array(shop_stock.on_new_day(state, StoryEvents.abs_day(clock)))   # 가게 늘리기 [제안 2026-12-10]
 	# 밤사이 집 둘레부터 푸른 땅이 넓어지고, 푸른 땅 둘레가 맑아져요 [제안 2026-12-09]
 	var grown := pollution.on_new_day(verdance) if pollution else 0
 	if grown > 0:

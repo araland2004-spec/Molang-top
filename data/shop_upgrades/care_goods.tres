@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="ShopUpgradeData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/shop_upgrade_data.gd" id="1_su"]
+
+[resource]
+script = ExtResource("1_su")
+id = &"care_goods"
+display_name = "돌봄 용품 선반"
+description = "이끼 비료·잡초 막이·벌레 쫓는 물을 만들지 않아도 살 수 있어요"
+order = 10
+coins = 100
+materials = {
+"pebble": 5
+}
+days = 1
+requires_quest = &"q_tools"
+locked_text = "먼저 광장의 어르신을 만나요"
+adds_items = {
+"fertilizer": 30,
+"herbicide": 30,
+"pest_spray": 30
+}
+ordered_text = "상점 주인이 돌봄 용품 선반을 들이기로 했어요"
+done_text = "상점에 돌봄 용품 선반이 생겼어요 — 이끼 비료·잡초 막이·벌레 쫓는 물"

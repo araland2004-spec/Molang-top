@@ -55,6 +55,8 @@ var crossings := {}
 var friends := {}
 ## 마을 짓기 의뢰: 짓기 터 site_id -> {"start": 의뢰한 날(절대 날짜), "done": 완성} (scripts/build_site.gd) [제안 2026-12-10]
 var builds := {}
+# 가게 늘리기 [제안 2026-12-10]: 늘리기 id -> {"start": 부탁한 날, "done": 들어왔는지} (scripts/shop_stock.gd)
+var shop_upgrades := {}
 
 
 func _ready() -> void:
@@ -526,6 +528,7 @@ func to_dict() -> Dictionary:
 		"crossings": crossings.keys().map(func(k): return String(k)),
 		"friends": friends.duplicate(true),
 		"builds": builds.duplicate(true),
+		"shop_upgrades": shop_upgrades.duplicate(true),
 	}
 
 
@@ -579,6 +582,13 @@ func from_dict(d: Dictionary) -> void:
 		var rec = bd[bk]
 		if typeof(rec) == TYPE_DICTIONARY:
 			builds[String(bk)] = {"start": int(rec.get("start", 0)), "done": bool(rec.get("done", false))}
+	# 가게 늘리기 (예전 저장엔 없음 → 아직 안 늘림)
+	shop_upgrades = {}
+	var su: Dictionary = d.get("shop_upgrades", {})
+	for uk in su:
+		var urec = su[uk]
+		if typeof(urec) == TYPE_DICTIONARY:
+			shop_upgrades[String(uk)] = {"start": int(urec.get("start", 0)), "done": bool(urec.get("done", false))}
 	hotbar_order = []
 	for k in d.get("hotbar_order", []):
 		hotbar_order.append(StringName(k))

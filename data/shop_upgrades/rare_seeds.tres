@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="ShopUpgradeData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/shop_upgrade_data.gd" id="1_su"]
+
+[resource]
+script = ExtResource("1_su")
+id = &"rare_seeds"
+display_name = "희귀 종자 선반"
+description = "물길 건너 섬에서 찾은 희귀 꽃 종자를 상점에서도 팔아요"
+order = 20
+coins = 150
+materials = {
+"seedpod": 3
+}
+days = 2
+requires_discovered = &"rare_a"
+locked_text = "물길 건너 섬의 희귀 종자를 먼저 찾아요"
+hidden_until_unlocked = true
+adds_seeds = {
+"rare_a": 45
+}
+ordered_text = "상점 주인이 희귀 종자를 구해 오기로 했어요"
+done_text = "상점에 희귀 꽃 종자가 들어왔어요"
