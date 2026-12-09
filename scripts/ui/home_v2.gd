@@ -238,10 +238,15 @@ func view_shift() -> float:
 var tracker: PanelContainer
 var tr_check: Control
 var tr_label: Label
-var tr_strike: ColorRect
+var tr_strike: Strike
 var tr_right := 0.0
 var tr_top := 0.0
 var tr_center := false
+var tr_max_w := 0.0      # >0: 미션 줄을 이 폭 안 한 줄로 (글자 줄여서)
+var tr_mid_y := 0.0      # >0: 미션 줄 세로 가운데
+var farm_line: PanelContainer
+var farm_amt: Label
+var farm_y := 0.0
 var _col := Vector2.ZERO      # 열 x · 폭
 var _anim := false
 var _s := 1.0
@@ -318,6 +323,8 @@ func _layout3() -> void:
 	tracker.add_child(row)
 	tr_check = Check.new()
 	tr_check.custom_minimum_size = Vector2(36, 36) * s
+	if Save.feat("quest_top_right", true):
+		tr_check.custom_minimum_size = Vector2(30, 30) * s
 	tr_check.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	tr_check.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(tr_check)
@@ -329,10 +336,10 @@ func _layout3() -> void:
 	tr_label.add_theme_constant_override("shadow_offset_y", 2)
 	tr_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(tr_label)
-	tr_strike = ColorRect.new()
-	tr_strike.color = Color(1, 1, 1, 0.95)
+	tr_strike = Strike.new()
+	tr_strike.lab = tr_label
 	tr_strike.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tr_strike.size = Vector2(0, maxf(2.0, 3 * s))
+	tr_strike.set_anchors_preset(Control.PRESET_FULL_RECT)
 	tr_label.add_child(tr_strike)
 	tracker.gui_input.connect(func(ev: InputEvent):
 		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed and not _anim:
@@ -396,8 +403,37 @@ func _layout3() -> void:
 		UI.label(dbtn, "오늘의 판", 4 * s, bh * 0.46, bw - 8 * s, bh * 0.28, int(31 * s), Color("#5a2a12"))
 		daily_l = UI.label(dbtn, "", 4 * s, bh * 0.72, bw - 8 * s, bh * 0.2, int(21 * s), Color("#7a3d1c"))
 		daily_dot = _dot(dbtn, bw - 20 * s, -6 * s, s)
-	# 섬 영역: 미션 줄 아래 ~ 플레이 줄 위
-	var atop := tr_top + 58 * s
+	var top_rt := Save.feat("quest_top_right", true)
+	if top_rt:
+		# [사용자 요청 2026-12-09] 미션 줄은 위 줄 프로필(제목) 오른쪽 빈 칸에 오른쪽 정렬
+		tr_center = false
+		tr_max_w = (832.0 - 580.0) * st.scale.x
+		tr_mid_y = off.y + st.position.y + 184.0 * st.scale.y
+	# 젤리: 작은 [젤리 + 초록 받기] 버튼 + 그 아래 글자 줄 「모으는 중 · 시간당 N」 (스위치 farm_simple, 끄면 큰 말풍선)
+	var atop: float
+	var bhh := 76.0 * s
+	if Save.feat("farm_simple", true):
+		var fy := (b.x + 6 * s) if top_rt else (tr_top + 58 * s)
+		var fbw := 168.0 * s
+		var fbh := 58.0 * s
+		bubble = UI.hit(self, "젤리 받기", col_x + (col_w - fbw) * 0.5, fy, fbw, fbh, home._collect)
+		UI.art(bubble, "mint", 0, 0, fbw, fbh)
+		part(bubble, IC_JELLY, -4 * s, fbh * 0.5 - 40 * s, 80 * s, 80 * s)
+		farm_amt = UI.label(bubble, "받기", 64 * s, 0, fbw - 72 * s, fbh, int(23 * s), UI.DARK)
+		bubble.pivot_offset = Vector2(fbw, fbh) * 0.5
+		farm_line = _text_pill(s)
+		farm_line.gui_input.connect(func(ev: InputEvent):
+			if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
+				home._collect())
+		bubble_l = farm_line.get_meta("label")
+		farm_y = fy + fbh + 6 * s
+		farm_line.resized.connect(func(): farm_line.position = Vector2(col_x + (col_w - farm_line.size.x) * 0.5, farm_y))
+		main.hud_blocks.append(farm_line)
+		atop = farm_y + 44 * s
+		bhh = fbh + 50 * s
+	else:
+		atop = tr_top + 58 * s
+	# 섬 영역
 	area = Rect2(col_x, atop, col_w, maxf(120.0, by - 6 * s - atop))
 	if home.nav:
 		home.nav.reparent(self, false)
@@ -405,26 +441,102 @@ func _layout3() -> void:
 		home.nav.position = area.position
 		home.nav.size = area.size
 		home.nav._layout_to(area.size)
-	# 섬 위 「젤리 받기」 말풍선
-	var bw2 := minf((col_w - gap * 2) * 0.7, 420.0 * s)
-	var bhh := 76.0 * s
-	bubble = UI.hit(self, "젤리 받기", area.get_center().x - bw2 * 0.5, area.position.y + 10 * s, bw2, bhh, home._collect)
-	UI.art(bubble, "mint", 0, 0, bw2, bhh)
-	part(bubble, IC_JELLY, -6 * s, bhh * 0.5 - 56 * s, 112 * s, 112 * s)
-	bubble_l = UI.label(bubble, "", 86 * s, 0, bw2 - 96 * s, bhh, int(24 * s), UI.DARK)
-	bubble.pivot_offset = Vector2(bw2, bhh) * 0.5
+	if not Save.feat("farm_simple", true):
+		# 섬 위 「젤리 받기」 말풍선
+		var bw2 := minf((col_w - gap * 2) * 0.7, 420.0 * s)
+		bubble = UI.hit(self, "젤리 받기", area.get_center().x - bw2 * 0.5, area.position.y + 10 * s, bw2, bhh, home._collect)
+		UI.art(bubble, "mint", 0, 0, bw2, bhh)
+		part(bubble, IC_JELLY, -6 * s, bhh * 0.5 - 56 * s, 112 * s, 112 * s)
+		bubble_l = UI.label(bubble, "", 86 * s, 0, bw2 - 96 * s, bhh, int(24 * s), UI.DARK)
+		bubble.pivot_offset = Vector2(bw2, bhh) * 0.5
 	for n in [tracker, en, sg, dbtn, bubble]:
 		main.hud_blocks.append(n)
 	if main.toast_label:
-		main.toast_label.offset_top = area.position.y + bhh + 22 * s - off.y
+		main.toast_label.offset_top = (atop if Save.feat("farm_simple", true) else area.position.y + bhh) + 22 * s - off.y
 	_built = true
 	refresh()
 	main._update_camera()
 
 
+## 반투명 글자 줄 (미션 줄과 같은 모양)
+func _text_pill(s: float) -> PanelContainer:
+	var pc := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.03, 0.02, 0.12, 0.42)
+	sb.set_corner_radius_all(int(20 * s))
+	sb.content_margin_left = 16 * s
+	sb.content_margin_right = 16 * s
+	sb.content_margin_top = 6 * s
+	sb.content_margin_bottom = 6 * s
+	pc.add_theme_stylebox_override("panel", sb)
+	pc.mouse_filter = Control.MOUSE_FILTER_STOP
+	var l := Label.new()
+	l.add_theme_font_override("font", UI.symbol_font if UI.symbol_font else UI.FONT)
+	l.add_theme_font_size_override("font_size", int(24 * s))
+	l.add_theme_color_override("font_color", Color.WHITE)
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.35))
+	l.add_theme_constant_override("shadow_offset_y", 2)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.add_child(l)
+	pc.set_meta("label", l)
+	add_child(pc)
+	return pc
+
+
+## 미션 글이 폭을 넘으면 조금만 줄이고(읽을 수 있는 크기까지), 그래도 길면 띄어쓰기에서 나눠 여러 줄로
+## (엔진 줄바꿈은 한글을 글자 중간에서 잘라서 직접 나눠요)
+var tr_raw := ""
+func _set_tracker_text(t: String) -> void:
+	tr_raw = t
+	tr_label.text = t
+	if tr_max_w <= 0:
+		return
+	var f: Font = tr_label.get_theme_font("font")
+	var sz := int(25 * _s)
+	var room := tr_max_w - (30 + 8 + 26) * _s
+	while sz > int(20 * _s) and f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x > room:
+		sz -= 1
+	tr_label.add_theme_font_size_override("font_size", sz)
+	tr_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	tr_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	if f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x <= room:
+		return
+	var lines: Array = []
+	var cur := ""
+	for w in t.replace("  ", " ").split(" ", false):
+		var tryl: String = w if cur == "" else cur + " " + w
+		if cur != "" and f.get_string_size(tryl, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x > room:
+			lines.append(cur)
+			cur = w
+		else:
+			cur = tryl
+	if cur != "":
+		lines.append(cur)
+	tr_label.text = "\n".join(lines)
+
+
+## 줄 긋기: 글 줄마다 한 줄씩 (p = 0~1 그어진 정도)
+class Strike extends Control:
+	var lab: Label
+	var p := 0.0:
+		set(v):
+			p = v
+			queue_redraw()
+	func _draw() -> void:
+		if lab == null or p <= 0.0:
+			return
+		var n := maxi(1, lab.get_line_count())
+		var lh := lab.size.y / n
+		for i in n:
+			var y := lh * (i + 0.52)
+			draw_line(Vector2(0, y), Vector2(lab.size.x * p, y), Color(1, 1, 1, 0.95), maxf(2.0, lh * 0.09), true)
+
+
 func _place_tracker() -> void:
 	if is_instance_valid(tracker):
-		if tr_center:
+		if tr_max_w > 0:
+			tracker.position = Vector2(tr_right - tracker.size.x, tr_mid_y - tracker.size.y * 0.5)
+		elif tr_center:
 			tracker.position = Vector2(_col.x + (_col.y - tracker.size.x) * 0.5, tr_top)
 		else:
 			tracker.position = Vector2(tr_right - tracker.size.x, tr_top)
@@ -447,8 +559,8 @@ func _refresh3() -> void:
 		return
 	if not _anim:
 		var t := _quest_text()
-		if tr_label.text != t:
-			tr_label.text = t
+		if tr_raw != t:
+			_set_tracker_text(t)
 			tracker.reset_size()
 			_place_tracker.call_deferred()
 		(tr_check as Check).on = Save.quest_ready()
@@ -462,6 +574,16 @@ func _refresh3() -> void:
 	var best := int(Save.d.get("best", 0))
 	UI.set_label(best_l, ("최고 " + GameCore.score_text(best)) if best > 0 else "끝없이 던져요", best_l.get_theme_font_size("font_size"))
 	var rate := Save.farm_rate()
+	if is_instance_valid(farm_line):      # 글자 줄 + 작은 받기 버튼
+		var p := Save.farm_pending()
+		var t := "몰랑이를 각성하면 젤리가 모여요" if rate <= 0 else ("모으는 중 · 시간당 %s" % main._cur_text(rate))
+		if bubble_l.text != t:
+			bubble_l.text = t
+			farm_line.reset_size()
+		bubble.visible = rate > 0
+		UI.set_label(farm_amt, ("+%s" % main._cur_text(p)) if p > 0 else "받기", int(23 * _s))
+		bubble.modulate.a = 1.0 if p > 0 else 0.6
+		return
 	if rate <= 0:
 		UI.set_label(bubble_l, "몰랑이를 각성하면 젤리가 모여요", bubble_l.get_theme_font_size("font_size"))
 	else:
@@ -478,11 +600,10 @@ func _maybe_complete() -> void:
 	_anim = true
 	(tr_check as Check).on = true
 	tr_check.queue_redraw()
-	tr_strike.position = Vector2(0, tr_label.size.y * 0.52)
-	tr_strike.size.x = 0
+	tr_strike.p = 0.0
 	var tw := create_tween()
 	tw.tween_interval(0.25)
-	tw.tween_property(tr_strike, "size:x", tr_label.size.x, 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(tr_strike, "p", 1.0, 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(0.35)
 	tw.tween_property(tracker, "modulate:a", 0.0, 0.3)
 	tw.tween_callback(func():
@@ -490,17 +611,17 @@ func _maybe_complete() -> void:
 		if not got.is_empty():
 			main.sfx_tone("ui_reward", 660, 1320, 0.12, 0.12)
 			main.toast("퀘스트 완료! 보석 +%d" % int(got.get("gem", 0)))
-		tr_strike.size.x = 0
-		tr_label.text = _quest_text()
+		tr_strike.p = 0.0
+		_set_tracker_text(_quest_text())
 		(tr_check as Check).on = Save.quest_ready()
 		tr_check.visible = not Save.quest_cur().is_empty()
 		tr_check.queue_redraw()
 		tracker.reset_size()
 		_place_tracker()
-		tracker.position.y = tr_top + 14 * _s)
+		tracker.position.y += 14 * _s)
 	tw.tween_interval(0.05)
 	tw.set_parallel(true)
 	tw.tween_property(tracker, "modulate:a", 1.0, 0.3)
-	tw.tween_property(tracker, "position:y", tr_top, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(tracker, "position:y", (tr_mid_y - tracker.size.y * 0.5) if tr_max_w > 0 else tr_top, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.set_parallel(false)
 	tw.tween_callback(func(): _anim = false)

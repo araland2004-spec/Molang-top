@@ -55,5 +55,15 @@
   "x_corner": true,
   "x_corner_note": "true = 모든 창·페이지의 X 를 오른쪽 위 모서리 테두리에 걸쳐서(절반은 창 밖) · false = 제목 띠 안 오른쪽 [사용자 요청 2026-12-09]",
   "home_split": true,
-  "home_split_note": "true = 홈 아래 오른쪽 큰 「무한 모드」 + 왼쪽 「오늘의 판」·「스테이지」 위아래(무한 높이의 절반씩) · false = 같은 크기 3개 가로 줄 [사용자 요청 2026-12-09]"
+  "home_split_note": "true = 홈 아래 오른쪽 큰 「무한 모드」 + 왼쪽 「오늘의 판」·「스테이지」 위아래(무한 높이의 절반씩) · false = 같은 크기 3개 가로 줄 [사용자 요청 2026-12-09]",
+  "quest_top_right": true,
+  "quest_top_right_note": "true = 홈 미션 줄을 위 줄 프로필 오른쪽 빈 칸에 오른쪽 정렬(길면 글자 줄임) · false = 위 줄 아래 가운데 [사용자 요청 2026-12-09]",
+  "farm_simple": true,
+  "farm_simple_note": "true = 홈 젤리 받기를 작은 [젤리 + 초록 받기] 버튼 + 아래 글자 줄 「모으는 중 · 시간당 N」으로 · false = 섬 위 큰 민트 말풍선 [사용자 요청 2026-12-09]",
+  "profile_compact": true,
+  "profile_compact_note": "true = 프로필 창 사진 목록을 두 줄 높이(226)로 줄이고 안에서 스크롤, 친구·공유 한 줄 · false = 예전 긴 목록(620) [사용자 요청 2026-12-09]",
+  "name_once": true,
+  "name_once_note": "true = 처음 이름을 지은 뒤 무료로 한 번만 더 바꿀 수 있고 그다음엔 못 바꿈(저장 name_edit) · false = 몇 번이든 [사용자 요청 2026-12-09]",
+  "name_filter": true,
+  "name_filter_note": "true = 욕·비방·성적인 말·운영자 사칭이 들어간 이름은 못 씀(목록 data/name_filter.json) · false = 안 거름 [사용자 요청 2026-12-09]"
 }
