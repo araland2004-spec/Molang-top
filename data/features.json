@@ -85,5 +85,7 @@
   "mollang3d_test": true,
   "mollang3d_test_note": "true = 웹 주소 뒤에 ?m3d=1 을 붙이면 몰랑이 3D 모델 확인 화면이 열려요(게임 화면에는 영향 없음) · false = 주소를 붙여도 평소처럼 시작",
   "mollang3d_home": true,
-  "mollang3d_home_note": "true = 홈 섬을 돌아다니는 몰랑이를 털 3D 모델(scripts/mollang3d.gd)로 · false = 예전 젤리 공 모양 [사용자 요청 2026-12-09]"
+  "mollang3d_home_note": "true = 홈 섬을 돌아다니는 몰랑이를 털 3D 모델(scripts/mollang3d.gd)로 · false = 예전 젤리 공 모양 [사용자 요청 2026-12-09]",
+  "daily_no_rank": true,
+  "daily_no_rank_note": "true = 오늘의 판을 누르면 늘 오늘의 판 창(오늘 한 뒤엔 오늘 기록 + 잠긴 「내일 또 도전」), 「랭킹 보기」 글자 없음 · false = 오늘 한 뒤 누르면 랭킹으로 [사용자 요청 2026-12-09]"
 }

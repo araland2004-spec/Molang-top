@@ -1206,8 +1206,9 @@ func share_game() -> void:
 	_toast("링크를 복사했어요 · 친구에게 붙여 넣어 보내요")
 
 
+## [사용자 요청 2026-12-09] 오늘의 판은 늘 오늘의 판 창으로 (예전엔 오늘 한 뒤 누르면 랭킹으로 갔어요). 오늘 한 뒤엔 창에서 오늘 기록 + 「내일 또 도전」
 func open_daily_or_rank() -> void:
-	if Save.league.played_today():
+	if Save.league.played_today() and not Save.feat("daily_no_rank", true):
 		menus.open_rank("daily")
 	else:
 		open_daily_popup()
@@ -1243,10 +1244,18 @@ func open_daily_popup() -> void:
 	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	c.add_child(t2)
-	var go := Mol.btn("도전하기", "glow", 34)
+	var done: bool = Save.league.played_today()
+	if done:      # 하루 한 번: 오늘 이미 했으면 기록만 보여 주고 버튼은 잠가요
+		var rec := Mol.lbl("오늘 기록 %s" % GameCore.score_text(Save.league.today_score()), 28, Mol.AMBER, "b")
+		rec.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(rec)
+	var go := Mol.btn("내일 또 도전" if done else "도전하기", "sec" if done else "glow", 34)
 	go.set_meta("wide", true)
 	go.custom_minimum_size.y = 116
+	go.disabled = done
 	go.pressed.connect(func():
+		if Save.league.played_today():
+			return
 		menus.close_sheet()
 		_go_game("daily"))
 	v.add_child(go)
@@ -1766,7 +1775,7 @@ func _paint_hud() -> void:
 	var L = Save.league
 	daily_title.text = "오늘의 판 · " + str(L.rule()["n"])
 	if L.played_today():
-		daily_sub.text = "오늘 기록 %s · 랭킹 보기" % GameCore.score_text(L.today_score())
+		daily_sub.text = "오늘 기록 %s" % GameCore.score_text(L.today_score())
 	else:
 		daily_sub.text = str(L.rule()["d"]) + ((" · %d일 연속" % L.streak()) if L.streak() > 0 else "")
 

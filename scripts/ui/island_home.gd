@@ -331,7 +331,7 @@ func refresh():
 	UI.set_label(gems,main._cur_text(Save.gem()),36)
 	UI.set_label(stage,"스테이지 %d" % mini(int(Save.d.get("prog",0))+1,Save.data["stages"].size()),44)
 	UI.set_label(daily,"오늘의 판 · "+str(Save.league.rule()["n"]),40)
-	daily_state.text="랭킹 보기" if Save.league.played_today() else "하루 한 번"
+	daily_state.text="오늘 완료" if Save.league.played_today() else "하루 한 번"
 	farm_state.text="도감" if Save.farm_rate()<=0 else ("받기" if Save.farm_pending()>0 else "모으는 중")
 	UI.set_label(farm_state,farm_state.text,42)
 	dot.visible=Save.quest_ready() and main.page_tab!="quests"

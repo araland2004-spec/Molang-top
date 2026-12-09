@@ -188,7 +188,7 @@ func refresh() -> void:
 		UI.set_label(goal_l, ("다음 목표: %s 만들기" % GameCore.num_text(nt)) if nt > 0 else "모든 숫자 몰랑이를 만났어요!", goal_l.get_theme_font_size("font_size"))
 	goal_dot.visible = Save.quest_ready()
 	# 오늘의 판
-	UI.set_label(daily_l, ("오늘의 판\n랭킹 보기" if Save.league.played_today() else "오늘의 판\n" + str(Save.league.rule()["n"])), daily_l.get_theme_font_size("font_size"))
+	UI.set_label(daily_l, ("오늘의 판\n오늘 완료" if Save.league.played_today() else "오늘의 판\n" + str(Save.league.rule()["n"])), daily_l.get_theme_font_size("font_size"))
 	daily_dot.visible = not Save.league.played_today()
 	# 플레이
 	UI.set_label(stage_l, "스테이지 %d" % mini(int(Save.d.get("prog", 0)) + 1, Save.data["stages"].size()), stage_l.get_theme_font_size("font_size"))
@@ -626,7 +626,7 @@ func _refresh3() -> void:
 	if is_instance_valid(home.dot):
 		home.dot.visible = Save.quest_ready() and tracker_hidden()
 	if is_instance_valid(daily_l):
-		UI.set_label(daily_l, "랭킹 보기" if Save.league.played_today() else str(Save.league.rule()["n"]), daily_l.get_theme_font_size("font_size"))
+		UI.set_label(daily_l, "오늘 완료" if Save.league.played_today() else str(Save.league.rule()["n"]), daily_l.get_theme_font_size("font_size"))
 	daily_dot.visible = not Save.league.played_today()
 	if is_instance_valid(stage_l):
 		UI.set_label(stage_l, "스테이지 %d" % mini(int(Save.d.get("prog", 0)) + 1, Save.data["stages"].size()), stage_l.get_theme_font_size("font_size"))
@@ -713,7 +713,7 @@ func open_play_pick() -> void:
 	_picker_art(panel,"frame",panel.size)
 	var best := GameCore.score_text(int(Save.d.get("best",0)))
 	var stage := mini(int(Save.d.get("prog",0))+1,Save.data["stages"].size())
-	var daily := "랭킹 보기" if Save.league.played_today() else "오늘 규칙 · "+str(Save.league.rule()["n"])
+	var daily := "오늘 완료 · 내일 또" if Save.league.played_today() else "오늘 규칙 · "+str(Save.league.rule()["n"])      # [사용자 요청 2026-12-09] 「랭킹 보기」 뺌
 	var endless := UI.hit(panel,"무한 모드",31,168,825,359,func(): menus.close_sheet(); main._go_game("endless"))
 	_picker_art(endless,"endless",endless.size)
 	UI.label(endless,best,513,211,225,78,48,Color("#ffe48c"))
