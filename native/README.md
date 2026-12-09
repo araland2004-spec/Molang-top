@@ -22,9 +22,12 @@
 
 ## 빌드
 - godot-cpp `10.0.0-stable` (API 4.7)
-- 웹: Emscripten **4.0.20** (공식 4.7.2 웹 템플릿과 같은 버전 — 브라우저 콘솔 `Build configuration` 줄로 확인) · 스레드 끔 · 웹 내보내기 `variant/extensions_support=true`
-- CI(`.github/workflows/build.yml`)가 main 배포 때와 `native/` 를 바꾸는 PR 때 웹용으로 빌드해요.
-- 리눅스에서 직접(시험용):
+- 웹: **SCons**(`native/SConstruct`, godot-cpp 기본 빌드) · Emscripten **4.0.20**(공식 4.7.2 웹 템플릿과 같은 버전 — 브라우저 콘솔 `Build configuration` 줄로 확인) · `threads=no` · 예외 끔 · 웹 내보내기 `variant/extensions_support=true`
+  - CMake 로 웹 빌드했을 땐 예외가 켜져 엔진에 없는 `__cxa_throw` 를 찾고, 시작하다 「function signature mismatch」로 멈췄어요. SCons 로 바꾼 뒤 정상
+  - 확장이 엔진에서 못 찾는 함수 진단: `python3 native/wasm_check.py libmolphys.wasm index.wasm index.side.wasm`
+- CI(`.github/workflows/build.yml`)가 main 배포 때 웹용으로 빌드해요. 확인만 하려면 Actions 에서 main 이 아닌 브랜치로 「Run workflow」 → `native-check`(웹 빌드 + 크롬에서 켜기 + `#bench`)
+- 폰·PC 브라우저에서 비교: 게임 주소 끝에 `#bench`(C++) / `#benchgd`(GDScript) → 1200프레임 뒤 개발자 도구 콘솔에서 `window.__bench`
+- 리눅스에서 직접(시험용, CMake):
   ```
   git clone --depth 1 --branch 10.0.0-stable https://github.com/godotengine/godot-cpp.git /tmp/godot-cpp
   cmake -S native -B /tmp/molphys-build -G Ninja -DGODOTCPP_DIR=/tmp/godot-cpp -DGODOTCPP_TARGET=template_release -DCMAKE_BUILD_TYPE=Release
@@ -36,4 +39,6 @@
 ## 잰 값 (2026-12-09, 클라우드 PC · 무한 모드 봇)
 - 판 몰랑이 20~29개 프레임 물리: GDScript 평균 8.9ms → C++ 2.5ms
 - 같은 난수 나란히 비교: 무한 1판 2.8배, 스테이지 10판(막대·기둥·순간이동·대기줄 포함) 3.1배, 결과 완전히 같음
+- 웹(CI 크롬, `#bench` 1200프레임): GDScript 4.99ms → C++ 2.17ms (2.3배)
 - 남은 시간은 GDScript 쪽 규칙·연결 코드예요
+- 웹 내려받기: dlink 템플릿으로 엔진이 압축 기준 약 1MB 커지고, libmolphys.wasm 이 약 1.1MB(압축 전) 더해져요
