@@ -110,6 +110,10 @@ func _ready() -> void:
 	_grow_land_to(mini(seen, want) if seen > 0 else want)
 	zoom = _cam_zoom_for_land()
 	_build_sky()
+	if Save.feat("voxel_clouds", true):      # [사용자 요청 2026-12-09] 섬 뒤 하늘에 블록 에셋 모양의 반투명 구름
+		var vc := preload("res://scripts/voxel_clouds.gd").new()
+		add_child(vc)
+		vc.setup(self)
 	_build_hud()
 	_apply_theme.call_deferred()
 	synth = Synth.new()

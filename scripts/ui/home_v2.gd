@@ -252,6 +252,17 @@ var _anim := false
 var _s := 1.0
 
 
+class PlayIcon extends Control:
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := minf(size.x, size.y) * 0.5
+		draw_circle(c, r, Color(1, 1, 1, 0.16))
+		draw_arc(c, r - 2, 0, TAU, 48, Color(1, 1, 1, 0.55), 3.0, true)
+		var t := PackedVector2Array([c + Vector2(-r * 0.32, -r * 0.46), c + Vector2(r * 0.5, 0), c + Vector2(-r * 0.32, r * 0.46)])
+		draw_colored_polygon(t, Color.WHITE)
+		draw_polyline(PackedVector2Array([t[0], t[1], t[2], t[0]]), Color.WHITE, r * 0.12, true)
+
+
 class Check extends Control:
 	var on := false
 	var col := Color.WHITE
@@ -353,7 +364,25 @@ func _layout3() -> void:
 	var en: Button
 	var sg: Button
 	var dbtn: Button
-	if Save.feat("home_split", true):
+	if Save.feat("play_one", true):
+		# [사용자 요청 2026-12-09] 버튼 하나 「게임 플레이」 → 팝업에서 무한 모드 · 스테이지 · 오늘의 판 고르기 (스위치 play_one)
+		var hh := 164.0 * s
+		var rw := 190.0 * s
+		by = b.y - 14 * s - hh
+		var rx := col_x + col_w - gap - rw
+		if is_instance_valid(main.shared_dock):
+			var dk: Control = main.shared_dock
+			rx = off.x + dk.position.x + dk.size.x * dk.scale.x - 8 * s - rw
+		en = UI.hit(self, "게임 플레이", rx, by, rw, hh, open_play_pick)
+		UI.art(en, "violet", 0, 0, rw, hh)
+		var pi := PlayIcon.new()      # 흰 둥근 재생 삼각형 (코드로 그림)
+		UI.place(en, pi, rw * 0.5 - 40 * s, 14 * s, 80 * s, 80 * s)
+		UI.label(en, "게임 플레이", 6 * s, hh * 0.6, rw - 12 * s, hh * 0.22, int(30 * s))
+		best_l = UI.label(en, "", 6 * s, hh * 0.8, rw - 12 * s, hh * 0.14, int(18 * s), Color("#fff1a8"))
+		daily_dot = _dot(en, rw - 20 * s, -6 * s, s)
+		sg = en
+		dbtn = en
+	elif Save.feat("home_split", true):
 		# [사용자 요청 2026-12-09] 더 작게: 무한 모드는 오른쪽 끝에 붙여서, 오늘의 판·스테이지는 왼쪽 끝에 붙여서 좁게 (가운데는 섬이 보이게)
 		var hh := 164.0 * s
 		by = b.y - 14 * s - hh
@@ -584,9 +613,11 @@ func _refresh3() -> void:
 		tr_check.queue_redraw()
 	if is_instance_valid(home.dot):
 		home.dot.visible = Save.quest_ready() and tracker_hidden()
-	UI.set_label(daily_l, "랭킹 보기" if Save.league.played_today() else str(Save.league.rule()["n"]), daily_l.get_theme_font_size("font_size"))
+	if is_instance_valid(daily_l):
+		UI.set_label(daily_l, "랭킹 보기" if Save.league.played_today() else str(Save.league.rule()["n"]), daily_l.get_theme_font_size("font_size"))
 	daily_dot.visible = not Save.league.played_today()
-	UI.set_label(stage_l, "스테이지 %d" % mini(int(Save.d.get("prog", 0)) + 1, Save.data["stages"].size()), stage_l.get_theme_font_size("font_size"))
+	if is_instance_valid(stage_l):
+		UI.set_label(stage_l, "스테이지 %d" % mini(int(Save.d.get("prog", 0)) + 1, Save.data["stages"].size()), stage_l.get_theme_font_size("font_size"))
 	var best := int(Save.d.get("best", 0))
 	UI.set_label(best_l, ("최고 " + GameCore.score_text(best)) if best > 0 else "끝없이 던져요", best_l.get_theme_font_size("font_size"))
 	var rate := Save.farm_rate()
@@ -641,3 +672,32 @@ func _maybe_complete() -> void:
 	tw.tween_property(tracker, "position:y", (tr_mid_y - tracker.size.y * 0.5) if tr_max_w > 0 else tr_top, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.set_parallel(false)
 	tw.tween_callback(func(): _anim = false)
+
+
+
+## 「게임 플레이」 팝업: 무한 모드 · 스테이지 · 오늘의 판 중 하나 고르기 [사용자 요청 2026-12-09]
+func open_play_pick() -> void:
+	var M = main.menus
+	var v: VBoxContainer = M._sheet("게임 플레이", 636)
+	var best := int(Save.d.get("best", 0))
+	var stage_n := mini(int(Save.d.get("prog", 0)) + 1, Save.data["stages"].size())
+	var played: bool = Save.league.played_today()
+	var rows := [
+		["무한 모드", ("최고 " + GameCore.score_text(best)) if best > 0 else "끝없이 던져 합쳐요", "violet", IC_INF, Color.WHITE, Color("#fff1a8"), func(): M.close_sheet(); main._go_game("endless")],
+		["스테이지 %d" % stage_n, "목표를 깨는 퍼즐", "mint", IC_FLAG, UI.DARK, Color(UI.DARK, 0.75), func(): M.close_sheet(); home._stage()],
+		["오늘의 판", "랭킹 보기" if played else ("오늘 규칙 · " + str(Save.league.rule()["n"])), "apricot", IC_CAL, Color("#5a2a12"), Color("#7a3d1c"), func(): M.close_sheet(); main.open_daily_or_rank()],
+	]
+	for r in rows:
+		var holder := Control.new()
+		holder.custom_minimum_size = Vector2(540, 116)
+		holder.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		v.add_child(holder)
+		var bt := UI.hit(holder, str(r[0]), 0, 0, 540, 116, r[6])
+		UI.art(bt, str(r[2]), 0, 0, 540, 116)
+		part(bt, r[3], 14, 8, 100, 100)
+		var tl := UI.label(bt, str(r[0]), 130, 14, 390, 52, 34, r[4])
+		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var sl := UI.label(bt, str(r[1]), 130, 64, 390, 38, 22, r[5])
+		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		if r[0] == "오늘의 판" and not played:
+			_dot(bt, 540 - 24, -6, 1.0)
