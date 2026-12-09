@@ -70,13 +70,60 @@ static func moved(s, t: int) -> bool:
 	return evolved(s, t) and isle_of(t) != ""
 
 
+# ── 물속 섬 (상자 몰랑이 섬, 사용자 요청 2026-12-09, 스위치 isle_sea) ──
+# data/islands.json 에서 "box": true 인 섬. 숫자 몰랑이 대신 save.gd BOX_MOLS 에서 "sea": true 인 상자 몰랑이(수중생물)가 살아요.
+# 그런 상자 몰랑이를 "need" 종류 넘게 모으면 열리고, 열린 뒤엔 수중생물 상자 몰랑이가 처음 섬 대신 거기서 지내요.
+
+## 상자 몰랑이 섬인가
+static func is_box_isle(id: String) -> bool:
+	return id != "" and bool(info(id).get("box", false))
+
+
+## 모은 수중생물 상자 몰랑이 id 들
+static func sea_owned(s) -> Array:
+	var out := []
+	for bm in s.BOX_MOLS:
+		if bool(bm.get("sea", false)) and int(s.boxmol().get(bm["id"], 0)) > 0:
+			out.append(str(bm["id"]))
+	return out
+
+
+static func _box_isle_open(s, e: Dictionary) -> bool:
+	return s.feat("isle_sea", true) and sea_owned(s).size() >= maxi(1, int(e.get("need", 3)))
+
+
+## 이 상자 몰랑이가 물속 섬에서 지내나 (수중생물이고 물속 섬이 열렸음)
+static func box_away(s, box_id: String) -> String:
+	if not on(s):
+		return ""
+	for bm in s.BOX_MOLS:
+		if str(bm["id"]) == box_id:
+			if not bool(bm.get("sea", false)):
+				return ""
+			break
+	for e in conf()["list"]:
+		if bool(e.get("box", false)) and _box_isle_open(s, e):
+			return str(e.get("id", ""))
+	return ""
+
+
+## 그 섬에 사는 몰랑이 수 (분화 섬 = 분화한 숫자 몰랑이, 물속 섬 = 수중생물 상자 몰랑이)
+static func count(s, id: String) -> int:
+	if is_box_isle(id):
+		return sea_owned(s).size()
+	return residents(s, id).size()
+
+
 ## 열린 섬 id 들 (처음 섬 "" 이 맨 앞, 그 뒤는 data 순서)
 static func unlocked(s) -> Array:
 	var out := [""]
 	if not on(s):
 		return out
 	for e in conf()["list"]:
-		if not residents(s, str(e.get("id", ""))).is_empty():
+		if bool(e.get("box", false)):
+			if _box_isle_open(s, e):
+				out.append(str(e["id"]))
+		elif not residents(s, str(e.get("id", ""))).is_empty():
 			out.append(str(e["id"]))
 	return out
 

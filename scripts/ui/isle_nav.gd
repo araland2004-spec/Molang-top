@@ -69,7 +69,7 @@ func refresh() -> void:
 	var i := maxi(0, _ids.find(main.isle))
 	left.visible = i > 0
 	right.visible = i < _ids.size() - 1
-	var n := ISLES.residents(Save, main.isle).size()
+	var n := ISLES.count(Save, main.isle)
 	UI.set_label(name_l, ISLES.name_of(main.isle) + ("" if main.isle == "" else " · %d마리" % n), 34)
 	dots.queue_redraw()
 

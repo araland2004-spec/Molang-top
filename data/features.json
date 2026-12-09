@@ -28,6 +28,8 @@
   "result_idle_line_note": "true = 판 결과 카드의 젤리 보상 아래에 「섬 수입 약 N분치」 한 줄(판 보상을 섬 시간당 수입으로 환산, 각성 몰랑이가 있을 때만) · false = 줄 없음 [자동 결정 2026-12-07 06시]",
   "isles": true,
   "isles_note": "true = 분화 섬: 몰랑이를 Lv5(data/islands.json evolve_lv)까지 키우면 「분화했어요!」와 함께 그 몰랑이의 생활방식 섬이 열리고 거기서 지내요. 홈에서 섬 양옆 화살표·아래 점으로 넘겨 봐요 · false = 섬 하나(예전 그대로, 저장은 안 바뀜) [사용자 요청 2026-12-08]",
+  "isle_sea": true,
+  "isle_sea_note": "true = 물속 섬: 수중생물 상자 몰랑이(save.gd BOX_MOLS sea)를 data/islands.json need(3) 종류 모으면 「물속」 섬이 열리고, 수중생물 상자 몰랑이는 처음 섬 대신 거기서 지내요 · false = 물속 섬 없음(상자 몰랑이는 모두 처음 섬) [사용자 요청 2026-12-09]",
   "isle_peek": true,
   "isle_peek_note": "true = 홈 섬을 조금 더 확대해서 보여 주고(data/islands.json view_zoom), 섬이 둘 이상이면 양옆에 이웃 섬 끝이 섬 영역 폭의 peek 만큼 보여요. 화살표로 넘기면 섬들이 한 줄로 밀려 엿보던 섬이 가운데로 · false = 예전 크기, 엿보기 없음 [사용자 요청 2026-12-09]",
   "titles": true,

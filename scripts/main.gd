@@ -470,7 +470,7 @@ func _isle_blocks(k: String, def: Array, id: Variant = null) -> Array:
 func _want_cells() -> int:
 	if isle == "":
 		return _land_count_for(_mol_list_count())
-	return _land_count_for(ISLES.residents(Save, isle).size())
+	return _land_count_for(ISLES.count(Save, isle))
 
 
 ## 화살표: 옆 섬으로 (dir −1 왼쪽 · +1 오른쪽)
@@ -562,7 +562,10 @@ func check_isle_news() -> bool:
 		ISLES.mark_seen(Save, id)
 		Save.save()
 		var inf := ISLES.info(id)
-		menus.say(["%s 몰랑이가 분화했어요!" % nm, "「%s」이 열렸어요.\n%s" % [str(inf.get("name", "")), str(inf.get("life", ""))], "이제 그 섬에서 지내요. 섬 옆 화살표로 구경 가요!"], func():
+		var first := "%s 몰랑이가 분화했어요!" % nm
+		if ISLES.is_box_isle(id):      # 물속 섬: 수중생물 상자 몰랑이를 모아서 열림
+			first = "물속 친구들이 %d마리 모였어요!" % ISLES.count(Save, id)
+		menus.say([first, "「%s」이 열렸어요.\n%s" % [str(inf.get("name", "")), str(inf.get("life", ""))], "이제 그 섬에서 지내요. 섬 옆 화살표로 구경 가요!"], func():
 			sfx_tone("jg_awaken", 520, 1560, 0.32, 0.1)
 			var ids := ISLES.unlocked(Save)
 			switch_isle(id, 1 if ids.find(id) > ids.find(isle) else -1, true))
@@ -624,7 +627,7 @@ func _peek_conf(k: String, def: float) -> float:
 
 ## 그 섬의 칸들 (지금 섬과 같은 규칙: 처음 섬 = 모은 몰랑이 수, 분화 섬 = 사는 몰랑이 수)
 func _isle_cells_for(id: String) -> Array:
-	var n := _land_count_for(_mol_list_count() if id == "" else ISLES.residents(Save, id).size())
+	var n := _land_count_for(_mol_list_count() if id == "" else ISLES.count(Save, id))
 	var o := _order()
 	return o.slice(0, mini(n, o.size()))
 
@@ -975,7 +978,9 @@ func spawn_molangs() -> void:
 				list.append(["t:%d" % t, true, int(e["s"])])
 	for bm in Save.BOX_MOLS:
 		var n := int(Save.boxmol().get(bm["id"], 0))
-		if n > 0 and isle == "":
+		# 수중생물 상자 몰랑이는 물속 섬이 열리면 거기서 지내요 (isles.gd box_away)
+		var away_to: String = ISLES.box_away(Save, str(bm["id"]))
+		if n > 0 and ((isle == "" and away_to == "") or (isle != "" and away_to == isle)):
 			list.append(["b:" + str(bm["id"]), false, n])
 	if list.is_empty() and isle == "":
 		list.append(["t:1", false, 0])
