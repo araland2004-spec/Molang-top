@@ -18,4 +18,6 @@ set_target_properties(molphys PROPERTIES PREFIX "lib" OUTPUT_NAME "molphys" LIBR
 	RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin")
 if(EMSCRIPTEN)
 	set_target_properties(molphys PROPERTIES SUFFIX ".wasm")
+	# 브라우저 오류 줄에 함수 이름이 나오게 (크기는 조금만 늘어요)
+	target_link_options(molphys PRIVATE --profiling-funcs)
 endif()

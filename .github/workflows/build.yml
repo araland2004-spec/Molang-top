@@ -170,6 +170,8 @@ jobs:
         with:
           version: ${{ env.EM_VERSION }}
           actions-cache-folder: emsdk-cache
+      - name: emsdk 캐시 폴더는 게임에 안 넣기
+        run: touch emsdk-cache/.gdignore
       - name: godot-cpp 빌드 캐시
         uses: actions/cache@v4
         with:
