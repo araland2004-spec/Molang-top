@@ -54,6 +54,11 @@ func _top(c: Vector2i) -> Vector3i:
 	return Vector3i(c.x, -1, c.y)
 
 
+## 나중에 생긴 화단(마을 짓기로 완성된 화단 등)의 칸도 블록을 안 바꾸게 막아요
+func block_cell(pos: Vector3) -> void:
+	_blocked[cell_of(pos)] = true
+
+
 func cell_of(pos: Vector3) -> Vector2i:
 	if ground == null:
 		return Vector2i.ZERO

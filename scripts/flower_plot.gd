@@ -621,8 +621,14 @@ func _build_frame() -> void:
 # ---- 흙 바꾸기 (블록이 톡 올라왔다가 또잉) ----
 
 func _ground() -> GridMap:
-	var level := get_parent().get_parent() if get_parent() else null
-	return level.get_node_or_null("Ground") as GridMap if level else null
+	# 레벨의 Plots 아래뿐 아니라 짓기 터의 Built 아래처럼 더 깊이 놓여도 찾도록 위로 올라가며 찾아요
+	var n := get_parent()
+	while n:
+		var g := n.get_node_or_null("Ground") as GridMap
+		if g:
+			return g
+		n = n.get_parent()
+	return null
 
 
 func _ground_cell() -> Vector3i:

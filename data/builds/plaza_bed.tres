@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="BuildProjectData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/build_project_data.gd" id="1_bp"]
+
+[resource]
+script = ExtResource("1_bp")
+id = &"plaza_bed"
+display_name = "광장 화단"
+description = "광장 남쪽 빈터에 따뜻한 재 흙 화단 2칸을 만들어요. 마을 사람들이 함께 지어요."
+coins = 120
+materials = {
+"fiber": 3,
+"pebble": 8
+}
+days = 2
+requires_quest = &"q_tools"
+locked_text = "먼저 광장의 어르신을 만나요"
+ordered_text = "마을 사람들이 광장 화단을 짓기 시작했어요"
+done_text = "광장 화단이 완성됐어요 — 따뜻한 재 흙 화단 2칸"

@@ -13,6 +13,8 @@
 [ext_resource type="PackedScene" path="res://scenes/creature_crossing.tscn" id="99_crossing"]
 [ext_resource type="PackedScene" path="res://scenes/npc_spot.tscn" id="99_npc_spot"]
 [ext_resource type="PackedScene" path="res://scenes/haze_zone.tscn" id="99_haze_zone"]
+[ext_resource type="PackedScene" path="res://scenes/build_site.tscn" id="99_build_site"]
+[ext_resource type="Resource" path="res://data/builds/plaza_bed.tres" id="99_build_plaza_bed"]
 [ext_resource type="PackedScene" path="res://scenes/props/prop_boulder.tscn" id="99_prop_boulder"]
 [ext_resource type="PackedScene" path="res://scenes/props/prop_flower.tscn" id="99_prop_flower"]
 [ext_resource type="PackedScene" path="res://scenes/props/prop_grass.tscn" id="99_prop_grass"]
@@ -266,6 +268,21 @@ cells = Array[Vector2i]([Vector2i(-30, 7), Vector2i(-29, 7)])
 [node name="Haze_northeast" type="Node3D" parent="HazeZones" unique_id=1733550920 instance=ExtResource("99_haze_zone")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 19.5, 0, -15.5)
 radius = 4.5
+
+[node name="BuildSites" type="Node3D" parent="." unique_id=1734100001]
+
+[node name="Site_plaza_bed" type="Node3D" parent="BuildSites" unique_id=1734100002 instance=ExtResource("99_build_site")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 5.5)
+site_id = &"plaza_bed"
+project = ExtResource("99_build_plaza_bed")
+
+[node name="Plot_plaza_1" type="Node3D" parent="BuildSites/Site_plaza_bed/Built" unique_id=1734100003 instance=ExtResource("99_habitat")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, 0, 0)
+habitat_soil = &"fire"
+
+[node name="Plot_plaza_2" type="Node3D" parent="BuildSites/Site_plaza_bed/Built" unique_id=1734100004 instance=ExtResource("99_habitat")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0, 0)
+habitat_soil = &"fire"
 
 [node name="PlayerSpawn" type="Marker3D" parent="." unique_id=137256749]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.5, 0.2, 4.5)

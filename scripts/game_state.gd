@@ -53,6 +53,8 @@ var eco_stage := 0
 var crossings := {}
 ## 마을 사람 호감도·들은 이야기 (scripts/friendship.gd)
 var friends := {}
+## 마을 짓기 의뢰: 짓기 터 site_id -> {"start": 의뢰한 날(절대 날짜), "done": 완성} (scripts/build_site.gd) [제안 2026-12-10]
+var builds := {}
 
 
 func _ready() -> void:
@@ -523,6 +525,7 @@ func to_dict() -> Dictionary:
 		"eco_stage": eco_stage,
 		"crossings": crossings.keys().map(func(k): return String(k)),
 		"friends": friends.duplicate(true),
+		"builds": builds.duplicate(true),
 	}
 
 
@@ -569,6 +572,13 @@ func from_dict(d: Dictionary) -> void:
 	crossings = {}
 	for k in d.get("crossings", []):
 		crossings[StringName(k)] = true
+	# 마을 짓기 의뢰 (예전 저장엔 없음 → 아직 아무것도 안 지음)
+	builds = {}
+	var bd: Dictionary = d.get("builds", {})
+	for bk in bd:
+		var rec = bd[bk]
+		if typeof(rec) == TYPE_DICTIONARY:
+			builds[String(bk)] = {"start": int(rec.get("start", 0)), "done": bool(rec.get("done", false))}
 	hotbar_order = []
 	for k in d.get("hotbar_order", []):
 		hotbar_order.append(StringName(k))

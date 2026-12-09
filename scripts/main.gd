@@ -537,6 +537,9 @@ func _on_interact() -> void:
 	if _focus is RequestBoard:
 		_open_panel(activities.board_builder)
 		return
+	if _focus is BuildSite:
+		_open_build_panel(_focus as BuildSite)
+		return
 	if _focus is ResourceNode:
 		_hit_resource(_focus as ResourceNode)
 		return
@@ -997,6 +1000,78 @@ func _open_store() -> void:
 		return {"title": "상점", "sub": "가진 돈 %d 코인 · 종자 사기 / 주운 것 팔기" % state.coins, "rows": rows})
 
 
+# ---------------- 마을 짓기 의뢰 (코인 쓰임 첫 조각) [제안 2026-12-10] ----------------
+
+## 짓기 터에서: 무엇을 짓는지 · 드는 코인·재료 · 의뢰하기
+func _open_build_panel(site: BuildSite) -> void:
+	_open_panel(func():
+		var pj := site.project
+		var rows := []
+		if pj == null:
+			return {"title": "짓기 터", "sub": "", "rows": rows, "empty": "무엇을 지을지 정해지지 않았어요"}
+		var today := StoryEvents.abs_day(clock)
+		if site.ordered:
+			var left := site.days_left(today)
+			rows.append({"text": "짓는 중", "sub": ("내일 아침이면 완성돼요" if left <= 1 else "%d일 뒤 아침에 완성돼요" % left)})
+			return {"title": "마을 짓기 · %s" % pj.display_name, "sub": pj.description, "rows": rows}
+		rows.append({"text": "코인 %d" % pj.coins, "sub": "가진 돈 %d 코인" % state.coins})
+		var mids := pj.materials.keys()
+		mids.sort()
+		for iid in mids:
+			var need := int(pj.materials[iid])
+			var have := state.item_count(String(iid))
+			rows.append({"text": "%s %d" % [state.item_name(String(iid)), need], "sub": "가진 것 %d%s" % [have, "" if have >= need else " — 모자라요"]})
+		rows.append({"text": "걸리는 날", "sub": "의뢰하고 %d일 뒤 아침에 완성" % pj.days})
+		var why := site.order_block_reason(state, _quests_done())
+		rows.append({"text": "의뢰하기", "sub": why if why != "" else "코인과 재료를 내고 마을 사람들에게 부탁해요",
+			"button": "의뢰", "enabled": why == "",
+			"do": func():
+				if site.place_order(state, StoryEvents.abs_day(clock)):
+					panel.close()
+					Sfx.play("quest")
+					player.play_action("reach", site.global_position)
+					hud.toast("%s — %d일 뒤 아침에 완성돼요" % [pj.ordered_text, pj.days], 4.0)
+					quests.report("build_ordered", {"site": String(site.site_id)})})
+		return {"title": "마을 짓기 의뢰 · %s" % pj.display_name, "sub": pj.description, "rows": rows})
+
+
+func _quests_done() -> Dictionary:
+	var d := {}
+	for q in quests.completed:
+		d[String(q)] = true
+	return d
+
+
+## 아침마다: 날이 다 찬 의뢰를 완성하고 알림 글을 돌려줘요
+func _finish_builds() -> Array:
+	var msgs := []
+	var today := StoryEvents.abs_day(clock)
+	for site in get_tree().get_nodes_in_group("build_site"):
+		var bs := site as BuildSite
+		if bs.on_new_day(state, today):
+			_setup_built_plots(bs)
+			msgs.append(bs.project.done_text if bs.project else "%s 완성" % bs.display_name())
+			quests.report("build_done", {"site": String(bs.site_id)})
+	return msgs
+
+
+## 완성으로 나타난 화단을 다른 화단처럼 이어 줘요 (규칙·흙·성장 신호·삽/괭이 점유 칸·푸른 땅 막는 칸)
+func _setup_built_plots(site: BuildSite) -> void:
+	for p in site.built_plots():
+		var plot := p as FlowerPlot
+		if plot.get_meta("build_ready", false):
+			continue
+		plot.set_meta("build_ready", true)
+		plot.setup(state)
+		if not plot.stage_changed.is_connected(_on_plot_stage):
+			plot.stage_changed.connect(_on_plot_stage)
+		var pos := plot.global_position
+		if ground_tools:
+			ground_tools.tilled[Vector2i(floori(pos.x), floori(pos.z))] = plot
+		if verdance:
+			verdance.block_cell(pos)
+
+
 func _use_station(st: Station) -> void:
 	if st.kind == "craft":
 		_open_panel(func():
@@ -1162,6 +1237,8 @@ func _wake_up() -> void:
 	for p in get_tree().get_nodes_in_group("flower_plot"):
 		p.call("skip_time", skipped)
 	get_tree().call_group("soil_source", "skip_time", skipped)
+	# 마을 짓기 의뢰가 다 찼으면 아침에 완성 [제안 2026-12-10] — 잠든 시간이 지난 뒤라 새 화단은 깨끗한 채로
+	var built_msgs := _finish_builds()
 	# 밤사이 집 둘레부터 푸른 땅이 넓어지고, 푸른 땅 둘레가 맑아져요 [제안 2026-12-09]
 	var grown := pollution.on_new_day(verdance) if pollution else 0
 	if grown > 0:
@@ -1190,7 +1267,9 @@ func _wake_up() -> void:
 		msg += " · 비가 와요 — 오늘은 바깥 화단에 물을 안 줘도 돼요"
 	if grown > 0:
 		msg += " · 밤사이 집 둘레 푸른 땅이 %d칸 넓어졌어요" % grown
-	hud.toast(msg, 4.0 if weather.is_raining() else 3.5)
+	for bm in built_msgs:
+		msg += " · " + bm
+	hud.toast(msg, 4.5 if weather.is_raining() or not built_msgs.is_empty() else 3.5)
 	var summary: Array = []
 	if new_year:
 		var pct := state.year_bloom_percent(habitat_plot_count())
@@ -1297,6 +1376,10 @@ func load_game() -> bool:
 			spot.free()
 	ground_tools.from_dict(data.get("ground", {}))
 	activities.from_dict(data.get("activities", {}))
+	# 완성된 짓기 터의 화단을 먼저 붙여야 아래에서 그 화단도 불러와요 (예전 저장엔 없음 → 아직 안 지음)
+	for site in get_tree().get_nodes_in_group("build_site"):
+		if (site as BuildSite).restore(state):
+			_setup_built_plots(site as BuildSite)
 	var plots: Dictionary = data.get("plots", {})
 	for p in get_tree().get_nodes_in_group("flower_plot"):
 		if plots.has(String(p.name)):
