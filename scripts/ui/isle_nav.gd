@@ -117,7 +117,7 @@ func refresh() -> void:
 	if not many:
 		return
 	var n := ISLES.count(Save, main.isle)
-	UI.set_label(name_l, ISLES.name_of(main.isle) + ("" if main.isle == "" else " · %d마리" % n), 34)
+	UI.set_label(name_l, ISLES.name_of(main.isle) + ("" if main.isle == "" or ISLES.is_show(main.isle) else " · %d마리" % n), 34)
 	dots.queue_redraw()
 
 

@@ -1,0 +1,520 @@
+extends RefCounted
+## 디자인 보기 섬 (스위치 isle_showcase, 사용자 요청 2026-12-09)
+## 해금 없이 홈 섬 넘기기 뒤쪽에 붙는 「섬 디자인 구경용」 섬들. 몰랑이는 살지 않아요. data/islands.json "showcase".
+##   coral : 세계관 섬 — 흰 산호 절벽 + 이끼 윗면 + 흰 돔(흰 요람), 메가킷 풀·꽃
+##   kay   : 참고 이미지(KayKit) 느낌 — 초록 계단 + 회색 바위 절벽, 사용자 Nature_Assets 소품
+##   mk    : 지브리 숲 — 따뜻한 흙 절벽, Quaternius Stylized Nature MegaKit(CC0)
+## 땅은 코드로 지어요: 물결 테두리 층을 쌓고, 윗면 가장자리엔 풀이 흘러내린 띠, 옆면은 띠마다 살짝 들어간 바위층.
+## 풀·잎·꽃은 shaders/foliage_wind.gdshader 로 늘 살랑거리고, 가끔 돌풍이 섬을 가로질러 지나가요.
+
+const WIND := preload("res://shaders/foliage_wind.gdshader")
+const KA := "res://assets/nature_ka/island_props.glb"
+const MK := "res://assets/nature_mk/"
+
+static var _ka_root: Node3D
+static var _parts := {}      # "src:name" → [[Mesh(바람 재질), Transform3D], ...]
+static var _land_mat: StandardMaterial3D
+
+
+## 섬 하나를 지어서 돌려줘요 (원점 = 섬 가운데, 윗면 높이 ≈ 1)
+static func build(kind: String) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Showcase_" + kind
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(kind) & 0x7fffffff
+	var L := _layout(kind)
+	_terrain(root, L["tiers"], L["pal"])
+	var groups := {}
+	var taken: Array = []      # [Vector2, 반지름] — 큰 소품끼리 안 겹치게
+	for spec in L["props"]:
+		_scatter(groups, taken, rng, L["tiers"], spec)
+	_flush(root, groups)
+	if L.has("dome"):
+		_dome(root, L["dome"], L["tiers"])
+	if L.has("clouds"):
+		var cg := {}
+		for c in L["clouds"]:
+			_add(cg, "ka", c[0], "cloud", c[1], rng.randf() * TAU, c[2])
+		_flush(root, cg)
+	if L.has("petals"):
+		_petals(root, L["petals"])
+	return root
+
+
+# ───────────────────────── 섬 모양 ─────────────────────────
+
+static func _layout(kind: String) -> Dictionary:
+	match kind:
+		"kay":
+			return {
+				"pal": {"top": Color("#66c234"), "top2": Color("#79cf42"), "lip": Color("#4a9e2a"),
+					"stone": [Color("#bdbdc4"), Color("#a6a6b0"), Color("#90909c")], "under": Color("#74747f")},
+				"tiers": [
+					{"c": Vector2(0.3, 0.4), "r": 5.0, "y": 1.0, "h": 1.5, "under": 2.6, "ph": 0.4},
+					{"c": Vector2(-1.4, -0.7), "r": 3.1, "y": 1.8, "h": 0.8, "ph": 2.1},
+					{"c": Vector2(-2.3, -2.0), "r": 1.7, "y": 2.6, "h": 0.8, "ph": 4.0},
+					{"c": Vector2(3.1, -2.3), "r": 1.6, "y": 1.5, "h": 0.5, "ph": 1.2},
+				],
+				"props": [
+					{"src": "ka", "n": ["Tree_Pine_Green_01", "Tree_Pine_Lime_01", "Tree_Pine_Teal_01"], "role": "tree", "k": 6, "s": [1.5, 2.0], "gap": 1.1, "edge": 0.55},
+					{"src": "ka", "n": ["Tree_Round_Green_01", "Tree_Round_Lime_01", "Tree_Branching_Green_01"], "role": "tree", "k": 4, "s": [1.5, 1.9], "gap": 1.1},
+					{"src": "ka", "n": ["Tree_Branching_Red_01"], "role": "tree", "k": 1, "s": [1.8, 1.8], "gap": 1.2},
+					{"src": "ka", "n": ["Rock_Pillar_Gray_Tall_01", "Rock_Pillar_Gray_Short_01"], "role": "rock", "k": 8, "s": [0.32, 0.55], "gap": 0.5, "edge": 0.7},
+					{"src": "ka", "n": ["Rock_WarmGray_01", "Rock_WarmGray_02", "Rock_WarmGray_03", "Rock_Gray_01"], "role": "rock", "k": 7, "s": [1.6, 2.6], "gap": 0.4},
+					{"src": "ka", "n": ["Plant_Bush_Green_01", "Plant_Bush_Green_02", "Plant_Bush_Lime_01", "Plant_Bush_DarkGreen_01"], "role": "bush", "k": 12, "s": [1.8, 2.6], "gap": 0.35},
+					{"src": "ka", "n": ["Grass_Tuft_Green_01", "Grass_Tuft_Green_02", "Grass_Tuft_Green_03", "Grass_Tuft_Lime_01", "Grass_Tuft_Lime_02"], "role": "grass", "k": 90, "s": [1.8, 2.6]},
+					{"src": "ka", "n": ["Flower_Round_White_01", "Flower_Round_Yellow_01", "Flower_Star_Teal_01", "Flower_Stem_White_01"], "role": "flower", "k": 16, "s": [1.8, 2.4]},
+					{"src": "ka", "n": ["Mushroom_White_01", "Mushroom_Red_WhiteSpots_01"], "role": "plant", "k": 5, "s": [1.4, 1.8], "gap": 0.3},
+				],
+				"clouds": [["Cloud_Medium_01", Vector3(-6.5, 0.2, 3.5), 0.55], ["Cloud_Small_01", Vector3(6.2, 2.4, 1.5), 0.6], ["Cloud_Large_01", Vector3(1.0, -1.6, 6.5), 0.45]],
+			}
+		"mk":
+			return {
+				"pal": {"top": Color("#6fa83a"), "top2": Color("#80b646"), "lip": Color("#55882b"),
+					"stone": [Color("#b08458"), Color("#966d47"), Color("#7c5838")], "under": Color("#5c4330")},
+				"tiers": [
+					{"c": Vector2(0, 0), "r": 5.3, "y": 1.0, "h": 1.6, "under": 3.0, "ph": 1.7},
+					{"c": Vector2(-1.1, -1.6), "r": 2.8, "y": 1.85, "h": 0.85, "ph": 3.3},
+					{"c": Vector2(2.4, 1.2), "r": 1.4, "y": 1.45, "h": 0.45, "ph": 5.1},
+				],
+				"props": [
+					{"src": "mk", "n": ["TwistedTree_1"], "role": "tree", "k": 1, "s": [0.17, 0.17], "gap": 2.0, "at": Vector2(-1.2, -1.7)},
+					{"src": "mk", "n": ["CommonTree_1", "CommonTree_3", "CommonTree_5"], "role": "tree", "k": 4, "s": [0.24, 0.3], "gap": 1.4, "edge": 0.55},
+					{"src": "mk", "n": ["Pine_2", "Pine_5"], "role": "tree", "k": 2, "s": [0.22, 0.26], "gap": 1.4, "edge": 0.6},
+					{"src": "mk", "n": ["Rock_Medium_1", "Rock_Medium_2", "Rock_Medium_3"], "role": "rock", "k": 5, "s": [0.22, 0.34], "gap": 0.7},
+					{"src": "mk", "n": ["Bush_Common_Flowers", "Bush_Common"], "role": "bush", "k": 9, "s": [0.32, 0.42], "gap": 0.6},
+					{"src": "mk", "n": ["RockPath_Round_Small_1", "RockPath_Round_Small_2"], "role": "rock", "k": 7, "s": [0.4, 0.5], "path": [Vector2(3.6, 3.0), Vector2(-0.4, -0.2)]},
+					{"src": "mk", "n": ["Fern_1"], "role": "plant", "k": 6, "s": [0.06, 0.08], "gap": 0.5},
+					{"src": "mk", "n": ["Plant_1", "Plant_7_Big"], "role": "plant", "k": 8, "s": [0.3, 0.42]},
+					{"src": "mk", "n": ["Grass_Common_Short", "Grass_Common_Tall", "Grass_Wispy_Short", "Grass_Wispy_Tall"], "role": "grass", "k": 110, "s": [0.24, 0.34]},
+					{"src": "mk", "n": ["Flower_3_Group", "Flower_4_Group", "Flower_3_Single"], "role": "flower", "k": 18, "s": [0.24, 0.32]},
+					{"src": "mk", "n": ["Clover_1"], "role": "grass", "k": 14, "s": [0.3, 0.4]},
+					{"src": "mk", "n": ["Mushroom_Laetiporus", "Mushroom_Common"], "role": "plant", "k": 5, "s": [0.4, 0.55], "gap": 0.3},
+					{"src": "mk", "n": ["Pebble_Round_1", "Pebble_Round_2", "Pebble_Round_3"], "role": "rock", "k": 10, "s": [0.4, 0.6]},
+				],
+				"petals": {"names": ["Petal_1", "Petal_2", "Petal_3"], "r": 5.0},
+				"clouds": [["Cloud_Medium_01", Vector3(-6.8, 0.6, 2.8), 0.5], ["Cloud_Small_01", Vector3(6.0, -0.8, 3.6), 0.55]],
+			}
+		_:      # coral — 세계관 섬
+			return {
+				"pal": {"top": Color("#7cc147"), "top2": Color("#8ecd55"), "lip": Color("#5fa236"),
+					"stone": [Color("#ece5df"), Color("#ded2d0"), Color("#cfbfc6")], "under": Color("#b8a2b2")},
+				"tiers": [
+					{"c": Vector2(0, 0), "r": 5.1, "y": 1.0, "h": 1.6, "under": 3.2, "ph": 0.9},
+					{"c": Vector2(-1.3, -1.2), "r": 3.0, "y": 1.9, "h": 0.9, "ph": 2.6},
+					{"c": Vector2(-2.1, -2.3), "r": 1.5, "y": 2.7, "h": 0.8, "ph": 4.4},
+				],
+				"dome": {"at": Vector2(-1.0, -0.7), "r": 1.05},
+				"props": [
+					{"src": "mk", "n": ["CommonTree_5", "CommonTree_3"], "role": "tree", "k": 3, "s": [0.22, 0.27], "gap": 1.5, "edge": 0.6},
+					{"src": "mk", "n": ["Bush_Common_Flowers", "Bush_Common"], "role": "bush", "k": 7, "s": [0.3, 0.4], "gap": 0.6},
+					{"src": "ka", "n": ["Rock_WarmGray_02", "Rock_WarmGray_04", "Rock_WarmGray_03"], "role": "rock", "k": 5, "s": [1.3, 1.9], "gap": 0.5, "edge": 0.7},
+					{"src": "mk", "n": ["Fern_1"], "role": "plant", "k": 5, "s": [0.06, 0.075], "gap": 0.5},
+					{"src": "mk", "n": ["Grass_Wispy_Short", "Grass_Wispy_Tall", "Grass_Common_Short"], "role": "grass", "k": 100, "s": [0.24, 0.32]},
+					{"src": "mk", "n": ["Flower_4_Group", "Flower_3_Group", "Flower_3_Single"], "role": "flower", "k": 20, "s": [0.24, 0.3]},
+					{"src": "mk", "n": ["Clover_1", "Plant_7_Big"], "role": "grass", "k": 16, "s": [0.3, 0.4]},
+					{"src": "mk", "n": ["Mushroom_Common"], "role": "plant", "k": 6, "s": [0.45, 0.6], "gap": 0.25},
+				],
+				"petals": {"names": ["Petal_1", "Petal_2"], "r": 4.8},
+				"clouds": [["Cloud_Small_01", Vector3(-6.4, 1.4, 2.4), 0.55], ["Cloud_Medium_01", Vector3(5.8, -1.2, 4.2), 0.5]],
+			}
+
+
+## 층 테두리 반지름 (각도 a 에서). 사인 몇 개를 섞은 물결 모양
+static func _rad(t: Dictionary, a: float) -> float:
+	var ph: float = t.get("ph", 0.0)
+	var w := 0.6 * sin(3.0 * a + ph) + 0.4 * sin(5.0 * a + ph * 2.0 + 1.3) + 0.22 * sin(9.0 * a + ph * 3.0)
+	return float(t["r"]) * (1.0 + float(t.get("amp", 0.09)) * w)
+
+
+## (x, z) 의 윗면 높이 — 가장 높은 층. 테두리에서 m 만큼 안쪽이어야 해요. 없으면 -INF
+static func _top_at(tiers: Array, p: Vector2, m := 0.35) -> float:
+	var best := -INF
+	for t in tiers:
+		var d: Vector2 = p - (t["c"] as Vector2)
+		if d.length() < _rad(t, d.angle()) - m and float(t["y"]) > best:
+			best = float(t["y"])
+	return best
+
+
+## 테두리까지 얼마나 가까운가 (0 = 가운데, 1 = 테두리) — 그 점이 올라앉은 층 기준
+static func _edge_k(tiers: Array, p: Vector2) -> float:
+	var y := _top_at(tiers, p, 0.0)
+	for t in tiers:
+		if is_equal_approx(float(t["y"]), y):
+			var d: Vector2 = p - (t["c"] as Vector2)
+			return d.length() / maxf(0.01, _rad(t, d.angle()))
+	return 1.0
+
+
+static func _land_material() -> StandardMaterial3D:
+	if _land_mat == null:
+		_land_mat = StandardMaterial3D.new()
+		_land_mat.vertex_color_use_as_albedo = true
+		_land_mat.roughness = 1.0
+		_land_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _land_mat
+
+
+static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, col: Color, hint: Vector3) -> void:
+	var n := (b - a).cross(c - a)
+	if n.length_squared() < 1e-10:
+		return
+	n = n.normalized()
+	# Godot 앞면 = 시계 방향. 기하 법선(반시계 기준)이 바깥(hint)을 보면 순서를 뒤집어요
+	if n.dot(hint) > 0.0:
+		var tmp := b
+		b = c
+		c = tmp
+	else:
+		n = -n
+	for v in [a, b, c]:
+		st.set_color(col)
+		st.set_normal(n)
+		st.add_vertex(v)
+
+
+static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color, hint: Vector3) -> void:
+	_tri(st, a, b, c, col, hint)
+	_tri(st, a, c, d, col, hint)
+
+
+## 층을 쌓아 땅을 지어요: 윗면(살짝 볼록) · 풀이 흘러내린 띠 · 바위층 옆면 · 맨 아래층은 뾰족한 밑바닥
+static func _terrain(root: Node3D, tiers: Array, pal: Dictionary) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var N := 72
+	var stones: Array = pal["stone"]
+	for t in tiers:
+		var c3 := Vector3((t["c"] as Vector2).x, 0.0, (t["c"] as Vector2).y)
+		var y: float = t["y"]
+		var h: float = t["h"]
+		var ph: float = t.get("ph", 0.0)
+		var rs: Array[float] = []
+		for i in N + 1:
+			rs.append(_rad(t, TAU * i / N))
+		var dirs: Array[Vector3] = []
+		for i in N + 1:
+			var a := TAU * i / N
+			dirs.append(Vector3(cos(a), 0.0, sin(a)))
+		# 윗면: 가운데가 살짝 볼록, 얼룩 두 톤
+		var ctr := c3 + Vector3(0, y + 0.06, 0)
+		for i in N:
+			var p0 := c3 + dirs[i] * rs[i] * 0.97 + Vector3(0, y, 0)
+			var p1 := c3 + dirs[i + 1] * rs[i + 1] * 0.97 + Vector3(0, y, 0)
+			var m0 := c3 + dirs[i] * rs[i] * 0.55 + Vector3(0, y + 0.04, 0)
+			var m1 := c3 + dirs[i + 1] * rs[i + 1] * 0.55 + Vector3(0, y + 0.04, 0)
+			var tone: Color = pal["top2"] if (i / 6) % 3 == 1 else pal["top"]
+			_tri(st, ctr, m0, m1, pal["top2"], Vector3.UP)
+			_quad(st, m0, p0, p1, m1, tone, Vector3.UP)
+		# 풀 띠(위 가장자리에서 흘러내린 풀): 둥근 턱 + 물결 끝
+		var drip := func(i: int) -> float:
+			var a := TAU * i / N
+			return 0.13 + 0.12 * pow(maxf(0.0, sin(7.0 * a + ph * 2.0)), 2.0) + 0.05 * maxf(0.0, sin(17.0 * a + ph))
+		for i in N:
+			var A0 := c3 + dirs[i] * rs[i] * 0.97 + Vector3(0, y, 0)
+			var A1 := c3 + dirs[i + 1] * rs[i + 1] * 0.97 + Vector3(0, y, 0)
+			var B0 := c3 + dirs[i] * rs[i] * 1.025 + Vector3(0, y - 0.05, 0)
+			var B1 := c3 + dirs[i + 1] * rs[i + 1] * 1.025 + Vector3(0, y - 0.05, 0)
+			var C0 := c3 + dirs[i] * rs[i] * 1.03 + Vector3(0, y - float(drip.call(i)), 0)
+			var C1 := c3 + dirs[i + 1] * rs[i + 1] * 1.03 + Vector3(0, y - float(drip.call(i + 1)), 0)
+			var D0 := c3 + dirs[i] * rs[i] * 0.965 + Vector3(0, y - float(drip.call(i)) - 0.02, 0)
+			var D1 := c3 + dirs[i + 1] * rs[i + 1] * 0.965 + Vector3(0, y - float(drip.call(i + 1)) - 0.02, 0)
+			var out := (dirs[i] + dirs[i + 1]).normalized()
+			_quad(st, A0, B0, B1, A1, pal["top"], (out + Vector3.UP).normalized())
+			_quad(st, B0, C0, C1, B1, pal["lip"], out)
+			_quad(st, C0, D0, D1, C1, (pal["lip"] as Color).darkened(0.15), -Vector3.UP)
+		# 바위층 옆면: 띠마다 조금씩 안으로 들어가고, 띠 사이에 작은 턱
+		var nb := maxi(1, int(round(h / 0.5)))
+		var top_y := y - 0.1
+		for b in nb:
+			var y0 := top_y - h * float(b) / nb
+			var y1 := top_y - h * float(b + 1) / nb
+			var k0 := 0.97 - 0.03 * b
+			var k1 := k0 - 0.015
+			var col: Color = stones[b % stones.size()]
+			for i in N:
+				var j0 := 1.0 + 0.025 * sin(13.0 * TAU * i / N + b * 1.7 + ph)
+				var j1 := 1.0 + 0.025 * sin(13.0 * TAU * (i + 1) / N + b * 1.7 + ph)
+				var P0 := c3 + dirs[i] * rs[i] * k0 * j0 + Vector3(0, y0, 0)
+				var P1 := c3 + dirs[i + 1] * rs[i + 1] * k0 * j1 + Vector3(0, y0, 0)
+				var Q0 := c3 + dirs[i] * rs[i] * k1 * j0 + Vector3(0, y1, 0)
+				var Q1 := c3 + dirs[i + 1] * rs[i + 1] * k1 * j1 + Vector3(0, y1, 0)
+				var shade := col.darkened(0.06) if (i / 3) % 2 == 0 else col
+				_quad(st, P0, Q0, Q1, P1, shade, (dirs[i] + dirs[i + 1]).normalized())
+				if b < nb - 1:      # 다음 띠로 내려가는 턱
+					var k2 := k1 - 0.03 + 0.015
+					var R0 := c3 + dirs[i] * rs[i] * (k0 - 0.03) * j0 + Vector3(0, y1, 0)
+					var R1 := c3 + dirs[i + 1] * rs[i + 1] * (k0 - 0.03) * j1 + Vector3(0, y1, 0)
+					if k2 < k1:
+						_quad(st, Q0, R0, R1, Q1, col.darkened(0.12), -Vector3.UP)
+		# 밑바닥: 아래로 갈수록 좁아지는 바위 뿌리 (맨 아래 층만)
+		var uh: float = t.get("under", 0.0)
+		if uh > 0.0:
+			var yb := top_y - h
+			var kb := 0.97 - 0.03 * (nb - 1) - 0.015
+			var rings := [[kb, yb], [kb * 0.78, yb - uh * 0.35], [kb * 0.48, yb - uh * 0.7]]
+			for ri in rings.size() - 1:
+				var ka: float = rings[ri][0]
+				var ya: float = rings[ri][1]
+				var kc: float = rings[ri + 1][0]
+				var yc: float = rings[ri + 1][1]
+				for i in N:
+					var lump0 := 1.0 + 0.12 * sin(5.0 * TAU * i / N + ri * 2.0 + ph)
+					var lump1 := 1.0 + 0.12 * sin(5.0 * TAU * (i + 1) / N + ri * 2.0 + ph)
+					var U0 := c3 + dirs[i] * rs[i] * ka * (1.0 if ri == 0 else lump0) + Vector3(0, ya, 0)
+					var U1 := c3 + dirs[i + 1] * rs[i + 1] * ka * (1.0 if ri == 0 else lump1) + Vector3(0, ya, 0)
+					var V0 := c3 + dirs[i] * rs[i] * kc * lump0 + Vector3(0, yc, 0)
+					var V1 := c3 + dirs[i + 1] * rs[i + 1] * kc * lump1 + Vector3(0, yc, 0)
+					var col2: Color = (pal["under"] as Color).lerp(stones[stones.size() - 1], 0.4 if ri == 0 else 0.0)
+					_quad(st, U0, V0, V1, U1, col2.darkened(0.05 * (i % 2)), ((dirs[i] + dirs[i + 1]).normalized() - Vector3.UP * 0.6).normalized())
+			var tip := c3 + Vector3(0.2, yb - uh, -0.1)
+			var kl: float = rings[2][0]
+			var yl: float = rings[2][1]
+			for i in N:
+				var lump0 := 1.0 + 0.12 * sin(5.0 * TAU * i / N + 4.0 + ph)
+				var lump1 := 1.0 + 0.12 * sin(5.0 * TAU * (i + 1) / N + 4.0 + ph)
+				var W0 := c3 + dirs[i] * rs[i] * kl * lump0 + Vector3(0, yl, 0)
+				var W1 := c3 + dirs[i + 1] * rs[i + 1] * kl * lump1 + Vector3(0, yl, 0)
+				_tri(st, W0, tip, W1, (pal["under"] as Color).darkened(0.12), -Vector3.UP)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _land_material()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	root.add_child(mi)
+
+
+## 흰 돔(흰 요람 조각) + 따뜻한 문빛 + 이끼 덩이
+static func _dome(root: Node3D, d: Dictionary, tiers: Array) -> void:
+	var at: Vector2 = d["at"]
+	var r: float = d["r"]
+	var base := Vector3(at.x, _top_at(tiers, at, 0.0), at.y)
+	var sp := SphereMesh.new()
+	sp.radius = r
+	sp.height = r * 1.05
+	sp.is_hemisphere = true
+	sp.radial_segments = 24
+	sp.rings = 10
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color("#f4efe8")
+	m.roughness = 0.8
+	var dome := MeshInstance3D.new()
+	dome.mesh = sp
+	dome.material_override = m
+	dome.position = base
+	root.add_child(dome)
+	var door := CapsuleMesh.new()
+	door.radius = r * 0.24
+	door.height = r * 0.8
+	var dm := StandardMaterial3D.new()
+	dm.albedo_color = Color("#ffd9a0")
+	dm.emission_enabled = true
+	dm.emission = Color("#ffd9a0")
+	dm.emission_energy_multiplier = 1.4
+	var dn := MeshInstance3D.new()
+	dn.mesh = door
+	dn.material_override = dm
+	dn.position = base + Vector3(r * 0.66, r * 0.2, r * 0.66)
+	root.add_child(dn)
+	for k in [[Vector3(-r * 0.25, r * 0.92, r * 0.3), 0.36], [Vector3(r * 0.5, r * 0.72, -r * 0.45), 0.3]]:
+		var ms := SphereMesh.new()
+		ms.radius = r * float(k[1])
+		ms.height = r * float(k[1]) * 1.1
+		var mm := StandardMaterial3D.new()
+		mm.albedo_color = Color("#8fcf63")
+		mm.roughness = 1.0
+		var mn := MeshInstance3D.new()
+		mn.mesh = ms
+		mn.material_override = mm
+		mn.position = base + (k[0] as Vector3)
+		root.add_child(mn)
+
+
+# ───────────────────────── 소품 ─────────────────────────
+
+## 소품 한 종류를 섬 위에 흩어 놓아요. spec: n(이름들) · role · k(개수) · s(크기 범위) · gap(다른 큰 소품과 거리) · edge(테두리 쪽 선호) · at(정한 자리) · path(두 점 사이 징검돌)
+static func _scatter(groups: Dictionary, taken: Array, rng: RandomNumberGenerator, tiers: Array, spec: Dictionary) -> void:
+	var names: Array = spec["n"]
+	var k: int = spec["k"]
+	var s: Array = spec["s"]
+	var gap: float = spec.get("gap", 0.0)
+	var edge: float = spec.get("edge", 0.0)
+	var placed := 0
+	var tries := 0
+	while placed < k and tries < k * 40:
+		tries += 1
+		var p: Vector2
+		if spec.has("at"):
+			p = spec["at"]
+		elif spec.has("path"):
+			var a: Vector2 = spec["path"][0]
+			var b: Vector2 = spec["path"][1]
+			p = a.lerp(b, (placed + 0.5) / k) + Vector2(rng.randf_range(-0.25, 0.25), rng.randf_range(-0.25, 0.25))
+		else:
+			p = Vector2(rng.randf_range(-6.0, 6.0), rng.randf_range(-6.0, 6.0))
+		var y := _top_at(tiers, p, 0.3 if gap < 0.8 else 0.6)
+		if y == -INF:
+			if spec.has("at") or spec.has("path"):
+				placed += 1
+			continue
+		if edge > 0.0 and _edge_k(tiers, p) < edge and rng.randf() < 0.85:
+			continue
+		var ok := true
+		if gap > 0.0:
+			for q in taken:
+				if p.distance_to(q[0]) < gap + float(q[1]):
+					ok = false
+					break
+		if not ok:
+			if spec.has("at"):
+				placed += 1
+			continue
+		if gap > 0.0:
+			taken.append([p, gap * 0.5])
+		var sc := rng.randf_range(float(s[0]), float(s[1]))
+		_add(groups, spec["src"], str(names[rng.randi() % names.size()]), spec["role"], Vector3(p.x, y - 0.02, p.y), rng.randf() * TAU, sc)
+		placed += 1
+
+
+static func _add(groups: Dictionary, src: String, nm: String, role: String, pos: Vector3, rot: float, sc: float) -> void:
+	var xf := Transform3D(Basis(Vector3.UP, rot).scaled(Vector3.ONE * sc), pos)
+	for part in _get_parts(src, nm, role):
+		var key: Mesh = part[0]
+		if not groups.has(key):
+			groups[key] = {"xs": [], "role": role}
+		groups[key]["xs"].append(xf * (part[1] as Transform3D))
+
+
+## 모은 자리들을 메시 종류마다 MultiMesh 하나로 (그리기 몇 번으로 끝나요)
+static func _flush(root: Node3D, groups: Dictionary) -> void:
+	for mesh in groups:
+		var xs: Array = groups[mesh]["xs"]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = xs.size()
+		for i in xs.size():
+			mm.set_instance_transform(i, xs[i])
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		var role: String = groups[mesh]["role"]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if role in ["tree", "rock"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+
+
+## 모델 안의 메시들 (바람 재질로 바꾼 사본 + 모델 기준 변환). 한 번 꺼내면 기억해요
+static func _get_parts(src: String, nm: String, role: String) -> Array:
+	var key := src + ":" + nm
+	if _parts.has(key):
+		return _parts[key]
+	var node: Node3D = null
+	var free_after := false
+	if src == "ka":
+		if _ka_root == null and ResourceLoader.exists(KA):
+			_ka_root = (load(KA) as PackedScene).instantiate() as Node3D
+		if _ka_root:
+			node = _ka_root.find_child(nm, true, false) as Node3D
+	elif ResourceLoader.exists(MK + nm + ".gltf"):
+		node = (load(MK + nm + ".gltf") as PackedScene).instantiate() as Node3D
+		free_after = true
+	var raw := []
+	if node:
+		_collect(node, Transform3D(node.transform.basis, Vector3.ZERO), raw)
+		if free_after:
+			node.free()
+	var out := []
+	for p in raw:
+		out.append([_windify(p[0], p[2], role, key), p[1]])
+	_parts[key] = out
+	return out
+
+
+static func _collect(n: Node, xf: Transform3D, out: Array) -> void:
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+		var mi := n as MeshInstance3D
+		var mats := []
+		for i in mi.mesh.get_surface_count():
+			mats.append(mi.get_active_material(i))
+		out.append([mi.mesh, xf, mats])
+	for c in n.get_children():
+		var cx := xf
+		if c is Node3D:
+			cx = xf * (c as Node3D).transform
+		_collect(c, cx, out)
+
+
+## 메시 사본을 만들어 면마다 바람 재질을 입혀요 (바위·나무 줄기는 원래 재질)
+static func _windify(mesh: Mesh, mats: Array, role: String, key: String) -> Mesh:
+	var m2 := mesh.duplicate() as Mesh
+	var ab := mesh.get_aabb()
+	for i in m2.get_surface_count():
+		var src: Material = mats[i] if i < mats.size() else null
+		var nm := str(src.resource_name) if src else ""
+		var windy := role in ["grass", "flower", "bush", "plant"]
+		var p := {"sway": 0.06, "from": 0.0, "flutter": 0.0}
+		match role:
+			"grass": p = {"sway": 0.07, "from": 0.0, "flutter": 0.004}
+			"flower": p = {"sway": 0.09, "from": 0.0, "flutter": 0.006}
+			"bush": p = {"sway": 0.025, "from": 0.2, "flutter": 0.006}
+			"plant": p = {"sway": 0.03, "from": 0.1, "flutter": 0.0}
+			"tree":
+				p = {"sway": 0.10, "from": 0.4, "flutter": 0.012}
+				windy = key.begins_with("ka:") or nm.contains("Leaves") or nm.contains("Leaf")
+			"cloud":
+				windy = true
+		if not windy or src == null:
+			if src:
+				m2.surface_set_material(i, src)
+			continue
+		var sm := ShaderMaterial.new()
+		sm.shader = WIND
+		if src is BaseMaterial3D:
+			var b := src as BaseMaterial3D
+			sm.set_shader_parameter("albedo", b.albedo_color)
+			if b.albedo_texture:
+				sm.set_shader_parameter("albedo_tex", b.albedo_texture)
+				sm.set_shader_parameter("use_tex", 1.0)
+			else:
+				sm.set_shader_parameter("use_tex", 0.0)
+			var cut := 0.0
+			if b.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR or b.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA:
+				cut = maxf(0.3, b.alpha_scissor_threshold)
+			sm.set_shader_parameter("alpha_cut", cut)
+		if role == "cloud":
+			sm.set_shader_parameter("bob", 0.25)
+		else:
+			sm.set_shader_parameter("sway", p["sway"])
+			sm.set_shader_parameter("sway_from", ab.position.y + ab.size.y * float(p["from"]))
+			sm.set_shader_parameter("sway_top", ab.position.y + ab.size.y)
+			sm.set_shader_parameter("flutter", p["flutter"])
+		m2.surface_set_material(i, sm)
+	return m2
+
+
+## 바람에 날리는 꽃잎 (메가킷 꽃잎 모델)
+static func _petals(root: Node3D, d: Dictionary) -> void:
+	for nm in d["names"]:
+		var parts := _get_parts("mk", str(nm), "rock")
+		if parts.is_empty():
+			continue
+		var cp := CPUParticles3D.new()
+		cp.mesh = parts[0][0]
+		cp.amount = 8
+		cp.lifetime = 8.0
+		cp.preprocess = 8.0
+		cp.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		var r: float = d["r"]
+		cp.emission_box_extents = Vector3(r, 0.8, r)
+		cp.position = Vector3(-1.5, 2.6, -0.5)
+		cp.direction = Vector3(1.0, 0.15, 0.35)
+		cp.spread = 25.0
+		cp.initial_velocity_min = 0.35
+		cp.initial_velocity_max = 0.8
+		cp.gravity = Vector3(0, -0.12, 0)
+		cp.angular_velocity_min = -90.0
+		cp.angular_velocity_max = 90.0
+		cp.particle_flag_rotate_y = true
+		cp.scale_amount_min = 0.12
+		cp.scale_amount_max = 0.2
+		cp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(cp)

@@ -87,5 +87,7 @@
   "mollang3d_home": true,
   "mollang3d_home_note": "true = 홈 섬을 돌아다니는 몰랑이를 털 3D 모델(scripts/mollang3d.gd)로 · false = 예전 젤리 공 모양 [사용자 요청 2026-12-09]",
   "daily_no_rank": true,
-  "daily_no_rank_note": "true = 오늘의 판을 누르면 늘 오늘의 판 창(오늘 한 뒤엔 오늘 기록 + 잠긴 「내일 또 도전」), 「랭킹 보기」 글자 없음 · false = 오늘 한 뒤 누르면 랭킹으로 [사용자 요청 2026-12-09]"
+  "daily_no_rank_note": "true = 오늘의 판을 누르면 늘 오늘의 판 창(오늘 한 뒤엔 오늘 기록 + 잠긴 「내일 또 도전」), 「랭킹 보기」 글자 없음 · false = 오늘 한 뒤 누르면 랭킹으로 [사용자 요청 2026-12-09]",
+  "isle_showcase": true,
+  "isle_showcase_note": "true = 홈 섬 넘기기 맨 뒤에 디자인 보기 섬 3개(흰 산호 이끼섬 · 초록 계단섬 · 바람 숲섬)를 해금 없이 붙여요. 풀·잎·꽃이 바람에 살랑거리고 가끔 돌풍, 꽃잎이 날려요(scripts/isle_showcase.gd, shaders/foliage_wind.gdshader) · false = 디자인 섬 없음 [사용자 요청 2026-12-09]"
 }

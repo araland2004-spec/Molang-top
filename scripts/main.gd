@@ -331,6 +331,16 @@ func _decor_part(mesh: Mesh, col: Color, pos: Vector3, rot := Vector3.ZERO, glow
 ## 돔(흰 요람 조각)·산호 가지를 다시 놓고, 몰랑이가 다닐 칸을 정해요. 섬 칸이 바뀔 때마다
 func _decor_rebuild() -> void:
 	walk_cells.clear()
+	if ISLES.is_show(isle):
+		if decor_root == null:
+			decor_root = Node3D.new()
+			add_child(decor_root)
+		for n in decor_root.get_children():
+			n.queue_free()
+		decor_root.add_child(SHOW.build(str(ISLES.info(isle).get("show", "coral"))))
+		walk_cells.append_array(land_cells)
+		_place_isles()
+		return
 	if not coral_on() or isle != "":      # 분화 섬은 그 섬의 블록 그대로 (돔·산호 가지는 처음 섬에만)
 		if decor_root:
 			for n in decor_root.get_children():
@@ -451,6 +461,7 @@ func _land_noise() -> FastNoiseLite:
 
 # ───────────────────────── 분화 섬 (스위치 isles, 규칙 scripts/isles.gd) ─────────────────────────
 const ISLES := preload("res://scripts/isles.gd")
+const SHOW := preload("res://scripts/isle_showcase.gd")      # 디자인 보기 섬 (스위치 isle_showcase, 사용자 요청 2026-12-09)
 var isle := ""            # 지금 보고 있는 섬 ("" = 처음 섬)
 var isle_busy := false    # 넘기는 연출 중
 const ISLE_SLIDE := 16.0  # 옆으로 밀려 나가는 거리 (3D 단위)
@@ -468,6 +479,8 @@ func _isle_blocks(k: String, def: Array, id: Variant = null) -> Array:
 
 
 func _want_cells() -> int:
+	if ISLES.is_show(isle):
+		return int(ISLES.info(isle).get("cells", 90))
 	if isle == "":
 		return _land_count_for(_mol_list_count())
 	return _land_count_for(ISLES.count(Save, isle))
@@ -628,6 +641,8 @@ func _peek_conf(k: String, def: float) -> float:
 ## 그 섬의 칸들 (지금 섬과 같은 규칙: 처음 섬 = 모은 몰랑이 수, 분화 섬 = 사는 몰랑이 수)
 func _isle_cells_for(id: String) -> Array:
 	var n := _land_count_for(_mol_list_count() if id == "" else ISLES.count(Save, id))
+	if ISLES.is_show(id):
+		n = int(ISLES.info(id).get("cells", 90))
 	var o := _order()
 	return o.slice(0, mini(n, o.size()))
 
@@ -711,6 +726,8 @@ static func _depth_in(cs: Dictionary, c: Vector2i) -> int:
 
 ## 이웃 섬 미리보기 한 개 (섬 가운데가 원점). 블록 섬은 _put_column 과 같은 블록 고르기, 처음 섬(흰 산호)은 기둥 + 흰 돔
 func _build_isle_preview(id: String, cells: Array) -> Node3D:
+	if ISLES.is_show(id):
+		return SHOW.build(str(ISLES.info(id).get("show", "coral")))
 	var root := Node3D.new()
 	var cs := {}
 	for c in cells:
@@ -875,6 +892,9 @@ func _land_shadow_rebuild() -> void:
 		land_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		add_child(land_shadow)
 	var mm2 := land_shadow.multimesh
+	if ISLES.is_show(isle):      # 디자인 보기 섬은 제 땅이 그림자를 드리워요
+		mm2.instance_count = 0
+		return
 	mm2.instance_count = land_cells.size()
 	for i in land_cells.size():
 		var c: Vector2i = land_cells[i]
@@ -885,6 +905,9 @@ func _land_shadow_rebuild() -> void:
 
 ## 칸 하나: 위 잔디 + 아래로 흙(늘) · 돌(이웃 4칸이 다 땅) · 돌(두 칸 안쪽)
 func _put_column(c: Vector2i, n1: FastNoiseLite, fresh: bool, idx: int) -> void:
+	if ISLES.is_show(isle):      # 디자인 보기 섬: 땅은 _decor_rebuild 에서 통째로 지어요
+		land_top[c] = 0.0
+		return
 	if coral_on() and isle == "":
 		_put_coral(c, fresh, idx)
 		return

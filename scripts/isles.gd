@@ -38,7 +38,23 @@ static func info(id: String) -> Dictionary:
 	for e in conf()["list"]:
 		if str(e.get("id", "")) == id:
 			return e
+	for e in conf().get("showcase", []):
+		if str(e.get("id", "")) == id:
+			return e
 	return {}
+
+
+## 디자인 보기 섬인가 (data/islands.json "showcase", 스위치 isle_showcase, 사용자 요청 2026-12-09) — 해금 없이 늘 열려 있고 몰랑이는 안 살아요
+static func is_show(id: String) -> bool:
+	return id != "" and info(id).has("show")
+
+
+static func show_ids(s) -> Array:
+	var out := []
+	if s.feat("isle_showcase", true):
+		for e in conf().get("showcase", []):
+			out.append(str(e.get("id", "")))
+	return out
 
 
 static func name_of(id: String) -> String:
@@ -118,21 +134,21 @@ static func count(s, id: String) -> int:
 static func unlocked(s) -> Array:
 	var out := [""]
 	if not on(s):
-		return out
+		return out + show_ids(s)
 	for e in conf()["list"]:
 		if bool(e.get("box", false)):
 			if _box_isle_open(s, e):
 				out.append(str(e["id"]))
 		elif not residents(s, str(e.get("id", ""))).is_empty():
 			out.append(str(e["id"]))
-	return out
+	return out + show_ids(s)
 
 
 ## 아직 축하하지 않은 새 섬 (하나씩). 없으면 ""
 static func next_new(s) -> String:
 	var seen = s.d.get("isle_seen", [])
 	for id in unlocked(s):
-		if id != "" and not (seen is Array and seen.has(id)):
+		if id != "" and not is_show(id) and not (seen is Array and seen.has(id)):
 			return id
 	return ""
 
