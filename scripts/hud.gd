@@ -171,7 +171,8 @@ func setup(state: GameState, clock: GameClock, player: Player, rig: CameraRig) -
 	_prompt_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_prompt_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_prompt_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_prompt_panel.offset_bottom = -84
+	# 폰(터치)에선 오른쪽 아래 상호작용 버튼(아래에서 86~174px)과 겹치지 않게 그 위로 — 예전엔 긴 안내 끝이 버튼에 가려졌음
+	_prompt_panel.offset_bottom = -182 if _touch else -84
 	_prompt_panel.add_theme_stylebox_override("panel", _box(Color(0.1, 0.12, 0.12, 0.62), 14))
 	_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_prompt_panel.visible = false

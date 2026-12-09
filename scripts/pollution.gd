@@ -356,7 +356,7 @@ func _update_player(delta: float) -> void:
 	var clock: GameClock = main.get("clock")
 	if t > 0.35 and clock and _hint_day != clock.day_index and hud:
 		_hint_day = clock.day_index
-		hud.call("toast", "공기가 탁해서 걸음이 무거워요 — %s 로 둘레를 맑게 할 수 있어요" % InputHints.key("interact"), 4.5)
+		hud.call("toast", "공기가 탁해서 걸음이 무거워요 — 둘레를 맑게 하려면 %s" % InputHints.key("interact"), 4.5)
 
 
 ## 마을 둘레가 얼마나 맑아졌는지 (%) — 수첩 마을 탭
