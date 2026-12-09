@@ -4,6 +4,7 @@ extends SceneTree
 ##   실험 JSON (F8 비교 실험, 게임 파일은 안 바꿈): {"growth": {growth.json 키 덮어쓰기}, "economy": {economy.json 절 덮어쓰기},
 ##     "features": {features.json 스위치 덮어쓰기}, "puzzle": {"per_throw": 던진 수당 추가, "cap": 판당 상한} (옛 실험 B),
 ##     "x2": true = 오프라인 보상 하루 1번 보석 2배(보석 수입은 모형에 없음 — 쓴 보석만 셈), "plan": "full"|"endless_only"|"some"}
+##     "gems": true = 보석 장부(출석·미션·7일 연속 보석을 세고 2배는 잔액이 있을 때만), "gx": N = 잔액이 N 넘으면 보석 교환 맨 아래 칸으로 젤리 (12-10 04시), "gem0": 시작 보석
 ##     stage_clear_chance: 스테이지 판당 성공률 가정(0~1). 생략 시 실력별 0.70·0.85·0.95.
 ##     plan: full = 매일 스테이지 5·오늘의 판 1·무한 N / endless_only = 무한만 / some = 스테이지·오늘의 판은 이틀에 한 번
 ##   2026-12-07 GPT 검수(#19 06:25) 반영: 판 보상·만든 횟수는 판이 끝난 시각에 지급, 판 표본 RNG 와 상자 RNG 분리,
@@ -52,7 +53,7 @@ var S                 # scripts/save.gd 인스턴스 (트리에 안 붙임 → _
 var t_h := 0.0        # 설치 뒤 지난 시간
 var play_min := 0.0   # 실제로 판을 한 분
 var farm_t := 0.0     # 섬 젤리 마지막으로 받은 시각(시간)
-var earn := {"stage": 0, "endless": 0, "bonus": 0, "daily": 0, "dex": 0, "farm": 0, "box_dup": 0, "free": 0, "mission": 0}
+var earn := {"stage": 0, "endless": 0, "bonus": 0, "daily": 0, "dex": 0, "farm": 0, "box_dup": 0, "free": 0, "mission": 0, "gem_ex": 0}
 var spent := {"lvup": 0, "box": 0}
 var boxes := 0
 var day_earn := {}    # 날 → {합, 섬}
@@ -65,6 +66,14 @@ var rng_box := RandomNumberGenerator.new()   # 상자 뽑기 (지출이 달라�
 var x2 := false
 var plan := "full"
 var gem_spent := 0
+## 보석 장부 (12-10 04시): "gems": true 면 보석 수입(출석·미션 다 함·오늘의 판 7일 연속)을 세고 2배 받기는 잔액이 있을 때만,
+## "gx": N 이면 잔액이 N 을 넘을 때 상점 보석 교환 맨 아래 칸(economy.json gem_exchange 마지막)으로 젤리를 바꿔요. 퀘스트 사슬·리그 보석은 안 셈(보수적).
+var gems := false
+var gx := -1
+var gem_bal := 0
+var gem_in := {"attend": 0, "mission": 0, "streak": 0}
+var gem_ex_spent := 0
+var daily_plays := 0
 var x2_day := -1
 var last_away_h := 0.0
 var marks_done := {}
@@ -113,6 +122,9 @@ func _initialize() -> void:
 			S.features[k] = exp_json["features"][k]
 	puzzle = exp_json.get("puzzle", {}) if exp_json.get("puzzle") is Dictionary else {}
 	x2 = bool(exp_json.get("x2", false))
+	gems = bool(exp_json.get("gems", false))
+	gx = int(exp_json.get("gx", -1))
+	gem_bal = int(exp_json.get("gem0", 0))
 	plan = str(exp_json.get("plan", "full"))
 	if not exp_json.is_empty():
 		print("EXP|%s" % JSON.stringify(exp_json))
@@ -151,6 +163,7 @@ func _initialize() -> void:
 			if c == 0 and play_side and S.dm_on():      # 출석 (F6, 12-10 03시): 받은 날 수로 7칸, 젤리 칸만 셈(보석은 따로)
 				var att: Array = S.dm_cfg("attend")
 				_add("mission", int((att[att_days % att.size()] as Dictionary).get("jelly", 0)), day)
+				_gem("attend", int((att[att_days % att.size()] as Dictionary).get("gem", 0)))
 				att_days += 1
 			# 이번 접속에 할 판 (남은 걸 남은 접속 수로 나눔, 첫 접속에 스테이지·오늘의 판 먼저)
 			var left_c := checkins - c
@@ -179,6 +192,9 @@ func _initialize() -> void:
 				var r: Array = pool[rng_run.randi() % pool.size()]
 				_play(DAILY_MIN, day)
 				_add("daily", S.econ_i("daily", "base", 30) + S.endless_jelly(int(r[2])), day)
+				daily_plays += 1
+				if daily_plays % 7 == 0:
+					_gem("streak", S.econ_i("daily", "streak_gem", 30))
 				_made_run(r, 1.0, day)
 				_spend()      # 판이 끝날 때마다 젤리 쓰기 (12-07 GPT 검수: 첫 30분 실제 플레이 기준)
 				_check_play_marks()
@@ -206,6 +222,7 @@ func _initialize() -> void:
 			S.d.erase("dm")
 			for m in S.dm_list():
 				_add("mission", int(m["jelly"]), day)
+			_gem("mission", int(S.dm_cfg("all_gem")))
 			_spend()
 	_advance(days * 24.0)
 	var tot := 0
@@ -219,6 +236,8 @@ func _initialize() -> void:
 	print("STAGE_RESULT|시도 %d|성공 %d|진행 %d" % [stage_attempts, stage_clears, prog])
 	print("END|번 젤리 %d|판 %d · 보너스 %d · 스테이지 %d · 오늘의 판 %d · 도감 %d · 섬 %d · 상자 환급 %d · 무료 선물 %d · 미션·출석 %d|레벨 업 %d · 상자 %d개 %d|남은 젤리 %d|플레이 %.0f분" % [
 		tot, earn["endless"], earn["bonus"], earn["stage"], earn["daily"], earn["dex"], earn["farm"], earn["box_dup"], earn["free"], earn["mission"], spent["lvup"], boxes, spent["box"], int(S.d["jelly"]), play_min])
+	if gems:
+		print("GEM|들어온 보석 %d (출석 %d · 미션 %d · 7일 연속 %d)|2배에 씀 %d|교환에 씀 %d · 젤리 %d|남은 보석 %d" % [gem_in["attend"] + gem_in["mission"] + gem_in["streak"], gem_in["attend"], gem_in["mission"], gem_in["streak"], gem_spent, gem_ex_spent, earn["gem_ex"], gem_bal])
 	print("FINAL|%d일|잔액 %d|각성 %d|레벨 합 %d|섬 시간당 %d|상자 %d개|보석 2배에 쓴 보석 %d|누적 섬 비중 %d%%" % [days, int(S.d["jelly"]), S.mol_awake_count(), lvs, S.farm_rate(), boxes, gem_spent, roundi(100.0 * earn["farm"] / maxf(1.0, tot - earn["box_dup"]))])
 	S.free()
 	quit()
@@ -312,11 +331,28 @@ func _collect(day: int, arrive := false) -> void:
 	farm_t = t_h
 	var n := int(S.farm_rate() * h)
 	# 보석 2배 (게임: 30분 넘게 비우고 돌아왔을 때 하루 1번, 보석 = 10 + n/100, 최대 40)
-	if x2 and arrive and x2_day != day and away * 60.0 >= float(S.econ_i("offline", "min_away_min", 30)) and n > 0:
+	var x2c := mini(S.econ_i("offline", "x2_gem_max", 40), S.econ_i("offline", "x2_gem_base", 10) + n / maxi(1, S.econ_i("offline", "x2_gem_per", 100)))
+	if x2 and arrive and x2_day != day and away * 60.0 >= float(S.econ_i("offline", "min_away_min", 30)) and n > 0 and (not gems or gem_bal >= x2c):
 		x2_day = day
-		gem_spent += mini(S.econ_i("offline", "x2_gem_max", 40), S.econ_i("offline", "x2_gem_base", 10) + n / maxi(1, S.econ_i("offline", "x2_gem_per", 100)))
+		gem_spent += x2c
+		if gems: gem_bal -= x2c
 		n *= 2
 	_add("farm", n, day)
+	# 남는 보석을 젤리로 (상점 재화 탭 맨 아래 칸)
+	if gems and gx >= 0:
+		var ex: Array = S.economy.get("gem_exchange", [])
+		if not ex.is_empty():
+			var row: Dictionary = ex[ex.size() - 1]
+			while gem_bal - gx >= int(row["gem"]):
+				gem_bal -= int(row["gem"])
+				gem_ex_spent += int(row["gem"])
+				_add("gem_ex", maxi(int(row["min"]), int(S.farm_rate() * float(row["hours"]))), day)
+
+
+func _gem(src: String, n: int) -> void:
+	if not gems or n <= 0: return
+	gem_in[src] = int(gem_in[src]) + n
+	gem_bal += n
 
 
 func _spend() -> void:
