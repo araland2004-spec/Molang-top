@@ -91,5 +91,7 @@
   "daily_no_rank": true,
   "daily_no_rank_note": "true = 오늘의 판을 누르면 늘 오늘의 판 창(오늘 한 뒤엔 오늘 기록 + 잠긴 「내일 또 도전」), 「랭킹 보기」 글자 없음 · false = 오늘 한 뒤 누르면 랭킹으로 [사용자 요청 2026-12-09]",
   "isle_showcase": true,
-  "isle_showcase_note": "true = 홈 섬 넘기기 맨 뒤에 디자인 보기 섬 3개(흰 산호 이끼섬 · 초록 계단섬 · 바람 숲섬)를 해금 없이 붙여요. 풀·잎·꽃이 바람에 살랑거리고 가끔 돌풍, 꽃잎이 날려요(scripts/isle_showcase.gd, shaders/foliage_wind.gdshader) · false = 디자인 섬 없음 [사용자 요청 2026-12-09]"
+  "isle_showcase_note": "true = 홈 섬 넘기기 맨 뒤에 디자인 보기 섬 3개(흰 산호 이끼섬 · 초록 계단섬 · 바람 숲섬)를 해금 없이 붙여요. 풀·잎·꽃이 바람에 살랑거리고 가끔 돌풍, 꽃잎이 날려요(scripts/isle_showcase.gd, shaders/foliage_wind.gdshader) · false = 디자인 섬 없음 [사용자 요청 2026-12-09]",
+  "main_show_coral": true,
+  "main_show_coral_note": "true = 홈 처음 섬(몰랑이네 섬)을 넓은 흰 산호 이끼섬으로 바꿔요 — 흰 산호 절벽·이끼 윗면·흰 돔, 풀·꽃이 바람에 흔들림(scripts/isle_showcase.gd coral_main). 땅은 몰랑이 수와 상관없이 늘 같은 크기, 카메라는 예전보다 40% 가깝게 + 확대 상한·하한 · false = 예전 칸 블록 산호 섬 [사용자 요청 2026-12-09]"
 }

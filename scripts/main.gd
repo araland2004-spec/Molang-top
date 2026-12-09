@@ -260,6 +260,11 @@ func _stair_dir(c: Vector2i) -> Vector2i:
 
 ## (x, z) 자리의 땅 높이 — 몰랑이가 딛는 높이
 func ground_y(x: float, z: float) -> float:
+	var sk := _show_kind(isle)
+	if sk != "":
+		var h := SHOW.height(sk, Vector2(x, z), 0.0)
+		if h != -INF:
+			return h
 	return FLOOR_TOP + float(land_top.get(Vector2i(roundi(x), roundi(z)), 0.0))
 
 
@@ -331,14 +336,25 @@ func _decor_part(mesh: Mesh, col: Color, pos: Vector3, rot := Vector3.ZERO, glow
 ## 돔(흰 요람 조각)·산호 가지를 다시 놓고, 몰랑이가 다닐 칸을 정해요. 섬 칸이 바뀔 때마다
 func _decor_rebuild() -> void:
 	walk_cells.clear()
-	if ISLES.is_show(isle):
+	var sk := _show_kind(isle)
+	if sk != "":
 		if decor_root == null:
 			decor_root = Node3D.new()
 			add_child(decor_root)
 		for n in decor_root.get_children():
 			n.queue_free()
-		decor_root.add_child(SHOW.build(str(ISLES.info(isle).get("show", "coral"))))
-		walk_cells.append_array(land_cells)
+		decor_root.add_child(SHOW.build(sk))
+		var bl: Array = SHOW.blocked.get(sk, [])
+		for c in land_cells:
+			var ok := true
+			for q in bl:
+				if Vector2(c.x, c.y).distance_to(q[0]) < float(q[1]) + 0.35:
+					ok = false
+					break
+			if ok:
+				walk_cells.append(c)
+		if walk_cells.is_empty():
+			walk_cells.append_array(land_cells)
 		_place_isles()
 		return
 	if not coral_on() or isle != "":      # 분화 섬은 그 섬의 블록 그대로 (돔·산호 가지는 처음 섬에만)
@@ -445,6 +461,8 @@ func _land_count_for(n: int) -> int:
 
 ## 섬 반지름(카메라 맞추기용): 칸 수로 어림
 func _land_radius() -> float:
+	if _show_kind(isle) != "":
+		return SHOW.radius(_show_kind(isle))
 	return sqrt(float(land_cells.size()) / PI)
 
 
@@ -462,6 +480,55 @@ func _land_noise() -> FastNoiseLite:
 # ───────────────────────── 분화 섬 (스위치 isles, 규칙 scripts/isles.gd) ─────────────────────────
 const ISLES := preload("res://scripts/isles.gd")
 const SHOW := preload("res://scripts/isle_showcase.gd")      # 디자인 보기 섬 (스위치 isle_showcase, 사용자 요청 2026-12-09)
+
+
+## 그 섬을 isle_showcase.gd 모양으로 짓나 → 모양 이름 ("" = 예전 칸 블록 섬).
+## 처음 섬은 스위치 main_show_coral 이면 넓은 흰 산호 이끼섬 (사용자 요청 2026-12-09: 몰랑이네 섬 대신)
+func _show_kind(id: String) -> String:
+	if id == "":
+		return "coral_main" if Save.feat("main_show_coral", true) else ""
+	if ISLES.is_show(id):
+		return str(ISLES.info(id).get("show", "coral"))
+	return ""
+
+
+var _show_built := ""      # 지금 지어 둔 모양 (같으면 다시 안 지어요)
+
+
+## 모양 섬의 칸·높이를 맞추고 섬을 지어요 (칸은 몰랑이가 다니는 자리)
+func _show_land() -> void:
+	var kind := _show_kind(isle)
+	if _show_built == kind and not land_cells.is_empty():
+		return
+	_show_built = kind
+	land_cells = SHOW.cells(kind)
+	land_set.clear()
+	land_top.clear()
+	for c in land_cells:
+		land_set[c] = true
+		land_top[c] = SHOW.height(kind, Vector2(c.x, c.y), 0.0) - FLOOR_TOP
+	_land_shadow_rebuild()
+	_decor_rebuild()
+
+
+## 그 섬의 기본 카메라 거리
+func _zoom_for_isle(id: String) -> float:
+	var k := _show_kind(id)
+	if k != "":
+		var kk := _peek_conf("view_zoom", 0.88) if isle_peek_on() else 1.0
+		return clampf(27.0 * (SHOW.radius(k) + 0.8) / 3.6 * kk * (CAM_CLOSE if id == "" else 1.0), ZOOM_MIN, ZOOM_MAX)
+	return _zoom_for_cells(_isle_cells_for(id).size())
+
+
+## [사용자 요청 2026-12-09] 확대 상한·하한: 그 섬 기본 거리의 0.7배 ~ 1.8배 (너무 가까워서 몰랑이 안으로 들어가지 않게, 절대 하한 ZOOM_LO_ABS)
+const CAM_CLOSE := 0.6      # 처음 섬 기본 거리를 예전보다 40% 가깝게 (디자인 보기 섬은 섬 전체가 보이게 그대로)
+const ZOOM_LO_ABS := 13.0
+func _zoom_lo() -> float:
+	return maxf(ZOOM_LO_ABS, _zoom_for_isle(isle) * 0.7)
+
+
+func _zoom_hi() -> float:
+	return minf(ZOOM_MAX, maxf(_zoom_lo() + 1.0, _zoom_for_isle(isle) * 1.8))
 var isle := ""            # 지금 보고 있는 섬 ("" = 처음 섬)
 var isle_busy := false    # 넘기는 연출 중
 const ISLE_SLIDE := 16.0  # 옆으로 밀려 나가는 거리 (3D 단위)
@@ -479,8 +546,8 @@ func _isle_blocks(k: String, def: Array, id: Variant = null) -> Array:
 
 
 func _want_cells() -> int:
-	if ISLES.is_show(isle):
-		return int(ISLES.info(isle).get("cells", 90))
+	if _show_kind(isle) != "":
+		return SHOW.cells(_show_kind(isle)).size()
 	if isle == "":
 		return _land_count_for(_mol_list_count())
 	return _land_count_for(ISLES.count(Save, isle))
@@ -516,7 +583,7 @@ func switch_isle(id: String, dir: int, fresh := false) -> void:
 	isle_busy = true
 	if not fresh and _peek.has(dir) and str(_peek[dir]["id"]) == id:
 		# 옆 섬 엿보기가 있으면: 섬들이 한 줄로 밀려서 엿보던 섬이 가운데로 (사용자 요청 2026-12-09)
-		var z1 := _zoom_for_cells(_isle_cells_for(id).size())
+		var z1 := _zoom_for_isle(id)
 		_isle_slide_dir = dir
 		var tws := create_tween()
 		tws.tween_method(_isle_slide_step.bind(zoom, z1), 0.0, 1.0, 0.42).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
@@ -533,6 +600,7 @@ func switch_isle(id: String, dir: int, fresh := false) -> void:
 		spawn_molangs()
 		_zoom_to(z1)
 		isle_peek_refresh(true)
+		_update_mood()
 		if island_home:
 			island_home.refresh()
 		isle_busy = false
@@ -557,6 +625,7 @@ func switch_isle(id: String, dir: int, fresh := false) -> void:
 	isle_peek_refresh(true)
 	if island_home:
 		island_home.refresh()
+	_update_mood()
 	if not fresh:
 		var tw2 := create_tween()
 		tw2.tween_method(_isle_shift, dir * ISLE_SLIDE, 0.0, 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -608,13 +677,13 @@ func _mol_list_count() -> int:
 
 
 func _cam_zoom_for_land() -> float:
-	return _zoom_for_cells(land_cells.size())
+	return _zoom_for_isle(isle)
 
 
 ## 칸 수 n 인 섬에 맞는 카메라 거리. 스위치 isle_peek 이면 data/islands.json view_zoom 만큼 더 가깝게(확대)
 func _zoom_for_cells(n: int) -> float:
 	var k := _peek_conf("view_zoom", 0.88) if isle_peek_on() else 1.0
-	return clampf(27.0 * (sqrt(float(n) / PI) + 0.8) / 3.6 * k, ZOOM_MIN, ZOOM_MAX)
+	return clampf(27.0 * (sqrt(float(n) / PI) + 0.8) / 3.6 * k * CAM_CLOSE, ZOOM_MIN, ZOOM_MAX)
 
 
 # ───────────────────────── 옆 섬 엿보기 (스위치 isle_peek, 사용자 요청 2026-12-09) ─────────────────────────
@@ -641,8 +710,8 @@ func _peek_conf(k: String, def: float) -> float:
 ## 그 섬의 칸들 (지금 섬과 같은 규칙: 처음 섬 = 모은 몰랑이 수, 분화 섬 = 사는 몰랑이 수)
 func _isle_cells_for(id: String) -> Array:
 	var n := _land_count_for(_mol_list_count() if id == "" else ISLES.count(Save, id))
-	if ISLES.is_show(id):
-		n = int(ISLES.info(id).get("cells", 90))
+	if _show_kind(id) != "":
+		return SHOW.cells(_show_kind(id))
 	var o := _order()
 	return o.slice(0, mini(n, o.size()))
 
@@ -677,7 +746,7 @@ func isle_peek_refresh(force := false) -> void:
 		var cells := _isle_cells_for(want[s])
 		var nd := _build_isle_preview(want[s], cells)
 		isle_peek_root.add_child(nd)
-		_peek[s] = {"id": want[s], "node": nd, "r": sqrt(float(cells.size()) / PI) + 0.5}
+		_peek[s] = {"id": want[s], "node": nd, "r": (SHOW.radius(_show_kind(want[s])) if _show_kind(want[s]) != "" else sqrt(float(cells.size()) / PI) + 0.5)}
 	_place_isles()
 
 
@@ -726,8 +795,8 @@ static func _depth_in(cs: Dictionary, c: Vector2i) -> int:
 
 ## 이웃 섬 미리보기 한 개 (섬 가운데가 원점). 블록 섬은 _put_column 과 같은 블록 고르기, 처음 섬(흰 산호)은 기둥 + 흰 돔
 func _build_isle_preview(id: String, cells: Array) -> Node3D:
-	if ISLES.is_show(id):
-		return SHOW.build(str(ISLES.info(id).get("show", "coral")))
+	if _show_kind(id) != "":
+		return SHOW.build(_show_kind(id))
 	var root := Node3D.new()
 	var cs := {}
 	for c in cells:
@@ -836,6 +905,9 @@ func _multi_part(mesh: Mesh, xs: Array[Transform3D], mat: Material) -> MultiMesh
 
 ## 칸 수를 맞춰요. 늘어난 칸만 새로 놓고(쏙 올라오는 연출), 줄면(처음부터 새로 등) 다시 지어요. 늘어난 칸 수를 돌려줘요
 func _grow_land(animate: bool) -> int:
+	if _show_kind(isle) != "":
+		_show_land()
+		return 0
 	var want := _want_cells()
 	var order := _order()
 	if want < land_cells.size():
@@ -892,7 +964,7 @@ func _land_shadow_rebuild() -> void:
 		land_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		add_child(land_shadow)
 	var mm2 := land_shadow.multimesh
-	if ISLES.is_show(isle):      # 디자인 보기 섬은 제 땅이 그림자를 드리워요
+	if _show_kind(isle) != "":      # 모양 섬은 제 땅이 그림자를 드리워요
 		mm2.instance_count = 0
 		return
 	mm2.instance_count = land_cells.size()
@@ -905,7 +977,7 @@ func _land_shadow_rebuild() -> void:
 
 ## 칸 하나: 위 잔디 + 아래로 흙(늘) · 돌(이웃 4칸이 다 땅) · 돌(두 칸 안쪽)
 func _put_column(c: Vector2i, n1: FastNoiseLite, fresh: bool, idx: int) -> void:
-	if ISLES.is_show(isle):      # 디자인 보기 섬: 땅은 _decor_rebuild 에서 통째로 지어요
+	if _show_kind(isle) != "":      # 모양 섬: 땅은 _decor_rebuild 에서 통째로 지어요
 		land_top[c] = 0.0
 		return
 	if coral_on() and isle == "":
@@ -959,6 +1031,10 @@ func _put(name: String, x: int, y: int, z: int) -> Node3D:
 ## 도감에 모은 숫자마다 몰랑이 한 마리 (반짝이를 만났으면 반짝이도 한 마리 더). 처음엔 2 몰랑이만.
 ## 처음 지을 때 칸 수를 정해서 (연출 없이)
 func _grow_land_to(k: int) -> void:
+	if _show_kind(isle) != "":
+		_show_built = ""
+		_show_land()
+		return
 	var order := _order()
 	var n1 := _land_noise()
 	land_cells.clear()
@@ -1044,6 +1120,21 @@ func _update_mood() -> void:
 	rim.light_energy = lerpf(0.35, 0.28, night)
 	rim.light_color = Color(1.0, 0.9, 0.78).lerp(Color(0.55, 0.95, 0.85), night)
 	env.glow_intensity = lerpf(0.2, 1.0, night)
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 0.9
+	if ISLES.is_show(isle) or _show_kind(isle) != "":
+		# 디자인 보기 섬: 블렌더에서 본 색 그대로 보이게 — 밤에도 낮 조명, 약한 주변광, 글로우 거의 없음, 리니어 톤맵
+		sun.light_energy = 0.95
+		sun.light_color = Color(1.0, 0.96, 0.9)
+		env.ambient_light_color = Color(0.86, 0.9, 1.0)
+		env.ambient_light_energy = 0.42
+		fill.light_energy = 0.22
+		fill.light_color = Color(0.85, 0.92, 1.0)
+		rim.light_energy = 0.3
+		rim.light_color = Color(1.0, 0.92, 0.8)
+		env.glow_intensity = 0.08
+		env.tonemap_mode = Environment.TONE_MAPPER_LINEAR      # 텍스처 색 그대로 (블렌더 「Standard」 보기와 같은 방식)
+		env.tonemap_exposure = 1.0
 
 
 var sky_pic: TextureRect
@@ -1137,7 +1228,7 @@ const CAM_HFOV := 32.0
 
 
 func _zoom_to(z: float) -> void:
-	zoom = clampf(z, ZOOM_MIN, ZOOM_MAX)
+	zoom = clampf(z, _zoom_lo(), _zoom_hi())
 	_update_camera()
 
 
@@ -1147,7 +1238,7 @@ func _restore_view() -> void:
 	if v.is_empty():
 		return
 	yaw = float(v.get("yaw", yaw))
-	zoom = float(v.get("zoom", zoom))
+	zoom = clampf(float(v.get("zoom", zoom)), _zoom_lo(), _zoom_hi())
 
 
 func _go_game(m: String) -> void:

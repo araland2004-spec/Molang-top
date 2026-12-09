@@ -14,6 +14,39 @@ const MK := "res://assets/nature_mk/"
 static var _ka_root: Node3D
 static var _parts := {}      # "src:name" → [[Mesh(바람 재질), Transform3D], ...]
 static var _land_mat: StandardMaterial3D
+static var _layouts := {}    # kind → 모양 (한 번 만들면 기억 — 몰랑이 발밑 높이를 매 프레임 물어봐요)
+static var blocked := {}     # kind → [[Vector2, 반지름], ...] 나무·바위·덤불·돔 자리 (몰랑이가 피해 다녀요)
+
+
+static func layout(kind: String) -> Dictionary:
+	if not _layouts.has(kind):
+		_layouts[kind] = _layout(kind)
+	return _layouts[kind]
+
+
+## (x, z) 의 땅 높이 (없으면 -INF). m = 테두리에서 안쪽으로 얼마나 떨어져야 하는지
+static func height(kind: String, p: Vector2, m := 0.3) -> float:
+	return _top_at(layout(kind)["tiers"], p, m)
+
+
+## 섬 반지름 (카메라 거리용)
+static func radius(kind: String) -> float:
+	var r := 0.0
+	for t in layout(kind)["tiers"]:
+		r = maxf(r, (t["c"] as Vector2).length() + float(t["r"]) * (1.0 + float(t.get("amp", 0.09))))
+	return r
+
+
+## 몰랑이가 설 수 있는 칸들 (칸 가운데가 윗면 안쪽)
+static func cells(kind: String) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var R := int(ceil(radius(kind)))
+	for x in range(-R, R + 1):
+		for z in range(-R, R + 1):
+			if height(kind, Vector2(x, z), 0.45) != -INF:
+				out.append(Vector2i(x, z))
+	out.sort_custom(func(a, b): return a.length_squared() < b.length_squared())
+	return out
 
 
 ## 섬 하나를 지어서 돌려줘요 (원점 = 섬 가운데, 윗면 높이 ≈ 1)
@@ -22,13 +55,17 @@ static func build(kind: String) -> Node3D:
 	root.name = "Showcase_" + kind
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(kind) & 0x7fffffff
-	var L := _layout(kind)
+	var L := layout(kind)
 	_terrain(root, L["tiers"], L["pal"])
 	var groups := {}
 	var taken: Array = []      # [Vector2, 반지름] — 큰 소품끼리 안 겹치게
 	for spec in L["props"]:
 		_scatter(groups, taken, rng, L["tiers"], spec)
 	_flush(root, groups)
+	var bl: Array = taken.duplicate()
+	if L.has("dome"):
+		bl.append([L["dome"]["at"], float(L["dome"]["r"]) + 0.2])
+	blocked[kind] = bl
 	if L.has("dome"):
 		_dome(root, L["dome"], L["tiers"])
 	if L.has("clouds"):
@@ -94,6 +131,31 @@ static func _layout(kind: String) -> Dictionary:
 				],
 				"petals": {"names": ["Petal_1", "Petal_2", "Petal_3"], "r": 5.0},
 				"clouds": [["Cloud_Medium_01", Vector3(-6.8, 0.6, 2.8), 0.5], ["Cloud_Small_01", Vector3(6.0, -0.8, 3.6), 0.55]],
+			}
+		"coral_main":      # 홈 처음 섬 = 흰 산호 이끼섬, 넓게 (사용자 요청 2026-12-09)
+			return {
+				"pal": {"top": Color("#7cc147"), "top2": Color("#8ecd55"), "lip": Color("#5fa236"),
+					"stone": [Color("#ece5df"), Color("#ded2d0"), Color("#cfbfc6")], "under": Color("#b8a2b2")},
+				"tiers": [
+					{"c": Vector2(0, 0), "r": 7.6, "y": 1.0, "h": 1.8, "under": 4.2, "ph": 0.9, "amp": 0.08},
+					{"c": Vector2(-2.2, -2.0), "r": 4.2, "y": 1.9, "h": 0.9, "ph": 2.6},
+					{"c": Vector2(-3.4, -3.5), "r": 2.1, "y": 2.75, "h": 0.85, "ph": 4.4},
+					{"c": Vector2(3.8, -2.8), "r": 2.3, "y": 1.5, "h": 0.5, "ph": 1.4},
+				],
+				"dome": {"at": Vector2(-1.8, -1.4), "r": 1.25},
+				"props": [
+					{"src": "mk", "n": ["CommonTree_5", "CommonTree_3", "CommonTree_1"], "role": "tree", "k": 7, "s": [0.22, 0.28], "gap": 1.5, "edge": 0.62},
+					{"src": "mk", "n": ["Bush_Common_Flowers", "Bush_Common"], "role": "bush", "k": 12, "s": [0.3, 0.4], "gap": 0.6, "edge": 0.5},
+					{"src": "ka", "n": ["Rock_WarmGray_02", "Rock_WarmGray_04", "Rock_WarmGray_03"], "role": "rock", "k": 9, "s": [1.3, 1.9], "gap": 0.5, "edge": 0.7},
+					{"src": "mk", "n": ["Fern_1"], "role": "plant", "k": 9, "s": [0.06, 0.075], "gap": 0.5, "edge": 0.6},
+					{"src": "mk", "n": ["Grass_Wispy_Short", "Grass_Wispy_Tall", "Grass_Common_Short"], "role": "grass", "k": 230, "s": [0.24, 0.32]},
+					{"src": "mk", "n": ["Flower_4_Group", "Flower_3_Group", "Flower_3_Single"], "role": "flower", "k": 42, "s": [0.24, 0.3]},
+					{"src": "mk", "n": ["Clover_1", "Plant_7_Big"], "role": "grass", "k": 34, "s": [0.3, 0.4]},
+					{"src": "mk", "n": ["Mushroom_Common"], "role": "plant", "k": 10, "s": [0.45, 0.6], "gap": 0.25},
+					{"src": "mk", "n": ["Pebble_Round_1", "Pebble_Round_2", "Pebble_Round_3"], "role": "rock", "k": 14, "s": [0.4, 0.6]},
+				],
+				"petals": {"names": ["Petal_1", "Petal_2"], "r": 7.0},
+				"clouds": [["Cloud_Small_01", Vector3(-9.0, 1.4, 3.0), 0.7], ["Cloud_Medium_01", Vector3(8.4, -1.4, 5.0), 0.65]],
 			}
 		_:      # coral — 세계관 섬
 			return {
@@ -351,7 +413,7 @@ static func _scatter(groups: Dictionary, taken: Array, rng: RandomNumberGenerato
 			var b: Vector2 = spec["path"][1]
 			p = a.lerp(b, (placed + 0.5) / k) + Vector2(rng.randf_range(-0.25, 0.25), rng.randf_range(-0.25, 0.25))
 		else:
-			p = Vector2(rng.randf_range(-6.0, 6.0), rng.randf_range(-6.0, 6.0))
+			p = Vector2(rng.randf_range(-9.0, 9.0), rng.randf_range(-9.0, 9.0))
 		var y := _top_at(tiers, p, 0.3 if gap < 0.8 else 0.6)
 		if y == -INF:
 			if spec.has("at") or spec.has("path"):

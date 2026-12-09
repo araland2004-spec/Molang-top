@@ -4,10 +4,9 @@
   "view_zoom": 0.55,
   "peek": 0.12,
   "view_note": "스위치 isle_peek 일 때만: view_zoom = 홈 섬 카메라 거리 배수(작을수록 확대, 1 = 예전), peek = 옆 섬 끝이 보이는 폭(섬 영역 폭에 대한 비율) [사용자 요청 2026-12-09]",
-  "main_name": "몰랑이네 섬",
+  "main_name": "흰 산호 이끼섬",
   "showcase_note": "디자인 보기 섬 (사용자 요청 2026-12-09, 스위치 data/features.json isle_showcase). 해금 없이 섬 넘기기 맨 뒤에 붙어서 섬 디자인만 구경해요(몰랑이는 안 살아요). show = scripts/isle_showcase.gd 의 모양 이름. cells = 카메라 거리용 섬 크기(칸 수)",
   "showcase": [
-    {"id": "show_coral", "name": "디자인 · 흰 산호 이끼섬", "show": "coral", "cells": 150, "life": "세계관 섬 초안 — 흰 산호 절벽 + 이끼 + 흰 돔"},
     {"id": "show_kay", "name": "디자인 · 초록 계단섬", "show": "kay", "cells": 150, "life": "참고 이미지 느낌 — Nature_Assets 소품"},
     {"id": "show_mk", "name": "디자인 · 바람 숲섬", "show": "mk", "cells": 160, "life": "Stylized Nature MegaKit 숲"}
   ],
