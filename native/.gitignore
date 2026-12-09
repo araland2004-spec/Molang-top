@@ -2,3 +2,8 @@
 /bin/
 /build/
 /godot-cpp/
+
+# SCons
+.sconsign*.dblite
+/src/*.o
+/src/*.os

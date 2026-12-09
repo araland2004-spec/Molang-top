@@ -1,0 +1,16 @@
+#!/usr/bin/env python
+# 몰랑탑 판 물리 C++ 확장 — godot-cpp 의 기본 빌드(SCons). 웹은 이 방식으로 빌드해요(CI).
+#   GODOTCPP_DIR=<godot-cpp 10.0.0-stable 경로> scons platform=web target=template_release threads=no
+#   GODOTCPP_DIR=... scons platform=linux target=template_release
+import os
+
+godotcpp = os.environ.get("GODOTCPP_DIR", "godot-cpp")
+env = SConscript(os.path.join(godotcpp, "SConstruct"), {"api_version": "4.7"})
+
+env.Append(CPPPATH=["src/"])
+# GDScript 와 계산 결과를 비트까지 같게: 곱하고 더하기를 한 번에 하는(FMA) 최적화 끔
+env.Append(CCFLAGS=["-ffp-contract=off"])
+
+library = env.SharedLibrary("bin/libmolphys", source=Glob("src/*.cpp"), SHLIBPREFIX="")
+env.NoCache(library)
+Default(library)
