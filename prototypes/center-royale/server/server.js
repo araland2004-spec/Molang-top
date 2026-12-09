@@ -62,6 +62,7 @@ function startSim(r) {
   const sim = RULES.create();
   const G = sim.newGame({ seed: r.seed, fast: r.fast, people: r.clients.map(c => c.slot) });
   for (const c of r.clients) { const p = G.players[c.slot]; p.name = c.name; if (c.auto) p.ai = true; }
+  if (!r.clients.some(c => c.slot === 0)) G.players[0].name = '하루'; // 0번 자리 기본 이름은 「나」 → 봇이면 클라(netAssignSlots)와 같게. 안 그러면 피드·토스트·확정 결과에 「나 탈락」이 모두에게 떴음
   r.sim = sim; r.simLast = Date.now(); r.simAcc = 0; r.ssT = 0; r.endAt = 0;
   r.evN = {}; r.evq = [];
   sim.on((type, d) => { r.evN[type] = (r.evN[type] || 0) + 1; r.evq.push([type, d]); }); // 2-4: 틱마다 자리별로 나눠 보냄

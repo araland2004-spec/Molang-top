@@ -1511,11 +1511,11 @@ function drawBattleHUD() {
   // 3D 위 라벨
   for (const t of b.teams) {
     const w = bW(b, t.pet.x, t.pet.y), s = toScreen(w.x, 2.6, w.z);
-    if (s.vis) { bar(s.x - 26 * U, s.y, 52 * U, 7 * U, t.pet.hp / t.pet.maxHp, t.side === b.mySide ? '#51cf66' : '#ff6b6b', 'rgba(0,0,0,0.35)'); txtO((t.petP.human ? '나' : t.petP.name) + ' (펫)', s.x, s.y - 12 * U, 12 * U, t.petP.human ? '#d6336c' : '#3a2e2a', '#fff'); if (t.pet.shield > 0) txtO('보호막', s.x, s.y + 16 * U, 10 * U, '#b08900', '#fff'); if (t.pet.silly > 0 && t.pet.sillyKind === 'nap') txtO('Zz', s.x + 30 * U, s.y - 20 * U, 14 * U, '#5c7cfa', '#fff'); }
+    if (s.vis) { bar(s.x - 26 * U, s.y, 52 * U, 7 * U, t.pet.hp / t.pet.maxHp, t.side === b.mySide ? '#51cf66' : '#ff6b6b', 'rgba(0,0,0,0.35)'); txtO((t.petP.human ? '나' : t.petP.name) + ' (펫)', s.x, s.y - 12 * U, 12 * U, t.petP.human ? '#d6336c' : t.petP.remote ? '#1971c2' : '#3a2e2a', '#fff'); if (t.pet.shield > 0) txtO('보호막', s.x, s.y + 16 * U, 10 * U, '#b08900', '#fff'); if (t.pet.silly > 0 && t.pet.sillyKind === 'nap') txtO('Zz', s.x + 30 * U, s.y - 20 * U, 14 * U, '#5c7cfa', '#fff'); }
     if (t.trainer) {
       const tw = bW(b, t.tpos.x, t.tpos.y), ts = toScreen(tw.x, 2.0, tw.z);
       if (ts.vis) {
-        txtO((t.trainer.human ? '나' : t.trainer.name) + ' (트레이너)', ts.x, ts.y, 11 * U, t.trainer.human ? '#d6336c' : '#3a2e2a', '#fff');
+        txtO((t.trainer.human ? '나' : t.trainer.name) + ' (트레이너)', ts.x, ts.y, 11 * U, t.trainer.human ? '#d6336c' : t.trainer.remote ? '#1971c2' : '#3a2e2a', '#fff');
         if (t.bubble) { ctx.font = `900 ${14 * U}px ${FONT}`; const w2 = ctx.measureText(t.bubble.text).width + 18 * U, h2 = 26 * U; panel(ts.x - w2 / 2, ts.y - 18 * U - h2, w2, h2, 12 * U, '#fff'); txt(t.bubble.text, ts.x, ts.y - 18 * U - h2 / 2 + 1, 14 * U, '#e8590c', 'center', 900); }
       }
     }
@@ -1647,9 +1647,9 @@ function drawEnd() {
   r.ranking.forEach((p, i) => {
     const y = py + 88 * U + i * rowH, x = px + 18 * U, w = pw - 36 * U;
     if (p.human) { ctx.fillStyle = '#fff0f6'; rr(x - 4 * U, y, w + 8 * U, rowH - 2 * U, 8 * U); ctx.fill(); }
-    ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(x + 34 * U, y + rowH / 2, rowH * 0.3, 0, TAU); ctx.fill();
+    ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(x + 42 * U, y + rowH / 2, rowH * 0.3, 0, TAU); ctx.fill(); // 두 자리 순위(「16위」)와 안 붙게
     txt(`${p.place}위`, x + 4 * U, y + rowH / 2, 11 * U, p.place === 1 ? '#f59f00' : '#868e96', 'left', 900);
-    txt(p.name, x + 46 * U, y + rowH / 2, 12 * U, p.human ? '#d6336c' : p.remote ? '#1971c2' : '#3a2e2a', 'left', 900); // 온라인: 다른 사람은 파란 이름
+    txt(p.name, x + 54 * U, y + rowH / 2, 12 * U, p.human ? '#d6336c' : p.remote ? '#1971c2' : '#3a2e2a', 'left', 900); // 온라인: 다른 사람은 파란 이름
     txt(`펫 ${p.petN} · 트레이너 ${p.trnN} · 승 ${p.wins} · Lv${p.petLv}`, x + w, y + rowH / 2, 10 * U, '#8a7060', 'right', 700);
   });
   const rec = V.rec, res = V.net && V.net.res;
