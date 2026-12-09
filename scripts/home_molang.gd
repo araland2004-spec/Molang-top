@@ -72,6 +72,9 @@ func setup(w: String, is_shiny: bool, count: int, walk: Array, fy: float) -> voi
 	cells = walk
 	floor_y = fy
 	r = clampf(0.2 + 0.024 * t, 0.22, 0.55)
+	var sv0 := get_node_or_null("/root/Save")
+	if sv0 and sv0.feat("home_mol_big", true):
+		r *= float(preload("res://scripts/isles.gd").conf().get("mol_scale", 1.2))      # [사용자 요청 2026-12-09] 폰에서 털·얼굴이 보이게 조금 크게 (뛰는 거리·부딪힘·그림자도 같이)
 	hop_len = 0.34 + r * 0.5
 	clock = randf() * 10.0
 	wait = randf_range(0.2, 2.5)

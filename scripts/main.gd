@@ -1122,6 +1122,10 @@ func _update_mood() -> void:
 	env.glow_intensity = lerpf(0.2, 1.0, night)
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 0.9
+	if Save.feat("tone_soft", true):
+		# [사용자 요청 2026-12-09] ACES 는 파스텔 털을 칙칙하게 누르고 흰 털을 회색빛으로 만들어서 → Filmic + 노출 1.05 (털 색이 맑게)
+		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+		env.tonemap_exposure = 1.05
 	if ISLES.is_show(isle) or _show_kind(isle) != "":
 		# 디자인 보기 섬: 블렌더에서 본 색 그대로 보이게 — 밤에도 낮 조명, 약한 주변광, 글로우 거의 없음, 리니어 톤맵
 		sun.light_energy = 0.95
