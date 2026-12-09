@@ -32,7 +32,13 @@ func _start():
 	t = 0
 	shown = 0
 	_show_state(0)
-	if ResourceLoader.load_threaded_request(NEXT) != OK:
+	done = null
+	set_process(false)
+	# 첫 프레임에 로딩 UI를 그린 뒤 메인 스레드에서 씬과 공유 리소스를 함께 읽는다.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	done = ResourceLoader.load(NEXT) as PackedScene
+	if not done:
 		_show_state(3)
 	set_process(state!=3)
 
@@ -65,19 +71,7 @@ func _show_state(i:int):
 
 func _process(delta:float):
 	t+=delta
-	var prog:Array=[]
-	# 이미 받아 둔 뒤엔 상태를 다시 묻지 않아요 — load_threaded_get 뒤엔 상태가 INVALID_RESOURCE 로 바뀌어
-	# 빨리 불러온 기기(0.7초 안)에서 「연결을 확인해 주세요」가 떴어요
-	var st:=ResourceLoader.THREAD_LOAD_LOADED if done else ResourceLoader.load_threaded_get_status(NEXT,prog)
-	var real:=100.0*(float(prog[0]) if prog.size() else 0.0)
-	if st==ResourceLoader.THREAD_LOAD_LOADED:
-		real=100
-		if not done: done=ResourceLoader.load_threaded_get(NEXT)
-	elif st==ResourceLoader.THREAD_LOAD_FAILED or st==ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-		set_process(false)
-		_show_state(3)
-		return
-	elif t>6: _show_state(2)
+	var real := 100.0
 	shown=move_toward(shown,minf(real,30+t*90),delta*140)
 	if state==0:
 		bar.value=shown
