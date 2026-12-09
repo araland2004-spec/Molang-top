@@ -452,8 +452,9 @@ var isle_busy := false    # 넘기는 연출 중
 const ISLE_SLIDE := 16.0  # 옆으로 밀려 나가는 거리 (3D 단위)
 
 
-func _isle_blocks(k: String, def: Array) -> Array:
-	var a = ISLES.info(isle).get(k, def) if isle != "" else def
+func _isle_blocks(k: String, def: Array, id: Variant = null) -> Array:
+	var who: String = isle if id == null else str(id)
+	var a = ISLES.info(who).get(k, def) if who != "" else def
 	if not (a is Array) or a.size() < 3:
 		return def
 	for n in a:
@@ -478,13 +479,17 @@ func isle_step(dir: int) -> void:
 	switch_isle(ids[i], dir)
 
 
+## 섬을 화면 가로 방향(카메라 오른쪽)으로 x 만큼 옮겨요 (옆 섬 엿보기도 같이 움직여요)
 func _isle_shift(x: float) -> void:
-	land_root.position.x = x
-	mol_root.position.x = x
-	if land_shadow:
-		land_shadow.position.x = x
-	if decor_root:
-		decor_root.position.x = x
+	_isle_ofs = x
+	_place_isles()
+
+
+## 엿보기 넘기기 한 프레임: t 0 → 1 동안 옆 섬이 가운데로 오고, 카메라 거리도 그 섬에 맞춰 가요
+func _isle_slide_step(t: float, z0: float, z1: float) -> void:
+	_isle_slide_t = t
+	zoom = clampf(lerpf(z0, z1, t), ZOOM_MIN, ZOOM_MAX)
+	_update_camera()
 
 
 ## 섬 바꾸기: 지금 섬이 옆으로 밀려 나가고 새 섬이 반대쪽에서 미끄러져 들어와요. fresh = 처음 열리는 섬(칸이 쏙쏙 올라옴)
@@ -492,6 +497,29 @@ func switch_isle(id: String, dir: int, fresh := false) -> void:
 	if isle_busy or id == isle or not ISLES.unlocked(Save).has(id):
 		return
 	isle_busy = true
+	if not fresh and _peek.has(dir) and str(_peek[dir]["id"]) == id:
+		# 옆 섬 엿보기가 있으면: 섬들이 한 줄로 밀려서 엿보던 섬이 가운데로 (사용자 요청 2026-12-09)
+		var z1 := _zoom_for_cells(_isle_cells_for(id).size())
+		_isle_slide_dir = dir
+		var tws := create_tween()
+		tws.tween_method(_isle_slide_step.bind(zoom, z1), 0.0, 1.0, 0.42).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		await tws.finished
+		isle = id
+		for c in land_root.get_children():
+			c.free()
+		land_cells.clear()
+		land_set.clear()
+		land_top.clear()
+		_grow_land_to(_want_cells())
+		_isle_slide_dir = 0
+		_isle_slide_t = 0.0
+		spawn_molangs()
+		_zoom_to(z1)
+		isle_peek_refresh(true)
+		if island_home:
+			island_home.refresh()
+		isle_busy = false
+		return
 	var tw := create_tween()
 	tw.tween_method(_isle_shift, 0.0, -dir * ISLE_SLIDE, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	await tw.finished
@@ -509,6 +537,7 @@ func switch_isle(id: String, dir: int, fresh := false) -> void:
 		_isle_shift(dir * ISLE_SLIDE)
 	spawn_molangs()
 	_zoom_to(_cam_zoom_for_land())
+	isle_peek_refresh(true)
 	if island_home:
 		island_home.refresh()
 	if not fresh:
@@ -559,7 +588,226 @@ func _mol_list_count() -> int:
 
 
 func _cam_zoom_for_land() -> float:
-	return clampf(27.0 * (_land_radius() + 0.8) / 3.6, ZOOM_MIN, ZOOM_MAX)
+	return _zoom_for_cells(land_cells.size())
+
+
+## 칸 수 n 인 섬에 맞는 카메라 거리. 스위치 isle_peek 이면 data/islands.json view_zoom 만큼 더 가깝게(확대)
+func _zoom_for_cells(n: int) -> float:
+	var k := _peek_conf("view_zoom", 0.88) if isle_peek_on() else 1.0
+	return clampf(27.0 * (sqrt(float(n) / PI) + 0.8) / 3.6 * k, ZOOM_MIN, ZOOM_MAX)
+
+
+# ───────────────────────── 옆 섬 엿보기 (스위치 isle_peek, 사용자 요청 2026-12-09) ─────────────────────────
+## 섬이 둘 이상이면 지금 섬 양옆에 이웃 섬 끝이 섬 영역 폭의 peek(기본 12%)만큼 보여요.
+## 이웃 섬은 가벼운 미리보기: 블록 종류마다 MultiMesh 하나(그리기 몇 번), 몰랑이·그림자 없음.
+## 화면 가로 방향(카메라 오른쪽)에 놓아서 섬을 돌려도 늘 화면 양옆에 있어요. 넘기면 섬들이 한 줄로 밀려 엿보던 섬이 가운데로.
+var isle_peek_root: Node3D
+var _peek := {}            # -1 왼쪽 / 1 오른쪽 → {"id", "node", "r"}
+var _peek_key := ""
+var _isle_ofs := 0.0       # 예전 넘기기(처음 열리는 섬)의 밀린 거리
+var _isle_slide_dir := 0   # 엿보기 넘기기 중인 방향 (0 = 아님)
+var _isle_slide_t := 0.0
+var _part_cache := {}      # 블록 이름 → [[메시, 모양 변환, 재질], ...]
+
+
+func isle_peek_on() -> bool:
+	return Save.feat("isle_peek", true)
+
+
+func _peek_conf(k: String, def: float) -> float:
+	return float(ISLES.conf().get(k, def))
+
+
+## 그 섬의 칸들 (지금 섬과 같은 규칙: 처음 섬 = 모은 몰랑이 수, 분화 섬 = 사는 몰랑이 수)
+func _isle_cells_for(id: String) -> Array:
+	var n := _land_count_for(_mol_list_count() if id == "" else ISLES.residents(Save, id).size())
+	var o := _order()
+	return o.slice(0, mini(n, o.size()))
+
+
+## 이웃 섬 미리보기를 맞춰요. 이웃·칸 수가 그대로면 아무것도 안 해요 (isle_nav.refresh 에서 불러요)
+func isle_peek_refresh(force := false) -> void:
+	if land_root == null:
+		return
+	var want := {}
+	var ids := ISLES.unlocked(Save)
+	if isle_peek_on() and ids.size() > 1:
+		var i := ids.find(isle)
+		if i > 0:
+			want[-1] = str(ids[i - 1])
+		if i >= 0 and i < ids.size() - 1:
+			want[1] = str(ids[i + 1])
+	var key := str(coral_on())
+	for s in want:
+		key += ";%d:%s:%d" % [s, want[s], _isle_cells_for(want[s]).size()]
+	if key == _peek_key and not force:
+		return
+	_peek_key = key
+	for s in _peek:
+		(_peek[s]["node"] as Node).queue_free()
+	_peek.clear()
+	if want.is_empty():
+		return
+	if isle_peek_root == null:
+		isle_peek_root = Node3D.new()
+		add_child(isle_peek_root)
+	for s in want:
+		var cells := _isle_cells_for(want[s])
+		var nd := _build_isle_preview(want[s], cells)
+		isle_peek_root.add_child(nd)
+		_peek[s] = {"id": want[s], "node": nd, "r": sqrt(float(cells.size()) / PI) + 0.5}
+	_place_isles()
+
+
+## 지금 섬 가운데에서 side 쪽 이웃 섬 가운데까지 거리: 이웃 섬 끝이 섬 영역 가장자리 안쪽 peek 만큼 들어오게, 단 두 섬이 겹치진 않게
+func _isle_gap(side: int) -> float:
+	if not _peek.has(side) or cam == null:
+		return ISLE_SLIDE
+	var vp := get_viewport().get_visible_rect().size
+	var half := zoom * _dist_k() * tan(deg_to_rad(cam.fov) * 0.5) * vp.x / maxf(1.0, vp.y)
+	if island_home:
+		var wr: Rect2 = island_home.world_rect()
+		if wr.size.x > 0.0:
+			half *= minf(1.0, wr.size.x / maxf(1.0, vp.x))
+	var rn: float = _peek[side]["r"]
+	return maxf(half * (1.0 - 2.0 * _peek_conf("peek", 0.12)) + rn, _land_radius() + 0.5 + rn + 1.0)
+
+
+## 지금 섬·이웃 섬 자리 (매 카메라 갱신마다 — 섬을 돌리거나 확대해도 이웃 섬은 화면 양옆에)
+func _place_isles() -> void:
+	if land_root == null or mol_root == null:
+		return
+	var right := Vector3.RIGHT.rotated(Vector3.UP, yaw)
+	var base := right * _isle_ofs
+	if _isle_slide_dir != 0 and _peek.has(_isle_slide_dir):
+		base -= right * (_isle_slide_dir * _isle_slide_t * _isle_gap(_isle_slide_dir))
+	land_root.position = base
+	mol_root.position = base
+	if land_shadow:
+		land_shadow.position = base
+	if decor_root:
+		decor_root.position = base
+	for s in _peek:
+		(_peek[s]["node"] as Node3D).position = base + right * (float(s) * _isle_gap(s))
+
+
+## 칸 c 의 기둥 깊이 (set = 그 섬의 칸들). _col_depth 와 같은 규칙
+static func _depth_in(cs: Dictionary, c: Vector2i) -> int:
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		if not cs.has(c + d):
+			return 2
+	for d in [Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
+		if not cs.has(c + d):
+			return 3
+	return 4
+
+
+## 이웃 섬 미리보기 한 개 (섬 가운데가 원점). 블록 섬은 _put_column 과 같은 블록 고르기, 처음 섬(흰 산호)은 기둥 + 흰 돔
+func _build_isle_preview(id: String, cells: Array) -> Node3D:
+	var root := Node3D.new()
+	var cs := {}
+	for c in cells:
+		cs[c] = true
+	if id == "" and coral_on():
+		if _coral_box == null:
+			_coral_box = BoxMesh.new()
+		var xs: Array[Transform3D] = []
+		for c in cells:
+			var lv := _cell_level(c)
+			var k := float(_depth_in(cs, c)) + lv
+			xs.append(Transform3D(Basis.from_scale(Vector3(1, k, 1)), Vector3(c.x, FLOOR_TOP + lv - k * 0.5, c.y)))
+		root.add_child(_multi_part(_coral_box, xs, _coral_mat(true)))
+		if cs.has(DOME_CELL):
+			var big := true
+			for dx in [-1, 0, 1]:
+				for dz in [-1, 0, 1]:
+					if not cs.has(DOME_CELL + Vector2i(dx, dz)):
+						big = false
+			var r := 1.2 if big else 0.56
+			var sp := SphereMesh.new()
+			sp.radius = r
+			sp.height = r * 1.05
+			sp.is_hemisphere = true
+			sp.radial_segments = 20
+			sp.rings = 8
+			var dm := StandardMaterial3D.new()
+			dm.albedo_color = Color("#f1ece4")
+			dm.roughness = 0.85
+			var dome := MeshInstance3D.new()
+			dome.mesh = sp
+			dome.material_override = dm
+			dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			dome.position = Vector3(DOME_CELL.x, FLOOR_TOP + _cell_level(DOME_CELL), DOME_CELL.y)
+			root.add_child(dome)
+		return root
+	var n1 := _land_noise()
+	var tops := _isle_blocks("top", GRASS, id)
+	var unders := _isle_blocks("under", UNDER, id)
+	var groups := {}      # 블록 이름 → 자리들
+	for c in cells:
+		var v := n1.get_noise_2d(c.x, c.y)
+		var top: String = tops[0]
+		if v > 0.25:
+			top = tops[1]
+		elif absi(hash(c)) % 9 == 0:
+			top = tops[2]
+		var depth := _depth_in(cs, c)
+		var layers := [[top, 0], [unders[0], -1]]
+		if depth >= 3:
+			layers.append([unders[1], -2])
+		if depth >= 4:
+			layers.append([unders[2], -3])
+		for L in layers:
+			if not groups.has(L[0]):
+				groups[L[0]] = []
+			groups[L[0]].append(Vector3(c.x, FLOOR_TOP - 1.0 + L[1], c.y))
+	for nm in groups:
+		for part in _block_parts(str(nm)):
+			var xs: Array[Transform3D] = []
+			for p in groups[nm]:
+				xs.append(Transform3D(Basis(), p) * (part[1] as Transform3D))
+			root.add_child(_multi_part(part[0], xs, part[2]))
+	return root
+
+
+## 블록 모델 안의 메시들 (모델 기준 변환·재질과 함께). 한 번 꺼내면 기억해요
+func _block_parts(name: String) -> Array:
+	if not _part_cache.has(name):
+		var out := []
+		var n := _block(name)
+		if n:
+			_collect_parts(n, Transform3D(n.transform.basis, Vector3.ZERO), out)
+			n.free()
+		_part_cache[name] = out
+	return _part_cache[name]
+
+
+func _collect_parts(n: Node, xf: Transform3D, out: Array) -> void:
+	if n is MeshInstance3D and n.mesh:
+		var mat: Material = n.material_override
+		if mat == null and n.get_surface_override_material_count() > 0:
+			mat = n.get_surface_override_material(0)
+		out.append([n.mesh, xf, mat])
+	for c in n.get_children():
+		var cx := xf
+		if c is Node3D:
+			cx = xf * (c as Node3D).transform
+		_collect_parts(c, cx, out)
+
+
+func _multi_part(mesh: Mesh, xs: Array[Transform3D], mat: Material) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = xs.size()
+	for i in xs.size():
+		mm.set_instance_transform(i, xs[i])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if mat:
+		mi.material_override = mat
+	return mi
 
 
 ## 칸 수를 맞춰요. 늘어난 칸만 새로 놓고(쏙 올라오는 연출), 줄면(처음부터 새로 등) 다시 지어요. 늘어난 칸 수를 돌려줘요
@@ -850,6 +1098,7 @@ func _update_camera() -> void:
 		# 홈 v2: 섬을 섬 영역 가운데에 (화면 가운데에서 얼마나 아래인지만큼 시선을 내려요)
 		cam.v_offset = -island_home.v2.view_shift() * 2.0 * dist * tan(deg_to_rad(cam.fov) * 0.5)
 	fill.rotation_degrees = Vector3(-18, rad_to_deg(yaw) + 20.0, 0)
+	_place_isles()
 
 
 const CAM_HFOV := 32.0
