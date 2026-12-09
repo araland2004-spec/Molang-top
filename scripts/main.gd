@@ -131,7 +131,7 @@ func _ready() -> void:
 	_check_update()
 	if Save.home_popup == "stage":
 		Save.home_popup = ""
-		open_stage_popup.call_deferred(mini(int(Save.d.get("prog", 0)), 199), "")
+		open_stage_popup.call_deferred(mini(int(Save.d.get("prog", 0)), maxi(0, Save.data.get("stages", []).size() - 1)), "")      # 다 깨면 마지막 단계 (PR #4 옮김 — 199 면 50단계 다 깬 뒤 범위 밖)
 	else:
 		_greet.call_deferred()
 
@@ -3106,7 +3106,8 @@ func open_stage_popup(cur: int, goal := "") -> void:
 	dim.offset_right = 2000
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	dim.gui_input.connect(func(ev):
-		if ev is InputEventMouseButton and ev.pressed:
+		# 왼쪽 클릭(폰 터치)만 닫기 — 휠·오른쪽 클릭까지 받으면 PC 웹에서 스크롤만 해도 창이 닫혔어요 (PR #8 옮김)
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			_close_stage_popup())
 	ui_root.add_child(dim)
 	stage_pop = dim
