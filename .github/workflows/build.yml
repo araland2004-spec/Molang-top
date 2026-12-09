@@ -194,7 +194,12 @@ jobs:
       - name: 크롬에서 켜지는지 (C++ 확장까지 불러와야 통과)
         run: |
           mkdir -p ~/pw && (cd ~/pw && npm init -y >/dev/null && npm i -s playwright@1.49.1 && npx playwright install --with-deps chromium)
-          NODE_PATH=~/pw/node_modules node tools/web_smoke.js build/web native
+          NODE_PATH=~/pw/node_modules node tools/web_smoke.js build/web native 2>&1 | tee /tmp/smoke.log; test ${PIPESTATUS[0]} -eq 0
+      - name: 실패하면 진단 (확장이 엔진에서 못 찾는 함수 · 멈춘 함수 이름)
+        if: failure()
+        run: |
+          python3 native/wasm_check.py build/web/libmolphys.wasm build/web/index.wasm build/web/index.side.wasm || true
+          $EMSDK/upstream/bin/llvm-objdump -h build/web/libmolphys.wasm || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
