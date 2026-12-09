@@ -96,6 +96,9 @@ func setup(m):
 	if compact:
 		# [사용자 요청 2026-12-09] 위 줄 작게: 프로필(작게) 왼쪽 맨 위 · 재화 오른쪽 · 그 아래 친구·공유 아이콘 · 설정은 프로필 안 오른쪽 아이콘
 		specs=[[profile,8,6,436,114],[pink,450,14,188,68],[gem,644,14,188,68],[friends,680,92,72,72],[share,760,92,72,72],[gear,-400,0,10,10]]
+		if prof_split():
+			# [사용자 요청 2026-12-09] 이름 칸만 작게(사진은 그대로, 칸 테두리 밖으로) · 재화와 위아래 가운데 · 친구·공유·설정(동그란 버튼, 맨 오른쪽) 한 줄
+			specs=[[profile,8,2,360,92],[pink,450,14,188,68],[gem,644,14,188,68],[friends,600,92,72,72],[share,680,92,72,72],[gear,760,92,72,72]]
 	for spec in specs:
 		var b:Button=spec[0]
 		var art:=Control.new()
@@ -110,7 +113,11 @@ func setup(m):
 		art.scale=dims/b.size
 		b.size=dims
 		b.pivot_offset=dims/2
-	if compact:
+	if compact and prof_split():
+		_split_profile(profile)
+		share.show()
+		friends.show()
+	elif compact:
 		gear.hide()
 		# 설정: 프로필 판 안 오른쪽에 아이콘만 (누르면 설정 창)
 		var gb:=UI.hit(main.shared_top,"설정",374,31,64,64,func():main.menus.open_settings())
@@ -205,6 +212,55 @@ void fragment(){
 	resized.connect(_fit)
 	_fit()
 	refresh()
+
+## 프로필 사진 + 작은 이름 칸 (data/features.json `prof_split`, top_compact 위에서만)
+func prof_split() -> bool:
+	return top_compact() and Save.feat("prof_split", true)
+
+## 위 줄 프로필을 [사진(그대로 크기, 칸 밖으로 나옴)] + [작은 이름 칸] 으로 다시 그려요. 사진은 home_atlas 의 그 그림을 동그랗게 오려 써요.
+func _split_profile(profile:Button) -> void:
+	for c in profile.get_children():
+		if c is Control: c.visible=false      # 예전 통째 그림(사진+긴 칸)
+	var plate:=Panel.new()
+	plate.add_theme_stylebox_override("panel",Mol.tw("pill",Vector2(10,6)))
+	plate.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	UI.place(profile,plate,46,13,314,66)
+	var a:=AtlasTexture.new()
+	a.atlas=ATLAS
+	a.region=Rect2(36,28,118,118)
+	a.filter_clip=true
+	var av:=TextureRect.new()
+	av.texture=a
+	av.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	var sh:=Shader.new()
+	sh.code="""
+shader_type canvas_item;
+uniform vec2 origin;
+uniform vec2 span;
+void fragment(){
+	vec2 px=UV/TEXTURE_PIXEL_SIZE-origin;
+	float d=length(px-span*0.5)-span.x*0.5+1.0;
+	COLOR=texture(TEXTURE,UV);
+	COLOR.a*=1.0-smoothstep(-1.5,0.0,d);
+}
+"""
+	var mat:=ShaderMaterial.new()
+	mat.shader=sh
+	mat.set_shader_parameter("origin",a.region.position)
+	mat.set_shader_parameter("span",a.region.size)
+	av.material=mat
+	UI.place(profile,av,0,0,92,92)
+	# 이름·리그 글자: 예전 글자 크기(47·31) 그대로 쓰고 칸에 맞게 줄인 상자 안에
+	var k:=0.66
+	var tw:=246.0
+	var holder:=Control.new()
+	holder.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	holder.scale=Vector2(k,k)
+	UI.place(profile,holder,100,13,tw/k,66/k)
+	holder.scale=Vector2(k,k)
+	title=UI.label(holder,"",0,6,tw/k,52,47)
+	sub=UI.label(holder,"",0,54,tw/k,42,31,Color("#ffdc9d"))
+	for l in [title,sub]: l.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 
 ## 위 줄 작게 (data/features.json `top_compact`, 홈 v2 위에서만)
 func top_compact() -> bool:
