@@ -541,6 +541,8 @@ func _layout3() -> void:
 		bubble.pivot_offset = Vector2(bw2, bhh) * 0.5
 	if bubble:
 		bubble.set_meta("coach", "farm")      # 처음 안내 화살표 (first_coach.gd)
+		if farm_line:
+			bubble.set_meta("coach_under", farm_line)      # 화살표·글 알약이 아래 「모으는 중 · 시간당 N」 글을 가리지 않게 그 아래에서 가리켜요
 	for n in [tracker, en, sg, dbtn, bubble].filter(func(x): return x != null):
 		main.hud_blocks.append(n)
 	if main.toast_label:
