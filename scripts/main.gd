@@ -2323,8 +2323,8 @@ void fragment(){
 			"rank": b.pressed.connect(func(): menus.open_rank())
 			"shop": b.pressed.connect(_open_shop)
 			"list": b.pressed.connect(func():
-				# 홈에선 미션 줄 숨김/보임, 페이지가 열려 있으면 퀘스트 창
-				if menus.page_tab=="" and island_home and island_home.v2 and island_home.row3(): island_home.v2.toggle_tracker()
+				# 퀘스트 창 [사용자 요청 2026-12-10, 스위치 quest_popup] (끄면 예전: 홈에선 미션 줄 숨김/보임)
+				if not Save.feat("quest_popup", true) and menus.page_tab=="" and island_home and island_home.v2 and island_home.row3(): island_home.v2.toggle_tracker()
 				else: menus.open_quests())
 		if d[0]=="list":
 			_quest_tab_art(art)

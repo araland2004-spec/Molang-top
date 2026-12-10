@@ -172,7 +172,7 @@ void fragment(){
 		dot.visible=false
 	elif row3():
 		# [사용자 요청 2026-12-09] 퀘스트 = 작은 아이콘 버튼 (그림 조각의 오른쪽 위가 잘려 보이던 것 대신 깨끗하게 그림)
-		# 홈에선 누르면 아래 미션 줄이 숨었다/나타났다, 페이지에선 퀘스트 창
+		# 누르면 퀘스트 창 (스위치 quest_popup 을 끄면 예전: 홈에선 아래 미션 줄 숨김/보임)
 		quest.queue_free()
 		quest=UI.hit(main.shared_top,"퀘스트",712,120,120,120,func():
 			if v2 and main.menus.page_tab=="": v2.toggle_tracker()

@@ -295,11 +295,17 @@ func _dm_dot_refresh() -> void:
 			tr_dot.position = tracker.position + Vector2(-12, -24)      # 오른쪽 끝은 화면 밖으로 잘려서 왼쪽 위에
 
 
+## [사용자 요청 2026-12-10] 홈 미션 줄은 늘 보여요 (퀘스트를 해낼 때만 지워지고 다음 퀘스트로) — 스위치 quest_popup, 끄면 예전처럼 숨김/보임
 static func tracker_hidden() -> bool:
+	if Save.feat("quest_popup", true):
+		return false
 	return bool(Save.d.get("qt_hide", false))
 
 
 func toggle_tracker() -> void:
+	if Save.feat("quest_popup", true):      # 퀘스트 탭·아이콘 = 퀘스트 창 (할 퀘스트·끝낸 퀘스트 목록)
+		main.menus.open_quests()
+		return
 	Save.d["qt_hide"] = not tracker_hidden()
 	Save.save()
 	Snd.sfx("ui_tab")
