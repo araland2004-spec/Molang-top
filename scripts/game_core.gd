@@ -320,6 +320,56 @@ func tone(f0: float, f1: float, dur: float, vol: float, kind := "sine") -> void:
 		synth.tone(f0, f1, dur, vol, kind)
 
 
+## 합치기 소리 [사용자 요청 2026-12-10] (스위치 merge_sfx_v2, 끄면 예전 소리)
+## 예전: 연쇄마다 +12% 높아지지만 연쇄는 늘 한 단계 큰 숫자를 만들어 단계마다 −11% 낮아져서 → 서로 지워져 모두 같은 높이로 들렸어요.
+## 지금: 연쇄 1~10 = 도·레·미·솔·라·(높은)도… 5음 음계로 한 칸씩 올라감, 숫자 크기는 아주 조금만(단계당 −1.5%).
+##   2048 = 짧은 「도잉」(낮게 시작해 튀어 오르며 빠르게 떨림) · 4096 이상(오팔) = 둥글고 낮은 「또잉」이 천천히 흔들리다 잦아들고 메아리 여운
+const PENTA := [0, 2, 4, 7, 9, 12, 14, 16, 19, 21]
+const T_DOING := 11      # 1 << 11 = 2048
+const T_TTOING := 12     # 1 << 12 = 4096 (오팔)
+var merge_sfx_v2 := true
+
+func merge_sound(nt: int) -> void:
+	var c := clampi(combo, 1, 10)
+	var mid := "pl_merge_s" if nt <= 5 else ("pl_merge_m" if nt <= 9 else "pl_merge_l")
+	if not merge_sfx_v2:
+		var f0 := 760 * pow(0.89, nt) * (1 + (c - 1) * 0.12)
+		var fb0 := func():
+			tone(f0 * 0.7, f0 * 1.05, 0.1, 0.16)
+			tone(f0 * 0.5, f0 * 0.34, 0.26, 0.14)
+		sfx(mid, fb0, 2.0 * (c - 1))
+		if combo > 1:
+			sfx("pl_combo", Callable(), 2.0 * (c - 2))
+		return
+	var semi: float = PENTA[c - 1]
+	var sp: bool = synth != null and synth.has_method("spring")
+	if nt >= T_TTOING:
+		var g := 196.0 * pow(0.944, mini(nt - T_TTOING, 4))     # 더 큰 숫자일수록 반음씩 낮고 묵직하게 (4단계까지)
+		var fbo := func():
+			tone(g * 1.5, g * 2.2, 0.06, 0.10)                    # 톡 (시작)
+			if sp:
+				synth.spring(g, 1.8, 0.22, 0.22, 7.0, 2.5, 0.55, 0.8)
+				synth.spring(g, 1.8, 0.08, 0.22, 7.0, 2.5, 0.55, 0.8, 0.13)    # 메아리 여운
+				synth.spring(g, 1.6, 0.035, 0.22, 7.0, 2.5, 0.55, 0.8, 0.29)
+		sfx("pl_merge_opal", fbo)
+	elif nt == T_DOING:
+		var fbd := func():
+			tone(528.0, 792.0, 0.06, 0.10)
+			if sp:
+				synth.spring(330.0, 0.55, 0.22, 0.12, 14.0, 9.0, 0.6, 0.4)
+		sfx("pl_merge_2048", fbd)
+	else:
+		var f := 523.0 * pow(2.0, semi / 12.0) * pow(0.985, nt)
+		var fb := func():
+			tone(f * 0.7, f * 1.05, 0.1, 0.16)
+			tone(f * 0.5, f * 0.34, 0.26, 0.14)
+			if c >= 3:
+				tone(f * 2.0, f * 2.02, 0.12, 0.05, "triangle")    # 3연쇄부터 위에 반짝 한 음
+		sfx(mid, fb, semi)
+	if combo > 1:
+		sfx("pl_combo", Callable(), semi - 2.0)   # 연쇄 딩 (파일이 있을 때만)
+
+
 ## 기획서 ID 효과음 (assets/audio/sfx/<id>.ogg 가 있으면 그 파일, 없으면 fb 합성음). semi = 반음 단위 피치
 func sfx(id: String, fb := Callable(), semi := 0.0) -> void:
 	var snd: Node = Engine.get_main_loop().root.get_node_or_null("Snd") if Engine.get_main_loop() is SceneTree else null
@@ -1334,14 +1384,7 @@ func resolve_merges() -> void:
 		if combo > 1:
 			tag += " · %d연쇄" % combo   # 배율(연속 ×N)은 정보 줄에 따로 보여서 여기선 짧게
 		float_text(X, Y + tiers_r[nt] + 14 if home else Y, "+%d%s" % [pts, tag], combo > 1 or mult >= 2.0)
-		var f := 760 * pow(0.89, nt) * (1 + (mini(combo, 10) - 1) * 0.12)
-		var mid := "pl_merge_s" if nt <= 5 else ("pl_merge_m" if nt <= 9 else "pl_merge_l")
-		var fb := func():
-			tone(f * 0.7, f * 1.05, 0.1, 0.16)
-			tone(f * 0.5, f * 0.34, 0.26, 0.14)
-		sfx(mid, fb, 2.0 * (mini(combo, 10) - 1))   # 파일 소리는 연쇄마다 +2반음
-		if combo > 1:
-			sfx("pl_combo", Callable(), 2.0 * (mini(combo, 10) - 2))   # 연쇄 딩 (파일이 있을 때만, 연쇄마다 +2반음)
+		merge_sound(nt)
 		buzz.emit(16 if nt >= 7 else 8)
 		if nt > board_tier:
 			board_tier = nt

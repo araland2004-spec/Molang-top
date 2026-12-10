@@ -6,7 +6,7 @@
 - `sfx/` — 효과음·징글 OGG 또는 WAV(44.1kHz 모노, -3dB 아래)
   - UI: `ui_tap` · `ui_tap_big` · `ui_tab` · `ui_toggle` · `ui_open` · `ui_close` · `ui_buy` · `ui_error` · `ui_reward`
   - 몰랑이: `mol_poke_1`~`mol_poke_3` · `mol_hop` · `mol_heart`
-  - 플레이: `pl_throw` · `pl_land` · `pl_merge_s` · `pl_merge_m` · `pl_merge_l` · `pl_shiny` · `pl_combo` · `pl_warning`
+  - 플레이: `pl_throw` · `pl_land` · `pl_merge_s` · `pl_merge_m` · `pl_merge_l` · `pl_shiny` · `pl_combo` · `pl_warning` · `pl_merge_2048`(2048 「도잉」) · `pl_merge_opal`(4096 이상 「또잉」)
   - 아이템: `it_shake` · `it_hammer` · `it_undo` · `it_tilt` · `it_x2`
   - 징글: `jg_stage_clear` · `jg_new_record` · `jg_game_over` · `jg_awaken` · `jg_box_open` · `jg_rare` · `jg_league_up`
 
@@ -19,3 +19,4 @@
 2026-12-06 10시 추가: 모든 버튼 `ui_tap`(큰 버튼 `ui_tap_big`, 탭·아래 독 `ui_tab`, 설정 토글 `ui_toggle`, 닫기 `ui_close`) · 창 열기 `ui_open` · 아이템 사기 `ui_buy` · 젤리 모자람 `ui_error` · `pl_shiny` · `pl_combo` · `jg_stage_clear` · `jg_new_record` · `jg_game_over` · `jg_rare` · `jg_league_up`.
 2026-12-06 9시: `pl_warning`(양쪽 반원이 많이 눌림) · `pl_land`(던진 몰랑이가 처음 닿을 때 한 번).
 2026-12-06 11시: `mol_hop`(섬에서 이따금, 가끔 두어 번 겹침) · `mol_heart`(누르면 하트 뜰 때). 이제 모든 ID 가 연결됐어요.
+2026-12-10: 합치기 소리 손봄(스위치 `merge_sfx_v2`). 연쇄 1~10 은 5음 음계 `0·2·4·7·9·12·14·16·19·21` 반음씩 올라가요(`pl_merge_s/m/l` 파일도 이 반음만큼 높여 울림). 2048 은 `pl_merge_2048`, 4096 이상은 `pl_merge_opal` 파일이 있으면 그 파일(높이 그대로), 없으면 합성 스프링 소리(`synth.gd` `spring`).

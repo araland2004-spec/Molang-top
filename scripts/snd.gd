@@ -19,7 +19,7 @@ const JINGLE_IDS := ["jg_stage_clear", "jg_new_record", "jg_game_over", "jg_awak
 const SFX_IDS := [
 	"ui_tap", "ui_tap_big", "ui_tab", "ui_toggle", "ui_open", "ui_close", "ui_buy", "ui_error", "ui_reward",
 	"mol_poke_1", "mol_poke_2", "mol_poke_3", "mol_hop", "mol_heart",
-	"pl_throw", "pl_land", "pl_merge_s", "pl_merge_m", "pl_merge_l", "pl_shiny", "pl_combo", "pl_warning",
+	"pl_throw", "pl_land", "pl_merge_s", "pl_merge_m", "pl_merge_l", "pl_shiny", "pl_combo", "pl_warning", "pl_merge_2048", "pl_merge_opal",
 	"it_shake", "it_hammer", "it_undo", "it_tilt", "it_x2",
 ]
 

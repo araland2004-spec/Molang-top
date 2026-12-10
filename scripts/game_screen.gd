@@ -74,6 +74,7 @@ func _ready() -> void:
 	core.num_font = load("res://assets/fonts/Poppins-Regular.ttf")     # Light 는 작은 숫자가 흐려 보였음
 	core.txt_font = load("res://assets/fonts/NotoSansKR-Medium-ui.otf")
 	core.synth = synth
+	core.merge_sfx_v2 = Save.feat("merge_sfx_v2", true)     # 연쇄마다 올라가는 합치기 소리 · 2048 도잉 · 4096+ 또잉
 	core.stages = Save.data.get("stages", [])
 	var iu: Dictionary = Save.data.get("itemUnlock", {})
 	if iu.has("stage"):

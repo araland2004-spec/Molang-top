@@ -109,5 +109,7 @@
   "main_stage_land": true,
   "main_stage_land_note": "true = 홈 처음 섬을 블렌더에서 지은 블록 스테이지(assets/stage_land/stage_land.glb)로 · false = 예전 흰 산호 이끼섬(main_show_coral) [사용자 요청 2026-12-10]",
   "daily_mission": true,
-  "daily_mission_note": "true = 퀘스트 창 맨 위에 「출석 체크」 7칸(하루 한 번, 받은 날 수로 돌아요 · 7일째 보석 30)과 「오늘의 미션」 3개(판 2 + 섬 1, 젤리 · 3개 다 하면 보석 10), 받을 게 있으면 홈 미션 줄·퀘스트 탭에 빨간 점 (수치 economy.json mission) · false = 예전 퀘스트 창 [자동 결정 2026-12-10 03시]"
+  "daily_mission_note": "true = 퀘스트 창 맨 위에 「출석 체크」 7칸(하루 한 번, 받은 날 수로 돌아요 · 7일째 보석 30)과 「오늘의 미션」 3개(판 2 + 섬 1, 젤리 · 3개 다 하면 보석 10), 받을 게 있으면 홈 미션 줄·퀘스트 탭에 빨간 점 (수치 economy.json mission) · false = 예전 퀘스트 창 [자동 결정 2026-12-10 03시]",
+  "merge_sfx_v2": true,
+  "merge_sfx_v2_note": "true = 합치기 소리가 연쇄마다 도·레·미·솔·라… 로 한 칸씩 올라감, 2048 은 「도잉」, 4096 이상(오팔)은 천천히 흔들리다 잦아드는 「또잉」 + 여운 · false = 예전 합치기 소리(연쇄가 이어져도 거의 같은 높이) [사용자 요청 2026-12-10]"
 }

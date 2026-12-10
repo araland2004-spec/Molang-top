@@ -5,6 +5,7 @@ const RATE := 22050.0
 var player: AudioStreamPlayer
 var pb: AudioStreamGeneratorPlayback
 var voices: Array = []    # [phase, t, f0, f1, dur, vol, kind]
+var springs: Array = []   # 스프링 소리 (spring 참고)
 var muted := false
 
 
@@ -31,8 +32,78 @@ func tone(f0: float, f1: float, dur: float, vol: float, kind := "sine") -> void:
 	voices.append([0.0, 0.0, f0, f1, dur, vol, kind])
 
 
+## 스프링 소리 「도잉·또잉」 [사용자 요청 2026-12-10]: 높이가 용수철처럼 위아래로 흔들리다 잦아들어요.
+##   f 기본 높이 · dur 길이 · vol 크기 · depth 흔들림 폭(0.2 = ±20%) · wob0→wob1 흔들림 빠르기(초당, 점점 느려짐)
+##   glide0 처음 높이 배율(0.6 = 낮게 시작해 「도→잉」 올라감) · warm 0 = 맑은 사인, 1 = 둥글고 두툼한 소리 · delay 늦게 시작(여운 메아리)
+func spring(f: float, dur: float, vol: float, depth: float, wob0: float, wob1: float, glide0 := 0.6, warm := 0.0, delay := 0.0) -> void:
+	if muted or springs.size() >= 6:
+		return
+	var sv: float = Snd.vol_sfx() if is_instance_valid(Snd) else 0.8
+	if sv <= 0.001:
+		return
+	player.volume_db = linear_to_db(sv / 0.8)
+	# [ph, wph, t, f, dur, vol, depth, wob0, wob1, glide0, warm]
+	springs.append([0.0, 0.0, -delay, f, dur, vol, depth, wob0, wob1, glide0, warm])
+
+
+func _mix_springs(buf: PackedVector2Array, n: int, dt: float) -> void:
+	for v in springs:
+		var ph: float = v[0]
+		var wph: float = v[1]
+		var t: float = v[2]
+		var f: float = v[3]
+		var dur: float = v[4]
+		var vol: float = v[5]
+		var depth: float = v[6]
+		var wob0: float = v[7]
+		var wob1: float = v[8]
+		var gl: float = v[9] - 1.0
+		var warm: float = v[10]
+		var ka := 4.0 / dur      # 크기 줄어드는 빠르기
+		var kw := 2.5 / dur      # 흔들림 폭 줄어드는 빠르기
+		# exp 를 샘플마다 다시 구하지 않고 곱해 나감 (tone 과 같은 방식, 웹에서 가볍게)
+		var t0 := maxf(t, 0.0)
+		var ea := exp(-t0 * ka)
+		var ew := exp(-t0 * kw)
+		var eg := exp(-t0 / 0.05)
+		var ra := exp(-dt * ka)
+		var rw := exp(-dt * kw)
+		var rg := exp(-dt / 0.05)
+		for i in n:
+			if t >= dur:
+				break
+			if t < 0.0:          # 메아리: 아직 시작 전
+				t += dt
+				continue
+			var w := wob0 + (wob1 - wob0) * (t / dur)
+			wph += w * dt
+			if wph >= 1.0:
+				wph -= 1.0
+			var ff := f * (1.0 + gl * eg) * (1.0 + depth * ew * sin(wph * TAU))
+			ph += ff * dt
+			if ph >= 1.0:
+				ph -= 1.0
+			var x := ph * TAU
+			var sn := sin(x)
+			var smp := sn
+			if warm > 0.0:      # 2·3배음을 더해 둥글고 두툼하게 (sin2x = 2·sin·cos, sin3x = 3sin − 4sin³)
+				smp += warm * (0.8 * sn * cos(x) + 0.12 * (3.0 * sn - 4.0 * sn * sn * sn))
+				smp = smp / (1.0 + 0.35 * warm * absf(smp))
+			var g := vol * minf(t / 0.006, 1.0) * ea * clampf((dur - t) / (dur * 0.2), 0.0, 1.0)
+			var a := smp * g * 0.6
+			buf[i] += Vector2(a, a)
+			ea *= ra
+			ew *= rw
+			eg *= rg
+			t += dt
+		v[0] = ph
+		v[1] = wph
+		v[2] = t
+	springs = springs.filter(func(v): return v[2] < v[4])
+
+
 func _process(_dt: float) -> void:
-	if pb == null or voices.is_empty():
+	if pb == null or (voices.is_empty() and springs.is_empty()):
 		return      # [최적화 12-08] 낼 소리가 없으면 빈 소리를 만들어 넣지 않아요 (멈춘 동안은 원래 조용해요)
 	var n := pb.get_frames_available()
 	if n <= 0:
@@ -40,6 +111,8 @@ func _process(_dt: float) -> void:
 	var buf := PackedVector2Array()
 	buf.resize(n)
 	var dt := 1.0 / RATE
+	if not springs.is_empty():
+		_mix_springs(buf, n, dt)
 	for v in voices:
 		var ph: float = v[0]
 		var t: float = v[1]
