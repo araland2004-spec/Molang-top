@@ -43,6 +43,14 @@ var mode := "walk"
 var mode_t := 0.0          # 쉬기·구경·자기 남은 시간(초)
 var zzz: Label3D
 const MODE_P := {"walk": 0.34, "rest": 0.26, "watch": 0.20, "sleep": 0.20}      # [미정] 고를 확률
+## 물 큐브 섬에서는 털 없는 몸으로 물속을 「또잉」 떠다녀요 (main.gd 가 setup 전에 켬 · scripts/water_cube.gd) [사용자 요청 2026-12-10]
+var water := false
+var w_vel := Vector3.ZERO
+var w_to := Vector3.ZERO
+var w_beat := 0.0
+var w_pulse := 0.0
+var w_yaw := 0.0
+const WCUBE := preload("res://scripts/water_cube.gd")
 var m3d: Node3D         # 털 몰랑이 3D 모델 (스위치 mollang3d_home · scripts/mollang3d.gd). 없으면 예전 젤리 공
 const M3D := preload("res://scripts/mollang3d.gd")
 const M3D_H := 0.95        # 모델 키(1배일 때)
@@ -192,7 +200,12 @@ func _build_3d(col: Color) -> void:
 	m3d = M3D.new()
 	body.add_child(m3d)
 	m3d.scale = Vector3.ONE * (r * 1.7 / M3D_H)
-	m3d.setup(fur, eye, 4, belly)       # 4 = 디테일 모델(lite4) · 무거우면 6 [사용자 요청 2026-12-09 밤]
+	m3d.setup(fur, eye, 4, belly, water)       # 4 = 디테일 모델(lite4) · 무거우면 6 [사용자 요청 2026-12-09 밤]
+	if water:
+		m3d.show_fur(false)
+		w_to = WCUBE.float_spot()
+		w_beat = randf_range(0.0, 2.0)
+		w_yaw = randf() * TAU
 	if not look.is_empty():
 		var keep := look
 		look = look.duplicate()
@@ -390,6 +403,9 @@ func _process(dt: float) -> void:
 		# 오팔: 빛나는 색이 무지갯빛으로 천천히 돌아요 (전설은 더 빠르고 진하게) · 재질 값 하나만 바꿔서 가벼움
 		var hue := fmod(clock * (0.08 if rare == 1 else 0.16) + position.x * 0.3, 1.0)
 		body_mat.emission = Color.from_hsv(hue, 0.55 if rare == 1 else 0.8, 1.0)
+	if water and m3d:
+		_float_step(dt)
+		return
 	if hop_t >= 0.0:
 		hop_t += dt / 0.38
 		var k := minf(hop_t, 1.0)
@@ -448,8 +464,43 @@ func _process(dt: float) -> void:
 			wait = randf_range(0.12, 0.45)       # 잠깐씩 끊어서 통통
 
 
+## 물속을 떠다니기: 일정 박자로 「또잉」 몸을 오므렸다 펴면서 조금씩 나아가고, 그 사이엔 물에 밀려 느려져요
+func _float_step(dt: float) -> void:
+	if hop_t >= 0.0:          # 눌렸을 때: 위로 통 튀어 올라요
+		hop_t = -1.0
+		w_vel += Vector3(0, 1.4, 0)
+		w_pulse = 1.0
+	w_beat -= dt
+	if position.distance_to(w_to) < 0.7:
+		w_to = WCUBE.float_spot()
+	if w_beat <= 0.0:
+		w_beat = randf_range(1.8, 2.9)
+		w_pulse = 1.0
+		w_vel += (w_to - position).normalized() * randf_range(0.55, 0.8) + Vector3(0, 0.12, 0)
+	w_vel = w_vel.lerp(Vector3(0, -0.05, 0), 1.0 - exp(-dt * 1.1))
+	var p := position + w_vel * dt
+	var lim := WCUBE.W * 0.5 - 0.75
+	p.x = clampf(p.x, -lim, lim)
+	p.z = clampf(p.z, -lim, lim)
+	floor_y = WCUBE.sand_h(p.x, p.z)
+	p.y = clampf(p.y, floor_y + 0.02, WCUBE.H - 1.2 - r)
+	position = p
+	if Vector2(w_vel.x, w_vel.z).length() > 0.08:
+		w_yaw = lerp_angle(w_yaw, atan2(w_vel.x, w_vel.z), 1.0 - exp(-dt * 1.6))
+	rotation.y = w_yaw + sin(clock * 0.5 + float(t)) * 0.15
+	if w_pulse > 0.0:
+		w_pulse = maxf(0.0, w_pulse - dt * 1.25)
+	var s := w_pulse * 0.24 * cos((1.0 - w_pulse) * 9.0) + sin(clock * 1.6 + float(t)) * 0.03
+	body.scale = Vector3(1.0 - s, 1.0 + s, 1.0 - s)
+	body.rotation.z = sin(clock * 0.7 + float(t)) * 0.10 - clampf(w_vel.x, -1.0, 1.0) * 0.10
+
+
 ## 다음에 할 일을 랜덤으로
 func _next_mode() -> void:
+	if water:              # 물속에서는 쉬기·자기 없이 계속 떠다녀요
+		mode = "walk"
+		mode_t = 0.0
+		return
 	var x := randf()
 	var pick := "walk"
 	for k in MODE_P:

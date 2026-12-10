@@ -55,6 +55,24 @@ static func _stage_build() -> Node3D:
 	return root
 
 
+# ───────────────────────── 물 큐브 섬 "water_cube" (사용자 요청 2026-12-10 — 「물속」 섬) ─────────────────────────
+const WCUBE := preload("res://scripts/water_cube.gd")
+
+
+static func _wc_h(p: Vector2) -> float:
+	var lim := WCUBE.W * 0.5 - 0.8
+	if absf(p.x) > lim or absf(p.y) > lim:
+		return -INF
+	return WCUBE.sand_h(p.x, p.y)
+
+
+static func _wc_build() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Showcase_water_cube"
+	root.add_child(WCUBE.new())
+	blocked["water_cube"] = []
+	return root
+
 static func layout(kind: String) -> Dictionary:
 	if not _layouts.has(kind):
 		_layouts[kind] = _layout(kind)
@@ -65,6 +83,8 @@ static func layout(kind: String) -> Dictionary:
 static func height(kind: String, p: Vector2, m := 0.3) -> float:
 	if kind == "stage_land":
 		return _stage_h(p)
+	if kind == "water_cube":
+		return _wc_h(p)
 	return _top_at(layout(kind)["tiers"], p, m)
 
 
@@ -72,6 +92,8 @@ static func height(kind: String, p: Vector2, m := 0.3) -> float:
 static func radius(kind: String) -> float:
 	if kind == "stage_land":
 		return 7.4
+	if kind == "water_cube":
+		return 9.0      # 큐브(가로 8 · 높이 6)가 화면에 다 들어오게 넉넉히
 	var r := 0.0
 	for t in layout(kind)["tiers"]:
 		r = maxf(r, (t["c"] as Vector2).length() + float(t["r"]) * (1.0 + float(t.get("amp", 0.09))))
@@ -94,6 +116,8 @@ static func cells(kind: String) -> Array[Vector2i]:
 static func build(kind: String) -> Node3D:
 	if kind == "stage_land":
 		return _stage_build()
+	if kind == "water_cube":
+		return _wc_build()
 	var root := Node3D.new()
 	root.name = "Showcase_" + kind
 	var rng := RandomNumberGenerator.new()

@@ -105,6 +105,8 @@ static func sea_owned(s) -> Array:
 
 
 static func _box_isle_open(s, e: Dictionary) -> bool:
+	if bool(e.get("always", false)):      # 처음부터 열려 있는 섬 (data/islands.json "always")
+		return s.feat("isle_sea", true)
 	return s.feat("isle_sea", true) and sea_owned(s).size() >= maxi(1, int(e.get("need", 3)))
 
 

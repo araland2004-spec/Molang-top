@@ -491,6 +491,9 @@ func _show_kind(id: String) -> String:
 		return "coral_main" if Save.feat("main_show_coral", true) else ""
 	if ISLES.is_show(id):
 		return str(ISLES.info(id).get("show", "coral"))
+	var kd := str(ISLES.info(id).get("kind", ""))      # 모양을 따로 정한 진짜 섬 (예: 물속 = water_cube, data/islands.json "kind")
+	if kd != "":
+		return kd
 	return ""
 
 
@@ -1085,12 +1088,18 @@ func spawn_molangs() -> void:
 			list.append(["b:" + str(bm["id"]), false, n])
 	if list.is_empty() and isle == "":
 		list.append(["t:1", false, 0])
+	var water := _show_kind(isle) == "water_cube"
+	if water and list.is_empty():       # 아직 수중생물 몰랑이가 없으면 구경용으로 몇 마리 (모으면 진짜 내 몰랑이로 바뀌어요)
+		for bm in Save.BOX_MOLS:
+			if bool(bm.get("sea", false)) and list.size() < 6:
+				list.append(["b:" + str(bm["id"]), false, 0])
 	if list.size() > 26:
 		list = list.slice(list.size() - 26)       # 너무 많으면 큰 숫자·상자 몰랑이 쪽으로 (가벼움)
 	for it in list:
 		var m := HomeMolang.new()
 		mol_root.add_child(m)
 		m.ground = ground_y
+		m.water = water
 		m.setup(str(it[0]), bool(it[1]), int(it[2]), walk_cells, FLOOR_TOP)
 		# 섬 안에 서로 떨어지게 자리 잡기 (예전엔 한쪽에 뭉쳐 있었음)
 		var best_p := Vector2.ZERO
