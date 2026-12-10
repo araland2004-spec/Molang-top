@@ -426,15 +426,7 @@ func craft(r: Dictionary) -> bool:
 			take_item(String(k).substr(2), int(needs[k]))
 		else:
 			_take_flowers(StringName(k), int(needs[k]))
-	var left := int(needs.get("any", 0))
-	var ks := flowers.keys()
-	ks.sort()
-	for k in ks:
-		if left <= 0:
-			break
-		var take := mini(left, int(flowers[k]))
-		_take_flowers(k, take)
-		left -= take
+	take_any_flowers(int(needs.get("any", 0)))
 	if r.has("item"):
 		add_item(String(r["item"]), int(r.get("makes", 1)))
 	else:
@@ -442,6 +434,38 @@ func craft(r: Dictionary) -> bool:
 		products[pid] = int(products.get(pid, 0)) + int(r.get("makes", 1))
 	changed.emit()
 	return true
+
+
+## '아무 꽃' n송이를 가져가요 (조리대 '아무 꽃'·의뢰 게시판 `f:any`).
+## 흔한 꽃부터(특수·희귀 꽃은 맨 나중) · 많이 가진 꽃부터 · 같으면 이름 순.
+## (2026-12-11 고침: 예전엔 `keys().sort()` 가 StringName 을 글자 순이 아닌 순서로 늘어놓아서
+##  꽃잎차 하나에 희귀·특수 꽃이 먼저 들어갈 수 있었고, 같은 가방이라도 무엇이 빠질지 들쭉날쭉했어요)
+## → 실제로 가져간 송이 수
+func take_any_flowers(n: int) -> int:
+	if n <= 0:
+		return 0
+	var ks: Array = []
+	for k in flowers:
+		if int(flowers[k]) > 0:
+			ks.append(k)
+	ks.sort_custom(func(a, b):
+		var sa := get_def(a) != null and get_def(a).is_special
+		var sb := get_def(b) != null and get_def(b).is_special
+		if sa != sb:
+			return not sa
+		var ca := int(flowers[a])
+		var cb := int(flowers[b])
+		if ca != cb:
+			return ca > cb
+		return String(a) < String(b))
+	var left := n
+	for k in ks:
+		if left <= 0:
+			break
+		var take := mini(left, int(flowers[k]))
+		_take_flowers(k, take)
+		left -= take
+	return n - left
 
 
 func _take_flowers(id: StringName, n: int) -> void:

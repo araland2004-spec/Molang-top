@@ -509,15 +509,7 @@ func _take(want: String, n: int) -> void:
 				state.products.erase(id)
 		"f:":
 			if id == "any":
-				var left := n
-				var ks := state.flowers.keys()
-				ks.sort()
-				for k in ks:
-					if left <= 0:
-						break
-					var t := mini(left, int(state.flowers[k]))
-					state._take_flowers(k, t)
-					left -= t
+				state.take_any_flowers(n)
 			else:
 				state._take_flowers(StringName(id), n)
 

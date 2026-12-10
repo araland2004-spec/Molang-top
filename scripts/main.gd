@@ -939,7 +939,7 @@ func _hearts_toast(npc: Npc, up: int) -> void:
 		Sfx.play("bloom", 0.9)
 		hud.toast("%s 더 친해졌어요 %s" % [Josa.wa(npc.display_name), friendship.hearts_text(npc.npc_id)], 3.5)
 	elif up < 0:
-		hud.toast("%s 의 호감이 조금 내려갔어요" % npc.display_name, 3.0)
+		hud.toast("%s의 호감이 조금 내려갔어요" % npc.display_name, 3.0)
 
 
 func _give_tool_talk(npc: Npc, tool: String, lines: Array, toast: String) -> void:
@@ -1203,14 +1203,15 @@ func _use_station(st: Station) -> void:
 				var needs: Dictionary = r.get("needs", {})
 				var parts := PackedStringArray()
 				for k in needs:
+					# 꽃도 재료처럼 '가진 것/드는 것' 으로 (2026-12-11 — 예전엔 꽃만 드는 수뿐이라 몇 송이 있는지 몰랐어요)
 					if k == "any":
-						parts.append("아무 꽃 %d" % int(needs[k]))
+						parts.append("아무 꽃 %d/%d" % [state.total_flowers(), int(needs[k])])
 					elif String(k).begins_with("m:"):
 						var mid := String(k).substr(2)
 						parts.append("%s %d/%d" % [state.item_name(mid), state.item_count(mid), int(needs[k])])
 					else:
 						var d := state.get_def(StringName(k))
-						parts.append("%s %d" % [d.display_name.split(" (")[0] if d else k, int(needs[k])])
+						parts.append("%s %d/%d" % [d.display_name.split(" (")[0] if d else k, int(state.flowers.get(StringName(k), 0)), int(needs[k])])
 				var rr: Dictionary = r
 				var price_txt := ("가방에 %d개" % int(r.get("makes", 1))) if r.has("item") else ("%d 코인" % int(r.get("price", 0)))
 				rows.append({"text": "%s  (%s)" % [r.get("name", ""), price_txt],
