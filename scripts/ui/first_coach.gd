@@ -161,16 +161,77 @@ func _paint() -> void:
 	var rr := r.grow(6 * k + pulse * 14 * k)
 	_round_rect(rr, 22 * k, Color(MOL.MINT, (1.0 - pulse) * 0.8 * a), 4 * k)
 	_round_rect(r.grow(5 * k), 20 * k, Color(1, 1, 1, 0.9 * a), 3 * k)
-	# 화살표: 버튼 위(아래 탭·아래쪽 버튼) 또는 아래(화면 위쪽 버튼)에서 통통
+	# 화살표: 버튼 위(아래 탭·아래쪽 버튼) 또는 아래(창 안 버튼)에서 통통
 	var up := ctr.y > draw.size.y * 0.35 and not modal      # true = 버튼 위에서 아래로 가리킴 (창 안은 아래에서 위로)
 	var bob := absf(sin(_t * 4.2)) * 14 * k
-	var tip := Vector2(ctr.x, (r.position.y - 10 * k - bob) if up else (r.end.y + 10 * k + bob))
-	var dir := 1.0 if up else -1.0      # 화살표 꼬리 방향(위 = -y)
 	var w := 30 * k
 	var h := 34 * k
 	var tail := 1.5      # 화살표 꼬리 길이 (h 의 배수) — 짧게 해서 버튼 위 글을 덜 가려요
+	# [자동 결정 2026-12-11 05시] 화면 위쪽 버튼(섬 「젤리 받기」)은 아래에서 가리키면 화살표·글 알약이
+	# 버튼 바로 아래 글 줄(모으는 중 · 시간당 N)을 가려서 → 옆에서 가리키고 글 알약은 아래 글 줄들 밑으로 (스위치 coach_side, 끄면 예전)
+	var side: bool = not up and not modal and main.get_node("/root/Save").feat("coach_side", true)
+	if side:
+		_paint_side(r, ctr, k, a, bob, w, h, tail)
+		return
+	var tip := Vector2(ctr.x, (r.position.y - 10 * k - bob) if up else (r.end.y + 10 * k + bob))
+	var dir := 1.0 if up else -1.0      # 화살표 꼬리 방향(위 = -y)
 	var pts := PackedVector2Array([tip, tip + Vector2(-w, -h * dir), tip + Vector2(-w * 0.38, -h * dir),
 		tip + Vector2(-w * 0.38, -h * tail * dir), tip + Vector2(w * 0.38, -h * tail * dir), tip + Vector2(w * 0.38, -h * dir), tip + Vector2(w, -h * dir)])
+	_arrow(pts, k, a)
+	# 글 알약: 화살표 옆(오른쪽, 자리가 없으면 왼쪽)에 화살표 가운데 높이로 — 위에 쌓지 않아 창 안 글을 덜 가려요
+	var txt: String = TEXT.get(key, "")
+	if txt == "" or modal:
+		return
+	var ps := _pill_size(txt, k)
+	var my := tip.y - h * tail * 0.5 * dir
+	var px := tip.x + w + 8 * k
+	if px + ps.x > draw.size.x - 10 * k:
+		px = tip.x - w - 8 * k - ps.x
+	px = clampf(px, 10 * k, draw.size.x - ps.x - 10 * k)
+	_pill(Rect2(Vector2(px, my - ps.y * 0.5), ps), txt, k, a)
+
+
+## 옆에서 가리키기: 화살표는 버튼 오른쪽(자리가 없으면 왼쪽)에서 버튼 쪽으로 통통, 글 알약은 버튼 아래 홈 글 줄을 피해 그 밑에
+func _paint_side(r: Rect2, ctr: Vector2, k: float, a: float, bob: float, w: float, h: float, tail: float) -> void:
+	var need := 10 * k + h * tail + 14 * k + 10 * k
+	var sx := 1.0      # 1 = 오른쪽에서 왼쪽을 가리킴
+	if r.end.x + need > draw.size.x and r.position.x - need >= 0.0:
+		sx = -1.0
+	elif r.end.x + need > draw.size.x and draw.size.x - r.end.x < r.position.x:
+		sx = -1.0
+	var tip := Vector2((r.end.x + 10 * k + bob) if sx > 0 else (r.position.x - 10 * k - bob), ctr.y)
+	var pts := PackedVector2Array([tip, tip + Vector2(h * sx, -w), tip + Vector2(h * sx, -w * 0.38),
+		tip + Vector2(h * tail * sx, -w * 0.38), tip + Vector2(h * tail * sx, w * 0.38), tip + Vector2(h * sx, w * 0.38), tip + Vector2(h * sx, w)])
+	_arrow(pts, k, a)
+	var txt: String = TEXT.get(key, "")
+	if txt == "":
+		return
+	var ps := _pill_size(txt, k)
+	var pr := Rect2(Vector2(clampf(ctr.x - ps.x * 0.5, 10 * k, draw.size.x - ps.x - 10 * k), r.end.y + 12 * k), ps)
+	pr = _below_blocks(pr, k)
+	_pill(pr, txt, k, a)
+
+
+## 글 알약이 홈 글 줄·버튼(main.hud_blocks 의 작은 것)과 겹치면 그 밑으로 내려요
+func _below_blocks(pr: Rect2, k: float) -> Rect2:
+	var scr := draw.size.x * draw.size.y
+	for _i in 4:
+		var moved := false
+		for b in main.hud_blocks:
+			if not is_instance_valid(b) or b == target or not b.is_visible_in_tree() or b.is_ancestor_of(target):
+				continue
+			var br := _screen_rect(b)
+			if br.size.x * br.size.y > scr * 0.2:
+				continue
+			if br.intersects(pr):
+				pr.position.y = br.end.y + 8 * k
+				moved = true
+		if not moved:
+			break
+	return pr
+
+
+func _arrow(pts: PackedVector2Array, k: float, a: float) -> void:
 	var sh := PackedVector2Array()
 	for p in pts:
 		sh.append(p + Vector2(0, 4 * k))
@@ -179,29 +240,24 @@ func _paint() -> void:
 	var ol := pts.duplicate()
 	ol.append(pts[0])
 	draw.draw_polyline(ol, Color(0.24, 0.12, 0.05, a), 3 * k, true)
-	# 글 알약: 화살표 옆(오른쪽, 자리가 없으면 왼쪽)에 화살표 가운데 높이로 — 위에 쌓지 않아 창 안 글을 덜 가려요
-	var txt: String = TEXT.get(key, "")
-	if txt == "" or modal:
-		return
+
+
+func _pill_size(txt: String, k: float) -> Vector2:
+	var f: Font = MOL.font("b")
+	var ts := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, int(26 * k))
+	return Vector2(ts.x + 36 * k, ts.y + 16 * k)
+
+
+func _pill(pr: Rect2, txt: String, k: float, a: float) -> void:
 	var f: Font = MOL.font("b")
 	var fs := int(26 * k)
-	var ts := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-	var pw := ts.x + 36 * k
-	var ph := ts.y + 16 * k
-	var my := tip.y - h * tail * 0.5 * dir
-	var px := tip.x + w + 8 * k
-	if px + pw > draw.size.x - 10 * k:
-		px = tip.x - w - 8 * k - pw
-	px = clampf(px, 10 * k, draw.size.x - pw - 10 * k)
-	var py := my - ph * 0.5
-	var pr := Rect2(px, py, pw, ph)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.08, 0.05, 0.22, 0.86 * a)
 	sb.border_color = Color(MOL.AMBER, a)
 	sb.set_border_width_all(int(maxf(2.0, 3 * k)))
-	sb.set_corner_radius_all(int(ph * 0.5))
+	sb.set_corner_radius_all(int(pr.size.y * 0.5))
 	draw.draw_style_box(sb, pr)
-	draw.draw_string(f, Vector2(px + 18 * k, py + 8 * k + f.get_ascent(fs)), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, a))
+	draw.draw_string(f, Vector2(pr.position.x + 18 * k, pr.position.y + 8 * k + f.get_ascent(fs)), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, a))
 
 
 func _round_rect(r: Rect2, rad: float, col: Color, wd: float) -> void:

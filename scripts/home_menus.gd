@@ -4,6 +4,7 @@ extends Node
 const GameCore := preload("res://scripts/game_core.gd")
 const MolIcon := preload("res://scripts/ui/mol_icon.gd")
 const LvupCard := preload("res://scripts/ui/lvup_card.gd")
+const Box10Card := preload("res://scripts/ui/box10_card.gd")      # 상자 10개 결과 카드 (스위치 box10_card)
 const NameFilter := preload("res://scripts/name_filter.gd")
 const ISLES := preload("res://scripts/isles.gd")      # 이름에 못 쓰는 말 (data/name_filter.json)      # 각성·레벨 업 축하 카드 (스위치 lvup_card)
 
@@ -1728,7 +1729,14 @@ func open_box(n: int) -> void:
 		ok.custom_minimum_size = Vector2(240, 84)
 		ok.pressed.connect(close_sheet)
 		btns.add_child(ok)
-		main.spawn_molangs())
+		main.spawn_molangs()
+		if res.size() > 1 and Box10Card.on():
+			# [자동 결정 2026-12-11 05시] 피그마 09 「07 · 상자 10개 결과」: 상자가 터지는 걸 잠깐 보여 준 뒤 결과 창으로
+			out.visible = false
+			btns.visible = false
+			get_tree().create_timer(0.75).timeout.connect(func():
+				if is_instance_valid(dim) and sheet == dim:
+					Box10Card.open(main, res, n, price)))
 
 
 # ───────────────────────── 프로필 · 친구 ─────────────────────────
