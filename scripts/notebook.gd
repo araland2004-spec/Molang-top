@@ -810,6 +810,25 @@ func _build_village() -> void:
 		# 흙 더미는 v3 부터 시작 거주지에 없어요 → 레벨에 있을 때만 범례에
 		if entry2[0] == "soil_src" and get_tree().get_nodes_in_group("soil_source").is_empty():
 			continue
+		# 마을 사람은 지도에 사람마다 옷 색으로 그려요 → 범례도 사람마다 (예전엔 보라 하나라 누가 누군지 몰랐어요)
+		if entry2[0] == "npc" and not get_tree().get_nodes_in_group("npc").is_empty():
+			# 한 줄에 나란히 (720p 에서 범례가 아래로 넘치지 않게), 사람이 많아지면 줄을 바꿔요
+			var line3 := HFlowContainer.new()
+			line3.add_theme_constant_override("h_separation", 10)
+			for npc in get_tree().get_nodes_in_group("npc"):
+				if not (npc is Npc):
+					continue
+				var cell := HBoxContainer.new()
+				var sw3 := VillageMap.Swatch.new()
+				sw3.kind = "npc"
+				sw3.plain = true
+				sw3.body = (npc as Npc).body_color
+				sw3.custom_minimum_size = Vector2(18, 18)
+				cell.add_child(sw3)
+				cell.add_child(_label(" " + (npc as Npc).display_name, 13, INK_SOFT))
+				line3.add_child(cell)
+			side.add_child(line3)
+			continue
 		var line2 := HBoxContainer.new()
 		var sw2 := VillageMap.Swatch.new()
 		sw2.kind = entry2[0]

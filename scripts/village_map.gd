@@ -186,7 +186,11 @@ class Swatch:
 	extends Control
 	var kind := ""
 	var plain := false
+	var body := Color(0, 0, 0, 0)   # 마을 사람 아이콘: 그 사람의 옷 색 (지도와 같게)
 	func _draw() -> void:
 		if not plain:
 			draw_rect(Rect2(Vector2.ZERO, size), Color(0.7, 0.58, 0.44))
+		if kind == "npc" and body.a > 0.0:
+			VillageMap.npc_icon(self, size * 0.5, size.x * 0.36, body)
+			return
 		VillageMap.draw_status_icon(self, size * 0.5, size.x * 0.36, kind)
