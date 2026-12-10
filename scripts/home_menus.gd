@@ -1730,6 +1730,11 @@ func open_box(n: int) -> void:
 		ok.pressed.connect(close_sheet)
 		btns.add_child(ok)
 		main.spawn_molangs()
+		if res.size() == 1 and Box10Card.on1():
+			# [자동 결정 2026-12-11 06시] 피그마 09 「06 · 몰랑이 상자」: 한 마리도 터진 뒤 결과 창으로 (스위치 box1_card)
+			out.visible = false
+			btns.visible = false
+			get_tree().create_timer(0.75).timeout.connect(_box1_later.bind(dim, res[0], n, price))
 		if res.size() > 1 and Box10Card.on():
 			# [자동 결정 2026-12-11 05시] 피그마 09 「07 · 상자 10개 결과」: 상자가 터지는 걸 잠깐 보여 준 뒤 결과 창으로
 			out.visible = false
@@ -1738,6 +1743,12 @@ func open_box(n: int) -> void:
 				if is_instance_valid(dim) and sheet == dim:
 					Box10Card.open(main, res, n, price)))
 
+
+
+## 상자 1개 결과 창 (스위치 box1_card): 상자가 터지고 잠깐 뒤, 그 사이 창이 바뀌지 않았을 때만
+func _box1_later(dim: Control, r: Dictionary, n: int, price: int) -> void:
+	if is_instance_valid(dim) and sheet == dim:
+		Box10Card.open1(main, r, n, price)
 
 # ───────────────────────── 프로필 · 친구 ─────────────────────────
 

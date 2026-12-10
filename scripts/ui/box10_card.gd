@@ -104,3 +104,84 @@ static func open(main: Node, res: Array, n: int, price: int) -> void:
 			return
 		menus.open_box(n))
 	v.add_child(again)
+
+
+# ───────── 상자 1개 결과 (피그마 09 「06 · 몰랑이 상자」 145:145, 스위치 `box1_card`) ─────────
+## [자동 결정 2026-12-11 06시] 상자 하나를 열면 상자가 터진 뒤 보라 창: 제목 「몰랑이 상자」 · 금빛으로 빛나는 큰 몰랑이
+##   · 「첫 발견!」 금 알약(중복이면 보라 「중복」) · 흰 큰 이름 · 등급/중복 젤리 한 줄 · 큰 민트 「좋아요」 (+ 작은 「한 번 더」 남김).
+## 피그마의 선물 상자 그림은 새 에셋이 필요해 빼고, 빛나는 동그라미 + 빛 점으로 대신.
+static func on1() -> bool:
+	return Save.feat("box1_card", true)
+
+
+static func open1(main: Node, r: Dictionary, n: int, price: int) -> void:
+	var menus = main.get("menus")
+	if menus == null:
+		return
+	var t_open := Time.get_ticks_msec()
+	var fresh := bool(r["new"])
+	var m: Dictionary = Save.box_mol(r["id"])
+	var v: VBoxContainer = menus._sheet("몰랑이 상자", 620)
+	var cc := CenterContainer.new()
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cc.custom_minimum_size = Vector2(0, 290)
+	v.add_child(cc)
+	var glow := PanelContainer.new()
+	var st := MOL.sb(Color(1.0, 0.86, 0.45, 0.20) if fresh else Color(0.62, 0.52, 1.0, 0.22), Color("#FFE08A") if fresh else Color(1, 1, 1, 0.45), 999, Vector2(18, 18), 3)
+	st.shadow_color = Color(1.0, 0.85, 0.4, 0.55) if fresh else Color(0.6, 0.5, 1.0, 0.35)
+	st.shadow_size = 28 if fresh else 14
+	glow.add_theme_stylebox_override("panel", st)
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cc.add_child(glow)
+	var ic := MolIcon.new()
+	ic.custom_minimum_size = Vector2(220, 220)
+	ic.set_who("b:" + str(r["id"]))
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glow.add_child(ic)
+	glow.modulate.a = 0.0
+	glow.scale = Vector2.ONE * 0.3
+	(func():
+		if not is_instance_valid(glow):
+			return
+		glow.pivot_offset = glow.size / 2
+		var tw := glow.create_tween().set_parallel()
+		tw.tween_property(glow, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(glow, "modulate:a", 1.0, 0.2)
+		# 빛 점이 천천히 반짝 (새로 만난 몰랑이만)
+		if fresh:
+			for i in 6:
+				var sp := MOL.lbl("✦", 30 if i % 2 == 0 else 22, Color("#FFF1B8"), "b")
+				sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				var a := TAU * i / 6.0 + 0.4
+				sp.position = cc.size / 2 + Vector2(cos(a), sin(a)) * 150 - Vector2(12, 18)
+				cc.add_child(sp)
+				var t2 := sp.create_tween().set_loops()
+				t2.tween_property(sp, "modulate:a", 0.25, 0.6 + i * 0.07)
+				t2.tween_property(sp, "modulate:a", 1.0, 0.6 + i * 0.07)).call_deferred()
+	var pill := _pill("첫 발견!" if fresh else "중복", fresh)
+	v.add_child(pill)
+	var nm := MOL.lbl(str(m.get("n", "몰랑이")), 40, Color.WHITE, "b")
+	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nm.clip_text = true
+	v.add_child(nm)
+	var rar := str(Save.RARITY[int(m.get("r", 0))])
+	var info := MOL.lbl(rar + (" · 섬에 놀러 와요" if fresh else " · 중복이라 젤리 +%d" % Save.BOX_DUP_JELLY), 22, MOL.TEXT, "m")
+	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(info)
+	var ok: Button = menus._jbtn("좋아요", "mint", 32)
+	ok.custom_minimum_size.y = 100
+	ok.pressed.connect(func():
+		if Time.get_ticks_msec() - t_open < 450:
+			return
+		menus.close_sheet())
+	v.add_child(ok)
+	var again: Button = menus._jbtn("한 번 더 · 젤리 %s" % main._comma(price), "cream", 22)
+	again.custom_minimum_size.y = 72
+	again.disabled = int(Save.d["jelly"]) < price
+	if again.disabled:
+		again.modulate.a = 0.55
+	again.pressed.connect(func():
+		if Time.get_ticks_msec() - t_open < 450:
+			return
+		menus.open_box(n))
+	v.add_child(again)
