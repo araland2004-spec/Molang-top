@@ -29,6 +29,8 @@ var friendship: Friendship   # '사람' 탭 (호감도·들은 이야기)
 var orders: DeliveryOrders   # '할 일' 탭 받아 둔 주민 주문 [제안 2026-12-10]
 var _ppl := 0         # '사람' 탭에서 고른 사람
 var _ppl_story := 0   # 고른 들은 이야기 (다시 듣기)
+var _hint: Label      # 탭 줄 옆 조작 안내 (마지막 입력 장치에 맞춰 바뀜)
+var _hint_ver := -1
 
 
 func setup(state: GameState, clock: GameClock, level: Level, player: Node3D, hud: Hud) -> void:
@@ -87,7 +89,7 @@ func setup(state: GameState, clock: GameClock, level: Level, player: Node3D, hud
 		tabs.add_child(b)
 		_tab_buttons.append(b)
 	var hint := Label.new()
-	hint.text = "  Q / E · LB / RB 탭 · ↑↓ 스크롤" if not DisplayServer.is_touchscreen_available() else ""
+	_hint = hint
 	hint.add_theme_font_size_override("font_size", 12)
 	hint.add_theme_color_override("font_color", INK_SOFT)
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -302,6 +304,7 @@ func _move_detail(dir: int) -> void:
 
 func _show_tab(i: int) -> void:
 	_tab = i
+	_refresh_hint()
 	for j in _tab_buttons.size():
 		_style_button(_tab_buttons[j], Color(0.42, 0.55, 0.47) if j == i else Color(0.88, 0.82, 0.7), j == i)
 	for c in _content.get_children():
@@ -319,6 +322,39 @@ func _show_tab(i: int) -> void:
 			_build_dex()
 		5:
 			_build_people()
+
+
+## 탭 줄 옆 조작 안내 — 키보드와 게임패드 안내를 섞지 않고 마지막에 쓴 장치 것만 (폰 터치는 비움)
+## (예전엔 늘 'Q / E · LB / RB 탭 · ↑↓ 스크롤' 로 두 장치가 섞여 보였어요)
+func _refresh_hint() -> void:
+	_hint_ver = InputHints.version
+	if _hint == null:
+		return
+	if DisplayServer.is_touchscreen_available() and not InputHints.pad:
+		_hint.text = ""
+		return
+	var parts: Array[String] = []
+	if InputHints.pad:
+		parts.append("LB / RB 탭")
+		if _tab == 3:
+			parts.append("십자키 ← → 계절 · ↑↓ 스크롤")
+		elif _tab != 1 and _tab != 5:
+			parts.append("십자키 ↑↓ 스크롤")
+		parts.append("B 닫기")
+	else:
+		parts.append("Q / E 탭")
+		if _tab == 3:
+			parts.append("← → 계절")
+		if _tab != 1 and _tab != 5:
+			parts.append("↑↓ 스크롤")
+		parts.append("%s 닫기" % InputHints.key("notebook"))
+	_hint.text = "  " + " · ".join(parts)
+
+
+func _process(_delta: float) -> void:
+	# 수첩을 연 채로 키보드 ↔ 게임패드를 바꾸면 안내도 바로 바꿔요
+	if visible and _hint_ver != InputHints.version:
+		_refresh_hint()
 
 
 func _style_button(b: Button, c: Color, active: bool) -> void:
@@ -963,7 +999,8 @@ func _build_people() -> void:
 		var title := "%s · %s" % [npc.display_name, st.get("title", "")]
 		b2.pressed.connect(func(): _replay_story(stc, title))
 		col.add_child(b2)
-	var hint := "← → 사람 · ↑ ↓ 이야기 고르기 · %s 다시 보기" % ("A" if InputHints.pad else "Enter")
+	var hint := ("십자키 ← → 사람 · ↑ ↓ 이야기 고르기 · A 다시 보기" if InputHints.pad
+		else "← → 사람 · ↑ ↓ 이야기 고르기 · Enter 다시 보기")
 	if not DisplayServer.is_touchscreen_available():
 		col.add_child(_label(hint, 12, INK_SOFT))
 
