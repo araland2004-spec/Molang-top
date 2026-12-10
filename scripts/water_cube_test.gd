@@ -40,6 +40,7 @@ func _ready() -> void:
 	_build_sand()
 	_build_water()
 	_build_weeds()
+	_build_rays()
 	_build_bubbles()
 	_blob = _sm("res://shaders/blob_shadow.gdshader")
 	var rng := RandomNumberGenerator.new()
@@ -47,9 +48,10 @@ func _ready() -> void:
 	for i in SEA.size():
 		var m := M3D.new()
 		add_child(m)
-		m.scale = Vector3.ONE * rng.randf_range(0.85, 1.05)
+		m.scale = Vector3.ONE * rng.randf_range(0.8, 1.05)
 		m.setup(SEA[i][0], SEA[i][2], 4, SEA[i][1], true)
-		var p := _rand_spot(rng)
+		m.show_fur(false)        # 임시: 털 없는 매끈한 몰랑이 (물속 몰랑이 모델이 오면 바꿔요) [사용자 요청 2026-12-10]
+		var p := _float_spot(rng)
 		m.position = p
 		m.rotation.y = rng.randf() * TAU
 		var bs := MeshInstance3D.new()
@@ -59,7 +61,7 @@ func _ready() -> void:
 		bs.mesh = qm
 		bs.material_override = _blob
 		add_child(bs)
-		mols.append({"sh": bs, "n": m, "from": p, "to": p, "t": 1.0, "wait": rng.randf_range(0.2, 2.5), "dur": 1.0, "hh": 0.8, "sq": 0.0, "rest": 0.0, "ph": rng.randf() * 6.0})
+		mols.append({"sh": bs, "n": m, "vel": Vector3.ZERO, "to": _float_spot(rng), "beat": rng.randf_range(0.0, 2.0), "every": rng.randf_range(1.9, 2.7), "pulse": 0.0, "ph": rng.randf() * 6.0, "yaw": m.rotation.y})
 	cam = Camera3D.new()
 	cam.fov = 34.0
 	add_child(cam)
@@ -71,6 +73,15 @@ func _rand_spot(rng: RandomNumberGenerator) -> Vector3:
 	var x := rng.randf_range(-W * 0.5 + 0.9, W * 0.5 - 0.9)
 	var z := rng.randf_range(-W * 0.5 + 0.9, W * 0.5 - 0.9)
 	return Vector3(x, sand_h(x, z), z)
+
+
+## 물속 아무 곳 (모래 위 ~ 수면 아래)
+func _float_spot(rng: RandomNumberGenerator = null) -> Vector3:
+	var x := (rng.randf_range(-1.0, 1.0) if rng else randf_range(-1.0, 1.0)) * (W * 0.5 - 1.0)
+	var z := (rng.randf_range(-1.0, 1.0) if rng else randf_range(-1.0, 1.0)) * (W * 0.5 - 1.0)
+	var lo := sand_h(x, z) + 0.35
+	var t := rng.randf() if rng else randf()
+	return Vector3(x, lerpf(lo, H - 1.25, t * t * 0.9 + 0.05), z)
 
 
 func _cam(t: float) -> void:
@@ -86,45 +97,43 @@ func _process(dt: float) -> void:
 	_cam(clock)
 	for m in mols:
 		var n: Node3D = m["n"]
-		var gy := sand_h(n.position.x, n.position.z)
-		var up := clampf((n.position.y - gy) / 1.4, 0.0, 1.0)
-		(m["sh"] as Node3D).position = Vector3(n.position.x - up * 0.25, gy + 0.03, n.position.z - up * 0.3)
-		(m["sh"] as Node3D).scale = Vector3.ONE * n.scale.x * (1.15 - up * 0.45)
-		if m["t"] < 1.0:        # 물속이라 느리고 둥실둥실
-			m["t"] = minf(1.0, m["t"] + dt / m["dur"])
-			var k: float = m["t"]
-			var p: Vector3 = (m["from"] as Vector3).lerp(m["to"], k)
-			p.y += sin(k * PI) * m["hh"]
-			n.position = p
-			var st := 1.0 + sin(k * PI) * 0.10
-			n.get_child(0).scale = Vector3(2.0 - st, st, 2.0 - st) if n.get_child_count() > 0 else Vector3.ONE
-			if k >= 1.0:
-				m["sq"] = 1.0
-				m["wait"] = randf_range(0.15, 0.7) if m["rest"] <= 0.0 else m["rest"]
-				m["rest"] = 0.0
-		else:
-			if m["sq"] > 0.0:
-				m["sq"] = maxf(0.0, m["sq"] - dt * 2.6)
-			var s: float = m["sq"] * 0.2 * cos((1.0 - m["sq"]) * 7.0) + sin(clock * 2.0 + m["ph"]) * 0.025
-			if n.get_child_count() > 0:
-				n.get_child(0).scale = Vector3(1.0 + s, 1.0 - s, 1.0 + s)
-			m["wait"] -= dt
-			if m["wait"] <= 0.0:
-				var a := randf() * TAU
-				var step := randf_range(0.9, 2.0)
-				var to: Vector3 = n.position + Vector3(sin(a), 0, cos(a)) * step
-				var lim := W * 0.5 - 0.85
-				to.x = clampf(to.x, -lim, lim)
-				to.z = clampf(to.z, -lim, lim)
-				to.y = sand_h(to.x, to.z)
-				m["from"] = n.position
-				m["to"] = to
-				m["t"] = 0.0
-				m["dur"] = randf_range(0.95, 1.35)
-				m["hh"] = randf_range(0.6, 1.3)
-				m["rest"] = randf_range(2.0, 6.0) if randf() < 0.3 else 0.0       # 가끔 쉬어 가요
-				var dir := to - n.position
-				n.rotation.y = atan2(dir.x, dir.z)
+		# 물속을 떠다니기: 일정 박자로 「또잉」 몸을 오므렸다 펴면서 조금씩 나아가고, 그 사이엔 물에 밀려 느려져요
+		m["beat"] -= dt
+		var vel: Vector3 = m["vel"]
+		var to: Vector3 = m["to"]
+		if n.position.distance_to(to) < 0.7:
+			m["to"] = _float_spot()
+			to = m["to"]
+		if m["beat"] <= 0.0:
+			m["beat"] = m["every"] * randf_range(0.85, 1.15)
+			m["pulse"] = 1.0
+			vel += (to - n.position).normalized() * randf_range(0.55, 0.8) + Vector3(0, 0.12, 0)
+		vel = vel.lerp(Vector3(0, -0.05, 0), 1.0 - exp(-dt * 1.1))        # 물의 저항 + 아주 천천히 가라앉음
+		m["vel"] = vel
+		var p: Vector3 = n.position + vel * dt
+		var lim := W * 0.5 - 0.75
+		p.x = clampf(p.x, -lim, lim)
+		p.z = clampf(p.z, -lim, lim)
+		var gy := sand_h(p.x, p.z)
+		p.y = clampf(p.y, gy + 0.02, H - 1.2)
+		n.position = p
+		var flat := Vector2(vel.x, vel.z)
+		if flat.length() > 0.08:
+			m["yaw"] = lerp_angle(m["yaw"], atan2(vel.x, vel.z), 1.0 - exp(-dt * 1.6))
+		n.rotation.y = m["yaw"] + sin(clock * 0.5 + m["ph"]) * 0.15
+		n.rotation.z = sin(clock * 0.7 + m["ph"]) * 0.10 - clampf(vel.x, -1.0, 1.0) * 0.12       # 살짝 기우뚱
+		n.rotation.x = clampf(-vel.y, -1.0, 1.0) * 0.25
+		if m["pulse"] > 0.0:
+			m["pulse"] = maxf(0.0, m["pulse"] - dt * 1.25)
+		var k: float = m["pulse"]
+		var s: float = k * 0.24 * cos((1.0 - k) * 9.0) + sin(clock * 1.6 + m["ph"]) * 0.03       # 또잉: 길쭉 → 납작 → 잔떨림
+		if n.get_child_count() > 0:
+			n.get_child(0).scale = Vector3(1.0 - s, 1.0 + s, 1.0 - s)
+		var up := clampf((p.y - gy) / 3.0, 0.0, 1.0)
+		var sh: MeshInstance3D = m["sh"]
+		sh.position = Vector3(p.x - up * 0.5, gy + 0.03, p.z - up * 0.6)
+		sh.scale = Vector3.ONE * n.scale.x * (1.15 + up * 0.5)
+		sh.transparency = up * 0.75
 
 
 func _sm(path: String, params := {}) -> ShaderMaterial:
@@ -271,6 +280,33 @@ func _build_weeds() -> void:
 	mi.mesh = st.commit()
 	mi.material_override = mat
 	add_child(mi)
+
+
+## 수면에서 비스듬히 내려오는 빛줄기 (판 두 장을 엇갈려 세워서 어느 쪽에서 봐도 보여요)
+func _build_rays() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 23
+	var lean := Vector3(0.95, 0, 0.55)          # 아래로 갈수록 이만큼 밀려요 (해 방향)
+	for i in 6:
+		var top := Vector3(rng.randf_range(-3.0, 2.0), H - 0.05, rng.randf_range(-3.0, 2.2))
+		var hgt := rng.randf_range(3.4, 4.6)
+		var wd := rng.randf_range(0.9, 1.6)
+		var mat := _sm("res://shaders/water_rays.gdshader", {"seed": rng.randf() * 20.0})
+		mat.render_priority = 1
+		for turn in 2:
+			var side := (Vector3(1, 0, -0.6) if turn == 0 else Vector3(0.5, 0, 1)).normalized() * wd * 0.5
+			var bot := top + lean * (hgt / 4.0) - Vector3(0, hgt, 0)
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			var vs := [[top - side, Vector2(0, 0)], [top + side, Vector2(1, 0)], [bot + side * 1.5, Vector2(1, 1)], [top - side, Vector2(0, 0)], [bot + side * 1.5, Vector2(1, 1)], [bot - side * 1.5, Vector2(0, 1)]]
+			for v in vs:
+				st.set_uv(v[1])
+				st.add_vertex(v[0])
+			var mi := MeshInstance3D.new()
+			mi.mesh = st.commit()
+			mi.material_override = mat
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mi)
 
 
 func _build_bubbles() -> void:

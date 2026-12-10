@@ -105,6 +105,12 @@ func setup(fur: String, eye: String, lod := 6, belly := "", underwater := false)
 		add_child(_timer)
 	if expr_auto: _timer.start(randf_range(0.3, expr_max))
 
+## 털 카드 보이기/숨기기 (false = 털 없는 매끈한 몸 — 물속용 임시 모습 등)
+func show_fur(on: bool) -> void:
+	for n in find_children("*FurCards*", "MeshInstance3D", true, false):
+		(n as MeshInstance3D).visible = on
+
+
 ## 표정 칸 번호(0~15)로 표정 바꾸기
 func set_expression(i: int) -> void:
 	if _face == null: return
