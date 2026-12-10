@@ -31,7 +31,7 @@ float wave(vec2 p) {
 }
 void vertex() {
 	vec2 p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
-	float pin = smoothstep(half_size, half_size - 0.7, max(abs(p.x), abs(p.y)));       // 가장자리는 유리에 붙어 있게
+	float pin = smoothstep(half_size, half_size - 1.0, max(abs(p.x), abs(p.y)));       // 가장자리는 유리에 붙어 있게
 	float e = 0.22;
 	float h = wave(p) * wave_h * 2.0 * pin;
 	float hx = (wave(p + vec2(e, 0.0)) - wave(p - vec2(e, 0.0))) * wave_h * 2.0 * pin;
@@ -97,7 +97,15 @@ void fragment() {
 
 	// 큐브 가장자리 흰 띠 (유리에 닿는 물)
 	float eg = max(abs(p.x), abs(p.y));
-	float foam = smoothstep(half_size - 0.20 - 0.22 * (0.5 + 0.5 * sin(t * 0.8 + (p.x + p.y) * 1.3)) * (0.6 + 0.4 * r1.x), half_size - 0.05, eg);       // 유리에 닿는 물가 거품: 출렁이며 들쭉날쭉
-	col = mix(col, vec3(0.97, 1.0, 0.98), step(0.5, foam) * 0.92);
+	// 유리에 닿는 물가 거품: 넓은 띠가 밀려왔다 빠지며 일렁이고, 안쪽에 끊어진 가는 줄이 한 겹 더 따라와요
+	float d = half_size - eg;                                   // 가장자리에서 안쪽으로 떨어진 거리
+	float lobes = texture(wave_tex, p * 0.16 + vec2(t * 0.020, -t * 0.014)).r;      // 들쭉날쭉한 모양
+	float lobes2 = texture(wave_tex, p * 0.37 - vec2(t * 0.03, t * 0.022)).r;
+	float wash = 0.5 + 0.5 * sin(t * 0.7 + (p.x - p.y) * 0.45);                    // 밀려왔다 빠지는 박자
+	float wdt = 0.16 + 0.50 * lobes * (0.55 + 0.45 * wash) + 0.10 * (lobes2 - 0.5);
+	float foam = 1.0 - smoothstep(wdt - 0.05, wdt + 0.02, d);
+	float line_d = wdt + 0.20 + 0.12 * wash;
+	float line = (1.0 - smoothstep(0.0, 0.045, abs(d - line_d))) * step(0.48, lobes2) * 0.8;
+	col = mix(col, vec3(0.97, 1.0, 0.98), clamp(foam * 0.94 + line, 0.0, 0.96));
 	ALBEDO = col;
 }
