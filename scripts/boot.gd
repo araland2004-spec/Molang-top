@@ -19,6 +19,10 @@ var content:Control
 var lb      # 공용 로딩 막대 (scripts/ui/load_bar.gd, 스위치 load_bar_new)
 
 func _ready():
+	# 물 큐브 확인 화면: 주소 뒤에 ?water=1 (스위치 water_cube_test) — docs/물-큐브.md
+	if OS.has_feature("web") and str(JavaScriptBridge.eval("location.search")).contains("water=") and bool(Save.features.get("water_cube_test", true)):
+		get_tree().change_scene_to_file.call_deferred("res://scenes/water_cube_test.tscn")
+		return
 	# 몰랑이 3D 모델 확인 화면: 주소 뒤에 ?m3d=1 (스위치 data/features.json mollang3d_test) — docs/몰랑이-3D-모델.md
 	if OS.has_feature("web") and str(JavaScriptBridge.eval("location.search")).contains("m3d=") and bool(Save.features.get("mollang3d_test", true)):
 		get_tree().change_scene_to_file.call_deferred("res://scenes/mollang3d_test.tscn")

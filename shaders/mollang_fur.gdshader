@@ -12,9 +12,14 @@ uniform float shade_strength : hint_range(0.0, 1.0) = 0.32;   // 털 결 명암 
 uniform float sway_amount = 0.006;
 uniform float sway_speed = 1.6;
 uniform float rainbow = 0.0;
+uniform float underwater = 0.0;   // 1 = 물속: 빛 무늬가 몸 위로 지나가요 (scripts/mollang3d.gd setup 의 underwater)
+uniform vec3 water_light : source_color = vec3(1.0, 0.98, 0.85);
 uniform float glow : hint_range(0.0, 1.0) = 0.35;
 uniform float edge_sharp : hint_range(0.0, 1.0) = 1.0;   // [12-09 손봄] 1 = 작게 보일 때도 털 가장자리가 지글거리지 않게(알파를 화면 픽셀 폭으로 다듬음) · 0 = 예전   // 가장자리 털이 빛을 머금은 느낌
+#include "res://shaders/caustic.gdshaderinc"
 varying float v_h;
+varying vec3 w_pos;
+varying vec3 w_nrm;
 varying float v_b;
 // 위(등) 색 ↔ 아래(배·얼굴 밑) 색: 아래쪽·앞쪽일수록 배 색
 float belly_w(vec3 p) { return smoothstep(0.50, 0.28, p.y / 0.9 - max(p.z, 0.0) * 0.22 + abs(p.x) * 0.10); }
@@ -22,8 +27,10 @@ float belly_w(vec3 p) { return smoothstep(0.50, 0.28, p.y / 0.9 - max(p.z, 0.0) 
 vec3 rainbow_col(float h){ vec3 k=abs(fract(vec3(h)+vec3(0.0,0.6667,0.3333))*6.0-3.0)-1.0; return mix(vec3(1.0),clamp(k,0.0,1.0),0.42); }
 void vertex() {
 	v_h = VERTEX.y;
+	w_nrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_b = clamp(belly_w(VERTEX) + (COLOR.r - 0.4) * 0.5 * step(0.02, belly_w(VERTEX)) * step(belly_w(VERTEX), 0.98), 0.0, 1.0);   // 경계는 카드마다 들쭉날쭉
 	VERTEX += NORMAL * sin(TIME * sway_speed + VERTEX.x * 9.0 + VERTEX.z * 7.0) * sway_amount * COLOR.a;
+	w_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 void fragment() {
 	vec3 t = texture(fur_tex, UV).rgb;
@@ -48,4 +55,7 @@ void fragment() {
 	EMISSION = mix(tc, rb, rainbow) * rim * glow * 0.35;
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.2;
+	if (underwater > 0.5) {
+		EMISSION += water_light * caustic(w_pos.xz + w_pos.y * 0.35, TIME) * 0.4 * smoothstep(-0.1, 0.7, w_nrm.y);
+	}
 }

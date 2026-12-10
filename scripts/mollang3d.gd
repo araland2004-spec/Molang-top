@@ -67,8 +67,9 @@ static func box_colors(id: String) -> Dictionary:
 		_box["_"] = {}
 	return _box.get(id, {})
 
+## underwater = true 면 물속 빛 무늬가 몸 위로 지나가요.
 ## fur = "#RRGGBB"(위·등 색) 또는 "rainbow", eye = 눈동자 색, lod = 4(디테일) 또는 6(가벼움), belly = 배·얼굴 밑 색("" 이면 털 색과 같게)
-func setup(fur: String, eye: String, lod := 6, belly := "") -> void:
+func setup(fur: String, eye: String, lod := 6, belly := "", underwater := false) -> void:
 	for c in get_children(): c.queue_free()
 	var rainbow := fur == "rainbow"
 	var fc := Color("#FFF4E4") if rainbow else Color(fur)
@@ -76,7 +77,8 @@ func setup(fur: String, eye: String, lod := 6, belly := "") -> void:
 	_key = fur + "|" + eye
 	var p := palette(fc)
 	var q := palette(Color(belly)) if belly != "" else p
-	var fk := fur + "|" + belly
+	var fk := fur + "|" + belly + ("|uw" if underwater else "")
+	var uw := 1.0 if underwater else 0.0
 	_lid = Color("#A9EFEA") if rainbow else p.body.lerp(p.shadow, 0.12)
 	var rb := 1.0 if rainbow else 0.0
 	var root: Node3D = (load(MODELS.get(lod, MODELS[6])) as PackedScene).instantiate()
@@ -86,7 +88,7 @@ func setup(fur: String, eye: String, lod := 6, belly := "") -> void:
 		var nm := String(mi.name)
 		if nm.contains("FurCards"):
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mi.material_override = _mat("fur|" + fk, "mollang_fur", {"fur_tex": _t("fur_packed.png"), "root_color": p.root, "tip_color": p.tip, "root_color2": q.root, "tip_color2": q.tip, "rainbow": rb})
+			mi.material_override = _mat("fur|" + fk, "mollang_fur", {"fur_tex": _t("fur_packed.png"), "root_color": p.root, "tip_color": p.tip, "root_color2": q.root, "tip_color2": q.tip, "underwater": uw, "rainbow": rb})
 		elif nm.contains("Eyes"):
 			_face = mi
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -94,7 +96,7 @@ func setup(fur: String, eye: String, lod := 6, belly := "") -> void:
 			mi.material_override = _mat("blush|" + fk, "mollang_blush", {"mask_tex": _t("blush_mask.png"), "blush_color": q.blush, "blush_strength": 0.8})
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		else:
-			mi.material_override = _mat("body|" + fk, "mollang_body", {"shade_tex": _t("body_shade.png"), "body_color": p.body, "shadow_color": p.shadow, "body_color2": q.body, "shadow_color2": q.shadow, "rainbow": rb})
+			mi.material_override = _mat("body|" + fk, "mollang_body", {"shade_tex": _t("body_shade.png"), "body_color": p.body, "shadow_color": p.shadow, "body_color2": q.body, "shadow_color2": q.shadow, "underwater": uw, "rainbow": rb})
 	set_expression(0)
 	if _timer == null:
 		_timer = Timer.new()
