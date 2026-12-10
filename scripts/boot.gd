@@ -16,6 +16,7 @@ var done:PackedScene
 var state := -1
 var dots := []
 var content:Control
+var base := 0.0      # 막대 시작 % — 웹은 첫 화면 막대(0→85%)에 이어서 (스위치 load_bar_continue)
 var lb      # 공용 로딩 막대 (scripts/ui/load_bar.gd, 스위치 load_bar_new)
 
 func _ready():
@@ -51,7 +52,9 @@ func _ready():
 
 func _start():
 	t = 0
-	shown = 0
+	# [사용자 요청 2026-12-10] 웹은 브라우저 첫 화면 막대가 이미 85%까지 찼어요 → 0%부터 다시 차면 로딩이 두 번 반복돼 보여서 이어서 채워요
+	base = 85.0 if OS.has_feature("web") and bool(Save.features.get("load_bar_continue", true)) else 0.0
+	shown = base
 	_show_state(0)
 	done = null
 	set_process(false)
@@ -87,6 +90,7 @@ func _show_state(i:int):
 		lb.center_in(412.0, 772.0 if art_on() else 640.0)      # 시안(막대 가운데 91%)보다 살짝 위
 		pct=lb.title
 		bar=null
+		lb.set_ratio(shown/100.0)      # 씬을 읽는 동안(멈춘 프레임)에도 웹 막대가 멈춘 자리부터 보이게
 		return
 	pct=UI.label(content,a[5],0,590+ly,412,60,30)
 	if i==0:
@@ -98,6 +102,8 @@ func _show_state(i:int):
 		bar.stretch_margin_right=32
 		UI.place(content,bar,69,676+ly,548,64)
 		bar.scale=Vector2.ONE*0.5
+		bar.value=shown
+		bar.visible=shown>1
 	elif i==3:
 		UI.action(content,"다시 시도","mint",64,680,284,54,_start)
 	else:
@@ -121,13 +127,13 @@ func _img(parent:Control,key:String,x:float,y:float,w:float,h:float) -> TextureR
 func _process(delta:float):
 	t+=delta
 	var real := 100.0
-	shown=move_toward(shown,minf(real,30+t*90),delta*140)
+	shown=move_toward(shown,minf(real,maxf(base,30)+t*90),delta*140)
 	if state==0 and lb:
 		lb.set_ratio(shown/100.0)
 	elif state==0 and bar:
 		bar.value=shown
 		bar.visible=shown>1
 	for i in dots.size(): dots[i].modulate.a=1.0 if int(t*4)%3==i else 0.35
-	if done and shown>=99.5 and t>0.9:
+	if done and shown>=99.5 and t>(0.3 if base>0 else 0.9):
 		set_process(false)
 		get_tree().change_scene_to_packed(done)
