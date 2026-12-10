@@ -104,6 +104,11 @@ static func sea_owned(s) -> Array:
 	return out
 
 
+## 처음부터 열려 있는 섬인가 (data/islands.json "always")
+static func is_always(id: String) -> bool:
+	return id != "" and bool(info(id).get("always", false))
+
+
 static func _box_isle_open(s, e: Dictionary) -> bool:
 	if bool(e.get("always", false)):      # 처음부터 열려 있는 섬 (data/islands.json "always")
 		return s.feat("isle_sea", true)

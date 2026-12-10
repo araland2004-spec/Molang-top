@@ -650,9 +650,15 @@ func check_isle_news() -> bool:
 		Save.save()
 		var inf := ISLES.info(id)
 		var first := "%s 몰랑이가 분화했어요!" % nm
+		var last := "이제 그 섬에서 지내요. 섬 옆 화살표로 구경 가요!"
 		if ISLES.is_box_isle(id):      # 물속 섬: 수중생물 상자 몰랑이를 모아서 열림
 			first = "물속 친구들이 %d마리 모였어요!" % ISLES.count(Save, id)
-		menus.say([first, "「%s」%s 열렸어요.\n%s" % [str(inf.get("name", "")), Mol.josa(str(inf.get("name", "")), "이", "가").right(1), str(inf.get("life", ""))], "이제 그 섬에서 지내요. 섬 옆 화살표로 구경 가요!"], func():
+			# [자동 결정 2026-12-11 02시] 처음부터 열린 섬(islands.json always)은 모은 수와 상관없이 열려서
+			# 「물속 친구들이 0마리 모였어요!」로 뜨던 것 → 새 섬 안내로 (스위치 isle_always_msg, 끄면 예전 문구)
+			if ISLES.is_always(id) and Save.feat("isle_always_msg", true):
+				first = "새 섬이 열렸어요!"
+				last = "상자에서 수중생물 몰랑이를 만나면 거기서 지내요. 섬 옆 화살표로 구경 가요!"
+		menus.say([first, "「%s」%s 열렸어요.\n%s" % [str(inf.get("name", "")), Mol.josa(str(inf.get("name", "")), "이", "가").right(1), str(inf.get("life", ""))], last], func():
 			sfx_tone("jg_awaken", 520, 1560, 0.32, 0.1)
 			var ids := ISLES.unlocked(Save)
 			switch_isle(id, 1 if ids.find(id) > ids.find(isle) else -1, true))

@@ -40,6 +40,8 @@
   "m3d_soft_shadow_note": "true = 도트 화면이 꺼져 있을 때 홈 몰랑이 발밑 그림자를 가장자리가 흐린 반투명 원으로 · false = 예전 불투명 초록 원 [사용자 요청 2026-12-09]",
   "isle_sea": true,
   "isle_sea_note": "true = 물속 섬: 수중생물 상자 몰랑이(save.gd BOX_MOLS sea)를 data/islands.json need(3) 종류 모으면 「물속」 섬이 열리고, 수중생물 상자 몰랑이는 처음 섬 대신 거기서 지내요 · false = 물속 섬 없음(상자 몰랑이는 모두 처음 섬) [사용자 요청 2026-12-09]",
+  "isle_always_msg": true,
+  "isle_always_msg_note": "true = 처음부터 열린 섬(data/islands.json always, 지금 물속)을 처음 알려 줄 때 「새 섬이 열렸어요!」 · false = 예전 문구 「물속 친구들이 N마리 모였어요!」(0마리로 떠요) [자동 결정 2026-12-11 02시]",
   "isle_peek": true,
   "isle_peek_note": "true = 홈 섬을 조금 더 확대해서 보여 주고(data/islands.json view_zoom), 섬이 둘 이상이면 양옆에 이웃 섬 끝이 섬 영역 폭의 peek 만큼 보여요. 화살표로 넘기면 섬들이 한 줄로 밀려 엿보던 섬이 가운데로 · false = 예전 크기, 엿보기 없음 [사용자 요청 2026-12-09]",
   "titles": true,
