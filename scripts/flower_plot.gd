@@ -729,7 +729,7 @@ func interact_label(state: GameState) -> String:
 		"busy":
 			return "흙을 바꾸는 중…"
 		"pest":
-			return "벌레 쫓기 · 그냥 두면 %s 이(가) 죽어요" % _short(planted.display_name)
+			return "벌레 쫓기 · 그냥 두면 %s 죽어요" % Josa.i(_short(planted.display_name))
 		"weed":
 			return "잡초 뽑기"
 		"harvest":
@@ -862,12 +862,12 @@ func interact(state: GameState) -> String:
 		"soil":
 			var ns := state.get_soil(state.selected_soil_id())
 			if can_change_soil(ns) and state.take_soil(ns.id) and change_soil(ns):
-				return "%s 을(를) 깔았어요" % _short(ns.display_name)
+				return "%s 깔았어요" % Josa.eul(_short(ns.display_name))
 		"plant":
 			var id := state.selected_seed_id()
 			var d := state.get_def(id)
 			if d and not has_weed and in_plant_season(d) and state.take_seed(id) and plant(d):
-				return "%s 을(를) 심었어요 — 물을 주세요" % _short(d.display_name)
+				return "%s 심었어요 — 물을 주세요" % Josa.eul(_short(d.display_name))
 	return ""
 
 

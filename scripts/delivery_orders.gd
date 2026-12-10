@@ -112,8 +112,11 @@ func have(o: DeliveryOrderData) -> int:
 
 
 func want_text(o: DeliveryOrderData) -> String:
-	var nm := activities.want_name(o.want) if activities else o.want
-	return "%s ×%d" % [nm, o.count]
+	return "%s ×%d" % [want_name(o), o.count]
+
+
+func want_name(o: DeliveryOrderData) -> String:
+	return activities.want_name(o.want) if activities else o.want
 
 
 func reward_text(o: DeliveryOrderData) -> String:

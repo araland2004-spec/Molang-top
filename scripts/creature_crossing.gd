@@ -121,7 +121,7 @@ func interact(state: GameState) -> String:
 	tw.tween_callback(func():
 		h.set_physics_process(true)
 		_busy = false)
-	return "%s이(가) 물을 머금자 물길 바닥이 드러났어요 — 건널 수 있어요" % nm
+	return "%s 물을 머금자 물길 바닥이 드러났어요 — 건널 수 있어요" % Josa.i(nm)
 
 
 ## 땅길을 드러내요. animate 면 칸마다 톡 올라오는 연출 (불러오기 때는 바로)

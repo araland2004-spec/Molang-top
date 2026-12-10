@@ -62,7 +62,7 @@ func block_reason(state: GameState, up: ShopUpgradeData, quests_done: Dictionary
 		var need := int(up.materials[iid])
 		var have := state.item_count(String(iid))
 		if have < need:
-			return "%s 이(가) 모자라요 (%d / %d)" % [state.item_name(String(iid)), have, need]
+			return "%s 모자라요 (%d / %d)" % [Josa.i(state.item_name(String(iid))), have, need]
 	return ""
 
 

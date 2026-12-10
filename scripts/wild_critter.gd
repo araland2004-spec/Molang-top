@@ -221,4 +221,4 @@ func _scatter(state: GameState) -> String:
 	if act:
 		act.call("on_critter_gone", critter_id)
 	var nm := (data.display_name if data else "포자뭉치").split(" (")[0]
-	return ("%s 을(를) 흩어 버렸어요 — %s" % [nm, ", ".join(got)]) if not got.is_empty() else "%s 을(를) 흩어 버렸어요" % nm
+	return ("%s 흩어 버렸어요 — %s" % [Josa.eul(nm), ", ".join(got)]) if not got.is_empty() else "%s 흩어 버렸어요" % Josa.eul(nm)

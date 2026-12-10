@@ -101,7 +101,7 @@ func order_block_reason(state: GameState, quests_done: Dictionary) -> String:
 	for iid in project.materials:
 		var need := int(project.materials[iid])
 		if state.item_count(String(iid)) < need:
-			return "%s 이(가) 모자라요 (%d / %d)" % [state.item_name(String(iid)), state.item_count(String(iid)), need]
+			return "%s 모자라요 (%d / %d)" % [Josa.i(state.item_name(String(iid))), state.item_count(String(iid)), need]
 	return ""
 
 

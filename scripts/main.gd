@@ -594,6 +594,7 @@ func _on_interact() -> void:
 	var tpos: Vector3 = target.global_position
 	var seeds_before := _count_all(state.seeds)
 	var flowers_before := _count_all(state.flowers)
+	var prime_before := state.item_count(FlowerPlot.PRIME_ITEM)
 	var msg: String = target.call("interact", state)
 	if msg == "":
 		Sfx.play("deny")
@@ -601,7 +602,8 @@ func _on_interact() -> void:
 		hud.toast(msg)
 		clock.advance_minutes(mins)
 		player.play_action(act_kind, tpos)
-		_action_fx(event, tpos, _count_all(state.seeds) - seeds_before, _count_all(state.flowers) - flowers_before)
+		_action_fx(event, tpos, _count_all(state.seeds) - seeds_before, _count_all(state.flowers) - flowers_before,
+			state.item_count(FlowerPlot.PRIME_ITEM) - prime_before, msg)
 		if event == "planted":
 			data["soil_match"] = bool(target.call("soil_matches"))
 		if event in ["planted", "harvested"]:
@@ -865,7 +867,7 @@ func _hear_order(npc: Npc, o: DeliveryOrderData) -> void:
 	for l in o.request_lines:
 		lines.append(InputHints.fill(String(l)))
 	if lines.is_empty():
-		lines = ["%s 을(를) 부탁해도 될까?" % orders.want_text(o)]
+		lines = ["%s %d개 부탁해도 될까?" % [Josa.eul(orders.want_name(o)), o.count]]
 	dialogue.show_lines(lines, "%s · 주문" % npc.display_name, func():
 		orders.accept(o, StoryEvents.abs_day(clock))
 		Sfx.play("quest")
@@ -935,7 +937,7 @@ func _give_gift(npc: Npc, key: String) -> void:
 func _hearts_toast(npc: Npc, up: int) -> void:
 	if up > 0:
 		Sfx.play("bloom", 0.9)
-		hud.toast("%s 와(과) 더 친해졌어요 %s" % [npc.display_name, friendship.hearts_text(npc.npc_id)], 3.5)
+		hud.toast("%s 더 친해졌어요 %s" % [Josa.wa(npc.display_name), friendship.hearts_text(npc.npc_id)], 3.5)
 	elif up < 0:
 		hud.toast("%s 의 호감이 조금 내려갔어요" % npc.display_name, 3.0)
 
@@ -1217,7 +1219,7 @@ func _use_station(st: Station) -> void:
 					"do": func():
 						if state.craft(rr):
 							Sfx.play("bloom")
-							hud.toast("%s 을(를) 만들었어요" % rr.get("name", ""))
+							hud.toast("%s 만들었어요" % Josa.eul(String(rr.get("name", ""))))
 							clock.advance_minutes(20)
 							quests.report("crafted", {"item": String(rr.get("id", ""))})})
 			return {"title": "조리대", "sub": "가진 꽃 %d송이" % state.total_flowers(), "rows": rows})
@@ -1284,7 +1286,7 @@ func _anim_kind(event: String) -> String:
 
 
 ## 행동마다 파티클·소리·떠오르는 글자
-func _action_fx(event: String, pos: Vector3, seeds_gain: int, flowers_gain: int) -> void:
+func _action_fx(event: String, pos: Vector3, seeds_gain: int, flowers_gain: int, prime_gain := 0, msg := "") -> void:
 	var top := pos + Vector3(0, 0.9, 0)
 	match event:
 		"seed_picked":
@@ -1305,11 +1307,15 @@ func _action_fx(event: String, pos: Vector3, seeds_gain: int, flowers_gain: int)
 			Fx.burst(self, pos + Vector3(0, 0.5, 0), "sparkle", 1.4)
 			Fx.burst(self, pos + Vector3(0, 0.05, 0), "pop")
 			Sfx.play("harvest")
-			Fx.float_text(self, top, "+%d 꽃 · +%d 종자" % [flowers_gain, seeds_gain], Color(1.0, 0.86, 0.9))
+			# 최고 등급 꽃은 꽃 대신 따로 들어와요 — 예전엔 '+0 꽃' 으로 보였어요
+			var got := "+%d 최고 등급 꽃" % prime_gain if prime_gain > 0 else "+%d 꽃" % flowers_gain
+			Fx.float_text(self, top, "%s · +%d 종자" % [got, seeds_gain], Color(1.0, 0.86, 0.9))
 			var ups := verdance.add_harvest(pos)
 			if ups > 0:
 				Sfx.play("bloom", 0.8)
-				hud.toast("화단 주변 땅이 조금 푸르러졌어요 — 푸른 땅에선 꽃이 더 잘 자라요")
+				# 수확 알림(어떤 꽃·몇 등급) 뒤에 이어 붙여요 — 예전엔 이 알림이 수확 알림을 덮어 무엇을 거뒀는지 안 보였어요
+				var green := "화단 주변 땅이 조금 푸르러졌어요 — 푸른 땅에선 꽃이 더 잘 자라요"
+				hud.toast("%s · 화단 둘레 땅이 조금 푸르러졌어요" % msg if msg != "" else green, 4.0)
 				quests.report("greened", {"count": ups})
 				_check_eco_stage()
 		"soil_gathered":

@@ -417,7 +417,7 @@ func reel() -> void:
 	Fx.float_text(self, player.global_position + Vector3(0, 1.3, 0), "+%s" % state.item_name(got), Color(0.8, 0.95, 1.0))
 	clock.advance_minutes(20)
 	main.quests.report("fished", {"item": got})
-	_end_fishing("%s 을(를) 낚았어요!" % state.item_name(got))
+	_end_fishing("%s 낚았어요!" % Josa.eul(state.item_name(got)))
 
 
 ## 알림 없이 낚시를 거둬요 (잠들 때·쓰러질 때 — 아침·깨어남 알림을 덮지 않게)

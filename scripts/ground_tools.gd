@@ -144,7 +144,7 @@ func act(pv: Dictionary) -> Dictionary:
 			var sd := state.soil_for_item(_top_name(k))
 			state.add_soil(sd.id, 1)
 			_swap(k, DUG_ITEM)
-			return {"msg": "%s 을(를) 퍼 담았어요" % _soil_name(sd), "event": "dug",
+			return {"msg": "%s 퍼 담았어요" % Josa.eul(_soil_name(sd)), "event": "dug",
 				"data": {"soil": String(sd.id), "green": sd.plantable}}
 		"place":
 			var sd2 := state.get_soil(state.selected_soil_id())
@@ -152,7 +152,7 @@ func act(pv: Dictionary) -> Dictionary:
 				return {"msg": ""}
 			_swap(k, sd2.ground_item)
 			var tip := " — 괭이로 갈면 밭이 돼요" if sd2.plantable else ""
-			return {"msg": "%s 을(를) 깔았어요%s" % [_soil_name(sd2), tip], "event": "placed",
+			return {"msg": "%s 깔았어요%s" % [Josa.eul(_soil_name(sd2)), tip], "event": "placed",
 				"data": {"soil": String(sd2.id), "green": sd2.plantable}}
 		"till":
 			var plot := create_plot(k)
