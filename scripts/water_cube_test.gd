@@ -95,6 +95,7 @@ func _cam(t: float) -> void:
 func _process(dt: float) -> void:
 	clock += dt
 	_cam(clock)
+	_bubbles_step(dt)
 	for m in mols:
 		var n: Node3D = m["n"]
 		# 물속을 떠다니기: 일정 박자로 「또잉」 몸을 오므렸다 펴면서 조금씩 나아가고, 그 사이엔 물에 밀려 느려져요
@@ -107,6 +108,8 @@ func _process(dt: float) -> void:
 		if m["beat"] <= 0.0:
 			m["beat"] = m["every"] * randf_range(0.85, 1.15)
 			m["pulse"] = 1.0
+			if randf() < 0.6:
+				_bubble_burst(n.position + Vector3(0, 0.55 * n.scale.y, 0), randi_range(2, 4), false)       # 또잉 할 때 뽀글
 			vel += (to - n.position).normalized() * randf_range(0.55, 0.8) + Vector3(0, 0.12, 0)
 		vel = vel.lerp(Vector3(0, -0.05, 0), 1.0 - exp(-dt * 1.1))        # 물의 저항 + 아주 천천히 가라앉음
 		m["vel"] = vel
@@ -335,35 +338,92 @@ func _build_rays() -> void:
 	add_child(mi)
 
 
+## 공기방울 [사용자 요청 2026-12-10: 더 귀엽게, 크기 차이 크게]
+## 좁쌀만 한 것부터 큼직한 것까지 섞여서 뽀글뽀글 무리 지어 올라오고, 좌우로 살랑살랑 흔들리며 말랑하게 찌그러졌다가 수면에서 「퐁」 커지며 사라져요.
+## 큰 방울은 느긋하게, 작은 방울은 빠르게. 몰랑이가 「또잉」 할 때도 작은 방울을 몇 개 내뿜어요.
+const BUB_MAX := 56
+var bub_mm: MultiMesh
+var bubs: Array = []
+var bub_src: Array = []        # [위치, 다음 뽀글까지 남은 시간]
+
+
 func _build_bubbles() -> void:
 	var sm := SphereMesh.new()
-	sm.radius = 0.045
-	sm.height = 0.09
-	sm.radial_segments = 8
-	sm.rings = 4
-	var bm := StandardMaterial3D.new()
-	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bm.albedo_color = Color(0.92, 1.0, 1.0, 0.75)
-	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bm.render_priority = 1
-	sm.material = bm
-	for i in 3:
-		var p := CPUParticles3D.new()
-		p.mesh = sm
-		p.amount = 9
-		p.lifetime = 3.4
-		p.preprocess = 3.4
-		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-		p.emission_sphere_radius = 0.25
-		p.direction = Vector3.UP
-		p.spread = 6.0
-		p.gravity = Vector3(0, 0.25, 0)
-		p.initial_velocity_min = 0.5
-		p.initial_velocity_max = 0.8
-		p.scale_amount_min = 0.5
-		p.scale_amount_max = 1.5
-		var x := [-2.2, 1.6, 2.8][i] as float
-		var z := [1.5, -2.0, 2.2][i] as float
-		p.position = Vector3(x, sand_h(x, z) + 0.1, z)
-		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(p)
+	sm.radius = 0.5
+	sm.height = 1.0
+	sm.radial_segments = 14
+	sm.rings = 8
+	bub_mm = MultiMesh.new()
+	bub_mm.transform_format = MultiMesh.TRANSFORM_3D
+	bub_mm.mesh = sm
+	bub_mm.instance_count = BUB_MAX
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = bub_mm
+	var mat := _sm("res://shaders/water_bubble.gdshader")
+	mat.render_priority = 1
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.custom_aabb = AABB(Vector3(-W, -1, -W), Vector3(W * 2, H + 3, W * 2))
+	add_child(mi)
+	for i in BUB_MAX:
+		bubs.append({"on": false})
+		bub_mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
+	for q in [Vector2(-2.3, 1.6), Vector2(1.7, -2.1), Vector2(2.8, 2.3), Vector2(-0.6, -2.9)]:
+		bub_src.append([Vector3(q.x, sand_h(q.x, q.y) + 0.05, q.y), randf_range(0.2, 2.0)])
+
+
+## 방울 한 무리: 큰 것 하나쯤 + 작은 것 여럿
+func _bubble_burst(at: Vector3, count: int, big: bool) -> void:
+	for k in count:
+		var slot := -1
+		for i in BUB_MAX:
+			if not bubs[i]["on"]:
+				slot = i
+				break
+		if slot < 0:
+			return
+		var r := randf()
+		var size := lerpf(0.035, 0.11, r * r)                      # 대부분 작고
+		if big and k == 0 and randf() < 0.7:
+			size = randf_range(0.16, 0.30)                          # 가끔 큼직한 것
+		bubs[slot] = {"on": true, "p": at + Vector3(randf_range(-0.12, 0.12), randf_range(0.0, 0.15), randf_range(-0.12, 0.12)),
+			"size": size, "grow": 0.0, "delay": k * randf_range(0.05, 0.16),
+			"v": lerpf(1.15, 0.55, clampf(size / 0.3, 0.0, 1.0)) * randf_range(0.85, 1.15),
+			"amp": randf_range(0.05, 0.16) * (0.6 + size * 3.0), "fr": randf_range(2.2, 4.2), "ph": randf() * TAU, "pop": -1.0}
+
+
+func _bubbles_step(dt: float) -> void:
+	for sc in bub_src:
+		sc[1] -= dt
+		if sc[1] <= 0.0:
+			sc[1] = randf_range(1.3, 3.2)
+			_bubble_burst(sc[0], randi_range(3, 6), true)
+	for i in BUB_MAX:
+		var b: Dictionary = bubs[i]
+		if not b["on"]:
+			continue
+		if b["delay"] > 0.0:
+			b["delay"] -= dt
+			continue
+		var p: Vector3 = b["p"]
+		var sc := Vector3.ONE * float(b["size"])
+		if b["pop"] >= 0.0:                    # 수면에서 퐁: 살짝 커지며 납작해지고 사라져요
+			b["pop"] += dt / 0.16
+			var k: float = b["pop"]
+			sc = Vector3(1.0 + k * 0.9, maxf(0.05, 1.0 - k), 1.0 + k * 0.9) * float(b["size"]) * (1.0 - k * 0.3)
+			if k >= 1.0:
+				b["on"] = false
+				sc = Vector3.ZERO
+		else:
+			b["grow"] = minf(1.0, b["grow"] + dt * 4.0)      # 태어날 때 뿅 하고 커져요
+			p.y += float(b["v"]) * dt
+			var w := clock * float(b["fr"]) + float(b["ph"])
+			var sway := Vector3(sin(w), 0, cos(w * 0.8)) * float(b["amp"])
+			var jelly := sin(w * 1.7) * 0.12 * clampf(float(b["size"]) / 0.12, 0.3, 1.0)     # 큰 방울일수록 말랑말랑
+			var g: float = b["grow"]
+			sc = Vector3(1.0 + jelly, 1.0 - jelly, 1.0 + jelly) * float(b["size"]) * (g * (1.3 - 0.3 * g))
+			b["p"] = p
+			if p.y >= H - 0.12 - float(b["size"]) * 0.5:
+				b["pop"] = 0.0
+			p += sway
+		bub_mm.set_instance_transform(i, Transform3D(Basis().scaled(sc), p))
