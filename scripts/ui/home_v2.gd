@@ -415,6 +415,7 @@ func _layout3() -> void:
 			var dk: Control = main.shared_dock
 			rx = off.x + dk.position.x + dk.size.x * dk.scale.x - 8 * s - rw
 		en = UI.hit(self, "게임 플레이", rx, by, rw, hh, open_play_pick)
+		en.set_meta("coach", "play")      # 처음 안내 화살표 (first_coach.gd)
 		UI.art(en, "violet", 0, 0, rw, hh)
 		var pi := PlayIcon.new()      # 흰 둥근 재생 삼각형 (코드로 그림)
 		UI.place(en, pi, rw * 0.5 - 40 * s, 14 * s, 80 * s, 80 * s)
@@ -440,12 +441,14 @@ func _layout3() -> void:
 			rx = dr - rw
 		# 오른쪽: 무한 모드
 		en = UI.hit(self, "무한 모드", rx, by, rw, hh, func(): main._go_game("endless"))
+		en.set_meta("coach", "endless")      # 처음 안내 화살표 (first_coach.gd)
 		UI.art(en, "violet", 0, 0, rw, hh)
 		part(en, IC_INF, rw * 0.5 - 70 * s, -16 * s, 140 * s, 140 * s)
 		UI.label(en, "무한 모드", 6 * s, hh * 0.58, rw - 12 * s, hh * 0.22, int(31 * s))
 		best_l = UI.label(en, "", 6 * s, hh * 0.79, rw - 12 * s, hh * 0.15, int(19 * s), Color("#fff1a8"))
 		# 왼쪽 위: 오늘의 판
 		dbtn = UI.hit(self, "오늘의 판", lx, by, lw, sh, main.open_daily_or_rank)
+		dbtn.set_meta("coach", "daily")
 		UI.art(dbtn, "apricot", 0, 0, lw, sh)
 		part(dbtn, IC_CAL, -10 * s, sh * 0.5 - 52 * s, 104 * s, 104 * s)
 		UI.label(dbtn, "오늘의 판", 86 * s, sh * 0.08, lw - 92 * s, sh * 0.5, int(26 * s), Color("#5a2a12"))
@@ -453,6 +456,7 @@ func _layout3() -> void:
 		daily_dot = _dot(dbtn, lw - 20 * s, -6 * s, s)
 		# 왼쪽 아래: 스테이지
 		sg = UI.hit(self, "스테이지", lx, by + sh + 10 * s, lw, sh, home._stage)
+		sg.set_meta("coach", "stage")
 		UI.art(sg, "mint", 0, 0, lw, sh)
 		part(sg, IC_FLAG, -8 * s, sh * 0.5 - 54 * s, 104 * s, 104 * s)
 		stage_l = UI.label(sg, "", 86 * s, sh * 0.08, lw - 92 * s, sh * 0.5, int(26 * s), UI.DARK)
@@ -535,6 +539,8 @@ func _layout3() -> void:
 		part(bubble, IC_JELLY, -6 * s, bhh * 0.5 - 56 * s, 112 * s, 112 * s)
 		bubble_l = UI.label(bubble, "", 86 * s, 0, bw2 - 96 * s, bhh, int(24 * s), UI.DARK)
 		bubble.pivot_offset = Vector2(bw2, bhh) * 0.5
+	if bubble:
+		bubble.set_meta("coach", "farm")      # 처음 안내 화살표 (first_coach.gd)
 	for n in [tracker, en, sg, dbtn, bubble].filter(func(x): return x != null):
 		main.hud_blocks.append(n)
 	if main.toast_label:
@@ -751,15 +757,19 @@ func open_play_pick() -> void:
 	var daily := "오늘 완료 · 내일 또" if Save.league.played_today() else "오늘 규칙 · "+str(Save.league.rule()["n"])      # [사용자 요청 2026-12-09] 「랭킹 보기」 뺌
 	var endless := UI.hit(panel,"무한 모드",31,168,825,359,func(): menus.close_sheet(); main._go_game("endless"))
 	_picker_art(endless,"endless",endless.size)
+	endless.set_meta("coach","endless")      # 처음 안내 화살표 (first_coach.gd)
 	UI.label(endless,best,513,211,225,78,48,Color("#ffe48c"))
 	var stage_label := "스테이지 %d"%stage
 	var choice := UI.hit(panel,stage_label,31,545,825,308,func(): menus.close_sheet(); home._stage())
 	_picker_art(choice,"stage",choice.size)
+	choice.set_meta("coach","stage")
 	# [사용자 요청 2026-12-10] 스테이지·오늘의 판: 제목 + 작은 줄을 카드 가운데 높이에 같은 줄 간격으로 (그림 속 글자·네모는 지우고 화살표도 가운데로)
 	UI.label(choice,stage_label,430,75,340,80,62,Color("#093c30"))
 	UI.label(choice,"목표를 깨는 퍼즐",430,160,340,50,38,Color("#0b4a36"))
 	var today := UI.hit(panel,"오늘의 판 · "+daily,31,872,825,312,func(): menus.close_sheet(); main.open_daily_or_rank())
 	_picker_art(today,"daily",today.size)
+	if not Save.league.played_today():
+		today.set_meta("coach","daily")
 	UI.label(today,"오늘의 판",430,78,340,80,62,Color("#6b2414"))
 	UI.label(today,daily,430,163,340,50,38,Color("#653410"))
 	var close := UI.hit(panel,"닫기",761,8,98,98,menus.close_sheet)

@@ -1,0 +1,214 @@
+extends CanvasLayer
+## 처음 30분 손가락 안내 (로드맵 F7, 스위치 first_coach) [자동 결정 2026-12-11 03시]
+## 지금 퀘스트(save.gd QUESTS)를 하려면 어디를 눌러야 하는지, 그 버튼 위에서 통통 뛰는 화살표 + 짧은 글로 가리켜요.
+##   홈 → 아래 탭 「플레이」/「상점」/「도감」 · 플레이 고르기 창 → 스테이지/무한/오늘의 판 카드 · 입장 창 → 입장/도전 버튼 · 상점 → 상자 1개
+##   섬에 젤리가 처음 모였으면(농장 받기 0번) 홈의 「젤리 받기」 버튼을 먼저.
+## 저장 키를 새로 쓰지 않아요: 퀘스트 번호(d.quest)와 횟수(d.cnt.farm)만 보고, 앞의 퀘스트 6개(각성하기까지)를 받으면 다시 안 떠요.
+## 가리킬 버튼은 set_meta("coach", 이름) 으로 표시해 둬요 (main.gd 아래 탭·입장 창·상점 상자, home_v2.gd 플레이 고르기·젤리 받기).
+## 마우스·터치는 전부 통과(그리기만 해요).
+
+const MOL = preload("res://scripts/ui/mol.gd")
+
+## 퀘스트 종류 → 찾을 버튼 이름 (앞에 있을수록 먼저: 창 안 버튼 → 창을 여는 버튼)
+const KEYS := {
+	"prog": ["stage_go", "stage", "play"],
+	"endless": ["endless", "play"],
+	"dex": ["endless", "play"],
+	"daily": ["daily_go", "daily", "play"],
+	"box": ["box", "shop"],
+	"awake": ["dex"],
+	"farm": ["farm"],
+}
+const TEXT := {
+	"play": "여기서 게임 시작!",
+	"stage": "스테이지부터 해 봐요",
+	"stage_go": "눌러서 입장!",
+	"endless": "무한 모드로!",
+	"daily": "오늘의 판으로!",
+	"daily_go": "눌러서 도전!",
+	"shop": "상점에서 상자 열기",
+	"box": "상자 1개 열어 봐요",
+	"dex": "도감에서 각성하기",
+	"farm": "모인 젤리 받기!",
+}
+const QUEST_LAST := 6      # 퀘스트 0~5(스테이지 5 · 무한 1 · 상자 1 · 오늘의 판 1 · 도감 6 · 각성 1)까지만 [자동 결정]
+const FARM_LAST := 12      # 「젤리 받기」 안내는 퀘스트 12번 전까지(그 뒤엔 다 아는 걸로)
+
+var main
+var draw: Control
+var target: Control
+var key := ""
+var modal := false      # 창(입장 창·시트·페이지) 안 버튼이면 true — 화살표는 버튼 아래에서 위로, 글 알약 없음(창 글을 가리지 않게)
+var _t := 0.0
+var _scan := 0.0
+var _a := 0.0      # 나타나는 정도 (0~1)
+
+
+static func on() -> bool:
+	var Save = Engine.get_main_loop().root.get_node_or_null("/root/Save")
+	return Save != null and Save.feat("first_coach", true)
+
+
+func setup(m) -> void:
+	main = m
+	layer = 3      # 홈 위 줄·아래 탭(layer 2) 위, 판 화면엔 없음
+	draw = Control.new()
+	draw.set_anchors_preset(Control.PRESET_FULL_RECT)
+	draw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	draw.draw.connect(_paint)
+	add_child(draw)
+
+
+## 지금 가리킬 이름들 (비어 있으면 안 보임)
+func _want() -> Array:
+	var Save = main.get_node("/root/Save")
+	if str(Save.d.get("onb", "")) != "done":
+		return []
+	var qi: int = Save.quest_idx()
+	var out: Array = []
+	var cnt: Dictionary = Save.d.get("cnt", {}) if Save.d.get("cnt") is Dictionary else {}
+	if qi < FARM_LAST and int(cnt.get("farm", 0)) == 0 and Save.farm_rate() > 0 and Save.farm_pending() > 0:
+		out.append("farm")
+	if qi < QUEST_LAST and not Save.quest_ready():
+		var q: Dictionary = Save.quest_cur()
+		if not q.is_empty():
+			out.append_array(KEYS.get(str(q["kind"]), []))
+	return out
+
+
+## 지금 맨 위 창(입장 창 > 시트·페이지 > 홈)에서 이름이 맞고 화면에 보이는 버튼 찾기
+func _find(want: Array) -> Array:
+	modal = false
+	if want.is_empty() or main.input_guard > 0.0:
+		return [null, ""]
+	var roots: Array = []
+	if is_instance_valid(main.stage_pop):
+		roots = [main.stage_pop]
+		modal = true
+	elif main.menus and is_instance_valid(main.menus.sheet):
+		roots = [main.menus.sheet]
+		modal = true
+	else:
+		roots = [main.shared_dock]
+		if main.island_home and main.island_home.v2:
+			roots.append(main.island_home.v2)
+	var found := {}
+	for r in roots:
+		_collect(r, found)
+	for k in want:
+		if found.has(k):
+			return [found[k], k]
+	return [null, ""]
+
+
+func _collect(n: Node, found: Dictionary) -> void:
+	if n is CanvasItem and not (n as CanvasItem).visible:
+		return
+	if n is Control and n.has_meta("coach"):
+		var k := str(n.get_meta("coach"))
+		if not found.has(k) and _on_screen(n):
+			found[k] = n
+	for c in n.get_children():
+		_collect(c, found)
+
+
+func _on_screen(c: Control) -> bool:
+	if not c.is_visible_in_tree() or (c is BaseButton and (c as BaseButton).disabled):
+		return false
+	var r := _screen_rect(c)
+	if r.size.x < 4 or r.size.y < 4:
+		return false
+	var ctr := r.get_center()
+	if not draw.get_rect().has_point(ctr):
+		return false
+	var p := c.get_parent()
+	while p:      # 스크롤 안에 있으면 보이는 칸 안에 있을 때만
+		if p is ScrollContainer and not _screen_rect(p).has_point(ctr):
+			return false
+		p = p.get_parent()
+	return true
+
+
+func _screen_rect(c: Control) -> Rect2:
+	var xf := c.get_global_transform_with_canvas()
+	return Rect2(xf.origin, xf.basis_xform(c.size))
+
+
+func _process(dt: float) -> void:
+	_t += dt
+	_scan -= dt
+	if _scan <= 0.0:
+		_scan = 0.2
+		var r := _find(_want())
+		if r[0] != target:
+			_a = 0.0
+		target = r[0]
+		key = r[1]
+	var show := is_instance_valid(target) and _on_screen(target)
+	_a = move_toward(_a, 1.0 if show else 0.0, dt * 4.0)
+	draw.queue_redraw()
+
+
+func _paint() -> void:
+	if _a <= 0.01 or not is_instance_valid(target):
+		return
+	var r := _screen_rect(target)
+	var k := clampf(draw.size.x / 720.0, 0.75, 1.15)
+	var ctr := r.get_center()
+	var a := _a
+	# 버튼 둘레 반짝이는 테두리 (두 겹, 바깥으로 퍼짐)
+	var pulse := fmod(_t * 0.9, 1.0)
+	var rr := r.grow(6 * k + pulse * 14 * k)
+	_round_rect(rr, 22 * k, Color(MOL.MINT, (1.0 - pulse) * 0.8 * a), 4 * k)
+	_round_rect(r.grow(5 * k), 20 * k, Color(1, 1, 1, 0.9 * a), 3 * k)
+	# 화살표: 버튼 위(아래 탭·아래쪽 버튼) 또는 아래(화면 위쪽 버튼)에서 통통
+	var up := ctr.y > draw.size.y * 0.35 and not modal      # true = 버튼 위에서 아래로 가리킴 (창 안은 아래에서 위로)
+	var bob := absf(sin(_t * 4.2)) * 14 * k
+	var tip := Vector2(ctr.x, (r.position.y - 10 * k - bob) if up else (r.end.y + 10 * k + bob))
+	var dir := 1.0 if up else -1.0      # 화살표 꼬리 방향(위 = -y)
+	var w := 30 * k
+	var h := 34 * k
+	var tail := 1.5      # 화살표 꼬리 길이 (h 의 배수) — 짧게 해서 버튼 위 글을 덜 가려요
+	var pts := PackedVector2Array([tip, tip + Vector2(-w, -h * dir), tip + Vector2(-w * 0.38, -h * dir),
+		tip + Vector2(-w * 0.38, -h * tail * dir), tip + Vector2(w * 0.38, -h * tail * dir), tip + Vector2(w * 0.38, -h * dir), tip + Vector2(w, -h * dir)])
+	var sh := PackedVector2Array()
+	for p in pts:
+		sh.append(p + Vector2(0, 4 * k))
+	draw.draw_colored_polygon(sh, Color(0.05, 0.02, 0.15, 0.45 * a))
+	draw.draw_colored_polygon(pts, Color(MOL.AMBER, a))
+	var ol := pts.duplicate()
+	ol.append(pts[0])
+	draw.draw_polyline(ol, Color(0.24, 0.12, 0.05, a), 3 * k, true)
+	# 글 알약: 화살표 옆(오른쪽, 자리가 없으면 왼쪽)에 화살표 가운데 높이로 — 위에 쌓지 않아 창 안 글을 덜 가려요
+	var txt: String = TEXT.get(key, "")
+	if txt == "" or modal:
+		return
+	var f: Font = MOL.font("b")
+	var fs := int(26 * k)
+	var ts := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+	var pw := ts.x + 36 * k
+	var ph := ts.y + 16 * k
+	var my := tip.y - h * tail * 0.5 * dir
+	var px := tip.x + w + 8 * k
+	if px + pw > draw.size.x - 10 * k:
+		px = tip.x - w - 8 * k - pw
+	px = clampf(px, 10 * k, draw.size.x - pw - 10 * k)
+	var py := my - ph * 0.5
+	var pr := Rect2(px, py, pw, ph)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.08, 0.05, 0.22, 0.86 * a)
+	sb.border_color = Color(MOL.AMBER, a)
+	sb.set_border_width_all(int(maxf(2.0, 3 * k)))
+	sb.set_corner_radius_all(int(ph * 0.5))
+	draw.draw_style_box(sb, pr)
+	draw.draw_string(f, Vector2(px + 18 * k, py + 8 * k + f.get_ascent(fs)), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, a))
+
+
+func _round_rect(r: Rect2, rad: float, col: Color, wd: float) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.draw_center = false
+	sb.border_color = col
+	sb.set_border_width_all(int(maxf(1.0, wd)))
+	sb.set_corner_radius_all(int(rad))
+	sb.anti_aliasing = true
+	draw.draw_style_box(sb, r)

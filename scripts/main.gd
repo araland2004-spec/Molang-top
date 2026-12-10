@@ -133,6 +133,10 @@ func _ready() -> void:
 	_update_mood()
 	refresh_ui()
 	_check_update()
+	if preload("res://scripts/ui/first_coach.gd").on():      # 처음 30분 손가락 안내 (로드맵 F7, 스위치 first_coach)
+		var coach = preload("res://scripts/ui/first_coach.gd").new()
+		add_child(coach)
+		coach.setup(self)
 	if Save.home_popup == "stage":
 		Save.home_popup = ""
 		open_stage_popup.call_deferred(mini(int(Save.d.get("prog", 0)), maxi(0, Save.data.get("stages", []).size() - 1)), "")      # 다 깨면 마지막 단계 (PR #4 옮김 — 199 면 50단계 다 깬 뒤 범위 밖)
@@ -1391,6 +1395,7 @@ func open_daily_popup() -> void:
 		v.add_child(rec)
 	var go := Mol.btn("내일 또 도전" if done else "도전하기", "sec" if done else "glow", 34)
 	go.set_meta("wide", true)
+	go.set_meta("coach", "daily_go")      # 처음 안내 화살표 (first_coach.gd)
 	go.custom_minimum_size.y = 116
 	go.disabled = done
 	go.pressed.connect(func():
@@ -2330,6 +2335,7 @@ void fragment(){
 		b.custom_minimum_size=Vector2(0,134)
 		var key:String={"home":"home","book":"dex","rank":"rank","shop":"shop","list":"quests","play":"play"}[d[0]]
 		dock_btns[key]=b
+		b.set_meta("coach", key)      # 처음 안내 화살표가 찾는 이름 (first_coach.gd)
 		var art:=_dock_art(b,key,dock.get_child_count(),shader)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		match d[0]:
@@ -3167,6 +3173,8 @@ func _shop_banner() -> Control:
 		Mol.press(bb, "soft")
 		hud_blocks.append(bb)
 		var cnt: int = pk[0]
+		if cnt == 1:
+			bb.set_meta("coach", "box")      # 처음 안내 화살표 (first_coach.gd)
 		bb.pressed.connect(func():
 			menus.close_sheet()
 			menus.open_box(cnt))
@@ -3437,6 +3445,7 @@ func open_stage_popup(cur: int, goal := "") -> void:
 						open_stage_popup(cur, goal)))
 			v.add_child(ab)
 	var go := Mol.btn("스테이지 %d 입장" % (cur + 1), "glow", 30)
+	go.set_meta("coach", "stage_go")      # 처음 안내 화살표 (first_coach.gd)
 	go.custom_minimum_size = Vector2(minf(516.0, p.custom_minimum_size.x - 80), 96)
 	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	go.disabled = not free_now and left <= 0

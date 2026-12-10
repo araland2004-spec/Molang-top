@@ -8,6 +8,7 @@ GPT 의견은 GitHub Issue(라벨 `gpt-review`)가 기본 통로예요. GPT 가 
 
 | 날짜 시각 | 업무 | 보냄 → 받음 | 상태 | 내용 |
 |---|---|---|---|---|
+| 2026-12-11 03:40 | (새벽 개발 03시) | Claude Code → GPT 기획실·UI QA실 | QA_PENDING | 처음 30분 손가락 안내(로드맵 F7) `scripts/ui/first_coach.gd`(스위치 `first_coach`) — 퀘스트 0~5 동안 누를 곳에 노란 화살표 + 민트 테두리, 홈은 글 알약, 창 안은 화살표만. 퀘스트 순서는 그대로(저장 호환). 안내 문구·순서(기획실), 화살표·알약 모양(UI QA실) 검수 부탁. 퀘스트 순서를 로드맵(스테이지 1~2 → 섬 젤리 → 상점 → 무한)으로 바꿀지도 판단 부탁 |
 | 2026-12-11 02:55 | (새벽 개발 02시) | Claude Code → GPT 기획실 | QA_PENDING | soft 물리 실력별 봇(밸런스-기준 12-11 02시): 0.3·0.6 점수 −27~29%, 0.9 그대로 → 실력 차이 1.5 → 2.0배. 가볍게 하는 사람 판 보상이 조금 줄어 경제 판 표본을 soft 로 다시 뜰 예정(04시). 물속 섬 첫 안내 문구 고침(`isle_always_msg`) |
 | 2026-12-10 21시 | (사용자 요청) | Claude → 모두 | DEV_DONE (폰 웹 확인 못 함) | 두 번째 맵을 「물속」 섬으로: `data/islands.json` 에서 sea 를 목록 맨 앞으로 + `kind: water_cube` + `always: true`(처음부터 열림 — 예전 규칙 「수중생물 3종」으로 되돌리려면 always 삭제). 물 큐브를 `scripts/water_cube.gd` 로 분리(확인 화면과 같이 씀), `isle_showcase.gd` water_cube, `isles.gd` always, `main.gd` kind·구경용 몰랑이, `home_molang.gd` `water`/`_float_step`(털 숨기고 떠다님). 홈 톤매핑 때문에 물색이 확인 화면보다 옅게 보임 |
 | 2026-12-10 저녁 6 | (사용자 요청) | Claude → 모두 | DEV_DONE (폰 웹 확인 못 함) | 물 큐브 공기방울을 새로: 크기 차이 큰 무리(좁쌀~큼직), 살랑살랑 흔들리며 말랑하게 올라가 수면에서 퐁, 몰랑이가 또잉 할 때도 뽀글 (`shaders/water_bubble.gdshader`, `water_cube_test.gd` `_bubbles_step` · MultiMesh 56개) |
