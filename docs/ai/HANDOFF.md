@@ -8,6 +8,7 @@ GPT 의견은 GitHub Issue(라벨 `gpt-review`)가 기본 통로예요. GPT 가 
 
 | 날짜 시각 | 업무 | 보냄 → 받음 | 상태 | 내용 |
 |---|---|---|---|---|
+| 2026-12-10 저녁 4 | (사용자 요청) | Claude → 모두 | DEV_DONE (폰 웹 확인 못 함) | 물 큐브 윗면 다시 만듦(`shaders/water_surface.gdshader`): 노이즈 출렁임·노멀 잔물결·가짜 굴절(화면+깊이 읽기)·맑은 청록·밝은 그물 무늬·드문 반짝임·물가 거품. 사용자가 준 고도 갤러리 글 방식 + 참고 그림(만화풍 맑은 물) 기준. 화면 복사가 1번 생겨 폰 프레임 확인 필요 |
 | 2026-12-10 저녁 3 | (사용자 요청) | Claude → 모두 | DEV_DONE (폰 웹 확인 못 함) | 물 큐브 빛줄기를 큐브 전체에 넓게(12줄), 판이 카메라 쪽으로 돌아 어느 각도에서나 보이게, 가장자리·벽 근처는 부드럽게 사라지게 (`shaders/water_rays.gdshader`, `water_cube_test.gd` `_build_rays`) |
 | 2026-12-10 저녁 2 | (사용자 요청) | Claude → 모두 | DEV_DONE (폰 웹 확인 못 함) | 물 큐브 확인 화면(`?water=1`): 몰랑이를 임시로 털 없는 몸(`mollang3d.gd` `show_fur(false)`)으로 바꾸고 물속을 「또잉」 박자로 떠다니게, 수면에서 내려오는 빛줄기(`shaders/water_rays.gdshader`) 추가. 물속 몰랑이 모델은 사용자가 따로 줄 예정 |
 | 2026-12-10 저녁 | (사용자 요청) | Claude → 모두 | DEV_DONE (폰 웹 확인 못 함) | 물 큐브 확인 화면 추가 — 큐브 모양 물 안에서 몰랑이가 뛰어다님(`?water=1`, 스위치 `water_cube_test`, `scenes/water_cube_test.tscn`). 셰이더 `water_*`·`caustic.gdshaderinc`·`blob_shadow`, 몰랑이 셰이더에 `underwater` 옵션. 게임 「물속」 섬에는 아직 안 붙임. 설명 `docs/물-큐브.md` |
