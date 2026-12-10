@@ -1,0 +1,5 @@
+{
+  "note": "판 물리 손맛 [사용자 요청 2026-12-11 — 「너무 또잉거려서 sobosuba 처럼 더 물렁하게」]. 스위치 data/features.json soft_phys: true = soft, false = classic(12-10 까지 손맛 그대로). jiggle = 몸 속 흔들림이 남는 정도(서브스텝마다 곱함, 작을수록 빨리 멎음 · 1초에 jiggle^180) · jiggle_wob = 막 합쳐진 숫자의 흔들림 · visc = 이웃 점끼리 속도를 고르게(클수록 잔물결 없음) · contact = 바닥·이웃에 닿아 위로 튀는 속도를 남기는 정도(작을수록 덜 튐) · shape_k = 모양으로 돌아가는 힘 배수(작을수록 물렁, 1 = 예전) · shape_free = 이만큼 찌그러질 때까지는 세게 안 되돌림(클수록 더 찌그러짐) · pressure = 부피를 지키는 힘(작으면 눌려서 작아짐 — 판 공간이 바뀌어 1 로 둠)",
+  "classic": {"jiggle": 0.992, "jiggle_wob": 0.9975, "visc": 0.14, "contact": 0.975, "shape_k": 1.0, "shape_free": 1.0, "pressure": 1.0},
+  "soft":    {"jiggle": 0.982, "jiggle_wob": 0.988, "visc": 0.22, "contact": 0.9, "shape_k": 0.6, "shape_free": 1.0, "pressure": 1.0}
+}

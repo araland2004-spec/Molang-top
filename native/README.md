@@ -15,6 +15,7 @@
 | `vel_a` · `vel_b` | `substep` 끝 속도 정리 두 묶음 |
 
 ## 꼭 지킬 것
+- **손맛 값(data/physics.json, 스위치 soft_phys)** [12-11]: `body_step` 의 p[22] shape_k · p[23] shape_free · p[24] pressure 를 GDScript 가 넘겨요(없으면 1 = 예전). jiggle·visc·contact 는 GDScript 에서 계산해 `vel_a`·`vel_b` 에 넘기니 C++ 를 안 고쳐도 돼요.
 - **결과가 GDScript 와 비트까지 같아요.** 식의 계산 순서를 그대로 옮겼어요(같은 난수로 두 코드를 나란히 돌려 매 프레임 모든 점이 같은지 비교함). `game_core.gd` 의 위 함수를 바꾸면 `molphys.cpp` 도 같이 바꿔야 해요.
 - `Vector2(...).length()` 는 Godot 에서 32비트 float 로 계산돼서 C++ 에서도 float 로 계산해요(`v2len`).
 - 확장을 못 불러오면(안드로이드·데스크톱·확장 없는 빌드) `game_core.nat` 이 null 이라 예전 GDScript 로 계산해요. 스위치 `data/features.json` `native_phys` 를 false 로 하면 늘 GDScript.

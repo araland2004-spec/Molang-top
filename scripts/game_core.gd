@@ -328,10 +328,51 @@ const PENTA := [0, 2, 4, 7, 9, 12, 14, 16, 19, 21]
 const T_DOING := 11      # 1 << 11 = 2048
 const T_TTOING := 12     # 1 << 12 = 4096 (오팔)
 var merge_sfx_v2 := true
+var merge_sfx_soft := true      # [사용자 요청 2026-12-11] sobosuba 처럼 말랑한 「뽁」 소리 (스위치 merge_sfx_soft, 끄면 merge_sfx_v2 소리)
+
+## 말랑한 합치기 소리: 물방울이 톡 터지듯 짧게 올라가는 「뽁」 + 아주 작은 낮은 「웅」. 오래 울리거나 떨리지 않아요.
+## 연쇄마다 도·레·미·솔·라… 로 올라가는 건 그대로, 큰 숫자일수록 낮고 둥글게. 2048 = 깊은 「뽀옹」 · 4096 이상 = 더 낮은 「뿌웅」 + 작은 반짝
+func _merge_soft(nt: int, c: int, mid: String) -> void:
+	var semi: float = PENTA[c - 1]
+	if nt >= T_TTOING:
+		var g := 150.0 * pow(0.944, mini(nt - T_TTOING, 4))
+		var fo := func():
+			tone(g * 0.55, g * 1.4, 0.15, 0.24, "pop")
+			tone(g * 0.5, g * 0.28, 0.5, 0.13, "pop")
+			tone(g * 4.0, g * 4.5, 0.22, 0.03, "pop")
+		sfx("pl_merge_opal", fo)
+	elif nt == T_DOING:
+		var fd := func():
+			tone(120.0, 330.0, 0.12, 0.23, "pop")
+			tone(110.0, 70.0, 0.34, 0.11, "pop")
+		sfx("pl_merge_2048", fd)
+	else:
+		var f := 392.0 * pow(2.0, semi / 12.0) * pow(0.97, nt)
+		var fm := func():
+			tone(f * 0.55, f * 1.5, 0.075, 0.2, "pop")
+			tone(f * 0.5, f * 0.35, 0.14, 0.07, "pop")
+			if c >= 3:
+				tone(f * 2.0, f * 2.6, 0.05, 0.05, "pop")
+		sfx(mid, fm, semi)
+	if combo > 1:
+		sfx("pl_combo", Callable(), semi - 2.0)
+
+
+## 던진 숫자가 처음 닿을 때 작은 「퐁」 (말랑 소리일 때만 · 파일 pl_land 가 있으면 그 파일). 큰 숫자일수록 낮게
+func land_sound(b) -> void:
+	if not merge_sfx_soft:
+		sfx("pl_land")
+		return
+	var f := 260.0 * pow(0.93, b.t)
+	var fl := func(): tone(f * 0.7, f * 1.25, 0.06, 0.07, "pop")
+	sfx("pl_land", fl)
 
 func merge_sound(nt: int) -> void:
 	var c := clampi(combo, 1, 10)
 	var mid := "pl_merge_s" if nt <= 5 else ("pl_merge_m" if nt <= 9 else "pl_merge_l")
+	if merge_sfx_soft:
+		_merge_soft(nt, c, mid)
+		return
 	if not merge_sfx_v2:
 		var f0 := 760 * pow(0.89, nt) * (1 + (c - 1) * 0.12)
 		var fb0 := func():
@@ -538,7 +579,7 @@ func internal_constraints(b: Blob) -> void:
 		var ca := cos(ang)
 		var sa := sin(ang)
 		# 모양 되돌리는 힘(장력): 낮을수록 물렁·쫀득 (0.0032 → 0.0024 → 0.002)
-		var k := (0.002 * minf(1.0, (36.0 / b.r) * (36.0 / b.r)) + 0.006 * maxf(0.0, (34.0 - b.r) / 17.0)) * (0.3 if b.wob > 0 else 1.0)
+		var k := (0.002 * minf(1.0, (36.0 / b.r) * (36.0 / b.r)) + 0.006 * maxf(0.0, (34.0 - b.r) / 17.0)) * (0.3 if b.wob > 0 else 1.0) * P_K      # 손맛 배수 (physics.json shape_k)
 		var small := maxf(0.0, (42.0 - b.r) / 25.0)
 		var dev := 0.0
 		var gxs := PackedFloat64Array()
@@ -554,7 +595,7 @@ func internal_constraints(b: Blob) -> void:
 			gys[i] = gy
 			dev += absf(gx - x[i]) + absf(gy - y[i])
 		dev = dev / n / (b.r * s)
-		var kk := k + (small * 0.3 + (0.0 if b.wob > 0 else 0.03)) * maxf(0.0, dev - (0.15 if small > 0 else 0.4))
+		var kk := k + (small * 0.3 + (0.0 if b.wob > 0 else 0.03)) * P_K * maxf(0.0, dev - (0.15 if small > 0 else 0.4) * P_FREE)      # physics.json shape_k · shape_free
 		# 큰 숫자에 깔린 숫자가 납작하게 눌려 찌그러져 보이지 않게: 위에 실린 무게만큼 더 버팀
 		var heavy := minf(0.12, b.load / (b.r * b.r) * 0.01)
 		if heavy > 0.0 and b.wob <= 0:
@@ -572,7 +613,7 @@ func internal_constraints(b: Blob) -> void:
 		var gy := 0.5 * (x[h] - x[j])
 		gg += gx * gx + gy * gy
 	area *= 0.5
-	var lam := (b.A0 * s * s * b.af - area) / (gg if gg != 0.0 else 1.0) * 0.5
+	var lam := (b.A0 * s * s * b.af - area) / (gg if gg != 0.0 else 1.0) * 0.5 * P_PRESS      # physics.json pressure (부피를 지키는 힘)
 	var ox := x.duplicate()
 	var oy := y.duplicate()
 	for i in n:
@@ -777,6 +818,23 @@ func walls(b: Blob) -> void:
 ## 결과도 같아요(같은 난수로 나란히 돌려 비교함). 확장을 못 불러오면(앱·에디터에 없음) nat = null 이라 예전 GDScript 로 계산해요.
 ## GDScript 쪽 물리를 바꾸면 native/src/molphys.cpp 도 같이 바꿔야 해요.
 var nat = null
+## 판 물리 손맛 값 (data/physics.json, 스위치 soft_phys) [사용자 요청 2026-12-11]
+static var PHYS := {}
+static var P_JIG := 0.992
+static var P_JIGW := 0.9975
+static var P_VISC := 0.14
+static var P_CONTACT := 0.975
+static var P_K := 1.0
+static var P_FREE := 1.0
+static var P_PRESS := 1.0
+static func phys_load() -> void:
+	var all = JSON.parse_string(FileAccess.get_file_as_string("res://data/physics.json"))
+	var key := "soft" if Save.feat("soft_phys", true) else "classic"
+	PHYS = {"jiggle": 0.992, "jiggle_wob": 0.9975, "visc": 0.14, "contact": 0.975, "shape_k": 1.0, "shape_free": 1.0, "pressure": 1.0}
+	if all is Dictionary and all.get(key) is Dictionary:
+		for k in PHYS.keys():
+			PHYS[k] = float(all[key].get(k, PHYS[k]))
+	P_JIG = PHYS["jiggle"]; P_JIGW = PHYS["jiggle_wob"]; P_VISC = PHYS["visc"]; P_CONTACT = PHYS["contact"]; P_K = PHYS["shape_k"]; P_FREE = PHYS["shape_free"]; P_PRESS = PHYS["pressure"]
 var use_native := true       # 시험용: false 면 확장이 있어도 GDScript 로
 var _pb := PackedFloat64Array()
 var _pw := PackedFloat64Array()
@@ -785,11 +843,12 @@ var _pp := PackedFloat64Array()
 
 
 func _nat_setup() -> void:
+	phys_load()
 	nat = null
 	if use_native and Save.feat("native_phys", true) and ClassDB.class_exists("MolPhys"):
 		nat = ClassDB.instantiate("MolPhys")
 	if nat:
-		_pb.resize(22); _pw.resize(11); _pi.resize(14); _pp.resize(16)
+		_pb.resize(25); _pw.resize(11); _pi.resize(14); _pp.resize(16)
 		nat.set_obstacles(bars, pegs)
 
 
@@ -797,7 +856,7 @@ func _nat_setup() -> void:
 func _body_step_nat(b: Blob, gx: float, gy: float, damp: float, h: float) -> void:
 	_pb[0] = h; _pb[1] = gx; _pb[2] = gy; _pb[3] = damp; _pb[4] = b.s; _pb[5] = b.L; _pb[6] = b.r; _pb[7] = b.sq
 	_pb[8] = b.ga; _pb[9] = b.gb; _pb[10] = b.wob; _pb[11] = b.load; _pb[12] = b.A0; _pb[13] = b.af; _pb[14] = b.age
-	_pb[15] = b.id; _pb[16] = chamfer; _pb[17] = sensor_y; _pb[18] = gauge[0]; _pb[19] = gauge[1]; _pb[20] = press[0]; _pb[21] = press[1]
+	_pb[15] = b.id; _pb[16] = chamfer; _pb[17] = sensor_y; _pb[18] = gauge[0]; _pb[19] = gauge[1]; _pb[20] = press[0]; _pb[21] = press[1]; _pb[22] = P_K; _pb[23] = P_FREE; _pb[24] = P_PRESS
 	var f := (1 if b.row else 0) | (2 if b.lane else 0) | (4 if b == sel else 0) | (8 if b.entering else 0)
 	var r: Array = nat.body_step(b.x, b.y, b.px, b.py, b.vx, b.vy, b.rx, b.ry, b.sx, b.sy, _pb, f)
 	b.x = r[0]; b.y = r[1]; b.px = r[2]; b.py = r[3]; b.vx = r[4]; b.vy = r[5]; b.cx = r[6]; b.cy = r[7]
@@ -1247,9 +1306,9 @@ func substep(h: float) -> void:
 			if tick - touches[k][1] > 8:
 				touches.erase(k)
 	var damp := 0.9994
-	var jiggle := 0.992
-	var VISC := 0.14
-	var CONTACT := 0.975
+	var jiggle := P_JIG      # data/physics.json (스위치 soft_phys)
+	var VISC := P_VISC
+	var CONTACT := P_CONTACT
 	var VMAX := 1400.0
 	# 쉬는 숫자 깨우기: 숫자가 늘거나 줄면(합치기·던지기·뿅망치) · 흔들기·기울이기 중엔 모두 깨움
 	# (새로 던진 숫자는 부딪힐 때 깨우니, 줄어들 때만 — 받치던 숫자가 사라지면 위가 떨어져야 해요)
@@ -1366,12 +1425,12 @@ func substep(h: float) -> void:
 		b.hit = false
 		if b.land_snd and b.touch and not b.row and b.age > 0.1:
 			b.land_snd = false
-			sfx("pl_land")
+			land_sound(b)
 		var mx_out := mx * ms
 		var my1 := my * ms
 		var my_out := my1 * (CONTACT - 0.015 - 0.06 * maxf(0, (42 - b.r) / 25.0)) if (b.touch and my < 0) else my1
 		b.touch = false
-		var jg := 0.9975 if b.wob > 0 else jiggle
+		var jg := P_JIGW if b.wob > 0 else jiggle
 		var vmax := VMAX
 		if b.woke > 0:
 			b.woke -= h

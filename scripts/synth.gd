@@ -127,7 +127,7 @@ func _process(_dt: float) -> void:
 		var g := vol * pow(0.001 / vol, k0) if vol > 0.001 else 0.0
 		var rf := pow(f1 / f0, dt / dur)
 		var rg := pow(0.001 / vol, dt / dur) if vol > 0.001 else 1.0
-		var kk := 1 if kind == "square" else (2 if kind == "saw" else (3 if kind == "triangle" else 0))
+		var kk := 1 if kind == "square" else (2 if kind == "saw" else (3 if kind == "triangle" else (4 if kind == "pop" else 0)))
 		for i in n:
 			if t >= dur:
 				break
@@ -140,7 +140,10 @@ func _process(_dt: float) -> void:
 			if kk == 0: s = sin(ph * TAU)
 			elif kk == 1: s = 1.0 if ph < 0.5 else -1.0
 			elif kk == 2: s = ph * 2.0 - 1.0
-			else: s = 1.0 - 4.0 * absf(ph - 0.5)
+			elif kk == 3: s = 1.0 - 4.0 * absf(ph - 0.5)
+			else:      # pop [사용자 요청 2026-12-11]: 말랑한 「뽁」 — 5ms 동안 부드럽게 커져서 딸깍 소리가 안 나고, 2배음을 살짝 섞어 둥글게
+				var sn := sin(ph * TAU)
+				s = (sn + 0.18 * sin(ph * TAU * 2.0)) * minf(t / 0.005, 1.0)
 			var a := s * g * 0.6
 			buf[i] += Vector2(a, a)
 			t += dt

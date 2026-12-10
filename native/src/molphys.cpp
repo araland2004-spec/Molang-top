@@ -55,6 +55,10 @@ struct WallIn {
 // game_core.gd internal_constraints
 struct Shape {
 	double s, L, r, sq, ga, gb, wob, load, A0, af, age;
+	double kmul = 1.0;      // data/physics.json shape_k (p[22], 없으면 1)
+	double freem = 1.0;
+	double press = 1.0;      // data/physics.json pressure (p[24], 없으면 1)
+	double freem_unused_ = 0.0;      // data/physics.json shape_free (p[23], 없으면 1)
 	bool row, lane, is_sel;
 };
 
@@ -109,7 +113,7 @@ void internal_constraints(double *x, double *y, int n, const double *rx, const d
 		double ang = std::atan2(A, B);
 		double ca = std::cos(ang);
 		double sa = std::sin(ang);
-		double k = (0.002 * minf(1.0, (36.0 / b.r) * (36.0 / b.r)) + 0.006 * maxf(0.0, (34.0 - b.r) / 17.0)) * (b.wob > 0 ? 0.3 : 1.0);
+		double k = (0.002 * minf(1.0, (36.0 / b.r) * (36.0 / b.r)) + 0.006 * maxf(0.0, (34.0 - b.r) / 17.0)) * (b.wob > 0 ? 0.3 : 1.0) * b.kmul;
 		double small = maxf(0.0, (42.0 - b.r) / 25.0);
 		double dev = 0.0;
 		std::vector<double> gxs(n), gys(n);
@@ -123,7 +127,7 @@ void internal_constraints(double *x, double *y, int n, const double *rx, const d
 			dev += std::fabs(gx - x[i]) + std::fabs(gy - y[i]);
 		}
 		dev = dev / n / (b.r * s);
-		double kk = k + (small * 0.3 + (b.wob > 0 ? 0.0 : 0.03)) * maxf(0.0, dev - (small > 0 ? 0.15 : 0.4));
+		double kk = k + (small * 0.3 + (b.wob > 0 ? 0.0 : 0.03)) * b.kmul * maxf(0.0, dev - (small > 0 ? 0.15 : 0.4) * b.freem);
 		double heavy = minf(0.12, b.load / (b.r * b.r) * 0.01);
 		if (heavy > 0.0 && b.wob <= 0) {
 			kk += heavy * maxf(0.0, dev - 0.22);
@@ -144,7 +148,7 @@ void internal_constraints(double *x, double *y, int n, const double *rx, const d
 		gg += gx * gx + gy * gy;
 	}
 	area *= 0.5;
-	double lam = (b.A0 * s * s * b.af - area) / (gg != 0.0 ? gg : 1.0) * 0.5;
+	double lam = (b.A0 * s * s * b.af - area) / (gg != 0.0 ? gg : 1.0) * 0.5 * b.press;
 	std::vector<double> ox(x, x + n), oy(y, y + n);
 	for (int i = 0; i < n; i++) {
 		int j = (i + 1 == n) ? 0 : i + 1;
@@ -590,7 +594,7 @@ void MolPhys::set_obstacles(const Array &p_bars, const Array &p_pegs) {
 }
 
 // p: 0 h, 1 gx, 2 gy, 3 damp, 4 s, 5 L, 6 r, 7 sq, 8 ga, 9 gb, 10 wob, 11 load, 12 A0, 13 af, 14 age, 15 id,
-//    16 chamfer, 17 sensor_y, 18 gauge0, 19 gauge1, 20 press0, 21 press1
+//    16 chamfer, 17 sensor_y, 18 gauge0, 19 gauge1, 20 press0, 21 press1, 22 shape_k, 23 shape_free, 24 pressure (physics.json — 없으면 1)
 // flags: 1 row, 2 lane, 4 sel, 8 entering
 // 돌려줌: [x, y, px, py, vx, vy, cx, cy, touch, gauge0, gauge1, press0, press1]
 Array MolPhys::body_step(const PackedFloat64Array &x, const PackedFloat64Array &y, const PackedFloat64Array &px, const PackedFloat64Array &py,
@@ -627,6 +631,9 @@ Array MolPhys::body_step(const PackedFloat64Array &x, const PackedFloat64Array &
 	sh.A0 = P[12];
 	sh.af = P[13];
 	sh.age = P[14];
+	sh.kmul = p.size() > 22 ? P[22] : 1.0;
+	sh.freem = p.size() > 23 ? P[23] : 1.0;
+	sh.press = p.size() > 24 ? P[24] : 1.0;
 	sh.row = flags & 1;
 	sh.lane = flags & 2;
 	sh.is_sel = flags & 4;
