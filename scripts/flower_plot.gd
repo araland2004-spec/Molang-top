@@ -771,7 +771,7 @@ func interact_label(state: GameState) -> String:
 		"soil":
 			var ns := state.get_soil(state.selected_soil_id())
 			if ns == soil:
-				return "이미 %s 이에요" % soil_nm
+				return "이미 %s" % Josa.ieyo(soil_nm)
 			return "흙 바꾸기: %s → %s" % [soil_nm, _short(ns.display_name) if ns else "?"]
 		_:
 			var sid := state.selected_seed_id()

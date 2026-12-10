@@ -1504,12 +1504,14 @@ func load_game() -> bool:
 		var spot := level.get_node_or_null("SeedSpots/" + String(nm))
 		if spot:
 			spot.free()
-	ground_tools.from_dict(data.get("ground", {}))
-	activities.from_dict(data.get("activities", {}))
-	# 완성된 짓기 터의 화단을 먼저 붙여야 아래에서 그 화단도 불러와요 (예전 저장엔 없음 → 아직 안 지음)
+	# 완성된 짓기 터의 화단을 먼저 붙여야 아래에서 그 화단도 불러와요 (예전 저장엔 없음 → 아직 안 지음).
+	# 괭이 밭(ground)보다 먼저: 저장의 밭 자리 목록엔 지은 화단 칸도 들어 있어서, 늦게 붙이면
+	# 그 칸에 빈 밭이 하나 더 생겨 겹쳤어요 (2026-12-11 고침).
 	for site in get_tree().get_nodes_in_group("build_site"):
 		if (site as BuildSite).restore(state):
 			_setup_built_plots(site as BuildSite)
+	ground_tools.from_dict(data.get("ground", {}))
+	activities.from_dict(data.get("activities", {}))
 	var plots: Dictionary = data.get("plots", {})
 	for p in get_tree().get_nodes_in_group("flower_plot"):
 		if plots.has(String(p.name)):

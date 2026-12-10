@@ -55,3 +55,9 @@ static func i(word: String) -> String:
 
 static func wa(word: String) -> String:
 	return attach(word, "과", "와")
+
+
+## 「뿌리 흙이에요」·「반짝이 모래예요」 (받침을 모르면 「이에요」)
+static func ieyo(word: String) -> String:
+	var k := final_kind(word)
+	return word + ("예요" if k == 0 else "이에요")

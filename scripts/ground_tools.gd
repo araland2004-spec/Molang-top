@@ -111,7 +111,7 @@ func preview() -> Dictionary:
 		if sd == null or _occupied(k):
 			return {}
 		if sd.ground_item == nm:
-			return {"text": "이미 %s 이에요" % _soil_name(sd), "ok": false, "cell": k}
+			return {"text": "이미 %s" % Josa.ieyo(_soil_name(sd)), "ok": false, "cell": k}
 		return {"text": "깔기: %s" % _soil_name(sd), "ok": true, "do": "place", "cell": k}
 	return {}
 
