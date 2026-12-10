@@ -282,31 +282,34 @@ func _build_weeds() -> void:
 	add_child(mi)
 
 
-## 수면에서 비스듬히 내려오는 빛줄기 (판 두 장을 엇갈려 세워서 어느 쪽에서 봐도 보여요)
+## 수면에서 비스듬히 내려오는 빛줄기 — 큐브 전체에 넓게, 판이 카메라 쪽으로 돌아서 어느 각도에서나 보여요 (shaders/water_rays.gdshader)
 func _build_rays() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 23
-	var lean := Vector3(0.95, 0, 0.55)          # 아래로 갈수록 이만큼 밀려요 (해 방향)
-	for i in 6:
-		var top := Vector3(rng.randf_range(-3.0, 2.0), H - 0.05, rng.randf_range(-3.0, 2.2))
-		var hgt := rng.randf_range(3.4, 4.6)
-		var wd := rng.randf_range(0.9, 1.6)
-		var mat := _sm("res://shaders/water_rays.gdshader", {"seed": rng.randf() * 20.0})
-		mat.render_priority = 1
-		for turn in 2:
-			var side := (Vector3(1, 0, -0.6) if turn == 0 else Vector3(0.5, 0, 1)).normalized() * wd * 0.5
-			var bot := top + lean * (hgt / 4.0) - Vector3(0, hgt, 0)
-			var st := SurfaceTool.new()
-			st.begin(Mesh.PRIMITIVE_TRIANGLES)
-			var vs := [[top - side, Vector2(0, 0)], [top + side, Vector2(1, 0)], [bot + side * 1.5, Vector2(1, 1)], [top - side, Vector2(0, 0)], [bot + side * 1.5, Vector2(1, 1)], [bot - side * 1.5, Vector2(0, 1)]]
+	var axis := Vector3(0.23, -0.96, 0.14).normalized()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var k := 0
+	for gx in 4:           # 4 × 3 칸에 하나씩 흩어 놓아 고르게 퍼지게
+		for gz in 3:
+			var top := Vector3(lerpf(-3.6, 2.6, (gx + rng.randf()) / 4.0), H + 0.1, lerpf(-3.6, 3.0, (gz + rng.randf()) / 3.0))
+			var ln := rng.randf_range(4.6, 6.2)
+			var bot := top + axis * ln
+			var col := Color(rng.randf_range(1.3, 2.6) / 6.0, rng.randf(), 0.0)
+			var vs := [[top, Vector2(0, 0)], [top, Vector2(1, 0)], [bot, Vector2(1, 1)], [top, Vector2(0, 0)], [bot, Vector2(1, 1)], [bot, Vector2(0, 1)]]
 			for v in vs:
+				st.set_color(col)
 				st.set_uv(v[1])
 				st.add_vertex(v[0])
-			var mi := MeshInstance3D.new()
-			mi.mesh = st.commit()
-			mi.material_override = mat
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(mi)
+			k += 1
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var mat := _sm("res://shaders/water_rays.gdshader", {"axis": axis, "box_half": Vector3(W * 0.5, H * 0.5, W * 0.5), "box_center": Vector3(0, H * 0.5, 0)})
+	mat.render_priority = 1
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.custom_aabb = AABB(Vector3(-W, -1, -W), Vector3(W * 2, H + 3, W * 2))      # 셰이더가 옆으로 펼치니 넉넉히
+	add_child(mi)
 
 
 func _build_bubbles() -> void:
