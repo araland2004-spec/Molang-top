@@ -755,10 +755,13 @@ func open_play_pick() -> void:
 	var stage_label := "스테이지 %d"%stage
 	var choice := UI.hit(panel,stage_label,31,545,825,308,func(): menus.close_sheet(); home._stage())
 	_picker_art(choice,"stage",choice.size)
-	UI.label(choice,stage_label,430,65,336,95,62,Color("#093c30"))
+	# [사용자 요청 2026-12-10] 스테이지·오늘의 판: 제목 + 작은 줄을 카드 가운데 높이에 같은 줄 간격으로 (그림 속 글자·네모는 지우고 화살표도 가운데로)
+	UI.label(choice,stage_label,430,75,340,80,62,Color("#093c30"))
+	UI.label(choice,"목표를 깨는 퍼즐",430,160,340,50,38,Color("#0b4a36"))
 	var today := UI.hit(panel,"오늘의 판 · "+daily,31,872,825,312,func(): menus.close_sheet(); main.open_daily_or_rank())
 	_picker_art(today,"daily",today.size)
-	UI.label(today,daily,422,184,346,70,40,Color("#653410"))
+	UI.label(today,"오늘의 판",430,78,340,80,62,Color("#6b2414"))
+	UI.label(today,daily,430,163,340,50,38,Color("#653410"))
 	var close := UI.hit(panel,"닫기",761,8,98,98,menus.close_sheet)
 	_picker_art(close,"close",close.size)
 
