@@ -105,7 +105,7 @@ func _ready() -> void:
 	_layout()
 	var nm := Save.next_mode
 	Save.next_mode = ""
-	if OS.has_feature("web") and str(JavaScriptBridge.eval("location.hash")) == "#bench":
+	if OS.has_feature("web") and str(JavaScriptBridge.eval("location.hash")) in ["#bench", "#benchgd"]:
 		_bench.call_deferred()
 		return
 	if nm == "daily":
@@ -1054,6 +1054,7 @@ func _bench() -> void:
 	Save.d["guides"] = ["endless"]
 	core.mode = "endless"
 	_apply_daily()
+	core.use_native = str(JavaScriptBridge.eval("location.hash")) != "#benchgd"     # 판 물리 C++ 끄고 비교
 	core.new_game()
 	seed(5)
 	var t0 := Time.get_ticks_usec()
@@ -1068,7 +1069,7 @@ func _bench() -> void:
 		core.sim_step(1.0 / 60)
 		worst = maxi(worst, Time.get_ticks_usec() - a)
 	var ms := (Time.get_ticks_usec() - t0) / 1000.0 / 1200.0
-	JavaScriptBridge.eval("window.__bench = '%.2f ms/step, worst %.1f ms, blobs %d'" % [ms, worst / 1000.0, core.blobs.size()])
+	JavaScriptBridge.eval("window.__bench = '%s %.2f ms/step, worst %.1f ms, blobs %d'" % ["C++" if core.nat else "GDScript", ms, worst / 1000.0, core.blobs.size()])
 
 
 ## 웹 버전 「저장 백업」 코드 붙여넣기 (브라우저 입력 창)

@@ -9,6 +9,9 @@ name: build
 on:
   push:
     branches: [main, ara, gunsoon]
+  # 판 물리 C++ 확장(native/)을 바꾸는 PR: 웹용으로 컴파일·내보내기까지 되는지 확인만 (배포 안 함)
+  pull_request:
+    paths: ["native/**", "scripts/game_core.gd", "export_presets.cfg", ".github/workflows/build.yml"]
   workflow_dispatch:
     inputs:
       apk:
@@ -18,6 +21,10 @@ on:
 
 env:
   GODOT_VERSION: "4.7.2"
+  # 판 물리 C++ 확장 (native/): Godot 4.7.2 웹 템플릿과 같은 Emscripten · godot-cpp
+  # 공식 4.7.2 웹 템플릿이 「Emscripten 4.0.20」으로 빌드됨 (브라우저 콘솔 Build configuration 줄) — 다르면 .wasm 을 못 불러와 게임이 안 떠요
+  EM_VERSION: "4.0.20"
+  GODOTCPP_REF: "10.0.0-stable"
 
 permissions:
   contents: write
@@ -67,9 +74,29 @@ jobs:
           unzip -q t.tpz -d tpl
           mv tpl/templates/* ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
 
+      - name: Emscripten (판 물리 C++ 확장용)
+        uses: emscripten-core/setup-emsdk@v16
+        with:
+          version: ${{ env.EM_VERSION }}
+          actions-cache-folder: emsdk-cache
+
+      - name: SCons (godot-cpp 빌드 도구)
+        run: pip install scons==4.8.1
+
+      - name: godot-cpp 빌드 캐시
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-cpp
+          key: molphys-scons-${{ env.GODOTCPP_REF }}-em${{ env.EM_VERSION }}
+
+      - name: 웹 확인용 크롬 (tools/web_smoke.js)
+        run: |
+          mkdir -p ~/pw && cd ~/pw && npm init -y >/dev/null && npm i -s playwright@1.49.1 && npx playwright install --with-deps chromium
+
       - name: 브랜치마다 웹 내보내기
         run: |
           GODOT=~/godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64
+          [ -d ~/godot-cpp ] || git clone -q --depth 1 --branch $GODOTCPP_REF https://github.com/godotengine/godot-cpp.git ~/godot-cpp
           mkdir -p build/web
           for b in main ara gunsoon; do
             if ! git rev-parse --verify -q origin/$b >/dev/null; then echo "$b 브랜치 없음 — 건너뜀"; continue; fi
@@ -82,8 +109,30 @@ jobs:
             day=$(TZ=Asia/Seoul git -C /tmp/src log -1 --format=%cd --date=format-local:'%Y-%m-%d %H:%M')
             printf 'extends RefCounted\nconst ID := "%s"\nconst DATE := "%s"\n' "$sha" "$day" > /tmp/src/scripts/build_id.gd
             printf '%s' "$sha" > $out/version.txt
+            # 판 물리 C++ 확장: 웹용 .wasm 을 만들어 native/bin 에 (실패해도 게임은 GDScript 계산으로 돌아가요)
+            # .wasm 없이 확장을 켠 채 내보내면 내보내기가 통째로 실패해서, 빌드가 안 되면 확장을 빼고 예전처럼 내보내요
+            if [ -f /tmp/src/native/CMakeLists.txt ]; then
+              ( cd /tmp/src/native && GODOTCPP_DIR=$HOME/godot-cpp scons platform=web target=template_release threads=no -j4 ) || true
+              if [ ! -f /tmp/src/native/bin/libmolphys.wasm ]; then
+                echo "::warning::$b 판 물리 C++ 확장 빌드 실패 — 확장 없이(GDScript 계산) 내보내요"
+                rm -f /tmp/src/native/molphys.gdextension
+                sed -i 's/^variant\/extensions_support=true/variant\/extensions_support=false/' /tmp/src/export_presets.cfg
+              fi
+              ls -la /tmp/src/native/bin || true
+            fi
             (cd /tmp/src && $GODOT --headless --import >/dev/null 2>&1 || true)
             (cd /tmp/src && $GODOT --headless --export-release "Web" $GITHUB_WORKSPACE/$out/index.html)
+            # 판 물리 C++ 확장을 켠 빌드: 크롬에서 실제로 켜 보고, 안 켜지면 확장 없이 다시 내보내요 (사이트가 깨지지 않게)
+            if [ -f /tmp/src/native/molphys.gdextension ]; then
+              if ! NODE_PATH=~/pw/node_modules node tools/web_smoke.js $GITHUB_WORKSPACE/$out native; then
+                echo "::warning::$b 웹에서 판 물리 C++ 확장이 안 켜져요 — 확장 없이(GDScript 계산) 다시 내보내요"
+                rm -f /tmp/src/native/molphys.gdextension $GITHUB_WORKSPACE/$out/libmolphys.wasm
+                sed -i 's/^variant\/extensions_support=true/variant\/extensions_support=false/' /tmp/src/export_presets.cfg
+                (cd /tmp/src && $GODOT --headless --import >/dev/null 2>&1 || true)
+                rm -f $GITHUB_WORKSPACE/$out/index.side.wasm
+                (cd /tmp/src && $GODOT --headless --export-release "Web" $GITHUB_WORKSPACE/$out/index.html)
+              fi
+            fi
             git worktree remove --force /tmp/src
           done
           touch build/web/.nojekyll
@@ -91,6 +140,70 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/web
+
+  # PR 확인용: 판 물리 C++ 확장을 웹용으로 컴파일하고 웹 내보내기까지 (결과물은 Actions 아티팩트로, 배포 안 함)
+  native-check:
+    # PR 이벤트가 안 들어오는 경우가 있어서, main 이 아닌 브랜치에서 「Run workflow」로 돌려도 확인해요 (배포는 main 만)
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot 템플릿 캐시
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot-bin
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}
+      - name: Godot 설치
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          base=https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable
+          mkdir -p ~/godot-bin ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          curl -sSL -o g.zip $base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          unzip -q g.zip -d ~/godot-bin
+          curl -sSL -o t.tpz $base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          unzip -q t.tpz -d tpl
+          mv tpl/templates/* ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
+      - uses: emscripten-core/setup-emsdk@v16
+        with:
+          version: ${{ env.EM_VERSION }}
+          actions-cache-folder: emsdk-cache
+      - name: emsdk 캐시 폴더는 게임에 안 넣기
+        run: touch emsdk-cache/.gdignore
+      - name: SCons (godot-cpp 빌드 도구)
+        run: pip install scons==4.8.1
+      - name: godot-cpp 빌드 캐시
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-cpp
+          key: molphys-scons-${{ env.GODOTCPP_REF }}-em${{ env.EM_VERSION }}
+      - name: 웹용 C++ 확장 빌드 + 웹 내보내기
+        run: |
+          [ -d ~/godot-cpp ] || git clone -q --depth 1 --branch $GODOTCPP_REF https://github.com/godotengine/godot-cpp.git ~/godot-cpp
+          (cd native && GODOTCPP_DIR=$HOME/godot-cpp scons platform=web target=template_release threads=no -j4)
+          ls -la native/bin
+          GODOT=~/godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64
+          $GODOT --headless --import >/dev/null 2>&1 || true
+          mkdir -p build/web
+          $GODOT --headless --export-release "Web" build/web/index.html
+          ls -la build/web
+      - name: 크롬에서 켜지는지 (C++ 확장까지 불러와야 통과)
+        run: |
+          mkdir -p ~/pw && (cd ~/pw && npm init -y >/dev/null && npm i -s playwright@1.49.1 && npx playwright install --with-deps chromium)
+          NODE_PATH=~/pw/node_modules node tools/web_smoke.js build/web native bench 2>&1 | tee /tmp/smoke.log; test ${PIPESTATUS[0]} -eq 0
+      - name: 실패하면 진단 (확장이 엔진에서 못 찾는 함수 · 멈춘 함수 이름)
+        if: failure()
+        run: |
+          python3 native/wasm_check.py build/web/libmolphys.wasm build/web/index.wasm build/web/index.side.wasm || true
+          $EMSDK/upstream/bin/llvm-objdump -h build/web/libmolphys.wasm || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-native-check
+          path: build/web
+          retention-days: 7
 
   deploy:
     needs: web

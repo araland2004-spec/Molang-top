@@ -50,6 +50,8 @@ func _ready() -> void:
 	monet.restore.call_deferred()
 	league = preload("res://scripts/league.gd").new()
 	add_child(league)
+	# 판 물리 C++ 확장 상태 한 줄 (웹 확인 스크립트 tools/web_smoke.js 가 이 줄을 찾아요)
+	print("판 물리: ", ClassDB.instantiate("MolPhys").version() if ClassDB.class_exists("MolPhys") else "GDScript")
 
 
 ## 겹치던 단계를 빼서 번호가 당겨졌을 때(stageRev): 깬 단계 수·별 기록을 새 번호로 옮김

@@ -1,0 +1,9 @@
+# 빌드 결과는 CI(.github/workflows/build.yml)가 만들어요
+/bin/
+/build/
+/godot-cpp/
+
+# SCons
+.sconsign*.dblite
+/src/*.o
+/src/*.os
