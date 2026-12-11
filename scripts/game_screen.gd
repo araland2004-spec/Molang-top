@@ -129,6 +129,9 @@ var card_chips: HBoxContainer
 var card_idle := ""      # 보상 칩 아래 작은 줄 「섬 수입 약 N분치」 — _show_card 가 쓰고 비워요 (F2-3)
 var card_retry: Button
 var card_links: HBoxContainer
+var card_rows: VBoxContainer      # 결과 카드 기록 줄 (스위치 result_card15, scripts/ui/result_card.gd)
+var card_home2: Button            # 결과 카드 아래 「홈으로」 (result_card15)
+var card_rowdata: Array = []      # 다음 _show_card 에 쓸 기록 줄 — 부르기 전에 채우고 _show_card 가 비워요
 var menu_sc: ScrollContainer
 
 
@@ -236,6 +239,8 @@ func _build_ui() -> void:
 	var ch := Mol.btn("홈으로", "ghost", 26)
 	ch.pressed.connect(go_home)
 	card_links.add_child(ch)
+	if ResultCard.on():
+		ResultCard.build(self)
 
 	# 단계 목록 (스테이지 지도)
 	menu = _overlay(Color(0.02, 0.07, 0.08, 1.0))
@@ -785,13 +790,19 @@ func _game_over(reason: String) -> void:
 	if core.mode == "stage":
 		var st: Dictionary = core.stages[core.stage_idx]
 		var top := GameCore.num_text(core.top_tier())
-		_show_card(reason, top, "목표 " + core.goal_text(st) + " · 가장 큰 숫자 " + top, "", "다시 하기", true)
+		if ResultCard.on():
+			card_rowdata = [{"ic": "chart", "k": "가장 큰 숫자", "v": top}, {"ic": "medal", "k": "목표", "v": core.goal_text(st)}]
+			_show_card("게임 종료", top, reason, "", "다시 하기", true)
+		else:
+			_show_card(reason, top, "목표 " + core.goal_text(st) + " · 가장 큰 숫자 " + top, "", "다시 하기", true)
 		card_act = "retry"
 		Snd.sfx("jg_game_over")
 	elif core.mode == "daily":
 		var rw: String = Save.league.finish_daily(core.score)
 		var stk: int = Save.league.streak()
-		_show_card(reason, GameCore.score_text(core.score), "오늘의 판 · %s · 가장 큰 숫자 %s%s\n랭킹에서 다른 사람 점수와 비교해 봐요" % [Save.league.rule()["n"], GameCore.num_text(core.max_tier), (" · %d일 연속" % stk) if stk > 1 else ""], rw, "홈으로", false)
+		if ResultCard.on():
+			card_rowdata = [{"ic": "chart", "k": "점수", "v": GameCore.score_text(core.score)}, {"ic": "medal", "k": "가장 큰 숫자", "v": GameCore.num_text(core.max_tier)}]
+		_show_card("게임 종료" if ResultCard.on() else reason, GameCore.score_text(core.score), (reason + "\n" if ResultCard.on() else "") + "오늘의 판 · %s · 가장 큰 숫자 %s%s\n랭킹에서 다른 사람 점수와 비교해 봐요" % [Save.league.rule()["n"], GameCore.num_text(core.max_tier), (" · %d일 연속" % stk) if stk > 1 else ""], rw, "홈으로", false)
 		card_act = "home"
 		Snd.sfx("jg_game_over")
 	else:
@@ -828,7 +839,11 @@ func _game_over(reason: String) -> void:
 			reward = "오늘 보상 판(%d번)을 다 썼어요" % Save.ENDLESS_PAID
 		Save.save()
 		card_idle = IdleLink.text(j)
-		_show_card(reason, GameCore.score_text(core.score), "최고 기록 %s · 가장 큰 숫자 %s%s" % [GameCore.score_text(core.best), GameCore.num_text(core.max_tier), ("\n몰랑이 보너스 +%s" % GameCore.score_text(mb)) if mb > 0 else ""], reward, "다시 하기", false)
+		if ResultCard.on():
+			card_rowdata = [{"ic": "chart", "k": "점수", "v": GameCore.score_text(core.score)}, {"ic": "medal", "k": "최고 기록", "v": GameCore.score_text(core.best)}]
+			_show_card("게임 종료", GameCore.score_text(core.score), "%s · 가장 큰 숫자 %s%s" % [reason, GameCore.num_text(core.max_tier), ("\n몰랑이 보너스 +%s" % GameCore.score_text(mb)) if mb > 0 else ""], reward, "다시 하기", false)
+		else:
+			_show_card(reason, GameCore.score_text(core.score), "최고 기록 %s · 가장 큰 숫자 %s%s" % [GameCore.score_text(core.best), GameCore.num_text(core.max_tier), ("\n몰랑이 보너스 +%s" % GameCore.score_text(mb)) if mb > 0 else ""], reward, "다시 하기", false)
 		card_act = "retry"
 		if core.score > prev_best: hud.show_dialog(6,GameCore.score_text(core.score))
 
@@ -883,10 +898,20 @@ func _stage_clear() -> void:
 	if Save.quest_ready():
 		note += "\n퀘스트 완료! 「%s」 · 홈에서 보석을 받아요" % Save.quest_cur()["t"]
 	card_idle = IdleLink.text(j)
-	_show_card("모든 단계를 깼어요!" if last else "클리어!", big, note,
+	var ttl := "모든 단계를 깼어요!" if last else "클리어!"
+	if ResultCard.on():
+		# 피그마 15: 큰 기록 줄 하나(그림 · 이름 · 큰 민트 숫자 · 남은 던지기) — 나머지 안내만 아래 글로
+		card_rowdata = [{"ic": "medal", "k": "목표 달성" if st["goal"] == "tier" else "점수", "v": big, "big": true,
+			"sub": ("던지기 %d번 남기고 성공" % core.throws_left) if throws else ""}]
+		note = note.substr(note.find("\n") + 1) if note.find("\n") >= 0 and throws else ("" if throws else note)
+		if not last:
+			ttl = "스테이지 완료!"
+	_show_card(ttl, big, note,
 		("오늘 다시 깨기 보상 %d번을 다 받았어요" % Save.STAGE_DAILY) if replay_out else (("첫 클리어 " if first else "다시 깨기 ") + "젤리 +%d" % j + (" · 아이템 %d개" % gift.size() if gift.size() > 0 else "")), "목록으로" if last else "다음 단계 · %d" % (i + 2), not last)
 	card_act = "menu" if last else "next"
 	card_retry.visible = true
+	if ResultCard.on():
+		ResultCard.links_fix(self)
 
 
 func _show_card(title: String, big: String, note: String, reward: String, main: String, with_menu: bool) -> void:
@@ -898,7 +923,7 @@ func _show_card(title: String, big: String, note: String, reward: String, main: 
 		card_head.text = "DAILY"
 	else:
 		card_head.text = "ENDLESS"
-	card_hero.texture=Mol.reward(14 if title in ["클리어!","모든 단계를 깼어요!"] else 13)
+	card_hero.texture=Mol.reward(14 if title in ["클리어!","모든 단계를 깼어요!","스테이지 완료!"] else 13)
 	card_title.text = title
 	card_big.text = big
 	card_note.text = note
@@ -934,6 +959,10 @@ func _show_card(title: String, big: String, note: String, reward: String, main: 
 	card_retry.visible = main != "다시 하기" and core.mode != "daily"     # card_act 는 이 함수가 끝난 뒤에 정해져서(앞 판 값) 여기서 보면 안 돼요
 	card_menu.visible = true
 	card_links.visible = core.mode != "daily"      # 오늘의 판은 「홈으로」 하나만
+	if ResultCard.on():
+		ResultCard.paint(self, title in ["클리어!", "모든 단계를 깼어요!", "스테이지 완료!"], card_rowdata)
+		ResultCard.links_fix(self)
+	card_rowdata = []
 	card.visible = true
 	var cp: Control = card.get_child(0)
 	cp.reset_size()
