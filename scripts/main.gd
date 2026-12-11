@@ -1342,6 +1342,10 @@ func _on_day_ended(forced: bool) -> void:
 	# 낚시 중에 잠들면(새벽 2시) 낚싯줄을 거둬요 — 예전엔 깬 뒤 '낚싯줄을 거뒀어요' 가 아침 알림을 덮음
 	if activities:
 		activities.cancel_fishing()
+	# 조리대에서 만들다(20분) 새벽 2시가 되면 창을 닫고 잠들어요 — 예전엔 창이 어두워지는 화면 위에 남고,
+	# 다음 날 아침 집 안에서 깨어도 어제 조리대 창이 열린 채 게임이 멈춰 있었음 (2026-12-12)
+	if panel and panel.is_open():
+		panel.close()
 	Sfx.play("sleep")
 	if forced:
 		hud.toast("너무 늦었어요… 그 자리에서 잠들었어요", 3.0)
