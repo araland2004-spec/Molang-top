@@ -24,6 +24,7 @@ const C_VIOLET := Color("#B9A2FF")
 const C_SUB := Color(0.624, 0.737, 0.714)
 const HUD_COL_W := 608.0
 const PIXEL_ROWS := 180.0
+const StageCard := preload("res://scripts/ui/stage_card.gd")
 const STAGE_ITEMS := [["shake", "흔들기", "item_shake"], ["undo", "되돌리기", "item_undo"], ["hammer", "뿅망치", "item_hammer"],
 	["tilt", "기울이기", "tilt_right"], ["x2", "×2", "item_x2star"]]
 
@@ -3301,15 +3302,28 @@ func _shop_refresh() -> void:
 func open_stage_popup(cur: int, goal := "") -> void:
 	if stage_pop:
 		stage_pop.queue_free()
-	if goal == "":
-		var stg: Array = Save.data.get("stages", [])
-		if cur < stg.size():
-			var st: Dictionary = stg[cur]
-			match str(st["goal"]):
-				"tier": goal = "%s 만들기" % _num_text(int(st["t"]))
-				"score": goal = "점수 %s" % _comma(int(st["v"]))
-				"up": goal = "위로 %d번 합치기" % int(st["v"])
-				_: goal = "대기줄에서 %s" % _num_text(int(st["t"]))
+	var c13 := Save.feat("stage_card13", false)      # 피그마 09 「13 · 스테이지 시작」 (scripts/ui/stage_card.gd)
+	var g_parts: Array = []      # [앞 글, 숫자, 뒤 글] — c13 목표 카드
+	var g_tier := 0
+	var g_icon := 8      # rewards.png: 8 젤리 · 12 메달(점수) · 3 두 젤리(위로 합치기)
+	var stg: Array = Save.data.get("stages", [])
+	if cur < stg.size():
+		var st: Dictionary = stg[cur]
+		match str(st["goal"]):
+			"tier":
+				g_parts = ["", _num_text(int(st["t"])), "만들기"]
+				g_tier = int(st["t"])
+			"score":
+				g_parts = ["점수", _comma(int(st["v"])), ""]
+				g_icon = 12
+			"up":
+				g_parts = ["위로", "%d번" % int(st["v"]), "합치기"]
+				g_icon = 3
+			_:
+				g_parts = ["대기줄에서", _num_text(int(st["t"])), ""]
+				g_tier = int(st["t"])
+		if goal == "":
+			goal = " ".join(g_parts.filter(func(x): return str(x) != ""))
 	var day := Mol.is_day()
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.55)
@@ -3336,12 +3350,17 @@ func open_stage_popup(cur: int, goal := "") -> void:
 	v.add_theme_constant_override("separation", 16)
 	p.add_child(v)
 	# 피그마 26 · 27: 가운데 제목 + 오른쪽 위 X · 금색 목표 · 아이템은 줄 목록(고른 줄은 민트)
-	var t := Mol.lbl("스테이지 %d" % (cur + 1), 36, Mol.CREAM, "b")
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	t.custom_minimum_size.y = 64
-	v.add_child(t)
-	Mol.ribbon(t)
+	var t: Label
+	if c13:
+		t = StageCard.title(cur)
+		v.add_child(t)
+	else:
+		t = Mol.lbl("스테이지 %d" % (cur + 1), 36, Mol.CREAM, "b")
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		t.custom_minimum_size.y = 64
+		v.add_child(t)
+		Mol.ribbon(t)
 	if Mol.x_corner_on():
 		Mol.corner_close(p, _close_stage_popup, 64)
 	else:
@@ -3353,7 +3372,9 @@ func open_stage_popup(cur: int, goal := "") -> void:
 		x.offset_bottom = 30
 		x.pressed.connect(_close_stage_popup)
 		t.add_child(x)
-	if goal != "":
+	if c13 and not g_parts.is_empty():
+		v.add_child(StageCard.goal_card(g_parts, g_tier, g_icon))
+	elif goal != "":
 		var gl := Mol.lbl("목표 · " + goal, 28, Mol.AMBER, "b")
 		gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(gl)
@@ -3364,6 +3385,8 @@ func open_stage_popup(cur: int, goal := "") -> void:
 		v.add_child(shl)
 	# 아직 안 열린 아이템은 안 보여 줘요 (가방에 이미 있으면 보임) — 10단계까지는 아이템 없음 [사용자 요청 2026-12-08]
 	var pick_items: Array = STAGE_ITEMS.filter(func(x): return Save.endless_open(str(x[0])) or Save.bag_count(str(x[0])) > 0)
+	if c13 and not pick_items.is_empty():
+		v.add_child(StageCard.divider("아이템 선택"))
 	if not pick_items.is_empty():
 		var hint := Mol.lbl("가방에서 가져오면 이번 판에 1개씩 더 써요.", 20, Mol.TEXT, "m")
 		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -3375,6 +3398,11 @@ func open_stage_popup(cur: int, goal := "") -> void:
 	for it in pick_items:
 		var k: String = it[0]
 		var n := Save.bag_count(k)
+		if c13:
+			rows.add_child(StageCard.item_tile(k, str(it[1]), n, func(on: bool):
+				stage_pick[k] = on
+				sfx_tone("ui_toggle", 660 if on else 520, 880 if on else 400, 0.05, 0.06)))
+			continue
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
 		b.toggle_mode = true
@@ -3444,10 +3472,14 @@ func open_stage_popup(cur: int, goal := "") -> void:
 						toast("오늘 입장 +1")
 						open_stage_popup(cur, goal)))
 			v.add_child(ab)
-	var go := Mol.btn("스테이지 %d 입장" % (cur + 1), "glow", 30)
+	var go: Button
+	if c13:
+		go = StageCard.start_btn(minf(516.0, p.custom_minimum_size.x - 80))
+	else:
+		go = Mol.btn("스테이지 %d 입장" % (cur + 1), "glow", 30)
+		go.custom_minimum_size = Vector2(minf(516.0, p.custom_minimum_size.x - 80), 96)
+		go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	go.set_meta("coach", "stage_go")      # 처음 안내 화살표 (first_coach.gd)
-	go.custom_minimum_size = Vector2(minf(516.0, p.custom_minimum_size.x - 80), 96)
-	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	go.disabled = not free_now and left <= 0
 	go.pressed.connect(func():
 		var picks: Array = []
