@@ -574,13 +574,7 @@ function create() {
       if (p.stun > 0) p.stun -= dt;
       else if (p.ai) mv = botMove(p, dt);
       else { mv = { x: p.input.x, z: p.input.z }; const l = Math.hypot(mv.x, mv.z); if (l > 1) { mv.x /= l; mv.z /= l; } }
-      const sp = p.ai ? BOT_WALK : WALK;
-      p.vx = lerp(p.vx, mv.x * sp, Math.min(1, dt * 10)); p.vz = lerp(p.vz, mv.z * sp, Math.min(1, dt * 10));
-      const spd = Math.hypot(p.vx, p.vz);
-      if (spd > 0.4) { const ty = Math.atan2(p.vx, p.vz); let dy = ty - p.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); p.yaw += dy * Math.min(1, dt * 12); }
-      p.walk += spd * dt;
-      p.x += p.vx * dt; p.z += p.vz * dt;
-      collide(p);
+      walkStep(p, mv, p.ai ? BOT_WALK : WALK, dt);
       centerLogic(p);
       if (!inZone(p)) { p.hp -= ZONE_DPS * dt; if (p.hp <= 0) eliminate(p, '자기장', G.players.filter(q => q.alive).length); }
       for (let i = G.crates.length - 1; i >= 0; i--) { const cr = G.crates[i]; if (Math.hypot(cr.x - p.x, cr.z - p.z) < 1.4) { giveCrate(p); G.crates.splice(i, 1); } }
@@ -599,6 +593,27 @@ function create() {
       else deadline();
     }
     if (G.state === 'play' && G.players.filter(p => p.alive).length === 0) endGame();
+  }
+  // 걷기 한 걸음 (속도·방향·위치·벽 충돌) — update 와 온라인 내 캐릭터 예측(화면, predictWalk)이 같이 씀
+  function walkStep(p, mv, sp, dt) {
+    p.vx = lerp(p.vx, mv.x * sp, Math.min(1, dt * 10)); p.vz = lerp(p.vz, mv.z * sp, Math.min(1, dt * 10));
+    const spd = Math.hypot(p.vx, p.vz);
+    if (spd > 0.4) { const ty = Math.atan2(p.vx, p.vz); let dy = ty - p.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); p.yaw += dy * Math.min(1, dt * 12); }
+    p.walk += spd * dt;
+    p.x += p.vx * dt; p.z += p.vz * dt;
+    collide(p);
+  }
+  // 온라인 4단계: 내 화면에서 내 캐릭터를 먼저 걸려 봄 (사람 걷기와 같은 식 + 집·나무·바위·섬 끝 벽 + 가득 찬 센터 벽).
+  // 판정(센터 입장·자기장·상자·도전)은 하지 않음 — 그건 서버 판이 정하고 스냅샷으로 옴
+  function predictWalk(p, mx, mz, dt) {
+    const l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; }
+    walkStep(p, { x: mx, z: mz }, WALK, dt);
+    if (p.center) return;
+    for (const c of G.centers) {
+      if (!c.alive || c.occ.size < CAP || c.occ.has(p)) continue;
+      const d = dXZ(p, c);
+      if (d < CENTER_R) { const n = norm(p.x - c.x, p.z - c.z); p.x = c.x + n.x * (CENTER_R + 0.05); p.z = c.z + n.y * (CENTER_R + 0.05); }
+    }
   }
   function animateCollapse(dt) { for (const c of G.centers) if (!c.alive && c.removeT > 0 && c.removeT < 3) c.removeT += dt; }
   function useHealExplore(p) { if (p.items.heal > 0 && p.hp < 100) { p.items.heal--; p.hp = Math.min(100, p.hp + 35); sfx([p], 'pick'); toast(p, '회복 젤리 +35', '#2b8a3e', 1.2); } }
@@ -680,7 +695,7 @@ function create() {
   }
 
   return {
-    get G() { return G; }, newGame, update, act, setMove, on: fn => listeners.push(fn), snapshot, applySnapshot,
+    get G() { return G; }, newGame, update, act, setMove, on: fn => listeners.push(fn), snapshot, applySnapshot, predictWalk,
     aliveCenters: () => aliveCenters(), nearFullCenter, threatOn, inZone, bW, leaveCenter, startChallenge, eliminate,
   };
 }
@@ -1121,7 +1136,14 @@ function netOnMessage(m) {
     const was = G.state;
     // 3단계: 배틀 중 내 펫은 내 화면이 먼저 움직임(예측) → 스냅샷이 그 위치를 덮지 않게 지켜 두고, 서버 위치는 tx/ty 로만 받아 천천히 맞춤
     const pf = netMyPet(), keep = pf && pf.pred ? { x: pf.x, y: pf.y, vx: pf.vx, vy: pf.vy, fx: pf.face.x, fy: pf.face.y } : null;
+    // 4단계: 탐험 중 내 캐릭터도 같은 방식 (내 화면 위치를 지키고 서버 위치는 tx/tz 로만)
+    const me = V.me, keepMe = me && me.pred ? { x: me.x, z: me.z, vx: me.vx, vz: me.vz, yaw: me.yaw, walk: me.walk } : null;
     sim.applySnapshot(m.s, { smooth: true });
+    if (me && !me.spectator) {
+      me.svx = me.vx; me.svz = me.vz;
+      if (keepMe && netCanPredMe() && Math.hypot(me.tx - keepMe.x, me.tz - keepMe.z) < PRED_SNAP_ME) Object.assign(me, keepMe);
+      else me.pred = false;
+    }
     const pf2 = netMyPet();
     if (pf2) {
       pf2.svx = pf2.vx; pf2.svy = pf2.vy;
@@ -1208,6 +1230,22 @@ function netPredictPet(f, dt) {
   else if (!settling) { const c = Math.min(1, dt * PRED_PULL); f.x += (gx - f.x) * c; f.y += (gy - f.y) * c; }
   f.pred = true; f.predErr = e;
 }
+// 4단계: 탐험 중 내 캐릭터 이동 예측 — 규칙의 predictWalk(사람 걷기와 같은 식 + 집·나무·바위·섬 끝·가득 찬 센터 벽)로 내 화면에서 바로 걷고,
+// 서버 위치(tx/tz)는 받은 속도로 밀고 핑만큼 더 앞을 목표로 천천히(초당 3배) 끌어당김. 6m 넘게 어긋나면(서버가 옮김: 도전 승리 입장·밀려남 등) 서버 위치로 바로.
+// 배틀·기절·탈락·판 끝은 서버 움직임 그대로. 센터 입장·자기장·상자·사람끼리 밀기 판정은 늘 서버
+const PRED_SNAP_ME = 6, PRED_PULL_ME = 3;
+const netCanPredMe = () => { const me = V.me; return PRED_ON && !!V.net && V.net.auth && !!me && !me.spectator && !me.ai && me.alive && !me.battle && me.stun <= 0 && G.state === 'play'; };
+function netPredictMe(p, dt) {
+  const mx = p.input.x, mz = p.input.z;
+  sim.predictWalk(p, mx, mz, dt);
+  const svx = p.svx || 0, svz = p.svz || 0; p.tx += svx * dt; p.tz += svz * dt;
+  const lead = Math.min(0.35, (NET.ping || 0) / 1000), gx = p.tx + svx * lead, gz = p.tz + svz * lead, e = Math.hypot(gx - p.x, gz - p.z);
+  // 내가 멈췄는데 서버 캐릭터는 아직 걷는 중(왕복 지연)이면 끌어당기지 않고 기다림
+  const settling = Math.hypot(mx, mz) < 0.2 && Math.hypot(svx, svz) > 0.7;
+  if (e > PRED_SNAP_ME) { p.x = p.tx; p.z = p.tz; }
+  else if (!settling) { const c = Math.min(1, dt * PRED_PULL_ME); p.x += (gx - p.x) * c; p.z += (gz - p.z) * c; }
+  p.pred = true; p.predErr = e;
+}
 // 2-3: 서버 스냅샷으로 그리는 동안의 화면 시간 — 규칙 판정은 하지 않고, 스냅샷 사이(15Hz)를 부드럽게만
 // 위치는 속도로 조금씩 앞으로 밀고(추측) 스냅샷 목표(tx/tz)로 끌어당김. 타이머는 줄여 두었다가 스냅샷마다 맞춰짐
 function netStep(dt) {
@@ -1222,6 +1260,8 @@ function netStep(dt) {
   for (const p of G.players) {
     if (!p.alive) { p.deadT += dt; continue; }
     if (p.battle || p.tx == null) continue;
+    if (p === V.me && netCanPredMe()) { netPredictMe(p, dt); continue; }
+    if (p === V.me) p.pred = false;
     p.tx += p.vx * dt; p.tz += p.vz * dt;
     const ox = p.x, oz = p.z;
     p.x += (p.tx - p.x) * k; p.z += (p.tz - p.z) * k;
