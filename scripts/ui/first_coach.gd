@@ -173,7 +173,12 @@ func _paint() -> void:
 	if side:
 		_paint_side(r, ctr, k, a, bob, w, h, tail)
 		return
-	var tip := Vector2(ctr.x, (r.position.y - 10 * k - bob) if up else (r.end.y + 10 * k + bob))
+	var below := r.end.y
+	if not up and target.has_meta("coach_under"):      # coach_side 를 끈 때: 버튼 바로 아래 글 줄(「모으는 중」)이 있으면 그 아래에서 가리켜 글을 가리지 않게 (야간 QA PR qa/2026-12-11)
+		var u = target.get_meta("coach_under")
+		if is_instance_valid(u) and u is Control and (u as Control).is_visible_in_tree():
+			below = maxf(below, _screen_rect(u).end.y)
+	var tip := Vector2(ctr.x, (r.position.y - 10 * k - bob) if up else (below + 10 * k + bob))
 	var dir := 1.0 if up else -1.0      # 화살표 꼬리 방향(위 = -y)
 	var pts := PackedVector2Array([tip, tip + Vector2(-w, -h * dir), tip + Vector2(-w * 0.38, -h * dir),
 		tip + Vector2(-w * 0.38, -h * tail * dir), tip + Vector2(w * 0.38, -h * tail * dir), tip + Vector2(w * 0.38, -h * dir), tip + Vector2(w, -h * dir)])
