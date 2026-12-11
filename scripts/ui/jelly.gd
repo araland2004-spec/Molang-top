@@ -83,7 +83,10 @@ static func label(p:Node,txt:String,x:float,y:float,w:float,h:float,sz:int,col:=
 	return l
 
 static func set_label(l:Label,txt:String,sz:int):
-	while sz > 10 and FONT.get_multiline_string_size(txt,HORIZONTAL_ALIGNMENT_CENTER,-1,sz).x > l.size.x-2:
+	# 글자 폭은 그 글자가 실제로 쓰는 글꼴로 재요 (게임 화면을 한 번 다녀오면 symbol_font(대체 글꼴 포함)로 바뀌어
+	# 「」·같은 글자가 더 넓게 그려지는데 Jua 로만 재서 홈 위 줄 「타이틀 · 리그」 끝이 잘렸음 · 야간 QA 2026-12-12)
+	var f:Font = l.get_theme_font("font") if l.has_theme_font_override("font") else FONT
+	while sz > 10 and f.get_multiline_string_size(txt,HORIZONTAL_ALIGNMENT_CENTER,-1,sz).x > l.size.x-2:
 		sz -= 1
 	l.add_theme_font_size_override("font_size",sz)
 	l.text = txt

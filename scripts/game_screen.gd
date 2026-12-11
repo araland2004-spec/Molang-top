@@ -827,14 +827,22 @@ func _game_over(reason: String) -> void:
 			# 끝까지 한 판 보너스 (정상 종료 + 발사 20번·1,000점 이상, 같은 하루 5판·판당 1번 안에서) [GPT #19 승인 2026-12-07]
 			var jb: int = Save.endless_bonus(core.score, core.thrown)
 			j += jb
-			var e: Dictionary = Save.d["erew"]
-			if e.get("day", "") != Save.kst_day():
-				e = {"day": Save.kst_day(), "n": 0}
-			e["n"] = int(e["n"]) + 1
-			Save.d["erew"] = e
+			# [자동 결정 2026-12-12 06시] 젤리 0 판은 하루 보상 판 횟수를 안 써요 (스위치 erew_zero_free, 끄면 예전처럼 씀) — 야간 QA PR #28 남김
+			var count_play: bool = j > 0 or not Save.feat("erew_zero_free", true)
+			if count_play:
+				var e: Dictionary = Save.d["erew"]
+				if e.get("day", "") != Save.kst_day():
+					e = {"day": Save.kst_day(), "n": 0}
+				e["n"] = int(e["n"]) + 1
+				Save.d["erew"] = e
 			Save.add_jelly(j)
 			Save.d["last_reward"] = j
-			reward = ("무한 모드 보상 젤리 +%d" % j + (" (끝까지 한 판 +%d 포함)" % jb if jb > 0 else "")) if j > 0 else ""
+			if j > 0:
+				reward = "무한 모드 보상 젤리 +%d" % j + (" (끝까지 한 판 +%d 포함)" % jb if jb > 0 else "")
+			elif not count_play:
+				reward = "보상 판은 안 썼어요 (오늘 %d번 남음)" % Save.endless_paid_left()
+			else:
+				reward = ""
 		else:
 			reward = "오늘 보상 판(%d번)을 다 썼어요" % Save.ENDLESS_PAID
 		Save.save()

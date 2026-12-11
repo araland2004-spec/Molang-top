@@ -915,6 +915,17 @@ func farm_rate() -> int:
 	return int(round(r * (1.0 + mol_bonus("farm") / 100.0)))
 
 
+## 몰랑이 한 마리(단계 t · 레벨 lv)가 섬에서 버는 시간당 젤리 (farm_rate 와 같은 식, 몰랑이 보너스 빼고) — 도감 상세·각성 카드 글자용
+func farm_gain(t: int, lv: int) -> float:
+	return lv * (_gf("farm_base", 2.0) + t * _gf("farm_tier", 1.0))
+
+
+## 시간당 젤리 글자: 딱 떨어지면 정수, 아니면 소수 한 자리 (2.5)
+func farm_gain_text(t: int, lv: int) -> String:
+	var g := snappedf(farm_gain(t, lv), 0.1)
+	return str(int(g)) if is_equal_approx(g, roundf(g)) else "%.1f" % g
+
+
 func farm_pending() -> int:
 	var rate := farm_rate()
 	if rate <= 0:
