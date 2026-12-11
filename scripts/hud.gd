@@ -528,7 +528,11 @@ func _process(delta: float) -> void:
 	if _hurt_t > 0.0:
 		_hurt_t = maxf(0.0, _hurt_t - delta)
 		_hurt_rect.color.a = _hurt_t * 0.6
-	if _toast_t > 0.0:
+	# 글상자(새해 돌아보기·아침 이야기 등)가 열려 있는 동안은 알림 시간을 멈춰요 — 예전엔 글상자 뒤에 가려진 채
+	# 시간이 흘러, 아침 알림(날짜·비·밤사이 시든 꽃·짓기 완성)을 읽기도 전에 사라졌어요 (2026-12-12)
+	var dlg := get_tree().get_first_node_in_group("dialogue_box")
+	var hold := dlg != null and bool(dlg.call("is_open"))
+	if _toast_t > 0.0 and not hold:
 		_toast_t -= delta
 		_toast_panel.modulate.a = clampf(_toast_t / 0.5, 0.0, 1.0)
 	var cam := get_viewport().get_camera_3d()

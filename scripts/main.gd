@@ -1448,7 +1448,8 @@ func _year_summary(year: int, ylog: Dictionary, bloom_percent: int) -> Array:
 	var lines: Array = ["%d년차가 지나고 새해 아침이에요. 지난 한 해를 돌아봐요." % year]
 	var goal := clock.rules.year_goal_bloom_percent
 	var done := (ylog.get("plots", []) as Array).size()
-	lines.append("올해 개화도 %d%% — 지정 화단 %d칸 중 %d칸에 꽃을 피웠어요. (목표 %d%%)" % [bloom_percent, habitat_plot_count(), done, goal])
+	# 새해 아침에 보여 주는 글이라 '올해' 라고 하면 막 시작한 해로 읽혀요 → 'n년차 개화도' (2026-12-12)
+	lines.append("%d년차 개화도 %d%% — 지정 화단 %d칸 중 %d칸에 꽃을 피웠어요. (목표 %d%%)" % [year, bloom_percent, habitat_plot_count(), done, goal])
 	if bloom_percent >= goal:
 		lines.append("터전이 꽃으로 가득한 한 해였어요. 이 땅에 생명이 자리를 잡아 가요.")
 	else:
@@ -1459,7 +1460,7 @@ func _year_summary(year: int, ylog: Dictionary, bloom_percent: int) -> Array:
 		var d := state.get_def(StringName(id))
 		names.append(d.display_name.split(" (")[0] if d else String(id))
 	if names.is_empty():
-		lines.append("올해는 꽃을 피우지 못했어요. 올해는 꼭 피워 봐요.")
+		lines.append("지난해엔 꽃을 피우지 못했어요. 올해는 꼭 피워 봐요.")
 	else:
 		var new_n := (ylog.get("new_bloom", []) as Array).size()
 		lines.append("피운 꽃: %s%s" % [", ".join(names), (" — 처음 피운 꽃 %d종" % new_n) if new_n > 0 else ""])

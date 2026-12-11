@@ -16,6 +16,7 @@ var _on_done: Callable
 
 
 func _ready() -> void:
+	add_to_group("dialogue_box")   # 글상자가 열려 있는 동안 알림 시간을 멈추려고 (hud.gd)
 	layer = 8
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
