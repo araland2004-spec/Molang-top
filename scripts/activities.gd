@@ -34,6 +34,7 @@ var requests_done := {} # "해:날" -> [번호]
 var request_pool: Array = []
 var _holder: Node3D
 var _cells: Array = []        # 놓을 수 있는 칸 후보
+var _ore_cells: Array = []    # 광석 자리 후보 — 레벨 처음 모습의 회색 돌땅 칸 (흙을 깔아도 바뀌지 않게)
 var _fish := {}
 var _bobber: Node3D
 var board: Node3D
@@ -112,6 +113,11 @@ func _collect_cells() -> void:
 			continue
 		_cells.append(k)
 	_cells.sort()
+	# 광석 자리 후보는 처음 모습으로 정해 둬요 — 예전엔 아침마다 지금 땅으로 다시 골라서, 돌땅 한 칸에
+	# 흙을 깔면 광석 12개 자리가 통째로 바뀌고 캔 광석(사흘 기다림)이 다른 자리 id 로 바로 다시 생겼어요 (2026-12-12)
+	for k in _cells:
+		if _top_name(k).begins_with("Block_Stone_Light"):
+			_ore_cells.append(k)
 
 
 func _pos(k: Vector2i) -> Vector3:
@@ -178,9 +184,10 @@ func spawn_all() -> void:
 		_spawn(id, "debris", "big" if big else "small", k)
 	# 광석: 회색 돌땅
 	cand = []
-	for k in _cells:
-		if _top_name(k).begins_with("Block_Stone_Light") and not used.has(k):
+	for k in _ore_cells:
+		if not used.has(k):
 			cand.append(k)
+	var busy := _busy_cells()
 	n = 0
 	tries = 0
 	while n < ORE_COUNT and tries < 2000 and not cand.is_empty():
@@ -194,6 +201,9 @@ func spawn_all() -> void:
 		var id := "o_%d_%d" % [k.x, k.y]
 		n += 1
 		if int(ore_back.get(id, 0)) > day_key():
+			continue
+		# 그 칸에 흙을 깔았거나 밭·시설이 생겼으면 그동안은 안 생겨요 (자리 고르는 순서는 그대로)
+		if not _top_name(k).begins_with("Block_Stone_Light") or busy.has(k):
 			continue
 		ore_back.erase(id)   # 다시 생긴 광석 기록은 지워요 (저장에 쌓이지 않게)
 		_spawn(id, "ore", v, k)
