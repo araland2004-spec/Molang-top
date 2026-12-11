@@ -167,6 +167,7 @@ var synth = null    # 소리 (game_screen 이 넣어 줌)
 
 
 class Blob:
+	var fl := 0.0            # 납작하게 퍼진 정도 0~1 (닿아 있으면 차오르고 공중이면 빠져요 · physics.json flat) [사용자 요청 2026-12-11]
 	var rest := false        # 멈춰서 쉬는 중: 움직임 계산을 건너뜀 (반원 누름은 계속 셈)
 	var anchor := Vector2(-999, -999)   # 쉬기 판정: 이 자리에서 크게 안 벗어나면 「제자리 떨림」으로 봄
 	var woke := 0.0          # 막 깨어난 뒤 잠깐: 모양 되돌리기가 튀어 오르는 속도로 바뀌지 않게
@@ -538,6 +539,14 @@ func internal_constraints(b: Blob) -> void:
 	b.x = _E; b.y = _E
 	var s := b.s
 	var L := b.L * s
+	# 납작하게 퍼지기 (physics.json flat): 넓이는 그대로, 위아래 vs 배 · 옆 hs 배 타원 → 둘레도 그만큼 늘려야 퍼져요
+	var fl := P_FLAT * b.fl if not (b.row or b.lane) else 0.0
+	var vs := 1.0
+	var hs := 1.0
+	if fl > 0.0:
+		vs = 1.0 - fl
+		hs = 1.0 / vs
+		L *= (3.0 * (hs + vs) - sqrt((3.0 * hs + vs) * (hs + 3.0 * vs))) / 2.0      # 타원 둘레 ÷ 원 둘레 (라마누잔)
 	var edges := 0 if ((b.row and b != sel) or b.lane) else n
 	for i in edges:
 		var j := 0 if i + 1 == n else i + 1
@@ -591,6 +600,9 @@ func internal_constraints(b: Blob) -> void:
 		for i in n:
 			var gx := cx + rx[i] * cas - ry[i] * sas
 			var gy := cy + rx[i] * sas + ry[i] * cas
+			if fl > 0.0:
+				gx = cx + (gx - cx) * hs
+				gy = cy + (gy - cy) * vs
 			gxs[i] = gx
 			gys[i] = gy
 			dev += absf(gx - x[i]) + absf(gy - y[i])
@@ -827,14 +839,17 @@ static var P_CONTACT := 0.975
 static var P_K := 1.0
 static var P_FREE := 1.0
 static var P_PRESS := 1.0
+static var P_FLAT := 0.0      # physics.json flat: 닿아 있을 때 쉬는 모양을 위아래로 눌러 옆으로 퍼지게 (0 = 동그란 그대로)
 static func phys_load() -> void:
 	var all = JSON.parse_string(FileAccess.get_file_as_string("res://data/physics.json"))
 	var key := "soft" if Save.feat("soft_phys", true) else "classic"
-	PHYS = {"jiggle": 0.992, "jiggle_wob": 0.9975, "visc": 0.14, "contact": 0.975, "shape_k": 1.0, "shape_free": 1.0, "pressure": 1.0}
+	if key == "soft" and Save.feat("phys_mochi", true) and all is Dictionary and all.get("mochi") is Dictionary:
+		key = "mochi"      # [사용자 요청 2026-12-11 낮] 더 튀고 출렁이고 납작하게 퍼지는 손맛 (끄면 soft)
+	PHYS = {"jiggle": 0.992, "jiggle_wob": 0.9975, "visc": 0.14, "contact": 0.975, "shape_k": 1.0, "shape_free": 1.0, "pressure": 1.0, "flat": 0.0}
 	if all is Dictionary and all.get(key) is Dictionary:
 		for k in PHYS.keys():
 			PHYS[k] = float(all[key].get(k, PHYS[k]))
-	P_JIG = PHYS["jiggle"]; P_JIGW = PHYS["jiggle_wob"]; P_VISC = PHYS["visc"]; P_CONTACT = PHYS["contact"]; P_K = PHYS["shape_k"]; P_FREE = PHYS["shape_free"]; P_PRESS = PHYS["pressure"]
+	P_JIG = PHYS["jiggle"]; P_JIGW = PHYS["jiggle_wob"]; P_VISC = PHYS["visc"]; P_CONTACT = PHYS["contact"]; P_K = PHYS["shape_k"]; P_FREE = PHYS["shape_free"]; P_PRESS = PHYS["pressure"]; P_FLAT = PHYS["flat"]
 var use_native := true       # 시험용: false 면 확장이 있어도 GDScript 로
 var _pb := PackedFloat64Array()
 var _pw := PackedFloat64Array()
@@ -848,7 +863,7 @@ func _nat_setup() -> void:
 	if use_native and Save.feat("native_phys", true) and ClassDB.class_exists("MolPhys"):
 		nat = ClassDB.instantiate("MolPhys")
 	if nat:
-		_pb.resize(25); _pw.resize(11); _pi.resize(14); _pp.resize(16)
+		_pb.resize(26); _pw.resize(11); _pi.resize(14); _pp.resize(16)
 		nat.set_obstacles(bars, pegs)
 
 
@@ -856,7 +871,7 @@ func _nat_setup() -> void:
 func _body_step_nat(b: Blob, gx: float, gy: float, damp: float, h: float) -> void:
 	_pb[0] = h; _pb[1] = gx; _pb[2] = gy; _pb[3] = damp; _pb[4] = b.s; _pb[5] = b.L; _pb[6] = b.r; _pb[7] = b.sq
 	_pb[8] = b.ga; _pb[9] = b.gb; _pb[10] = b.wob; _pb[11] = b.load; _pb[12] = b.A0; _pb[13] = b.af; _pb[14] = b.age
-	_pb[15] = b.id; _pb[16] = chamfer; _pb[17] = sensor_y; _pb[18] = gauge[0]; _pb[19] = gauge[1]; _pb[20] = press[0]; _pb[21] = press[1]; _pb[22] = P_K; _pb[23] = P_FREE; _pb[24] = P_PRESS
+	_pb[15] = b.id; _pb[16] = chamfer; _pb[17] = sensor_y; _pb[18] = gauge[0]; _pb[19] = gauge[1]; _pb[20] = press[0]; _pb[21] = press[1]; _pb[22] = P_K; _pb[23] = P_FREE; _pb[24] = P_PRESS; _pb[25] = P_FLAT * b.fl if not (b.row or b.lane) else 0.0
 	var f := (1 if b.row else 0) | (2 if b.lane else 0) | (4 if b == sel else 0) | (8 if b.entering else 0)
 	var r: Array = nat.body_step(b.x, b.y, b.px, b.py, b.vx, b.vy, b.rx, b.ry, b.sx, b.sy, _pb, f)
 	b.x = r[0]; b.y = r[1]; b.px = r[2]; b.py = r[3]; b.vx = r[4]; b.vy = r[5]; b.cx = r[6]; b.cy = r[7]
@@ -1429,6 +1444,8 @@ func substep(h: float) -> void:
 		var mx_out := mx * ms
 		var my1 := my * ms
 		var my_out := my1 * (CONTACT - 0.015 - 0.06 * maxf(0, (42 - b.r) / 25.0)) if (b.touch and my < 0) else my1
+		if P_FLAT > 0.0 and not (b.row or b.lane):
+			b.fl = minf(1.0, b.fl + h * 5.0) if b.touch else maxf(0.0, b.fl - h * 1.5)
 		b.touch = false
 		var jg := P_JIGW if b.wob > 0 else jiggle
 		var vmax := VMAX

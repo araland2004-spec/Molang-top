@@ -58,6 +58,7 @@ struct Shape {
 	double kmul = 1.0;      // data/physics.json shape_k (p[22], 없으면 1)
 	double freem = 1.0;
 	double press = 1.0;      // data/physics.json pressure (p[24], 없으면 1)
+	double flat = 0.0;       // data/physics.json flat × 숫자마다 퍼진 정도 (p[25], 없으면 0 = 동그란 그대로) [12-11]
 	double freem_unused_ = 0.0;      // data/physics.json shape_free (p[23], 없으면 1)
 	bool row, lane, is_sel;
 };
@@ -66,6 +67,15 @@ void internal_constraints(double *x, double *y, int n, const double *rx, const d
 		const Shape &b, double &out_cx, double &out_cy) {
 	double s = b.s;
 	double L = b.L * s;
+	// 납작하게 퍼지기 (game_core.gd 와 같은 식): 넓이 그대로 위아래 vs · 옆 hs 타원, 둘레도 그만큼
+	double fl = (b.row || b.lane) ? 0.0 : b.flat;
+	double vs = 1.0;
+	double hs = 1.0;
+	if (fl > 0.0) {
+		vs = 1.0 - fl;
+		hs = 1.0 / vs;
+		L *= (3.0 * (hs + vs) - std::sqrt((3.0 * hs + vs) * (hs + 3.0 * vs))) / 2.0;
+	}
 	int edges = ((b.row && !b.is_sel) || b.lane) ? 0 : n;
 	for (int i = 0; i < edges; i++) {
 		int j = (i + 1 == n) ? 0 : i + 1;
@@ -122,6 +132,10 @@ void internal_constraints(double *x, double *y, int n, const double *rx, const d
 		for (int i = 0; i < n; i++) {
 			double gx = cx + rx[i] * cas - ry[i] * sas;
 			double gy = cy + rx[i] * sas + ry[i] * cas;
+			if (fl > 0.0) {
+				gx = cx + (gx - cx) * hs;
+				gy = cy + (gy - cy) * vs;
+			}
 			gxs[i] = gx;
 			gys[i] = gy;
 			dev += std::fabs(gx - x[i]) + std::fabs(gy - y[i]);
@@ -594,7 +608,7 @@ void MolPhys::set_obstacles(const Array &p_bars, const Array &p_pegs) {
 }
 
 // p: 0 h, 1 gx, 2 gy, 3 damp, 4 s, 5 L, 6 r, 7 sq, 8 ga, 9 gb, 10 wob, 11 load, 12 A0, 13 af, 14 age, 15 id,
-//    16 chamfer, 17 sensor_y, 18 gauge0, 19 gauge1, 20 press0, 21 press1, 22 shape_k, 23 shape_free, 24 pressure (physics.json — 없으면 1)
+//    16 chamfer, 17 sensor_y, 18 gauge0, 19 gauge1, 20 press0, 21 press1, 22 shape_k, 23 shape_free, 24 pressure (physics.json — 없으면 1), 25 flat × 숫자 퍼짐(없으면 0)
 // flags: 1 row, 2 lane, 4 sel, 8 entering
 // 돌려줌: [x, y, px, py, vx, vy, cx, cy, touch, gauge0, gauge1, press0, press1]
 Array MolPhys::body_step(const PackedFloat64Array &x, const PackedFloat64Array &y, const PackedFloat64Array &px, const PackedFloat64Array &py,
@@ -633,6 +647,7 @@ Array MolPhys::body_step(const PackedFloat64Array &x, const PackedFloat64Array &
 	sh.age = P[14];
 	sh.kmul = p.size() > 22 ? P[22] : 1.0;
 	sh.freem = p.size() > 23 ? P[23] : 1.0;
+	sh.flat = p.size() > 25 ? P[25] : 0.0;
 	sh.press = p.size() > 24 ? P[24] : 1.0;
 	sh.row = flags & 1;
 	sh.lane = flags & 2;
