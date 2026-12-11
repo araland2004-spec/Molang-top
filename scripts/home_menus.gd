@@ -827,7 +827,7 @@ func open_dex_detail(t: int, e: Dictionary) -> void:
 		v.add_child(sl)
 	for row in [["만든 횟수", "%d번" % int(e.get("n", 0))], ["반짝이", "%d번" % int(e.get("s", 0))], ["발견 조건", "%s 만들기" % GameCore.num_text(t)]]:
 		v.add_child(_row(str(row[0]), str(row[1])))
-	v.add_child(Mol.lbl(("지금 · " + Save.mol_abil_text(t, lv) + "  (시간당 젤리 +%d)" % (lv * (2 + t))) if lv > 0 else "각성하면 능력이 생겨요", 22, Mol.TEXT, "m"))
+	v.add_child(Mol.lbl(("지금 · " + Save.mol_abil_text(t, lv) + "  (시간당 젤리 +%s)" % Save.farm_gain_text(t, lv)) if lv > 0 else "각성하면 능력이 생겨요", 22, Mol.TEXT, "m"))
 	if lv < Save.MOL_LV_MAX:
 		v.add_child(Mol.lbl(("다음 레벨 · " if lv > 0 else "각성하면 · ") + Save.mol_abil_text(t, lv + 1), 22, Mol.MINT, "b"))
 		var need := Save.mol_need(t, lv)
@@ -1869,13 +1869,7 @@ func open_friends() -> void:
 	var v := _sheet("친구", 636)
 	v.add_child(Mol.hero(3,144))
 	if not L.online():
-		var ic := TextureRect.new()
-		ic.texture = Mol.reward(3)
-		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ic.custom_minimum_size = Vector2(0, 110)
-		ic.modulate = Mol.CREAM
-		v.add_child(ic)
+		# 위 큰 그림(hero 3)과 같은 그림을 한 번 더 붙이던 것 지움 (야간 QA 2026-12-12: 친구 창에 하트 몰랑이가 두 번 보였음)
 		var t0 := _wrap("랭킹 서버에 연결하면 친구 기능이 열려요.\n지금은 게임 링크를 공유할 수 있어요.", 22, Mol.TEXT)
 		t0.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(t0)

@@ -17,6 +17,7 @@ var dot:Label
 var quest:Button
 var quest_bg:Control
 var nav
+var avatar_icon:Control  # 고른 프로필 사진 (스위치 hud_avatar)
 var v2  # 홈 v2 (스위치 home_v2) — scripts/ui/home_v2.gd
 
 
@@ -250,6 +251,17 @@ void fragment(){
 	mat.set_shader_parameter("span",a.region.size)
 	av.material=mat
 	UI.place(profile,av,0,0,92,92)
+	if Save.feat("hud_avatar", true):
+		# 고른 프로필 사진을 보여 줘요 (예전엔 디자인 그림 얼굴만 그대로라 프로필에서 사진을 골라도 안 바뀌었음 · 야간 QA 2026-12-12)
+		av.visible=false
+		var ring:=Panel.new()
+		ring.add_theme_stylebox_override("panel",Mol.sb(Mol.CREAM,Color(1,1,1,0.9),999,Vector2.ZERO,4))
+		ring.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		UI.place(profile,ring,2,2,88,88)
+		avatar_icon=preload("res://scripts/ui/mol_icon.gd").new()
+		avatar_icon.show_num=false
+		UI.place(ring,avatar_icon,8,8,72,72)
+		avatar_icon.set_who(Save.avatar())
 	# 이름·리그 글자: 예전 글자 크기(47·31) 그대로 쓰고 칸에 맞게 줄인 상자 안에
 	var k:=0.66
 	var tw:=246.0
@@ -313,6 +325,8 @@ func _collect():
 	refresh()
 
 func refresh():
+	if avatar_icon:
+		avatar_icon.set_who(Save.avatar())
 	if v2:
 		v2.refresh()
 		UI.set_label(title,str(Save.home().get("name","몰랑이네")),47)

@@ -160,7 +160,7 @@ static func open(main: Node, t: int, lv0: int, back := Callable()) -> void:
 	ab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ab.custom_minimum_size.x = 540
 	v.add_child(ab)
-	var inc := MOL.lbl("섬 젤리 시간당 +%d" % (lv1 * (2 + t)), 22, MOL.AMBER, "b")
+	var inc := MOL.lbl("섬 젤리 시간당 +%s" % Save.farm_gain_text(t, lv1), 22, MOL.AMBER, "b")
 	v.add_child(inc)
 
 	var ok: Button = menus._jbtn("확인", "mint", 30)

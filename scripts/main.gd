@@ -1885,6 +1885,8 @@ func refresh_names() -> void:
 		name_label.text = str(Save.home().get("name", "몰랑이네"))
 	if avatar_icon:
 		avatar_icon.set_who(Save.avatar())
+	if island_home:
+		island_home.refresh()      # 위 줄 프로필 사진·이름도 바로 (hud_avatar)
 
 
 func toast(text: String) -> void:
