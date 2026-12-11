@@ -1365,6 +1365,12 @@ func _wake_up() -> void:
 	for p in get_tree().get_nodes_in_group("flower_plot"):
 		p.call("skip_time", skipped)
 	get_tree().call_group("soil_source", "skip_time", skipped)
+	# 밤사이 한계까지 간 화단은 아침에 시든 것으로 — 알림은 아침 알림에 이어 붙여요 (2026-12-12)
+	var withered: Array = []
+	for p in get_tree().get_nodes_in_group("flower_plot"):
+		var wr := String(p.call("settle_after_sleep"))
+		if wr != "":
+			withered.append(wr.split("|"))
 	# 마을 짓기 의뢰가 다 찼으면 아침에 완성 [제안 2026-12-10] — 잠든 시간이 지난 뒤라 새 화단은 깨끗한 채로
 	var built_msgs := _finish_builds()
 	built_msgs.append_array(shop_stock.on_new_day(state, StoryEvents.abs_day(clock)))   # 가게 늘리기 [제안 2026-12-10]
@@ -1396,11 +1402,15 @@ func _wake_up() -> void:
 		msg = "%s — %s이 왔어요" % [clock.date_text(), clock.season_name()]
 	if weather.is_raining():
 		msg += " · 비가 와요 — 오늘은 바깥 화단에 물을 안 줘도 돼요"
+	if withered.size() == 1:
+		msg += " · 밤사이 %s %s 시들었어요" % [Josa.i(String(withered[0][0])), String(withered[0][1])]
+	elif withered.size() > 1:
+		msg += " · 밤사이 화단 %d칸의 꽃이 시들었어요" % withered.size()
 	if grown > 0:
 		msg += " · 밤사이 집 둘레 푸른 땅이 %d칸 넓어졌어요" % grown
 	for bm in built_msgs:
 		msg += " · " + bm
-	hud.toast(msg, 4.5 if weather.is_raining() or not built_msgs.is_empty() else 3.5)
+	hud.toast(msg, 4.5 if weather.is_raining() or not built_msgs.is_empty() or not withered.is_empty() else 3.5)
 	var summary: Array = []
 	if new_year:
 		var pct := state.year_bloom_percent(habitat_plot_count())

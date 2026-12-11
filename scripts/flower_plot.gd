@@ -477,10 +477,11 @@ func harvest() -> SeedData:
 	return s
 
 
-func _wither(reason := "시들었어요…") -> void:
+func _wither(reason := "시들었어요…", quiet := false) -> void:
 	if is_inside_tree():
 		Fx.burst(get_parent(), global_position + Vector3(0, 0.3, 0), "dirt", 0.6)
-		Sfx.play("deny")
+		if not quiet:
+			Sfx.play("deny")
 	var nm := _short(planted.display_name) if planted else ""
 	planted = null
 	moisture = 0.0
@@ -488,9 +489,30 @@ func _wither(reason := "시들었어요…") -> void:
 	bloom_age = 0.0
 	_set_pest(false)
 	_set_stage(Stage.EMPTY)
-	var hud := get_tree().get_first_node_in_group("hud")
-	if hud:
+	var hud := get_tree().get_first_node_in_group("hud") if is_inside_tree() else null
+	if hud and not quiet:
 		hud.call("toast", "%s — %s" % [nm, reason])
+
+
+## 잠든 동안 한계까지 간 화단(마른 채·벌레·핀 꽃을 안 땀)을 아침에 정리해요 → 시든 이유 ("" 면 그대로).
+## 잠든 동안엔 죽지 않고 한계 1분 전에 멈춰 있다가, 예전엔 깬 뒤 1분 만에 시들면서 그 알림이
+## 아침 알림(날짜·비·짓기 완성)을 덮었어요 → main.gd 가 아침 알림 하나로 묶어 알려요 (2026-12-12)
+func settle_after_sleep() -> String:
+	var r := _rules()
+	if r == null or planted == null:
+		return ""
+	var reason := ""
+	if has_pest and r.minutes_pest_to_kill > 0.0 and pest_time >= r.minutes_pest_to_kill - 1.0:
+		reason = "벌레 먹어"
+	elif stage == Stage.BLOOM and r.minutes_bloom_to_wither > 0.0 and bloom_age >= r.minutes_bloom_to_wither - 1.0:
+		reason = "제때 따지 못해서"
+	elif stage != Stage.BLOOM and moisture <= 0.0 and r.minutes_dry_to_wither > 0.0 and dry_time >= r.minutes_dry_to_wither - 1.0:
+		reason = "말라서"
+	if reason == "":
+		return ""
+	var nm := _short(planted.display_name)
+	_wither("", true)
+	return "%s|%s" % [nm, reason]
 
 
 func _set_pest(on: bool) -> void:
@@ -881,6 +903,10 @@ func to_dict() -> Dictionary:
 		"weed": has_weed,
 		"pest": has_pest,
 		"bloom_age_min": bloom_age,
+		# 마른 채 지낸 시간·벌레가 붙어 있던 시간 (2026-12-12 — 예전엔 저장 안 해서 이어하기하면 0 으로 돌아가
+		# 곧 시들 화단이 이틀을 더 버텼어요). 예전 저장엔 없음 → 0
+		"dry_min": dry_time,
+		"pest_min": pest_time,
 		"fert": fert_left,
 		"herb": herb_left,
 		"guard": guard_left,
@@ -922,5 +948,5 @@ func from_dict(d: Dictionary) -> void:
 	_timer = float(d["timer_min"]) if d.has("timer_min") else float(d.get("timer", 0.0)) * LEGACY_SEC_TO_MIN
 	moisture = float(d.get("moisture", 0.0))
 	bloom_age = float(d["bloom_age_min"]) if d.has("bloom_age_min") else float(d.get("bloom_age", 0.0)) * LEGACY_BLOOM_SEC_TO_MIN
-	if has_pest:
-		pest_time = 0.0
+	dry_time = float(d.get("dry_min", 0.0)) if planted and moisture <= 0.0 else 0.0
+	pest_time = float(d.get("pest_min", 0.0)) if has_pest else 0.0
