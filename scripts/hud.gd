@@ -272,6 +272,9 @@ func _shadow_label(size: int) -> Label:
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
 	l.add_theme_constant_override("shadow_offset_x", 1)
 	l.add_theme_constant_override("shadow_offset_y", 1)
+	# 밝은 땅·집 안 옅은 벽 위에서 흰 글자가 묻히던 것 → 어두운 테두리 (2026-12-12 QA)
+	l.add_theme_color_override("font_outline_color", Color(0.24, 0.2, 0.17, 0.75))
+	l.add_theme_constant_override("outline_size", 5)
 	return l
 
 
