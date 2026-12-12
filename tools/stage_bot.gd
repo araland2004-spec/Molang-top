@@ -29,7 +29,10 @@ func _aim(core) -> void:
 
 func _bad(core) -> bool:
 	for b in core.blobs:
-		if not (is_finite(b.cx) and is_finite(b.cy)) or b.cx < -60 or b.cx > core.W + 60 or b.cy < -60 or b.cy > core.H + 60:
+		# [2026-12-13 04시] 대기줄로 들어오는 숫자는 판 밖(W + r + 2)에서 생겨요. 크기 2배(12-12 저녁) 뒤엔
+		# 반지름이 45 를 넘어 들어오며 출렁일 때 W + 60 을 넘어 「판 밖」으로 잘못 셌어요 → 여유를 반지름만큼 더.
+		var m: float = 60.0 + b.r * b.s
+		if not (is_finite(b.cx) and is_finite(b.cy)) or b.cx < -m or b.cx > core.W + m or b.cy < -m or b.cy > core.H + m:
 			return true
 	return false
 
