@@ -845,6 +845,8 @@ static func phys_load() -> void:
 	var key := "soft" if Save.feat("soft_phys", true) else "classic"
 	if key == "soft" and Save.feat("phys_mochi", true) and all is Dictionary and all.get("mochi") is Dictionary:
 		key = "mochi"      # [사용자 요청 2026-12-11 낮] 더 튀고 출렁이고 납작하게 퍼지는 손맛 (끄면 soft)
+		if Save.feat("phys_liquid", true) and all.get("liquid") is Dictionary:
+			key = "liquid"      # [사용자 요청 2026-12-12] 더 물렁하게, 약간 액체같이 (끄면 mochi)
 	PHYS = {"jiggle": 0.992, "jiggle_wob": 0.9975, "visc": 0.14, "contact": 0.975, "shape_k": 1.0, "shape_free": 1.0, "pressure": 1.0, "flat": 0.0}
 	if all is Dictionary and all.get(key) is Dictionary:
 		for k in PHYS.keys():

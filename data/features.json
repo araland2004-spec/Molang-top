@@ -113,6 +113,8 @@
   "load_bar_new": true,
   "soft_phys": true,
   "phys_mochi": true,
+  "phys_liquid": true,
+  "phys_liquid_note": "true = 판 물리를 physics.json liquid 로: mochi 보다 더 물렁하고 액체처럼 — 닿으면 더 넓게 퍼지고(쉬는 높이/폭 0.70 → 0.61) 덜 튀고(숫자 2·5·8 튀는 높이 18·20·24 → 13·14·17px) 느리게 일렁여요 · false = 어제 mochi [사용자 요청 2026-12-12]",
   "phys_mochi_note": "true = 판 물리를 physics.json mochi 로: soft 보다 떨어질 때 약 20% 더 튀고(숫자 2·5·8: 12.8·15.2·19.4 → 16.5·18.3·22.7px), 더 오래 출렁이고(멎는 시간 0.57·0.67 → 0.85·1.18초), 바닥·이웃에 닿아 있으면 납작하게 옆으로 퍼짐(쉬는 모양 높이/폭 0.85·0.86·0.87 → 0.70·0.70·0.82, flat 0.3 — 공중에선 다시 동그랗게) · false = 지금 soft 그대로 [사용자 요청 2026-12-11 낮 — 「sobosuba 처럼」]",
   "soft_phys_note": "true = 판 물리를 더 물렁하고 덜 튀게(data/physics.json soft — 닿아도 덜 튀고(위로 튀는 높이 약 40% ↓), 출렁임이 빨리 멎고(멎는 시간 40~60% ↓), 모양으로 돌아가는 힘이 약해 덜 탱탱) · false = 12-10 까지 손맛(physics.json classic) [사용자 요청 2026-12-11]",
   "load_bar_continue": true,

@@ -202,7 +202,8 @@ func settings(p:Control):
 	for i in 3:
 		var y:int=[72,200,332][i]
 		var name_:String=["배경 음악","효과음","진동"][i]
-		label(box,name_,14,y-2,133 if i<2 else 94,40,23,Color.WHITE)
+		var nl:=label(box,name_,30,y-2,200,40,23,Color.WHITE)
+		nl.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT      # 세 줄 글자 왼쪽 시작을 맞춰요 (예전엔 폭이 다른 칸 가운데 정렬이라 어긋났음 · 야간 QA 2026-12-12 남김)
 		var b:=hit(box,name_,248,y-6,70,46,toggle.bind(i))
 		art(b,"switch_on" if states[i] else "switch_off",4,6,62,34)
 		if i==2: continue
