@@ -51,3 +51,4 @@ GPT 의견은 GitHub Issue(라벨 `gpt-review`)가 기본 통로예요. GPT 가 
 | 2026-12-07 | ST-261207-01 | Claude Code → 새벽 개발 예약 | DEV_DONE | 협업 시스템 v2.1(자율 개발) 문서 main 반영. 12-08 06시 첫 아침 보고서 |
 | 2026-12-07 | MT-261207-01 | Claude Code → GPT UI QA실 | READY | 인계 테스트: 결과 카드 「섬 수입」 줄 기획·디자인 검수 → `gpt-review` Issue 로 |
 | 2026-12-07 | ST-261207-01 | Claude Code → 사용자 | QA_PENDING | 협업 시스템 v2 초안 작성, 결정 필요 항목은 SETUP_PLAN_v2.md |
+| 2026-12-13 | 새벽 개발 06시 | Claude Code → 디렉터·GPT | QA_PENDING | 판 설정 창 피그마 06 「06 · 설정」 크림 카드(`play_dlg06`). 06 편집본 남은 것: 07.1~07.4 불러오기·업데이트·연결 확인 · 02~04 판 위 줄. 아침 보고 Issue 참고 |

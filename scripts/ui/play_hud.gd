@@ -215,12 +215,18 @@ func choose(id:int,txt:String):
 
 func settings(p:Control):
 	var box:=panel(p,"설정",650)
+	var tc:=Color.WHITE
+	var sub:=Color("#d6ceff")
+	if Save.feat("play_dlg06"):      # [자동 결정 2026-12-13 06시, 로드맵 F9] 피그마 06 편집본 「06 · 설정」: 크림 카드 + 진보라 글
+		tc=INK
+		sub=Color("#7a70b8")
+		cream_sheet(box)
 	round_button(box,"닫기","×",292,10,show_dialog.bind(0))
 	var states:=[Bgm.is_on(),not bool(Save.d.get("muted",false)),bool(Save.d.get("vibe",true))]
 	for i in 3:
 		var y:int=[72,200,332][i]
 		var name_:String=["배경 음악","효과음","진동"][i]
-		var nl:=label(box,name_,30,y-2,200,40,23,Color.WHITE)
+		var nl:=label(box,name_,30,y-2,200,40,23,tc)
 		nl.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT      # 세 줄 글자 왼쪽 시작을 맞춰요 (예전엔 폭이 다른 칸 가운데 정렬이라 어긋났음 · 야간 QA 2026-12-12 남김)
 		var b:=hit(box,name_,248,y-6,70,46,toggle.bind(i))
 		art(b,"switch_on" if states[i] else "switch_off",4,6,62,34)
@@ -230,7 +236,7 @@ func settings(p:Control):
 		s.max_value=100
 		s.step=1
 		s.value=round(100*(Snd.vol_bgm() if i==0 else Snd.vol_sfx()))
-		var pct:=label(box,"%d%%" % s.value,257,y+44,70,46,21,Color.WHITE)
+		var pct:=label(box,"%d%%" % s.value,257,y+44,70,46,21,tc)
 		art(box,"track",30,y+59,224,18)
 		var fill:=art(box,"progress",30,y+59,224,18)
 		var knob:=Panel.new()
@@ -258,8 +264,8 @@ func settings(p:Control):
 			if i==0: Bgm.apply_volume()
 			Save.save())
 	action(box,"게임 도움말","violet",33,405,284,54,func(): help_return=12; show_dialog(4))
-	label(box,"몰랑팝",20,503,310,56,34,Color.WHITE)
-	label(box,"v"+str(ProjectSettings.get_setting("application/config/version")),20,560,310,36,18,Color("#d6ceff"))
+	label(box,"몰랑팝",20,503,310,56,34,tc)
+	label(box,"v"+str(ProjectSettings.get_setting("application/config/version")),20,560,310,36,18,sub)
 
 func toggle(i:int):
 	if i==0: Bgm.toggle()
