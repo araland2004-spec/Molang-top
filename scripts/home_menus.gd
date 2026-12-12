@@ -389,7 +389,10 @@ func _rename_btn(after: Callable) -> Button:
 
 # ───────────────────────── 말풍선 ─────────────────────────
 
-func say(lines: Array, done: Callable) -> void:
+## go 가 있으면 [스위치 say_choice] 마지막 줄에서 저절로 넘어가지 않고 「나중에」·go 버튼을 보여요(go 를 눌러야 done).
+## 세 줄 이상이면 오른쪽 위 「건너뛰기」: 마지막 줄로(go 가 없으면 바로 done) [자동 결정 2026-12-13 03시, 로드맵 F7]
+func say(lines: Array, done: Callable, go := "") -> void:
+	var choice: bool = go != "" and Save.feat("say_choice", true)
 	close_sheet()
 	var ov := Control.new()
 	ov.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -446,13 +449,94 @@ func say(lines: Array, done: Callable) -> void:
 	blink.tween_property(nx, "modulate:a", 0.5, 0.6)
 	blink.tween_property(nx, "modulate:a", 1.0, 0.6)
 	var state := {"i": 0, "tw": null, "end": false}
+	# 마지막 줄 고르기 버튼 (go 가 있을 때만): 나중에 = 창만 닫기 · go = done
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_END
+	row.add_theme_constant_override("separation", 14)
+	row.visible = false
+	v.add_child(row)
+	var finish := func(run: bool):
+		if state["end"]:
+			return
+		state["end"] = true
+		if sheet == ov:
+			close_sheet()
+		if run:
+			done.call()
+	if choice:
+		var later: Button = _jbtn("나중에", "cream", 22)
+		later.custom_minimum_size = Vector2(150, 88)
+		later.pressed.connect(func(): finish.call(false))
+		row.add_child(later)
+		var gob: Button = _jbtn(go, "mint", 24)
+		gob.custom_minimum_size = Vector2(0, 88)
+		gob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gob.pressed.connect(func(): finish.call(true))
+		row.add_child(gob)
+	var last := func() -> bool: return int(state["i"]) >= lines.size() - 1
+	var reveal := func():
+		# 마지막 줄 글자가 다 나오면 「눌러서 계속」 대신 버튼 (같은 손가락이 바로 누르지 않게 조금 뒤에)
+		if not choice or not last.call() or state["end"]:
+			return
+		nx.visible = false
+		if state.has("sk") and is_instance_valid(state["sk"]):
+			(state["sk"] as Control).visible = false      # 이미 마지막 줄이라 건너뛸 게 없어요
+		await get_tree().create_timer(0.3).timeout
+		if is_instance_valid(row) and not state["end"]:
+			row.visible = true
 	var show_line := func():
 		tl.text = str(lines[state["i"]])
 		tl.visible_ratio = 0.0
 		var tw := tl.create_tween()
 		tw.tween_property(tl, "visible_ratio", 1.0, tl.text.length() * 0.035)
+		tw.finished.connect(reveal)
 		state["tw"] = tw
 		main.sfx_tone("ui_tap", 620 + state["i"] * 40, 760 + state["i"] * 40, 0.06, 0.05)
+	if lines.size() >= 3 and Save.feat("say_choice", true):
+		var sk := Button.new()
+		sk.text = "건너뛰기 ▸▸"
+		sk.focus_mode = Control.FOCUS_NONE
+		sk.add_theme_font_override("font", Mol.font("b"))
+		sk.add_theme_font_size_override("font_size", 24)
+		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			sk.add_theme_color_override(c, Mol.CREAM)
+		# 섬(3D) 위에서도 읽히게 어두운 알약 (말풍선과 같은 그림자 색)
+		var pill := StyleBoxFlat.new()
+		pill.bg_color = Color(0.10, 0.07, 0.22, 0.72)
+		pill.set_corner_radius_all(44)
+		pill.content_margin_left = 22
+		pill.content_margin_right = 22
+		for k in ["normal", "hover", "pressed", "focus"]:
+			sk.add_theme_stylebox_override(k, pill)
+		sk.anchor_left = 1.0
+		sk.anchor_right = 1.0
+		sk.anchor_top = 1.0
+		sk.anchor_bottom = 1.0
+		sk.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		sk.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		sk.custom_minimum_size = Vector2(170, 88)
+		ov.add_child(sk)
+		state["sk"] = sk
+		# 말풍선 바로 위 오른쪽에 (말풍선 높이가 정해진 다음 프레임에 맞춤)
+		var place := func():
+			if is_instance_valid(sk) and is_instance_valid(p):
+				sk.offset_right = -16
+				sk.offset_bottom = -40 - p.size.y - 4
+		p.resized.connect(place)
+		place.call_deferred()
+		sk.pressed.connect(func():
+			if state["end"]:
+				return
+			if not choice:
+				finish.call(true)
+				return
+			sk.visible = false
+			if state["tw"]:
+				(state["tw"] as Tween).kill()
+			state["i"] = lines.size() - 1
+			tl.text = str(lines[state["i"]])
+			tl.visible_ratio = 1.0
+			reveal.call())
 	ov.gui_input.connect(func(e: InputEvent):
 		# 터치·마우스가 둘 다 들어와서 마우스 버튼만 받아요 (한 번 누를 때 두 줄 넘어가던 것)
 		var tap: bool = e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT
@@ -462,13 +546,13 @@ func say(lines: Array, done: Callable) -> void:
 			if state["tw"]:
 				(state["tw"] as Tween).kill()
 			tl.visible_ratio = 1.0
+			reveal.call()
 			return
+		if choice and last.call():
+			return      # 마지막 줄은 버튼으로만 (저절로 판에 들어가지 않게)
 		state["i"] = int(state["i"]) + 1
 		if int(state["i"]) >= lines.size():
-			state["end"] = true
-			if sheet == ov:
-				close_sheet()
-			done.call()
+			finish.call(true)
 			return
 		show_line.call())
 	show_line.call()
@@ -511,19 +595,20 @@ func quest_greet() -> bool:
 	return true
 
 
-func quest_intro(i: int) -> void:
+## ask = true: 퀘스트를 받은 뒤 이어지는 안내 — 판에 바로 들어가지 않고 「하러 가기 / 나중에」로 물어요 (창의 「하러 가기」는 바로)
+func quest_intro(i: int, ask := false) -> void:
 	if i >= Save.QUESTS.size():
 		say(["지금 준비된 퀘스트는 여기까지예요!", "오늘의 판과 주간 리그에서 순위를 올려 봐요."], func(): pass)
 		return
 	var q: Dictionary = Save.QUESTS[i]
 	match str(q["kind"]):
 		"prog":
-			say(["퀘스트: %s!" % q["t"], "스테이지는 판마다 목표가 있는 퍼즐이에요.", "깨면 젤리와 무한 모드에서 쓸 아이템을 받아요."], func(): main._go_game("stage:%d" % mini(int(Save.d["prog"]), 196)))
+			say(["퀘스트: %s!" % q["t"], "스테이지는 판마다 목표가 있는 퍼즐이에요.", "깨면 젤리와 무한 모드에서 쓸 아이템을 받아요."], func(): main._go_game("stage:%d" % mini(int(Save.d["prog"]), 196)), "스테이지 하러 가기 ▶" if ask else "")
 		"endless":
 			say(["이번엔 무한 모드예요!", "양쪽 반원이 다 눌리기 전까지 계속 점수를 쌓아요.",
-				"무한 모드 이번 주 최고 점수로 「주간 리그」 순위가 정해져요."], func(): main._go_game("endless"))
+				"무한 모드 이번 주 최고 점수로 「주간 리그」 순위가 정해져요."], func(): main._go_game("endless"), "무한 모드 하러 가기 ▶" if ask else "")
 		"daily":
-			say(["오늘의 판은 하루에 딱 한 번!", "모두 같은 순서로 몰랑이가 나와서, 실력으로 겨뤄요.", "날마다 규칙이 바뀌어요. 랭킹에서 오늘 순위를 볼 수 있어요."], func(): main.open_daily_or_rank())
+			say(["오늘의 판은 하루에 딱 한 번!", "모두 같은 순서로 몰랑이가 나와서, 실력으로 겨뤄요.", "날마다 규칙이 바뀌어요. 랭킹에서 오늘 순위를 볼 수 있어요."], func(): main.open_daily_or_rank(), "오늘의 판 하러 가기 ▶" if ask else "")
 		"dex":
 			say(["몰랑이 도감을 채워 봐요!", "처음 만든 숫자는 도감에 등록되고, 섬에 놀러 와요.", "큰 숫자일수록 젤리를 많이 줘요."], func(): open_dex())
 		# 아래 종류는 예전엔 「하러 가기」를 눌러도 창만 닫히고 아무 일도 없었어요 (12-06 6시)
@@ -550,7 +635,7 @@ func _after_claim(q: Dictionary) -> void:
 				"스테이지는 하루 %d번인데, 보석 %d개로 1번 더 들어갈 수 있어요." % [Save.STAGE_DAILY, Save.STAGE_ENTRY_GEM]])
 		else:
 			lines.append("보석은 상점에서 젤리로 바꾸거나, 자리 비운 보상을 2배로 받을 때 써요.")
-	say(lines, func(): quest_intro(Save.quest_idx()))
+	say(lines, func(): quest_intro(Save.quest_idx(), true))
 
 
 func open_quests() -> void:
