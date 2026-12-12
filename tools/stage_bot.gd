@@ -65,7 +65,20 @@ func _play(core, idx: int) -> Array:
 	return [res["kind"] == "clear", core.throws_left, res["bad"]]
 
 
-func _initialize() -> void:
+# [2026-12-13 02시] --script 로 돌면 _initialize 때는 자동 로드(Save)가 아직 없어 스위치(features.json)가 비고,
+# 판이 늘 기본값(예전 물리·크기)으로 돌았어요 → balance_bot 처럼 첫 프레임에 스위치를 읽고 돌려요.
+var _started := false
+func _process(_dt: float) -> bool:
+	if not _started:
+		_started = true
+		_run()
+	return false
+
+
+func _run() -> void:
+	var sv = root.get_node_or_null("/root/Save")
+	if sv and sv.features.is_empty():
+		sv._load_economy()
 	var a := OS.get_cmdline_user_args()
 	var from := int(a[0]) if a.size() > 0 else 1
 	var to := int(a[1]) if a.size() > 1 else 9999

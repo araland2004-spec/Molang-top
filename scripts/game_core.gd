@@ -220,6 +220,7 @@ class Blob:
 	var warp_cd := 0.0
 	var warp_n := 0
 	var tri_ok := true
+	var tri_idx := PackedInt32Array()   # 그리기용 삼각형 번호 (매 프레임 한 번만 나눠서 그대로 그려요, 12-13)
 	var shiny := false       # 반짝이 몰랑이 (금빛 테두리·반짝임)
 	var a0 := 0.0            # 처음 점들을 둘러 놓은 시작 각 (돌아간 각도 = 지금 점 각 - 처음 각)
 	var pop_t := 0.0     # 새로 합쳐진 젤리의 「퐁」(그림만 1→1.18→1)
@@ -2122,6 +2123,15 @@ func snapshot() -> Dictionary:
 		var e := {"t": b.t, "x": roundi(b.cx), "y": roundi(b.cy), "s": b.shiny}
 		if b.wild:
 			e["w"] = true      # 던졌지만 아직 안 합친 ×2 별 (빼먹으면 이어 하기 뒤 보통 숫자로 바뀌어 별을 잃어요, 12-06 QA)
+		if Save.feat("run_shape", true):
+			# [2026-12-13 02시] 몸 모양(점마다 가운데에서의 위치, 정수 px). 없으면 동그랗게 되살아나
+			# 찌그러져 붙어 있던 같은 숫자끼리 겹쳐 저절로 합쳐졌어요(봇 15번 이어 하기에 25번 · 점수 +4.9만, 플레이QA 12-13)
+			var pp := PackedInt32Array()
+			pp.resize(b.n * 2)
+			for i in b.n:
+				pp[i * 2] = roundi(b.x[i] - b.cx)
+				pp[i * 2 + 1] = roundi(b.y[i] - b.cy)
+			e["p"] = Array(pp)
 		bl.append(e)
 	for q: Blob in queue:
 		qu.append(q.t)
@@ -2144,6 +2154,16 @@ func restore(d: Dictionary) -> void:
 		b.age = 2
 		b.shiny = bool(s.get("s", false))
 		b.wild = bool(s.get("w", false))
+		var pp = s.get("p")
+		if pp is Array and pp.size() == b.n * 2:
+			# 저장한 몸 모양으로 (점 수가 같을 때만 — 크기 설정이 바뀐 예전 저장은 예전처럼 동그랗게)
+			var bx := float(s["x"]); var by := float(s["y"])
+			var xs := b.x; var ys := b.y; var pxs := b.px; var pys := b.py
+			for i in b.n:
+				xs[i] = bx + float(pp[i * 2]); ys[i] = by + float(pp[i * 2 + 1])
+				pxs[i] = xs[i]; pys[i] = ys[i]
+			b.x = xs; b.y = ys; b.px = pxs; b.py = pys
+			b.cx = bx; b.cy = by
 		blobs.append(b)
 	var i := 0
 	for t in d.get("queue", []):
@@ -2352,15 +2372,19 @@ func draw_blob(b: Blob) -> void:
 		col = col.lerp(Color(0.16, 0.2, 0.22), 0.45 + sin(clock * 3 + b.id) * 0.06)
 	col.a = alpha
 	var poly := pts
-	# 꼬인 모양인지 검사(삼각형 나누기)는 무거워서 6프레임에 한 번만 (그리기에서 한 번 더 나누니 매 프레임 두 번이었음)
-	# [최적화 12-08] 쉬는 숫자는 모양이 안 바뀌니 검사를 건너뛰어요 (그림은 같아요)
-	if not b.rest and ((draw_tick + b.id) % 3 == 0 or b.age < 0.3 or b.spd > 200.0):
-		b.tri_ok = not Geometry2D.triangulate_polygon(poly).is_empty()
+	# [2026-12-13 02시] 삼각형 나누기를 매 프레임 한 번만 하고 그 결과로 바로 그려요.
+	# 예전엔 꼬임 검사를 3프레임에 한 번만 하고 draw_colored_polygon 이 속에서 또 나눠서, 그 사이 꼬인 몸은
+	# 「Invalid polygon data, triangulation failed」와 함께 한 프레임 안 보였어요(sobosuba 물리 뒤로 자주 — 플레이QA 12-13).
+	# 쉬는 숫자는 모양이 안 바뀌니 예전 번호를 그대로 써요 (점 수가 같을 때만).
+	if not b.rest or b.tri_idx.size() != (poly.size() - 2) * 3:
+		b.tri_idx = Geometry2D.triangulate_polygon(poly)
+	b.tri_ok = not b.tri_idx.is_empty()
+	var ci := get_canvas_item()
 	if not b.tri_ok:
 		draw_circle(Vector2(b.cx, b.cy), b.r * b.s, col)
 	elif skin == "jelly" and not b.rock and not b.wild and not b.over:
 		# HD 젤리 껍질 (assets/ui/hd/skin_tN.png): 말랑하게 찌그러지는 모양 그대로 그림을 입혀요
-		draw_colored_polygon(poly, col)
+		RenderingServer.canvas_item_add_triangle_array(ci, b.tri_idx, poly, PackedColorArray([col]))
 		var R0 := b.r * b.s
 		var c0 := Vector2(b.cx, b.cy)
 		var uv := PackedVector2Array()
@@ -2369,9 +2393,9 @@ func draw_blob(b: Blob) -> void:
 			var dd := (pts[i] - c0) / R0
 			uv[i] = Vector2(0.5 + dd.x * 0.5, 0.6 + dd.y * 0.44)
 		var mod := Color(1, 1, 1, 1) if not b.sleep else Color(0.62, 0.66, 0.7, 1)
-		draw_polygon(poly, PackedColorArray([mod]), uv, skin_tex(b.t))
+		RenderingServer.canvas_item_add_triangle_array(ci, b.tri_idx, poly, PackedColorArray([mod]), uv, PackedInt32Array(), PackedFloat32Array(), skin_tex(b.t).get_rid())
 	else:
-		draw_colored_polygon(poly, col)
+		RenderingServer.canvas_item_add_triangle_array(ci, b.tri_idx, poly, PackedColorArray([col]))
 		if not b.rock and skin != "basic":
 			# 젤리 속살: 가운데가 밝고 가장자리가 짙게 (시안의 광택 젤리)
 			var cc := Vector2(b.cx, b.cy - b.r * b.s * 0.12)
@@ -2379,7 +2403,7 @@ func draw_blob(b: Blob) -> void:
 			inner.resize(pts.size())
 			for i in pts.size():
 				inner[i] = cc + (pts[i] - cc) * 0.8
-			draw_colored_polygon(inner, Color(col.lightened(0.16), col.a))
+			RenderingServer.canvas_item_add_triangle_array(ci, b.tri_idx, inner, PackedColorArray([Color(col.lightened(0.16), col.a)]))   # 같은 모양을 줄인 것이라 같은 삼각형 번호
 	var loop := pts.duplicate()
 	loop.append(pts[0])
 	if b.shiny:
