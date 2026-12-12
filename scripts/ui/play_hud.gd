@@ -152,22 +152,40 @@ func show_dialog(id:int,body:="",icon:="hammer"):
 		return
 	var d=Layout.DIALOGS[id]
 	var box:=panel(p,d[0],d[1])
+	var tc:=Color.WHITE
+	if Save.feat("play_dlg06"):      # [자동 결정 2026-12-13 05시, 로드맵 F9] 피그마 06 편집본 「05.1~05.12」: 크림 카드 + 진보라 글
+		tc=INK
+		cream_sheet(box)
 	if id==4:
 		for x in [46,143,241]:
 			var v:="4" if x==241 else "2"
 			art(box,"jelly_"+v,x,61,66,66)
 			label(box,v,x,62,66,66,32)
-		label(box,"+",110,72,34,42,25,Color.WHITE)
-		label(box,"→",207,72,34,42,25,Color.WHITE)
+		label(box,"+",110,72,34,42,25,tc)
+		label(box,"→",207,72,34,42,25,tc)
 	elif id in [5,6]:
 		art(box,"crown" if id==6 else icon,105,53,141,117)
 	if id!=0:
-		label(box,body if body!="" else d[2][0],12,140 if id==4 else (171 if id in [5,6] else 49),326,130 if id==4 else 107,d[2][1],Color.WHITE)
+		label(box,body if body!="" else d[2][0],12,140 if id==4 else (171 if id in [5,6] else 49),326,130 if id==4 else 107,d[2][1],tc)
 	for a in d[3]:
 		if id==0 and a[0]=="다시 시작" and game.core.mode=="daily": continue
 		var y:int=a[2]
 		if id==0 and game.core.mode=="daily": y={"계속하기":88,"설정":173,"홈으로":258}[a[0]]
 		action(box,a[0],a[5],a[1],y,a[3],a[4],choose.bind(id,a[0]),a[6])
+
+## 판 안 창 카드를 피그마 06 편집본 모양으로: 크림 바탕 · 흰 테두리 · 따뜻한 그림자 (스위치 `play_dlg06`)
+static func cream_sheet(box:Control):
+	var sheet:=box.get_child(0) as Panel
+	if sheet==null: return
+	var st:=StyleBoxFlat.new()
+	st.bg_color=Color("#fdf8f2")
+	st.border_color=Color("#ffffff")
+	st.set_border_width_all(3)
+	st.set_corner_radius_all(26)
+	st.shadow_color=Color("#140838",0.55)
+	st.shadow_size=14
+	st.shadow_offset=Vector2(0,6)
+	sheet.add_theme_stylebox_override("panel",st)
 
 func choose(id:int,txt:String):
 	if dialog_id!=id: return
