@@ -39,6 +39,7 @@ var _marker_pos := Vector3.ZERO
 var _marker_on := false
 var _fade: ColorRect
 var _quest_panel: PanelContainer
+var _top_left: VBoxContainer   # 왼쪽 위 날짜·물뿌리개·코인 묶음 (알림 폭을 정할 때 피해 가요)
 var _coin_panel: PanelContainer
 var _coins: Label
 var _hp_panel: PanelContainer
@@ -73,6 +74,7 @@ func setup(state: GameState, clock: GameClock, player: Player, rig: CameraRig) -
 
 	# 왼쪽 위: 날짜·시간
 	var top := VBoxContainer.new()
+	_top_left = top
 	top.position = Vector2(14, 10)
 	top.add_theme_constant_override("separation", 2)
 	root.add_child(top)
@@ -459,7 +461,7 @@ func toast(text: String, seconds := 3.0) -> void:
 	_toast_t = seconds
 	# 긴 알림(아침 알림에 비·푸른 땅·완성 소식이 겹칠 때 등)은 줄을 바꿔요 — 예전엔 한 줄로
 	# 화면 너비를 넘어 물뿌리개 칸·할 일 상자를 덮고, 폰 세로 화면에선 양옆이 잘렸어요
-	var maxw := minf(TOAST_MAX_WIDTH, get_viewport().get_visible_rect().size.x - 32.0) - 24.0
+	var maxw := _toast_room() - 24.0
 	var font := _toast.get_theme_font("font")
 	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x if font else 0.0
 	if w > maxw:
@@ -470,6 +472,21 @@ func toast(text: String, seconds := 3.0) -> void:
 		_toast.custom_minimum_size.x = 0.0
 	_fit_toast()
 	_fit_toast.call_deferred()   # 줄 바꿈한 글의 높이는 한 프레임 뒤에 정확해져요
+
+
+## 알림 상자가 쓸 수 있는 가장 넓은 폭. PC 화면에선 왼쪽 위 물뿌리개·코인 칸과 오른쪽 할 일 상자 사이에 들어가게 해요 —
+## 예전엔 늘 680 이라 설정 '글자·UI 크기: 크게'(1.2배)에서 1280x720 화면이면 알림이 코인 칸과 할 일 상자를 덮었어요 (2026-12-13)
+func _toast_room() -> float:
+	var vw := get_viewport().get_visible_rect().size.x
+	var room := minf(TOAST_MAX_WIDTH, vw - 32.0)
+	if _touch or _top_left == null or _quest_panel == null:
+		return room   # 폰 세로 화면은 할 일 상자가 알림보다 아래에 있어요
+	var cx := vw * 0.5
+	var left := _top_left.get_global_rect().end.x + 10.0
+	var right := (_quest_panel.get_global_rect().position.x if _quest_panel.visible else vw - 12.0) - 10.0
+	var fit := 2.0 * minf(cx - left, right - cx)
+	# 너무 좁아지면(아주 작은 창) 겹치더라도 읽히는 폭은 지켜요
+	return clampf(fit, minf(360.0, room), room)
 
 
 ## 알림 상자를 글에 맞춰 가운데 위에 다시 놓아요 (줄었다 늘었다 해도 한쪽으로 밀리지 않게)
