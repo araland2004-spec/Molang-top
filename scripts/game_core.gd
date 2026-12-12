@@ -257,12 +257,34 @@ func _init() -> void:
 	_set_size(1.0)
 
 
-func _set_size(k: float) -> void:
-	if is_equal_approx(k, size_k):
+var size_sobo_on := false   # 지금 tiers_r 이 sobosuba 크기 곡선인지 (스위치 size_sobo)
+
+
+func _set_size(k: float, sobo := false) -> void:
+	if is_equal_approx(k, size_k) and sobo == size_sobo_on:
 		return
 	size_k = k
+	size_sobo_on = sobo
+	if sobo:
+		# [사용자 요청 2026-12-12] sobosuba 화면에서 잰 숫자 크기: 판 폭 대비 지름 = a × g^단계 (4 → 0.09 · 256 → 0.24 · 4096 → 0.44)
+		# 무한·스테이지 같은 크기 (예전 무한 1.2배를 대신해요). 값은 data/physics.json size_sobo
+		var all = JSON.parse_string(FileAccess.get_file_as_string("res://data/physics.json"))
+		var c: Dictionary = all.get("size_sobo", {}) if all is Dictionary else {}
+		var a := float(c.get("a", 0.0687)); var g := float(c.get("g", 1.167))
+		var knee := int(c.get("knee", 13)); var tail := float(c.get("tail", 30.0)); var tg := float(c.get("tail_g", 0.75))
+		var half := W * 0.5
+		var rk := half * a * pow(g, knee)
+		for i in TIER_MAX + 1:
+			tiers_r[i] = k * (half * a * pow(g, i) if i <= knee else rk + tail * (1.0 - pow(tg, i - knee)))
+		return
+	# 크기 배수 (data/physics.json size_mul, [사용자 요청 2026-12-12 「크기를 2배 정도로」] 넓이 2배 = 반지름 1.41배) · 판 폭을 넘지 않게 지름 최대 size_max_d × 판 폭
+	var sm := 1.0
+	var dmax := 2.0
+	var allp = JSON.parse_string(FileAccess.get_file_as_string("res://data/physics.json"))
+	if allp is Dictionary and Save.feat("size_big", true):
+		sm = float(allp.get("size_mul", 1.0)); dmax = float(allp.get("size_max_d", 2.0))
 	for i in TIER_MAX + 1:
-		tiers_r[i] = k * (17.0 * pow(1.135, i) if i <= 12 else 17.0 * pow(1.135, 12) + 22.0 * (1.0 - pow(0.8, i - 12)))
+		tiers_r[i] = minf(W * 0.5 * dmax, sm * k * (17.0 * pow(1.135, i) if i <= 12 else 17.0 * pow(1.135, 12) + 22.0 * (1.0 - pow(0.8, i - 12))))
 
 
 static func tier_color(t: int) -> Color:
@@ -547,6 +569,9 @@ func internal_constraints(b: Blob) -> void:
 		vs = 1.0 - fl
 		hs = 1.0 / vs
 		L *= (3.0 * (hs + vs) - sqrt((3.0 * hs + vs) * (hs + 3.0 * vs))) / 2.0      # 타원 둘레 ÷ 원 둘레 (라마누잔)
+	# 껍질 줄 세기 (physics.json tension, 12-12 liquid): 둘레를 원 둘레로 붙잡는 줄이 넓이 지키는 힘과 합쳐지면 모양은 원밖에 못 돼요.
+	# 닿아 있을 때(Blob.fl) 줄을 약하게 하면 중력·이웃에 눌려 틈을 메우는 모양이 돼요 (sobosuba 느낌). 1 이면 예전과 같은 계산
+	var ten := 1.0 - (1.0 - P_TEN) * b.fl if not (b.row or b.lane) else 1.0
 	var edges := 0 if ((b.row and b != sel) or b.lane) else n
 	for i in edges:
 		var j := 0 if i + 1 == n else i + 1
@@ -555,7 +580,7 @@ func internal_constraints(b: Blob) -> void:
 		var d := sqrt(dx * dx + dy * dy)
 		if d == 0.0:
 			d = 1e-6
-		var c := (d - L) / d * 0.5 * 0.11
+		var c := (d - L) / d * 0.5 * 0.11 * ten
 		x[i] += dx * c; y[i] += dy * c; x[j] -= dx * c; y[j] -= dy * c
 	var cx := 0.0
 	var cy := 0.0
@@ -609,7 +634,7 @@ func internal_constraints(b: Blob) -> void:
 		dev = dev / n / (b.r * s)
 		var kk := k + (small * 0.3 + (0.0 if b.wob > 0 else 0.03)) * P_K * maxf(0.0, dev - (0.15 if small > 0 else 0.4) * P_FREE)      # physics.json shape_k · shape_free
 		# 큰 숫자에 깔린 숫자가 납작하게 눌려 찌그러져 보이지 않게: 위에 실린 무게만큼 더 버팀
-		var heavy := minf(0.12, b.load / (b.r * b.r) * 0.01)
+		var heavy := minf(0.12, b.load / (b.r * b.r) * 0.01) * P_HEAVY      # physics.json heavy (1 = 예전, 작을수록 깔린 숫자가 눌려 모양이 바뀜)
 		if heavy > 0.0 and b.wob <= 0:
 			kk += heavy * maxf(0.0, dev - 0.22)
 		for i in n:
@@ -628,11 +653,33 @@ func internal_constraints(b: Blob) -> void:
 	var lam := (b.A0 * s * s * b.af - area) / (gg if gg != 0.0 else 1.0) * 0.5 * P_PRESS      # physics.json pressure (부피를 지키는 힘)
 	var ox := x.duplicate()
 	var oy := y.duplicate()
-	for i in n:
-		var j := 0 if i + 1 == n else i + 1
-		var h := n - 1 if i == 0 else i - 1
-		x[i] += lam * 0.5 * (oy[j] - oy[h])
-		y[i] += lam * 0.5 * (ox[h] - ox[j])
+	# 물 압력 (physics.json hydro, 12-12 liquid): 넓이 보정을 아래 점일수록 크게 → 기체 풍선처럼 동그래지지 않고 아래로 퍼져 틈을 메워요. 0 이면 예전 계산
+	var hy := P_HYDRO * b.fl if not (b.row or b.lane) else 0.0
+	if hy > 0.0:
+		var Rh := b.r * s
+		var wv := PackedFloat64Array()
+		wv.resize(n)
+		var gw := 0.0
+		for i in n:
+			var j := 0 if i + 1 == n else i + 1
+			var h := n - 1 if i == 0 else i - 1
+			var w := maxf(0.05, 1.0 + hy * (y[i] - cy) / Rh)
+			wv[i] = w
+			var gx := 0.5 * (y[j] - y[h])
+			var gy := 0.5 * (x[h] - x[j])
+			gw += w * (gx * gx + gy * gy)
+		lam = (b.A0 * s * s * b.af - area) / (gw if gw != 0.0 else 1.0) * 0.5 * P_PRESS
+		for i in n:
+			var j := 0 if i + 1 == n else i + 1
+			var h := n - 1 if i == 0 else i - 1
+			x[i] += lam * wv[i] * 0.5 * (oy[j] - oy[h])
+			y[i] += lam * wv[i] * 0.5 * (ox[h] - ox[j])
+	else:
+		for i in n:
+			var j := 0 if i + 1 == n else i + 1
+			var h := n - 1 if i == 0 else i - 1
+			x[i] += lam * 0.5 * (oy[j] - oy[h])
+			y[i] += lam * 0.5 * (ox[h] - ox[j])
 	if not (b.row or b.lane or b.age < 0.2):
 		ox = x.duplicate()
 		oy = y.duplicate()
@@ -839,6 +886,9 @@ static var P_CONTACT := 0.975
 static var P_K := 1.0
 static var P_FREE := 1.0
 static var P_PRESS := 1.0
+static var P_HYDRO := 0.0     # physics.json hydro: 넓이 보정을 아래로 몰기 (0 = 예전)
+static var P_TEN := 1.0       # physics.json tension: 닿아 있을 때 껍질 줄 세기 배수 (1 = 예전)
+static var P_HEAVY := 1.0     # physics.json heavy: 깔린 숫자 버티는 힘 배수 (1 = 예전)
 static var P_FLAT := 0.0      # physics.json flat: 닿아 있을 때 쉬는 모양을 위아래로 눌러 옆으로 퍼지게 (0 = 동그란 그대로)
 static func phys_load() -> void:
 	var all = JSON.parse_string(FileAccess.get_file_as_string("res://data/physics.json"))
@@ -847,11 +897,11 @@ static func phys_load() -> void:
 		key = "mochi"      # [사용자 요청 2026-12-11 낮] 더 튀고 출렁이고 납작하게 퍼지는 손맛 (끄면 soft)
 		if Save.feat("phys_liquid", true) and all.get("liquid") is Dictionary:
 			key = "liquid"      # [사용자 요청 2026-12-12] 더 물렁하게, 약간 액체같이 (끄면 mochi)
-	PHYS = {"jiggle": 0.992, "jiggle_wob": 0.9975, "visc": 0.14, "contact": 0.975, "shape_k": 1.0, "shape_free": 1.0, "pressure": 1.0, "flat": 0.0}
+	PHYS = {"jiggle": 0.992, "jiggle_wob": 0.9975, "visc": 0.14, "contact": 0.975, "shape_k": 1.0, "shape_free": 1.0, "pressure": 1.0, "flat": 0.0, "tension": 1.0, "heavy": 1.0, "hydro": 0.0}
 	if all is Dictionary and all.get(key) is Dictionary:
 		for k in PHYS.keys():
 			PHYS[k] = float(all[key].get(k, PHYS[k]))
-	P_JIG = PHYS["jiggle"]; P_JIGW = PHYS["jiggle_wob"]; P_VISC = PHYS["visc"]; P_CONTACT = PHYS["contact"]; P_K = PHYS["shape_k"]; P_FREE = PHYS["shape_free"]; P_PRESS = PHYS["pressure"]; P_FLAT = PHYS["flat"]
+	P_JIG = PHYS["jiggle"]; P_JIGW = PHYS["jiggle_wob"]; P_VISC = PHYS["visc"]; P_CONTACT = PHYS["contact"]; P_K = PHYS["shape_k"]; P_FREE = PHYS["shape_free"]; P_PRESS = PHYS["pressure"]; P_FLAT = PHYS["flat"]; P_TEN = PHYS["tension"]; P_HYDRO = PHYS["hydro"]; P_HEAVY = PHYS["heavy"]
 var use_native := true       # 시험용: false 면 확장이 있어도 GDScript 로
 var _pb := PackedFloat64Array()
 var _pw := PackedFloat64Array()
@@ -865,7 +915,7 @@ func _nat_setup() -> void:
 	if use_native and Save.feat("native_phys", true) and ClassDB.class_exists("MolPhys"):
 		nat = ClassDB.instantiate("MolPhys")
 	if nat:
-		_pb.resize(26); _pw.resize(11); _pi.resize(14); _pp.resize(16)
+		_pb.resize(29); _pw.resize(11); _pi.resize(14); _pp.resize(16)
 		nat.set_obstacles(bars, pegs)
 
 
@@ -873,7 +923,7 @@ func _nat_setup() -> void:
 func _body_step_nat(b: Blob, gx: float, gy: float, damp: float, h: float) -> void:
 	_pb[0] = h; _pb[1] = gx; _pb[2] = gy; _pb[3] = damp; _pb[4] = b.s; _pb[5] = b.L; _pb[6] = b.r; _pb[7] = b.sq
 	_pb[8] = b.ga; _pb[9] = b.gb; _pb[10] = b.wob; _pb[11] = b.load; _pb[12] = b.A0; _pb[13] = b.af; _pb[14] = b.age
-	_pb[15] = b.id; _pb[16] = chamfer; _pb[17] = sensor_y; _pb[18] = gauge[0]; _pb[19] = gauge[1]; _pb[20] = press[0]; _pb[21] = press[1]; _pb[22] = P_K; _pb[23] = P_FREE; _pb[24] = P_PRESS; _pb[25] = P_FLAT * b.fl if not (b.row or b.lane) else 0.0
+	_pb[15] = b.id; _pb[16] = chamfer; _pb[17] = sensor_y; _pb[18] = gauge[0]; _pb[19] = gauge[1]; _pb[20] = press[0]; _pb[21] = press[1]; _pb[22] = P_K; _pb[23] = P_FREE; _pb[24] = P_PRESS; _pb[25] = P_FLAT * b.fl if not (b.row or b.lane) else 0.0; _pb[26] = 1.0 - (1.0 - P_TEN) * b.fl if not (b.row or b.lane) else 1.0; _pb[27] = P_HEAVY; _pb[28] = P_HYDRO * b.fl if not (b.row or b.lane) else 0.0
 	var f := (1 if b.row else 0) | (2 if b.lane else 0) | (4 if b == sel else 0) | (8 if b.entering else 0)
 	var r: Array = nat.body_step(b.x, b.y, b.px, b.py, b.vx, b.vy, b.rx, b.ry, b.sx, b.sy, _pb, f)
 	b.x = r[0]; b.y = r[1]; b.px = r[2]; b.py = r[3]; b.vx = r[4]; b.vy = r[5]; b.cx = r[6]; b.cy = r[7]
@@ -1446,7 +1496,7 @@ func substep(h: float) -> void:
 		var mx_out := mx * ms
 		var my1 := my * ms
 		var my_out := my1 * (CONTACT - 0.015 - 0.06 * maxf(0, (42 - b.r) / 25.0)) if (b.touch and my < 0) else my1
-		if P_FLAT > 0.0 and not (b.row or b.lane):
+		if (P_FLAT > 0.0 or P_TEN < 1.0 or P_HYDRO > 0.0) and not (b.row or b.lane):
 			b.fl = minf(1.0, b.fl + h * 5.0) if b.touch else maxf(0.0, b.fl - h * 1.5)
 		b.touch = false
 		var jg := P_JIGW if b.wob > 0 else jiggle
@@ -1959,7 +2009,10 @@ func refresh_items() -> void:
 
 
 func new_game() -> void:
-	_set_size(size_override if size_override > 0.0 else (ENDLESS_SIZE if mode == "endless" else 1.0))
+	if Save.feat("size_sobo", true):
+		_set_size(size_override if size_override > 0.0 else 1.0, true)      # [사용자 요청 2026-12-12] 무한·스테이지 모두 sobosuba 크기 (끄면 예전: 스테이지 1 · 무한 1.2배)
+	else:
+		_set_size(size_override if size_override > 0.0 else (ENDLESS_SIZE if mode == "endless" else 1.0))
 	shake_t = 0; shake_safe = 0
 	blobs = []; pending = []; particles = []; floaters = []; queue = []; touches.clear(); warp_fx = []
 	score = 0; max_tier = 0; aim = 0; over = false; out_t = 0; since_merge = 0; clear_t = 0

@@ -59,6 +59,9 @@ struct Shape {
 	double freem = 1.0;
 	double press = 1.0;      // data/physics.json pressure (p[24], 없으면 1)
 	double flat = 0.0;       // data/physics.json flat × 숫자마다 퍼진 정도 (p[25], 없으면 0 = 동그란 그대로) [12-11]
+	double ten = 1.0;        // 껍질 줄 세기 1 - (1 - physics.json tension) × Blob.fl (p[26], 없으면 1) [12-12]
+	double hydro = 0.0;      // physics.json hydro × Blob.fl (p[28], 없으면 0) — 넓이 보정을 아래로 [12-12]
+	double heavy = 1.0;      // data/physics.json heavy (p[27], 없으면 1) — 깔린 숫자 버티는 힘 배수 [12-12]
 	double freem_unused_ = 0.0;      // data/physics.json shape_free (p[23], 없으면 1)
 	bool row, lane, is_sel;
 };
@@ -85,7 +88,7 @@ void internal_constraints(double *x, double *y, int n, const double *rx, const d
 		if (d == 0.0) {
 			d = 1e-6;
 		}
-		double c = (d - L) / d * 0.5 * 0.11;
+		double c = (d - L) / d * 0.5 * 0.11 * b.ten;
 		x[i] += dx * c;
 		y[i] += dy * c;
 		x[j] -= dx * c;
@@ -142,7 +145,7 @@ void internal_constraints(double *x, double *y, int n, const double *rx, const d
 		}
 		dev = dev / n / (b.r * s);
 		double kk = k + (small * 0.3 + (b.wob > 0 ? 0.0 : 0.03)) * b.kmul * maxf(0.0, dev - (small > 0 ? 0.15 : 0.4) * b.freem);
-		double heavy = minf(0.12, b.load / (b.r * b.r) * 0.01);
+		double heavy = minf(0.12, b.load / (b.r * b.r) * 0.01) * b.heavy;
 		if (heavy > 0.0 && b.wob <= 0) {
 			kk += heavy * maxf(0.0, dev - 0.22);
 		}
@@ -164,11 +167,35 @@ void internal_constraints(double *x, double *y, int n, const double *rx, const d
 	area *= 0.5;
 	double lam = (b.A0 * s * s * b.af - area) / (gg != 0.0 ? gg : 1.0) * 0.5 * b.press;
 	std::vector<double> ox(x, x + n), oy(y, y + n);
-	for (int i = 0; i < n; i++) {
-		int j = (i + 1 == n) ? 0 : i + 1;
-		int h = (i == 0) ? n - 1 : i - 1;
-		x[i] += lam * 0.5 * (oy[j] - oy[h]);
-		y[i] += lam * 0.5 * (ox[h] - ox[j]);
+	// 물 압력 (game_core.gd 와 같은 식): 넓이 보정을 아래 점일수록 크게 [12-12]
+	double hy = (b.row || b.lane) ? 0.0 : b.hydro;
+	if (hy > 0.0) {
+		double Rh = b.r * s;
+		std::vector<double> wv(n);
+		double gw = 0.0;
+		for (int i = 0; i < n; i++) {
+			int j = (i + 1 == n) ? 0 : i + 1;
+			int h = (i == 0) ? n - 1 : i - 1;
+			double w = maxf(0.05, 1.0 + hy * (y[i] - cy) / Rh);
+			wv[i] = w;
+			double gx = 0.5 * (y[j] - y[h]);
+			double gy = 0.5 * (x[h] - x[j]);
+			gw += w * (gx * gx + gy * gy);
+		}
+		lam = (b.A0 * s * s * b.af - area) / (gw != 0.0 ? gw : 1.0) * 0.5 * b.press;
+		for (int i = 0; i < n; i++) {
+			int j = (i + 1 == n) ? 0 : i + 1;
+			int h = (i == 0) ? n - 1 : i - 1;
+			x[i] += lam * wv[i] * 0.5 * (oy[j] - oy[h]);
+			y[i] += lam * wv[i] * 0.5 * (ox[h] - ox[j]);
+		}
+	} else {
+		for (int i = 0; i < n; i++) {
+			int j = (i + 1 == n) ? 0 : i + 1;
+			int h = (i == 0) ? n - 1 : i - 1;
+			x[i] += lam * 0.5 * (oy[j] - oy[h]);
+			y[i] += lam * 0.5 * (ox[h] - ox[j]);
+		}
 	}
 	if (!(b.row || b.lane || b.age < 0.2)) {
 		ox.assign(x, x + n);
@@ -649,6 +676,9 @@ Array MolPhys::body_step(const PackedFloat64Array &x, const PackedFloat64Array &
 	sh.freem = p.size() > 23 ? P[23] : 1.0;
 	sh.flat = p.size() > 25 ? P[25] : 0.0;
 	sh.press = p.size() > 24 ? P[24] : 1.0;
+	sh.ten = p.size() > 26 ? P[26] : 1.0;
+	sh.heavy = p.size() > 27 ? P[27] : 1.0;
+	sh.hydro = p.size() > 28 ? P[28] : 0.0;
 	sh.row = flags & 1;
 	sh.lane = flags & 2;
 	sh.is_sel = flags & 4;

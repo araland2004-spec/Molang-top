@@ -4,8 +4,8 @@
   "stage_note": "스테이지를 깼을 때 젤리. 처음 깸: 1~20단계는 first(5의 배수 단계는 first_5th), 21단계부터는 first_after20(5의 배수는 first_5th_after20). 다시 깸: replay",
   "stage": {"first": 40, "first_5th": 60, "first_after20": 60, "first_5th_after20": 150, "replay": 10},
 
-  "endless_note": "[2026-12-12 판 물리 liquid(사용자 요청) 따라 per10k 5→3 · per10k_lin 15→5: 판이 길어지고 점수가 보통 +70% 라 그대로면 30일 번 젤리 +64%(무한 판 젤리 3.6배) — 낮추면 보통 실력 한 판 젤리는 mochi 때와 비슷, 30일 +23%. 되돌리려면 5·15 (liquid 끄면 같이 되돌리기)] [자동 결정 2026-12-11 04시 per10k_lin 5→15: soft 물리로 가볍게·보통 점수가 27~29% 내려가 판 젤리가 절반이 돼서 — 되돌리려면 5] 무한 모드 한 판 젤리 = per10k × k(k+1)/2 + per10k_lin × k + per100k × m(m+1)/2  (k = 점수/1만, m = 점수/10만, 버림). 하루 paid_per_day 판까지만 받아요. 몰랑이 능력(jelly)이 % 로 더해져요",
-  "endless": {"per10k": 3, "per10k_lin": 5, "per100k": 150, "paid_per_day": 5, "bonus_base": 30, "bonus_div": 300, "bonus_cap": 150, "bonus_min_throws": 20, "bonus_min_score": 1000},
+  "endless_note": "[2026-12-12 저녁 — 판 물리 sobosuba 방식 + 크기 넓이 2배(사용자 요청) 따라 per10k 5 · per10k_lin 5: 판 길이·점수 다시 재고(봇 24판) 30일 번 젤리가 어제 mochi 와 비슷(14.5만 → 15.0만). 되돌리려면 5·15] [자동 결정 2026-12-11 04시 per10k_lin 5→15: soft 물리로 가볍게·보통 점수가 27~29% 내려가 판 젤리가 절반이 돼서 — 되돌리려면 5] 무한 모드 한 판 젤리 = per10k × k(k+1)/2 + per10k_lin × k + per100k × m(m+1)/2  (k = 점수/1만, m = 점수/10만, 버림). 하루 paid_per_day 판까지만 받아요. 몰랑이 능력(jelly)이 % 로 더해져요",
+  "endless": {"per10k": 5, "per10k_lin": 5, "per100k": 150, "paid_per_day": 5, "bonus_base": 30, "bonus_div": 300, "bonus_cap": 150, "bonus_min_throws": 20, "bonus_min_score": 1000},
   "endless_bonus_note": "끝까지 한 판 보너스 (스위치 features.endless_bonus): 정상 종료 + 실제 발사 bonus_min_throws 번 이상 + 점수 bonus_min_score 이상이면 min(bonus_cap, bonus_base + ⌊점수 / bonus_div⌋)를 기본 보상에 더해요. 같은 하루 paid_per_day 판·판당 1번 안. 2026-12-07 GPT #19 승인",
 
   "daily_note": "오늘의 판 끝 젤리 = base + 무한 모드 식(점수). 7일 연속마다 보석 streak_gem",
