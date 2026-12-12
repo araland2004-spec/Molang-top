@@ -13,7 +13,8 @@
 //  - (2-4 판 끝 흐름) 서버 판이 끝나면 방 상태 'end' + 확정 결과 'result' 를 한 번. 방장은 「한 판 더」(바로 시작) 또는 「대기실로」('lobby')
 //    판 도중에 들어온 사람은 관전자(c.spec): 같은 시드의 'start'(spec) 를 받고 스냅샷·피드로 보기만, 다음 판부터 자리를 받음
 // (2-4 정리) 1단계의 클라 위치 보고('st')·위치 중계('snap')는 없앰 — 판은 서버 sim 하나, 클라는 'in' 입력만
-// 아직 안 하는 일 (README 로드맵 하위 항목): 지연 보정(4단계)
+//  - (4단계) 입력 번호: 'in' 의 s 를 자리별로 기억하고 스냅샷에 [자리, 번호, 그 뒤 돈 틱 수] 를 실음 → 클라가 정확히 보정
+// 아직 안 하는 일 (README 로드맵 하위 항목): 배틀 모션 먼저 보여 주기·보간 지연 자동 조절·재접속(4단계), 방 목록·배포(5단계)
 'use strict';
 const http = require('http');
 const fs = require('fs');
@@ -51,7 +52,7 @@ function startRound(r, o = {}) {
   // 사람 자리: 0~15 중 무작위로 (봇 자리와 섞이게)
   const slots = [...Array(MAX).keys()];
   for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
-  r.clients.forEach((c, i) => { c.slot = slots[i]; c.inRound = true; c.spec = false; });
+  r.clients.forEach((c, i) => { c.slot = slots[i]; c.inRound = true; c.spec = false; c.seq = 0; c.seqTicks = 0; });
   startSim(r);
   bcast(r, lobbyMsg(r)); // 방 상태 'play' (대기실 글자용)
   bcast(r, { t: 'start', seed: r.seed, round: r.round, fast: r.fast, humans: r.clients.map(c => ({ id: c.id, name: c.name, slot: c.slot })) });
@@ -75,7 +76,7 @@ function simTick(r) {
   const now = Date.now();
   r.simAcc = Math.min(0.25, r.simAcc + (now - r.simLast) / 1000); r.simLast = now; // 서버가 잠깐 멈춰도 한꺼번에 몰아 돌리지 않게
   const G = r.sim.G;
-  while (r.simAcc >= SIM_DT) { r.simAcc -= SIM_DT; r.sim.update(SIM_DT); }
+  while (r.simAcc >= SIM_DT) { r.simAcc -= SIM_DT; r.sim.update(SIM_DT); for (const c of r.clients) if (c.inRound) c.seqTicks++; } // 4단계: 마지막 입력으로 돈 틱 수
   if (r.evq.length) flushEvents(r);
   if (G.state === 'end' && !r.endAt) endRound(r, now);
   r.ssT -= 1 / SIM_HZ;
@@ -117,7 +118,8 @@ function flushEvents(r) {
   if (fe.length) for (const c of r.clients) if (c.spec) send(c, { t: 'ev', round: r.round, e: fe });
 }
 // 2-3: 판 전체 스냅샷 (형식은 index.html 규칙 코드의 snapshot() — 클라가 applySnapshot() 으로 그대로 채움)
-function ssMsg(r) { return { t: 'ss', round: r.round, s: r.sim.snapshot() }; }
+// 4단계: a = 자리별 [자리, 마지막으로 받은 입력 번호, 그 입력으로 돈 틱 수] → 클라가 남은 입력만 다시 돌려 예측을 맞춤
+function ssMsg(r) { return { t: 'ss', round: r.round, s: r.sim.snapshot(), a: r.clients.filter(c => c.inRound && c.seq > 0).map(c => [c.slot, c.seq, c.seqTicks]) }; }
 
 function onMessage(c, raw) {
   let m; try { m = JSON.parse(raw); } catch (e) { return; }
@@ -141,9 +143,11 @@ function onMessage(c, raw) {
   if (m.t === 'in') {
     // 사람 입력: 이동 벡터(월드 방향, 길이 1 이하) + 이번에 누른 것들. 판정은 서버 sim 이 함
     if (!c.inRound || !r.sim) return;
+    if (typeof m.r === 'number' && m.r !== r.round) return; // 지난 판에서 늦게 온 입력 (입력 번호가 판마다 1부터라 섞이면 안 됨)
     let x = typeof m.x === 'number' && isFinite(m.x) ? m.x : 0, z = typeof m.z === 'number' && isFinite(m.z) ? m.z : 0;
     const l = Math.hypot(x, z); if (l > 1) { x /= l; z /= l; }
     r.sim.setMove(c.slot, x, z);
+    if (Number.isInteger(m.s) && m.s > (c.seq || 0)) { c.seq = m.s; c.seqTicks = 0; } // 4단계: 입력 번호 (순서가 바뀌어 온 옛 번호는 무시)
     if (Array.isArray(m.a)) for (const a of m.a.slice(0, 8)) if (ACTS.has(a)) r.sim.act(c.slot, a);
     return;
   }
