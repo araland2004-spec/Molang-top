@@ -398,10 +398,13 @@ func _build_quests() -> void:
 	if quests == null:
 		return
 	# 기한이 있는 주민 주문을 맨 위에 [제안 2026-12-10]
-	_build_orders(col)
+	var has_orders := _build_orders(col)
 	var act := quests.active()
 	if act.is_empty():
-		col.add_child(_label("지금은 할 일이 없어요", 18))
+		# 받아 둔 주문이 있으면 '할 일이 없어요' 는 거짓말이라 이야기 쪽만 알려요 (2026-12-13 고침:
+		# 예전엔 주문 바로 아래에 '지금은 할 일이 없어요' 가 같이 떴음)
+		if not has_orders:
+			col.add_child(_label("지금은 할 일이 없어요", 18))
 		col.add_child(_label("다음 이야기는 준비 중이에요.", 14, INK_SOFT))
 	var touch := DisplayServer.is_touchscreen_available()
 	for q in act:
@@ -441,15 +444,17 @@ func _build_quests() -> void:
 			col.add_child(_label("·  " + String(dq.get("title", id)), 14, INK_SOFT))
 
 
-## 받아 둔 주민 주문 (누구에게 · 무엇을 · 며칠 남았는지)
-func _build_orders(col: VBoxContainer) -> void:
+## 받아 둔 주민 주문 (누구에게 · 무엇을 · 며칠 남았는지) → 하나라도 적었으면 true
+func _build_orders(col: VBoxContainer) -> bool:
 	if orders == null or _clock == null:
-		return
+		return false
 	var open := orders.open_orders()
 	if open.is_empty():
-		return
+		return false
 	col.add_child(_label("주문", 13, GREEN_INK))
 	var today := StoryEvents.abs_day(_clock)
+	# 기한이 가까운 주문부터 (2026-12-13 — 예전엔 사람 순이라 3일짜리가 14일짜리 아래에 있었음)
+	open.sort_custom(func(a: DeliveryOrderData, b: DeliveryOrderData): return orders.days_left(a, today) < orders.days_left(b, today))
 	for o: DeliveryOrderData in open:
 		var who := _npc_name(String(o.npc_id))
 		var left := orders.days_left(o, today)
@@ -460,6 +465,7 @@ func _build_orders(col: VBoxContainer) -> void:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		col.add_child(l)
 	col.add_child(_label(" ", 6))
+	return true
 
 
 func _npc_name(id: String) -> String:
