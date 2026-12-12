@@ -793,7 +793,11 @@ func _build_village() -> void:
 		var s: String = p.call("status")
 		counts[s] = int(counts.get(s, 0)) + 1
 	side.add_child(_label(" ", 6))
-	side.add_child(_label("화단 %d칸" % get_tree().get_nodes_in_group("flower_plot").size(), 15))
+	# 지도의 화단 칸은 그 흙 색으로 칠해요 (범례 네모는 상태 표시만) — 2026-12-13 안내 추가
+	var bed_head := HBoxContainer.new()
+	bed_head.add_child(_label("화단 %d칸" % get_tree().get_nodes_in_group("flower_plot").size(), 15))
+	bed_head.add_child(_label("  칸 색 = 그 화단의 흙", 12, INK_SOFT))
+	side.add_child(bed_head)
 	for entry in VillageMap.LEGEND:
 		var n := int(counts.get(entry[0], 0))
 		var line := HBoxContainer.new()
@@ -828,6 +832,9 @@ func _build_village() -> void:
 				line3.add_child(cell)
 			side.add_child(line3)
 			continue
+		# 게시판·짓기 터는 '물 뜨는 곳' 줄 뒤에 한 줄로 (720p 에서 범례가 넘치지 않게)
+		if entry2[0] == "home":
+			_village_places_line(side)
 		var line2 := HBoxContainer.new()
 		var sw2 := VillageMap.Swatch.new()
 		sw2.kind = entry2[0]
@@ -836,6 +843,31 @@ func _build_village() -> void:
 		line2.add_child(sw2)
 		line2.add_child(_label("  " + entry2[1], 13, INK_SOFT))
 		side.add_child(line2)
+
+
+## 지도에 그린 마을 장소(의뢰 게시판 · 아직 안 지은 짓기 터) 범례 — 있는 것만 한 줄에
+func _village_places_line(side: Control) -> void:
+	var items := []
+	if not get_tree().get_nodes_in_group("request_board").is_empty():
+		items.append(["board", "의뢰 게시판"])
+	for bs in get_tree().get_nodes_in_group("build_site"):
+		if bs is BuildSite and not (bs as BuildSite).built:
+			items.append(["site", "짓기 터"])
+			break
+	if items.is_empty():
+		return
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 10)
+	for it in items:
+		var cell := HBoxContainer.new()
+		var sw := VillageMap.Swatch.new()
+		sw.kind = it[0]
+		sw.plain = true
+		sw.custom_minimum_size = Vector2(18, 18)
+		cell.add_child(sw)
+		cell.add_child(_label("  " + it[1], 13, INK_SOFT))
+		flow.add_child(cell)
+	side.add_child(flow)
 
 
 # ======================= 달력 =======================

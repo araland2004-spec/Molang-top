@@ -117,6 +117,12 @@ func _draw() -> void:
 		elif n is Npc:
 			# 마을 사람 (하루 일과로 자리를 옮겨요 — 지금 있는 곳)
 			npc_icon(self, _world_px(n.global_position, g, to_px), cs * 0.42, (n as Npc).body_color)
+		elif n is RequestBoard:
+			# 광장 의뢰 게시판 (퀘스트 '마을 의뢰' 에서 찾아가는 곳 — 2026-12-13 지도에 추가)
+			draw_status_icon(self, _world_px(n.global_position, g, to_px), cs * 0.62, "board")
+		elif n is BuildSite and not (n as BuildSite).built:
+			# 아직 안 지은 짓기 터 (지으면 그 자리 화단이 지도에 그려져요)
+			draw_status_icon(self, _world_px(n.global_position, g, to_px), cs * 0.7, "site")
 		elif n is Door and (n as Door).door_id == "home":
 			# 내 집 (지붕 모양 — 잠자리는 집 안에 있어요)
 			draw_status_icon(self, _world_px(n.global_position, g, to_px), cs * 0.8, "home")
@@ -169,6 +175,15 @@ static func draw_status_icon(ci: CanvasItem, c: Vector2, r: float, status: Strin
 			ci.draw_rect(Rect2(c + Vector2(-r * 0.62, r * 0.12), Vector2(r * 1.25, r * 0.75)), Color(0.55, 0.36, 0.26), false, 1.0)
 		"npc":
 			npc_icon(ci, c, r, Color(0.62, 0.55, 0.7))
+		"board":
+			# 나무 판 + 흰 종이 두 장
+			ci.draw_rect(Rect2(c - Vector2(r, r * 0.7), Vector2(r * 2.0, r * 1.4)), Color(0.55, 0.4, 0.28))
+			ci.draw_rect(Rect2(c + Vector2(-r * 0.75, -r * 0.45), Vector2(r * 0.6, r * 0.8)), Color(0.98, 0.95, 0.88))
+			ci.draw_rect(Rect2(c + Vector2(r * 0.15, -r * 0.5), Vector2(r * 0.6, r * 0.8)), Color(0.98, 0.95, 0.88))
+		"site":
+			# 짓기 터: 에디터의 주황 테두리와 같은 색
+			ci.draw_rect(Rect2(c - Vector2(r, r), Vector2(r * 2.0, r * 2.0)), Color(0.95, 0.6, 0.2, 0.25))
+			ci.draw_rect(Rect2(c - Vector2(r, r), Vector2(r * 2.0, r * 2.0)), Color(0.9, 0.5, 0.12), false, 2.0)
 		"block":
 			ci.draw_circle(c, r, Color(0.5, 0.49, 0.46))
 		"me":
