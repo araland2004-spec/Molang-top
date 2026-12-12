@@ -1071,8 +1071,7 @@ func _open_store() -> void:
 						Sfx.play("pickup")
 						quests.report("bought_item", {"item": iid})})
 		# 주운 것·낚은 것·캔 것 팔기
-		var ids := state.items.keys()
-		ids.sort()
+		var ids := state.sorted_item_ids(state.items.keys())
 		for iid in ids:
 			var def := state.item_def(String(iid))
 			var price := int(def.get("price", 0))

@@ -505,6 +505,29 @@ func take_item(id: String, n := 1) -> bool:
 	return true
 
 
+## 재료·물고기·광석 목록을 보여 줄 순서로: 종류(재료 → 물고기 → 광석 → 옛 물건 → 쓰는 것) → 한국어 이름 순.
+## (2026-12-13 — 예전엔 영어 id 순이라 상점 '팔기' 줄·가방·선물 목록이 '석탄 · 청록 결정 · 이끼 비료 · 섬유…' 처럼 뒤섞여 보였어요)
+const ITEM_KIND_ORDER := ["material", "fish", "ore", "relic", "usable"]
+
+func sorted_item_ids(ids: Array) -> Array:
+	var out: Array = ids.duplicate()
+	out.sort_custom(func(a, b):
+		var ka := ITEM_KIND_ORDER.find(String(item_def(String(a)).get("kind", "")))
+		var kb := ITEM_KIND_ORDER.find(String(item_def(String(b)).get("kind", "")))
+		if ka < 0:
+			ka = ITEM_KIND_ORDER.size()
+		if kb < 0:
+			kb = ITEM_KIND_ORDER.size()
+		if ka != kb:
+			return ka < kb
+		var na := item_name(String(a))
+		var nb := item_name(String(b))
+		if na != nb:
+			return na < nb
+		return String(a) < String(b))
+	return out
+
+
 func selected_item() -> String:
 	var k := String(selected)
 	return k.trim_prefix(ITEM_PREFIX) if k.begins_with(ITEM_PREFIX) else ""

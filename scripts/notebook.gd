@@ -480,8 +480,7 @@ func _bag_items() -> Array:
 			if _bag_filter == "all" or (not is_tool and (_bag_filter == "soil") == is_soil):
 				out.append(key)
 	if _bag_filter in ["all", "item"]:
-		var iids: Array = _state.items.keys()
-		iids.sort()
+		var iids: Array = _state.sorted_item_ids(_state.items.keys())
 		for iid in iids:
 			var kind := String(_state.item_def(String(iid)).get("kind", ""))
 			if int(_state.items[iid]) > 0 and (kind != "usable" or _bag_filter == "item"):

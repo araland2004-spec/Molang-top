@@ -186,8 +186,7 @@ func giftables() -> Array:
 		var n2 := int(state.products[id])
 		if n2 > 0:
 			out.append({"key": "p:" + String(id), "name": String(state.recipe(String(id)).get("name", id)), "count": n2})
-	var ik: Array = state.items.keys()
-	ik.sort()
+	var ik: Array = state.sorted_item_ids(state.items.keys())
 	for id in ik:
 		var n3 := int(state.items[id])
 		var def := state.item_def(String(id))
