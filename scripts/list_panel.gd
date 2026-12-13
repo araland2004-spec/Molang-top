@@ -35,7 +35,8 @@ func _ready() -> void:
 	dim.color = Color(0, 0, 0, 0.35)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.gui_input.connect(func(e):
-		if e is InputEventMouseButton and e.pressed:
+		# 바깥을 왼쪽·오른쪽 버튼으로 누르면 닫혀요. 휠(굴리기)은 닫지 않아요 — 목록을 굴리다 바깥으로 벗어나도 창이 안 닫히게 (2026-12-14 QA)
+		if e is InputEventMouseButton and e.pressed and (e.button_index == MOUSE_BUTTON_LEFT or e.button_index == MOUSE_BUTTON_RIGHT):
 			close())
 	_root.add_child(dim)
 	var panel := PanelContainer.new()
