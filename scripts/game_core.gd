@@ -2013,7 +2013,9 @@ func new_game() -> void:
 	if Save.feat("size_sobo", true):
 		_set_size(size_override if size_override > 0.0 else 1.0, true)      # [사용자 요청 2026-12-12] 무한·스테이지 모두 sobosuba 크기 (끄면 예전: 스테이지 1 · 무한 1.2배)
 	else:
-		_set_size(size_override if size_override > 0.0 else (ENDLESS_SIZE if mode == "endless" else 1.0))
+		# [자동 결정 2026-12-14 02시] 스위치 daily_size 를 켜면 오늘의 판도 무한처럼 1.2배 (기본 꺼짐 — 「오늘의 판은 1.0배 그대로」 12-06 사용자 결정, 디렉터가 고르게 준비만)
+		var big_mode: bool = mode == "endless" or (mode == "daily" and Save.feat("daily_size", false))
+		_set_size(size_override if size_override > 0.0 else (ENDLESS_SIZE if big_mode else 1.0))
 	shake_t = 0; shake_safe = 0
 	blobs = []; pending = []; particles = []; floaters = []; queue = []; touches.clear(); warp_fx = []
 	score = 0; max_tier = 0; aim = 0; over = false; out_t = 0; since_merge = 0; clear_t = 0
