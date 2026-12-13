@@ -2735,7 +2735,7 @@ func _gem_ex_tile(i: int, e: Dictionary) -> Control:
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var c := HBoxContainer.new()
 	c.alignment = BoxContainer.ALIGNMENT_CENTER
-	c.add_theme_constant_override("separation", 4)
+	c.add_theme_constant_override("separation", 12)
 	p.add_child(c)
 	var ic := TextureRect.new()
 	ic.texture = Mol.reward(8+i)

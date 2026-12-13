@@ -111,6 +111,8 @@
   "main_show_coral": true,
   "main_show_coral_note": "true = 홈 처음 섬(몰랑이네 섬)을 넓은 흰 산호 이끼섬으로 바꿔요 — 흰 산호 절벽·이끼 윗면·흰 돔, 풀·꽃이 바람에 흔들림(scripts/isle_showcase.gd coral_main). 땅은 몰랑이 수와 상관없이 늘 같은 크기, 카메라는 예전보다 40% 가깝게 + 확대 상한·하한 · false = 예전 칸 블록 산호 섬 [사용자 요청 2026-12-09]",
   "boot_art": true,
+  "boot_state07": true,
+  "boot_state07_note": "true = 로딩 화면의 업데이트 준비 중·조금만 기다려 주세요·연결을 확인해 주세요는 배경 그림 대신 밤하늘+별 바탕(피그마 06 편집본 07.2~07.4)이라 왕관 몰랑이와 상태 그림이 안 겹쳐요 · false = 예전(배경 그림 위에 상태 그림이 겹침) [자동 결정 2026-12-14 05시]",
   "boot_art_note": "true = 로딩 화면에 몰랑팝 로고 + 왕관 털뭉치 몰랑이 그림(assets/ui/jelly26/load_logo·load_mol), 로딩 글자·막대는 그 아래 · false = 글자 로고 「몰랑팝」 + 예전 그림 [사용자 요청 2026-12-09]",
   "load_bar_new": true,
   "soft_phys": true,

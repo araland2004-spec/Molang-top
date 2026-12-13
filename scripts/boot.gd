@@ -17,6 +17,7 @@ var state := -1
 var dots := []
 var content:Control
 var base := 0.0      # 막대 시작 % — 웹은 첫 화면 막대(0→85%)에 이어서 (스위치 load_bar_continue)
+var bg_art: TextureRect      # 로딩 배경 그림 (boot_art)
 var lb      # 공용 로딩 막대 (scripts/ui/load_bar.gd, 스위치 load_bar_new)
 
 func _ready():
@@ -40,6 +41,7 @@ func _ready():
 		ui.add_child(bg)
 		ui.move_child(bg,0)
 		bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		bg_art=bg
 		_img(ui.canvas,"load_logo",90,72,232,175)      # 시안 비율(폭 56%) · 시안보다 살짝 아래
 	else:
 		var logo := UI.label(ui.canvas,"몰랑팝",0,106,412,124,83)
@@ -76,6 +78,10 @@ func _show_state(i:int):
 	UI.place(ui.canvas,content,0,0,412,915)
 	var a=STATES[i]
 	var ly:=0.0      # 로딩 그림을 쓰면 글자·막대를 몰랑이 아래로 내려요
+	# [자동 결정 2026-12-14 05시] 업데이트·기다림·연결 확인(1~3)은 피그마 「06 · 편집본」 07.2~07.4 처럼 밤하늘+별 바탕(jelly.gd _draw)에 그림 하나만.
+	# 로딩 배경 그림에는 왕관 털뭉치 몰랑이가 그려져 있어 그 위에 상태 그림을 얹으면 몰랑이 둘이 겹쳐 보였어요. 스위치 boot_state07 (끄면 예전처럼 겹침)
+	if bg_art:
+		bg_art.visible = i==0 or not bool(Save.features.get("boot_state07", true))
 	if art_on() and i==0:
 		ly=44.0      # 몰랑이는 배경 그림에 있어요
 	else:
