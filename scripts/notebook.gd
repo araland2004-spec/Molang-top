@@ -1020,7 +1020,11 @@ func _build_people() -> void:
 	if npc.has_method("current_spot_name"):
 		var where: String = npc.current_spot_name()
 		if where != "":
-			col.add_child(_label("지금 있는 곳: %s" % where, 13, INK_SOFT))
+			# 걸어가는 중이면 '가는 중' 으로 (예전엔 아직 길 위인데도 도착한 자리 이름만 보여서, 그곳에 가 보면 아직 없었어요)
+			if npc.has_method("is_walking") and npc.is_walking():
+				col.add_child(_label("지금: %s 가는 중" % Josa.attach(where, "으로", "로"), 13, INK_SOFT))
+			else:
+				col.add_child(_label("지금 있는 곳: %s" % where, 13, INK_SOFT))
 	col.add_child(_label(friendship.next_story_hint(id, quests), 13, GREEN_INK))
 	var tastes := friendship.known_tastes(id)
 	if not tastes.is_empty():
