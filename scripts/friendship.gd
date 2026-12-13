@@ -47,7 +47,8 @@ func hearts(id: String) -> int:
 
 func hearts_text(id: String) -> String:
 	var h := hearts(id)
-	return "♥".repeat(h) + "♡".repeat(max_hearts() - h)
+	# 빈 칸은 '·' — UI 폰트(NotoSansKR-Medium-ui)에 ♡ 글자가 없어 폰 웹에선 네모(□)로 보였어요 (2026-12-14)
+	return "♥".repeat(h) + "·".repeat(max_hearts() - h)
 
 
 func _add(id: String, n: int) -> int:

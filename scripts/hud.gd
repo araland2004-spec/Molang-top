@@ -501,7 +501,8 @@ func _fit_toast() -> void:
 func set_hp(hp: int, max_hp: int) -> void:
 	if _hp == null:
 		return
-	_hp.text = "기운 " + "●".repeat(maxi(0, hp)) + "○".repeat(maxi(0, max_hp - hp))
+	# 빈 칸은 '·' — UI 폰트에 ○ 글자가 없어 폰 웹에선 네모로 보였어요 (2026-12-14)
+	_hp.text = "기운 " + "●".repeat(maxi(0, hp)) + "·".repeat(maxi(0, max_hp - hp))
 	_hp_panel.visible = hp < max_hp
 
 
