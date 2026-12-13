@@ -13,6 +13,7 @@ var dialog_id:=-1
 var pill:Label      # 피그마 06 위 줄 모드 알약 (스위치 `play_top06`)
 
 var header:=Control.new()
+const LAND_H:=150.0  # 가로 화면 정보 판 대략 높이(가운데 맞춤용)
 var rim:=1.0
 
 func fit():
@@ -28,6 +29,12 @@ func fit():
 	canvas.position=size/2-Vector2(206,472 if landscape else 419)*k
 	header.scale=Vector2.ONE*(0.56 if landscape else 1.0)
 	header.position=Vector2(-233,412) if landscape else Vector2.ZERO
+	# [자동 결정 2026-12-14 06시] 가로 화면: 판 왼쪽 빈자리만큼 정보 판을 키움(0.56 고정이면 폰 가로에서 「현재 점수」가 약 7px).
+	# 오른쪽 끝(-2)·세로 가운데는 예전과 같게. 스위치 `play_land_fit` 끄면 예전 0.56
+	if landscape and Save.feat("play_land_fit"):
+		var s:=clampf((canvas.position.x-12.0)/(412.0*k),0.56,1.0)
+		header.scale=Vector2.ONE*s
+		header.position=Vector2(-412.0*s-2.0,412.0-(s-0.56)*LAND_H*0.5)
 	var i:=0
 	for slot in slots.values():
 		slot[0].position=Vector2(432,244+i*94) if landscape else Vector2(15+i*78,737)
