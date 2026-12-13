@@ -10,6 +10,7 @@ var help_return:=-1
 var tilt:=[]
 const GameCore=preload("res://scripts/game_core.gd")
 var dialog_id:=-1
+var pill:Label      # 피그마 06 위 줄 모드 알약 (스위치 `play_top06`)
 
 var header:=Control.new()
 var rim:=1.0
@@ -43,16 +44,10 @@ func setup(g):
 	title=label(header,"무한 모드",80,12,252,62,40)
 	mode=title
 	round_button(header,"도움말","?",347,21,show_dialog.bind(4))
-	# 정보 판 두 줄: 윗줄 점수 | 최고 기록 (가로), 아랫줄 가운데 연속·기세
-	art(header,"toolbar",14,80,384,76)
-	fields=[label(header,"",22,88,87,34,16,Color("#d5d1ff")),label(header,"",117,86,88,38,27),
-		label(header,"",207,88,87,34,16,Color("#fbd4ae")),label(header,"",302,86,88,38,25)]
-	for i in [0,2]: fields[i].horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
-	for i in [1,3]: fields[i].horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
-	var sep:=ColorRect.new()
-	sep.color=Color(1,1,1,0.18)
-	place(header,sep,205,92,2,28)
-	bonus=label(header,"",22,122,368,28,18,Color("#fff18a"))
+	if Save.feat("play_top06"):
+		_top06()
+	else:
+		_top_old()
 	for i in 5:
 		var k:String=game.ITEM_NAMES.keys()[i]
 		var b:=hit(canvas,game.ITEM_NAMES[k],15+i*78,737,70,86,use.bind(k))
@@ -73,6 +68,29 @@ func setup(g):
 		b.hide()
 	fit()
 
+## 예전 정보 판 두 줄: 윗줄 점수 | 최고 기록 (가로), 아랫줄 가운데 연속·기세 (스위치 `play_top06` 끔)
+func _top_old():
+	art(header,"toolbar",14,80,384,76)
+	fields=[label(header,"",22,88,87,34,16,Color("#d5d1ff")),label(header,"",117,86,88,38,27),
+		label(header,"",207,88,87,34,16,Color("#fbd4ae")),label(header,"",302,86,88,38,25)]
+	for i in [0,2]: fields[i].horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	for i in [1,3]: fields[i].horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	var sep:=ColorRect.new()
+	sep.color=Color(1,1,1,0.18)
+	place(header,sep,205,92,2,28)
+	bonus=label(header,"",22,122,368,28,18,Color("#fff18a"))
+
+## [자동 결정 2026-12-14 03시, 로드맵 F9] 피그마 「06 · 몰랑탑 플레이 · 편집본」 02 무한 모드 · 03 스테이지 · 04 오늘의 판 위 줄:
+## 정보 판(384x72) 왼쪽에 민트 모드 알약(132x52, 진청록 글 23) + 오른쪽 두 칸(작은 이름 16 위 · 큰 숫자 26 아래, 가운데 맞춤).
+## 연속·기세 줄은 피그마에 없지만 판 손맛 정보라 정보 판 바로 아래에 남겨요(보너스가 없으면 옅은 안내).
+func _top06():
+	art(header,"toolbar",14,84,384,72)
+	art(header,"mint",21,94,132,52)
+	pill=label(header,"무한 모드",21,94,132,52,23,Color("#153e46"))
+	fields=[label(header,"",155,90,128,23,16,Color("#d5d1ff")),label(header,"",155,111,128,41,26),
+		label(header,"",282,90,108,23,16,Color("#fbd4ae")),label(header,"",282,111,108,41,26)]
+	bonus=label(header,"",22,160,368,26,18,Color("#fff18a"))
+
 func refresh():
 	var c=game.core
 	var values:=["무한 모드","현재 점수",GameCore.score_text(c.score),"최고 기록",GameCore.score_text(c.best)]
@@ -81,11 +99,13 @@ func refresh():
 	elif c.mode=="daily":
 		values=["오늘의 판","오늘의 규칙",str(Save.league.rule()["n"]),"현재 점수",GameCore.score_text(c.score)]
 		if c.limited(): values[2]="남은 발사 %d" % c.throws_left
-	set_label(title,values[0],40)
+	# [사용자 요청 2026-12-08] 맨 위 제목 = 지금 모드 — 피그마 06 은 제목 「몰랑탑」 + 알약에 모드라서, 제목은 스위치 `play_top06_title` 을 켤 때만 「몰랑탑」
+	set_label(title,"몰랑탑" if pill and Save.feat("play_top06_title") else values[0],40)
+	if pill: set_label(pill,values[0],23)
 	var b:String=game._bonus_str().trim_prefix(" · ")
 	set_label(bonus,b if b!="" else "합치면 연속 · 기세 보너스",18)
 	bonus.modulate.a=1.0 if b!="" else 0.45
-	for i in 4: set_label(fields[i],values[i+1],[16,27,16,25][i])
+	for i in 4: set_label(fields[i],values[i+1],([16,26,16,26] if pill else [16,27,16,25])[i])
 	refresh_items()
 
 func refresh_items():
