@@ -93,7 +93,9 @@ func _can_stand(p: Vector3) -> bool:
 		return false
 	if pollution and pollution.is_blocked(p):
 		return false   # 짙은 탁기 안으로는 안 들어가요
-	return absf(float(level.walkable_heights[k]) - global_position.y) <= 0.45
+	if absf(float(level.walkable_heights[k]) - global_position.y) > 0.45:
+		return false
+	return not _hits_prop(p)
 
 
 ## 다음에 갈 곳: 처음 자리 둘레 몇 군데 중에서, 정도에 따라 오염된 쪽을 골라요
@@ -112,6 +114,15 @@ func _pick_goal() -> void:
 			best = c
 	_goal = best
 	_goal_t = _rng.randf_range(4.0, 9.0)
+
+
+## 큰 바위·나무·집 안으로 들어가지 않게 (2026-12-14: 걷는 칸만 봐서 바위를 뚫고 지나갔음).
+## 지금 자리부터 이미 걸려 있으면(놓인 자리가 바위 옆) 빠져나갈 수 있게 막지 않아요.
+func _hits_prop(p: Vector3) -> bool:
+	if level == null or not level.has_method("blocked_at"):
+		return false
+	var r := 0.22
+	return level.blocked_at(p, r) and not level.blocked_at(global_position, r)
 
 
 func _process(delta: float) -> void:

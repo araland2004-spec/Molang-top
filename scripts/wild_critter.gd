@@ -95,7 +95,16 @@ func _can_stand(p: Vector3) -> bool:
 		return false
 	if absf(float(level.walkable_heights[k]) - global_position.y) > 0.45:
 		return false
-	return not _in_village(p)
+	return not _in_village(p) and not _hits_prop(p)
+
+
+## 큰 바위·나무·집 안으로 들어가지 않게 (2026-12-14: 걷는 칸만 봐서 바위를 뚫고 지나갔음).
+## 지금 자리부터 이미 걸려 있으면(놓인 자리가 바위 옆) 빠져나갈 수 있게 막지 않아요.
+func _hits_prop(p: Vector3) -> bool:
+	if level == null or not level.has_method("blocked_at"):
+		return false
+	var r := 0.22
+	return level.blocked_at(p, r) and not level.blocked_at(global_position, r)
 
 
 func _process(delta: float) -> void:

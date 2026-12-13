@@ -344,6 +344,25 @@ func nav_path(from: Vector3, to: Vector3) -> PackedVector3Array:
 	return _nav.get_point_path(a, b)
 
 
+## p 자리(바닥 높이)에 나무·큰 바위·집·게시판 같은 막는 물체(충돌 층 1·2)가 있는가 —
+## 걷는 칸만 보는 들짐승·포자뭉치가 바위·집을 뚫고 지나가지 않게 (2026-12-14)
+var _block_q: PhysicsShapeQueryParameters3D
+
+func blocked_at(p: Vector3, radius := 0.22) -> bool:
+	if not is_inside_tree():
+		return false
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return false
+	if _block_q == null:
+		_block_q = PhysicsShapeQueryParameters3D.new()
+		_block_q.shape = SphereShape3D.new()
+		_block_q.collision_mask = 1 | 2
+	(_block_q.shape as SphereShape3D).radius = radius
+	_block_q.transform = Transform3D(Basis(), p + Vector3(0, 0.5, 0))
+	return not space.intersect_shape(_block_q, 1).is_empty()
+
+
 func _is_walkable(item_name: String) -> bool:
 	if item_name == "":
 		return false
