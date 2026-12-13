@@ -1029,7 +1029,7 @@ function newGame(state = 'play', net = null) {
   const seed = net ? net.seed : SEED ? SEED + (state === 'play' ? V.round++ : 0) : 0;
   G = sim.newGame({ seed, state, fast: net ? !!net.fast : FAST, people: [net ? net.mySlot : 0], auto: AUTO }); // 온라인은 방장의 ?fast 를 따름
   clearMeshes();
-  Object.assign(V, { meId: net ? net.mySlot : 0, myBattle: null, toasts: [], feed: [], spectate: 0, snapCam: true, lastTick: 99, net, netActs: [], netInT: 0, netIn: '', netSeq: 0, netSX: 0, netSZ: 0, netHist: [] });
+  Object.assign(V, { meId: net ? net.mySlot : 0, myBattle: null, toasts: [], feed: [], spectate: 0, snapCam: true, lastTick: 99, net, netActs: [], netInT: 0, netIn: '', netSeq: 0, netSX: 0, netSZ: 0, netHist: [], predQ: [], predCd: { bite: 0, dash: 0 }, predBite: null, predEcho: [] });
   V.me = net && net.spec ? makeSpectator() : G.players.find(p => p.id === V.meId); // 2-4: 판 도중 들어온 사람은 관전자(판에 자리 없음)
   if (net) netAssignSlots(net);
   buildWorld(G.world);
@@ -1055,7 +1055,7 @@ function feedInput() {
   if (pressed.has('Space') || pressed.has('Enter')) act('skip');
 }
 // 내 입력 → 규칙 (온라인이면 서버로도 보냄: 2-2)
-const act = name => { if (!V.me) return; sim.act(V.me.id, name); if (V.net && V.netActs.length < 16) V.netActs.push(name); };
+const act = name => { if (!V.me) return; sim.act(V.me.id, name); if (V.net && V.netActs.length < 16) { V.netActs.push(name); if (name === 'bite' || name === 'dash') V.predQ.push(name); } }; // 4단계: 물기·구르기는 내 화면에서도 먼저 (netPredActs)
 // 화면 쪽 시간 (토스트·이펙트·초읽기 소리·내 배틀 바뀜)
 function viewTick(dt) {
   for (let i = V.toasts.length - 1; i >= 0; i--) { const t = V.toasts[i]; t.age += dt; if (t.age > t.life) V.toasts.splice(i, 1); }
@@ -1152,11 +1152,13 @@ function netOnMessage(m) {
     const pf2 = netMyPet();
     if (pf2) {
       pf2.svx = pf2.vx; pf2.svy = pf2.vy;
-      if (keep && pf2 === pf && netCanPred(pf2) && Math.hypot(pf2.tx - keep.x, pf2.ty - keep.y) < PRED_SNAP) {
+      // 보정(ack)이 있으면 서버 위치와의 거리는 보지 않음 — 구르기(초당 600)처럼 빠를 땐 왕복만큼 크게 벌어져도 다시 돌린 위치가 맞음 (그 뒤 차이로 판단)
+      if (keep && pf2 === pf && netCanPred(pf2) && (V.net.ack || Math.hypot(pf2.tx - keep.x, pf2.ty - keep.y) < PRED_SNAP)) {
         if (V.net.ack) netReconcilePet(pf2, keep);
         else { pf2.x = keep.x; pf2.y = keep.y; pf2.vx = keep.vx; pf2.vy = keep.vy; pf2.face.x = keep.fx; pf2.face.y = keep.fy; }
       }
-    }
+      netPredBiteSync(pf2, true);
+    } else V.predBite = null;
     V.net.auth = true; V.net.ssWait = 0;
     NET.ssN = (NET.ssN || 0) + 1; NET.ssAt = performance.now();
     if (was !== 'end' && G.state === 'end') saveRec();
@@ -1168,7 +1170,7 @@ function netOnMessage(m) {
     for (const e of m.e) {
       const [type] = e;
       if (type === 'toast') onSimEvent('toast', { pid: me.id, t: e[1], col: e[2], life: e[3] });
-      else if (type === 'sfx') onSimEvent('sfx', { pids: [me.id], name: e[1] });
+      else if (type === 'sfx') { if (!netEchoed(e[1])) onSimEvent('sfx', { pids: [me.id], name: e[1] }); } // 내가 먼저 낸 물기·구르기 소리는 한 번 버림
       else if (type === 'feed') onSimEvent('feed', { t: e[1], col: e[2] });
       else if (type === 'btext' || type === 'bfx' || type === 'silly') {
         const b = bOf(e[1]); if (!b) continue; // 배틀이 아직 스냅샷에 없으면(시작 직후) 버림
@@ -1199,7 +1201,7 @@ function netSendInput(dt) {
   const me = V.me; V.netInT -= dt;
   const x = me.ai ? 0 : Math.round(me.input.x * 100) / 100, z = me.ai ? 0 : Math.round(me.input.z * 100) / 100, k = x + ',' + z;
   if (!V.netActs.length && (V.netInT > 0.47 || (k === V.netIn && V.netInT > 0))) return;
-  V.netSeq++; V.netSX = x; V.netSZ = z; // 4단계: 입력 번호 — 서버가 마지막으로 받은 번호(ack)를 스냅샷에 실어 돌려줌
+  V.netSeq++; V.netSX = x; V.netSZ = z; // 4단계: 입력 번호 — 서버 틱이 마지막으로 돌린 번호(ack)를 스냅샷에 실어 돌려줌
   netSend({ t: 'in', r: V.net.round, s: V.netSeq, x, z, a: V.netActs }); V.netActs = []; V.netIn = k; V.netInT = 0.5;
 }
 // 내 입력(관전자는 없음) + 2초마다 핑. (1단계의 내 위치 보내기 'st'·서버 위치 중계 'snap' 은 2-4 에서 없앰 — 판은 서버 스냅샷만 씀)
@@ -1221,20 +1223,56 @@ function netMyPet() {
   const me = V.me, b = V.net && V.net.auth && me && me.alive && !me.ai ? me.battle : null; if (!b) return null;
   const t = b.teams.find(t => t.petP === me); return t && t.pet.ctrl === 'human' ? t.pet : null;
 }
-const netCanPred = f => { const b = f.team && f.team.b; return PRED_ON && !!b && b.intro <= 0 && !b.over && !f.special && f.dashT <= 0 && f.stun <= 0 && f.hp > 0; };
+// 입력 번호 보정(ack)이 있으면 구르기도 내 화면에서 돌림(netPredActs) → 구르는 중에도 예측 유지. 옛 서버면 구르기는 서버 움직임 그대로
+const netCanPred = f => { const b = f.team && f.team.b; return PRED_ON && !!b && b.intro <= 0 && !b.over && !f.special && (f.dashT <= 0 || !!V.net.ack) && f.stun <= 0 && f.hp > 0; };
 // 사람 펫 한 걸음 (규칙 updateHumanPet·updateFighter 의 이동 부분과 같은 식, 배틀장 벽 포함)
-function petMoveStep(f, mx, my, dt) {
-  const kk = Math.min(1, dt * 14);
-  f.vx = lerp(f.vx, mx * 215, kk); f.vy = lerp(f.vy, my * 215, kk);
+// dash: 이 프레임에 구르기 시작(방향 {x,y}) — 규칙 petDash 와 같은 값(0.2초 · 600). 구르는 동안은 속도를 안 바꾸고 안 줄임
+function petMoveStep(f, mx, my, dt, dash) {
+  if (f.dashT > 0) f.dashT -= dt;
+  else { const kk = Math.min(1, dt * 14); f.vx = lerp(f.vx, mx * 215, kk); f.vy = lerp(f.vy, my * 215, kk); }
   if (Math.hypot(mx, my) > 0.2) { const n = norm(mx, my); f.face.x = n.x; f.face.y = n.y; }
+  if (dash) { f.dashT = 0.2; f.vx = dash.x * 600; f.vy = dash.y * 600; }
   f.x += f.vx * dt; f.y += f.vy * dt;
   const d = Math.hypot(f.x, f.y), lim = AR - f.r - 4;
   if (d > lim) { f.x *= lim / d; f.y *= lim / d; const nx = f.x / lim, ny = f.y / lim, vn = f.vx * nx + f.vy * ny; if (vn > 0) { f.vx -= vn * nx * 1.3; f.vy -= vn * ny * 1.3; } }
-  f.vx *= Math.pow(0.02, dt); f.vy *= Math.pow(0.02, dt);
+  if (f.dashT <= 0) { f.vx *= Math.pow(0.02, dt); f.vy *= Math.pow(0.02, dt); }
 }
-function netPredictPet(f, dt) {
-  // 4단계: 서버로 보낸 입력(번호 붙은 것)으로 걷고 기록 → 스냅샷이 오면 남은 입력만 다시 돌려 맞춤 (netReconcilePet)
-  if (V.net.ack) { petMoveStep(f, V.netSX, V.netSZ, dt); netHistPush('p', dt); f.pred = true; return; }
+// 4단계: 물기·구르기 모션을 내 화면에서 먼저 — 버튼을 누른 프레임에 바로 물기 동작(biteT)·소리, 구르기 이동(입력 번호 보정과 같이 기록·다시 돌리기).
+// 맞았는지·피해·넉백은 늘 서버(스냅샷·ev). 서버가 같은 소리를 돌려보내면 한 번 버림(predEcho), 서버 biteT 가 늦게 와서 두 번 들썩이지 않게 내 것으로 덮음(predBite)
+function netPredActs(f, q) {
+  const b = f.team.b, cd = V.predCd;
+  if (!PRED_ON || !q.length || b.intro > 0 || b.over || f.special || f.stun > 0 || f.hp <= 0) return null;
+  let dash = null;
+  for (const a of q) {
+    const en = b.teams[1 - f.side].pet;
+    if (a === 'bite' && cd.bite <= 0) {
+      cd.bite = 0.42; f.biteT = 0.16; V.predBite = { t: 0.16, s: V.netSeq, age: 0 };
+      const d = Math.hypot(en.x - f.x, en.y - f.y); if (d < 150) { const n = norm(en.x - f.x, en.y - f.y); f.face.x = n.x; f.face.y = n.y; }
+      netPredSfx('bite');
+    } else if (a === 'dash' && cd.dash <= 0 && V.net.ack) {
+      let dx = V.netSX, dy = V.netSZ; if (Math.hypot(dx, dy) < 0.2) { dx = f.x - en.x; dy = f.y - en.y; }
+      cd.dash = 1.0; dash = norm(dx, dy);
+      netPredSfx('dash');
+    }
+  }
+  return dash;
+}
+function netPredSfx(name) { if (SFX[name]) SFX[name](); V.predEcho.push({ name, at: performance.now() }); if (V.predEcho.length > 8) V.predEcho.shift(); }
+// 서버가 돌려보낸 소리가 내가 먼저 낸 것이면 true (1.5초 안, 한 번씩)
+function netEchoed(name) {
+  const now = performance.now(); V.predEcho = V.predEcho.filter(e => now - e.at < 1500);
+  const i = V.predEcho.findIndex(e => e.name === name); if (i < 0) return false; V.predEcho.splice(i, 1); return true;
+}
+// 내가 먼저 보여 준 물기 동작: 그 전엔 서버 biteT 대신 내 것. 놓는 건 스냅샷이 왔을 때만(snap) — 서버가 그 입력을 돌렸고(ack) 방금 받은 서버 biteT 도 끝났으면
+function netPredBiteSync(f, snap) {
+  const pb = V.predBite; if (!pb) return;
+  const a = V.net.ack, done = a ? (a.s >= pb.s && a.t > 0) : pb.t < -Math.min(0.6, (NET.ping || 0) / 1000 + 0.3);
+  if (pb.age > 2 || (snap && done && pb.t <= 0 && f.biteT <= 0.01)) { V.predBite = null; return; }
+  f.biteT = pb.t;
+}
+function netPredictPet(f, dt, dash) {
+  // 4단계: 서버로 보낸 입력(번호 붙은 것)으로 걷고 기록 → 스냅샷이 오면 남은 입력만 다시 돌려 맞춤 (netReconcilePet). 구르기 시작도 같이 기록
+  if (V.net.ack) { petMoveStep(f, V.netSX, V.netSZ, dt, dash); netHistPush('p', dt, dash); f.pred = true; return; }
   const inp = V.me.input, mx = inp.x, my = inp.z;
   petMoveStep(f, mx, my, dt);
   // 서버 위치: 받은 속도로 밀고(스냅샷 사이), 내 입력이 서버에 닿아 돌아오는 시간(핑)만큼 더 앞을 목표로
@@ -1264,11 +1302,11 @@ function netPredictMe(p, dt) {
   p.pred = true; p.predErr = e;
 }
 // 4단계: 입력 번호(seq) 보정 — 클라는 보낸 입력마다 번호를 붙이고, 예측한 프레임을 (번호·dt·입력·종류)로 기록.
-// 서버는 스냅샷에 자리별 [마지막으로 받은 번호, 그 입력으로 돈 틱 수] 를 실음 → 서버 위치·속도에서 출발해
+// 서버는 스냅샷에 자리별 [틱이 마지막으로 돌린 번호, 그 입력으로 돈 틱 수] 를 실음 → 서버 위치·속도에서 출발해
 // 그 번호의 남은 시간 + 그 뒤 번호들의 프레임만 다시 돌리면 「지금 내 화면에 있어야 할 위치」. 어긋남(밀기·프레임 차이)은 스냅샷마다 절반씩 줄임
 // (예전 어림: 핑만큼 앞으로 밀어 본 서버 위치로 끌어당기기 + 멈출 때 기다리기 — ack 없는 옛 서버면 그대로)
 const SIM_DT_NET = 1 / 30, RECON_KEEP = 0.5;
-function netHistPush(kind, dt) { const h = V.netHist; h.push({ s: V.netSeq, dt, x: V.netSX, z: V.netSZ, k: kind }); if (h.length > 400) h.splice(0, h.length - 400); }
+function netHistPush(kind, dt, dash) { const h = V.netHist; h.push({ s: V.netSeq, dt, x: V.netSX, z: V.netSZ, k: kind, d: dash || null }); if (h.length > 400) h.splice(0, h.length - 400); }
 // 기록 중 서버가 아직 안 돌린 부분만 fn(dt, x, z) 로 다시 돌림
 function netReplay(kind, fn) {
   const a = V.net.ack; let skip = a.t;
@@ -1276,7 +1314,7 @@ function netReplay(kind, fn) {
     if (h.k !== kind || h.s < a.s) continue;
     let dt = h.dt;
     if (h.s === a.s && skip > 0) { const u = Math.min(skip, dt); skip -= u; dt -= u; if (dt <= 1e-6) continue; }
-    fn(dt, h.x, h.z);
+    fn(dt, h.x, h.z, h);
   }
 }
 function netReconcileMe(me, keep) {
@@ -1289,7 +1327,9 @@ function netReconcileMe(me, keep) {
 }
 function netReconcilePet(f, keep) {
   f.x = f.tx; f.y = f.ty;
-  netReplay('p', (dt, x, z) => petMoveStep(f, x, z, dt));
+  // 구르기 시작 프레임: 서버가 아직 그 입력을 안 돌렸으면(번호가 ack 보다 뒤, 또는 같은데 틱 0) 다시 굴림. 돌렸으면 서버 dashT·속도에 이미 들어 있음
+  const a = V.net.ack;
+  netReplay('p', (dt, x, z, h) => petMoveStep(f, x, z, dt, h.d && (h.s > a.s || (h.s === a.s && a.t <= 0)) ? h.d : null));
   const ex = keep.x - f.x, ey = keep.y - f.y, e = Math.hypot(ex, ey);
   f.predErr = e; f.pred = true; f.face.x = keep.fx; f.face.y = keep.fy;
   if (e < PRED_SNAP) { f.x += ex * RECON_KEEP; f.y += ey * RECON_KEEP; }
@@ -1298,6 +1338,7 @@ function netReconcilePet(f, keep) {
 // 위치는 속도로 조금씩 앞으로 밀고(추측) 스냅샷 목표(tx/tz)로 끌어당김. 타이머는 줄여 두었다가 스냅샷마다 맞춰짐
 function netStep(dt) {
   for (const p of G.players) p.input.acts.length = 0; // 내 버튼은 서버로만 (netActs)
+  const pq = V.predQ; V.predQ = []; V.predCd.bite -= dt; V.predCd.dash -= dt; // 물기·구르기 먼저 보여 주기 (내 펫일 때만 씀)
   G.t += dt;
   if (G.state === 'end') { G.endT += dt; return; }
   if (G.state !== 'play') return;
@@ -1323,7 +1364,8 @@ function netStep(dt) {
     for (const t of b.teams) {
       const f = t.pet; f.t += dt; f.biteT -= dt; f.hurtT -= dt;
       if (f.tx == null) continue;
-      if (f === myPet && netCanPred(f)) { netPredictPet(f, dt); continue; }
+      if (f === myPet) { if (V.predBite) { V.predBite.t -= dt; V.predBite.age += dt; } const dash = netPredActs(f, pq); f.cd.bite = Math.max(f.cd.bite, V.predCd.bite); f.cd.dash = Math.max(f.cd.dash, V.predCd.dash); netPredBiteSync(f);
+        if (netCanPred(f)) { netPredictPet(f, dt, dash); continue; } }
       if (f === myPet) { f.pred = false; f.svx = f.vx; f.svy = f.vy; }
       f.tx += f.vx * dt; f.ty += f.vy * dt;
       f.x += (f.tx - f.x) * k; f.y += (f.ty - f.y) * k;

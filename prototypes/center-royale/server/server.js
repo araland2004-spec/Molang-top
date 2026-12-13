@@ -52,7 +52,7 @@ function startRound(r, o = {}) {
   // 사람 자리: 0~15 중 무작위로 (봇 자리와 섞이게)
   const slots = [...Array(MAX).keys()];
   for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
-  r.clients.forEach((c, i) => { c.slot = slots[i]; c.inRound = true; c.spec = false; c.seq = 0; c.seqTicks = 0; });
+  r.clients.forEach((c, i) => { c.slot = slots[i]; c.inRound = true; c.spec = false; c.seq = 0; c.tickSeq = 0; c.seqTicks = 0; });
   startSim(r);
   bcast(r, lobbyMsg(r)); // 방 상태 'play' (대기실 글자용)
   bcast(r, { t: 'start', seed: r.seed, round: r.round, fast: r.fast, humans: r.clients.map(c => ({ id: c.id, name: c.name, slot: c.slot })) });
@@ -76,7 +76,7 @@ function simTick(r) {
   const now = Date.now();
   r.simAcc = Math.min(0.25, r.simAcc + (now - r.simLast) / 1000); r.simLast = now; // 서버가 잠깐 멈춰도 한꺼번에 몰아 돌리지 않게
   const G = r.sim.G;
-  while (r.simAcc >= SIM_DT) { r.simAcc -= SIM_DT; r.sim.update(SIM_DT); for (const c of r.clients) if (c.inRound) c.seqTicks++; } // 4단계: 마지막 입력으로 돈 틱 수
+  while (r.simAcc >= SIM_DT) { r.simAcc -= SIM_DT; r.sim.update(SIM_DT); for (const c of r.clients) if (c.inRound) { if (c.seq !== c.tickSeq) { c.tickSeq = c.seq; c.seqTicks = 0; } c.seqTicks++; } } // 4단계: 틱이 실제로 돌린 마지막 입력 번호와 그 입력으로 돈 틱 수 (틱 사이에 받은 입력은 아직 안 돌린 것 → 클라가 다시 돌림)
   if (r.evq.length) flushEvents(r);
   if (G.state === 'end' && !r.endAt) endRound(r, now);
   r.ssT -= 1 / SIM_HZ;
@@ -118,8 +118,8 @@ function flushEvents(r) {
   if (fe.length) for (const c of r.clients) if (c.spec) send(c, { t: 'ev', round: r.round, e: fe });
 }
 // 2-3: 판 전체 스냅샷 (형식은 index.html 규칙 코드의 snapshot() — 클라가 applySnapshot() 으로 그대로 채움)
-// 4단계: a = 자리별 [자리, 마지막으로 받은 입력 번호, 그 입력으로 돈 틱 수] → 클라가 남은 입력만 다시 돌려 예측을 맞춤
-function ssMsg(r) { return { t: 'ss', round: r.round, s: r.sim.snapshot(), a: r.clients.filter(c => c.inRound && c.seq > 0).map(c => [c.slot, c.seq, c.seqTicks]) }; }
+// 4단계: a = 자리별 [자리, 틱이 마지막으로 돌린 입력 번호, 그 입력으로 돈 틱 수(1 이상)] → 클라가 남은 입력만 다시 돌려 예측을 맞춤
+function ssMsg(r) { return { t: 'ss', round: r.round, s: r.sim.snapshot(), a: r.clients.filter(c => c.inRound && c.tickSeq > 0).map(c => [c.slot, c.tickSeq, c.seqTicks]) }; }
 
 function onMessage(c, raw) {
   let m; try { m = JSON.parse(raw); } catch (e) { return; }
@@ -147,7 +147,7 @@ function onMessage(c, raw) {
     let x = typeof m.x === 'number' && isFinite(m.x) ? m.x : 0, z = typeof m.z === 'number' && isFinite(m.z) ? m.z : 0;
     const l = Math.hypot(x, z); if (l > 1) { x /= l; z /= l; }
     r.sim.setMove(c.slot, x, z);
-    if (Number.isInteger(m.s) && m.s > (c.seq || 0)) { c.seq = m.s; c.seqTicks = 0; } // 4단계: 입력 번호 (순서가 바뀌어 온 옛 번호는 무시)
+    if (Number.isInteger(m.s) && m.s > (c.seq || 0)) c.seq = m.s; // 4단계: 입력 번호 (순서가 바뀌어 온 옛 번호는 무시). 다음 틱에서 tickSeq 로
     if (Array.isArray(m.a)) for (const a of m.a.slice(0, 8)) if (ACTS.has(a)) r.sim.act(c.slot, a);
     return;
   }
