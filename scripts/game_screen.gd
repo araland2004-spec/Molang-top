@@ -356,15 +356,20 @@ func _paint_info() -> void:
 				goal_val = "%s / %s" % [GameCore.score_text(core.score), GameCore.score_text(int(st["v"]))]
 			"tier":
 				goal_name = "목표 · " + GameCore.num_text(int(st["t"])) + " 만들기"
-				goal_val = "%s / %s" % [GameCore.num_text(maxi(0, core.board_tier)), GameCore.num_text(int(st["t"]))]
+				# [자동 결정 2026-12-14 04시] 아직 합친 적 없으면(단계 0) 「1」 대신 「0」 — 숫자 몰랑이에 1 은 없어요
+				goal_val = "%s / %s" % [_tier_txt(core.board_tier), GameCore.num_text(int(st["t"]))]
 			"up":
 				goal_name = "목표 · 대기줄 합치기"
 				goal_val = "%d / %d" % [mini(core.up_count, int(st["v"])), int(st["v"])]
 			_:
 				goal_name = "목표 · 대기줄에서 " + GameCore.num_text(int(st["t"]))
-				goal_val = "%s / %s" % [GameCore.num_text(maxi(0, core.up_tier)), GameCore.num_text(int(st["t"]))]
+				goal_val = "%s / %s" % [_tier_txt(core.up_tier), GameCore.num_text(int(st["t"]))]
 	hud.refresh()
 	_layout()
+
+
+func _tier_txt(t: int) -> String:
+	return "0" if t <= 0 else GameCore.num_text(t)
 
 
 # ───────────────────────── 흐름 ─────────────────────────
