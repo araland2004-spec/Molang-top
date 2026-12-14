@@ -2392,8 +2392,37 @@ func blob_points(b: Blob) -> PackedVector2Array:
 	return pts
 
 
+## [사용자 요청 2026-12-14 「틈 사이 조금 있게」] 그릴 때만 몸 둘레를 안쪽으로 gap 만큼 들여서 닿은 몰랑이 사이에 판 바탕이 가늘게 보이게
+## (물리·닿는 판정은 그대로). 값 data/physics.json draw_gap (판 단위, 0 이면 예전처럼 꼭 붙음) · 스위치 features.json blob_gap
+var draw_gap := -1.0
+
+
+func _inset(pts: PackedVector2Array, g: float) -> PackedVector2Array:
+	var n := pts.size()
+	if n < 3 or g <= 0.0:
+		return pts
+	var ar := 0.0
+	for i in n:
+		var j := 0 if i + 1 == n else i + 1
+		ar += pts[i].x * pts[j].y - pts[j].x * pts[i].y
+	var sg := 1.0 if ar > 0.0 else -1.0
+	var out := PackedVector2Array()
+	out.resize(n)
+	for i in n:
+		var d := pts[0 if i + 1 == n else i + 1] - pts[n - 1 if i == 0 else i - 1]
+		var l := d.length()
+		# 둘레 방향의 왼쪽/오른쪽 중 안쪽으로 (도는 방향 sg 로 고름)
+		out[i] = pts[i] + (Vector2(-d.y, d.x) * (sg * g / l) if l > 0.0001 else Vector2.ZERO)
+	return out
+
+
 func draw_blob(b: Blob) -> void:
 	var pts := blob_points(b)
+	if draw_gap < 0.0:
+		var all = JSON.parse_string(FileAccess.get_file_as_string("res://data/physics.json"))
+		draw_gap = float(all.get("draw_gap", 1.0)) if all is Dictionary and Save.feat("blob_gap", false) else 0.0
+	if draw_gap > 0.0 and not b.entering:
+		pts = _inset(pts, minf(draw_gap, b.r * b.s * 0.2))
 	# 잠든 숫자: 반투명이면 뒤 숫자가 비쳐 겹친 것처럼 보여서, 불투명하게 두고 어둡게 숨 쉬듯 깜빡임
 	var alpha := 1.0
 	var col: Color
@@ -2451,6 +2480,8 @@ func draw_blob(b: Blob) -> void:
 		# 대기줄에서만 같은 색끼리 붙어 한 덩이로 보이지 않게, 몸 색보다 조금 짙은 가는 선
 		if b.row:
 			draw_polyline(loop, Color(col.darkened(0.22), col.a), 1.4, true)
+		elif draw_gap > 0.0:
+			draw_polyline(loop, col, 0.9, true)      # 같은 색 가는 선 — 틈이 보이면 계단처럼 깨진 가장자리가 눈에 띄어 매끈하게만 (테두리로는 안 보임)
 	else:
 		draw_polyline(loop, Color(col.darkened(0.45), 0.85), 2.2, true)     # HD 젤리: 몸 색으로 은은한 테두리
 	var R := b.r * b.s

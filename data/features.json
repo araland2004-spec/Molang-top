@@ -120,6 +120,8 @@
   "phys_liquid": true,
   "sobo_board": true,
   "sobo_board_note": "true = 무한 모드 판을 sobosuba 화면 비율(높이/폭 1.073)·숫자 크기(지름/판 폭 0.1025 × 1.124^단계)로 — data/physics.json sobo_board · false = 예전 판(높이 1.3배, size_big·무한 1.2배) [사용자 요청 2026-12-14]",
+  "blob_gap": true,
+  "blob_gap_note": "true = 닿은 숫자 몰랑이 사이에 가는 틈(그릴 때만, data/physics.json draw_gap) · false = 예전처럼 꼭 붙어 보임 [사용자 요청 2026-12-14]",
   "size_big": true,
   "size_big_note": "true = 숫자 크기를 physics.json size_mul 배(지금 넓이 2배) · false = 예전 크기 [사용자 요청 2026-12-12]",
   "size_sobo": false,
