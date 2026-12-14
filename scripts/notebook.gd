@@ -22,6 +22,8 @@ var _tab_buttons: Array[Button] = []
 var _content: Control
 var _bag_filter := "all"
 var _bag_detail_key: StringName = &""
+## 가방 목록 스크롤 위치 — 고를 때마다 탭을 다시 그려도 제자리에 두려고 기억해요 (2026-12-15)
+var _bag_scroll := 0
 var _cal_season := -1
 var quests: QuestManager
 var events: StoryEvents   # 달력의 '이야기가 있는 날' 표시
@@ -293,6 +295,16 @@ func _find_scroll(n: Node) -> ScrollContainer:
 	return null
 
 
+func _restore_bag_scroll(sc: ScrollContainer, tile: Control) -> void:
+	await get_tree().process_frame   # 칸 배치가 끝난 뒤에야 스크롤 길이를 알아요
+	if not is_instance_valid(sc) or sc.is_queued_for_deletion():
+		return
+	sc.scroll_vertical = _bag_scroll
+	if is_instance_valid(tile):
+		sc.ensure_control_visible(tile)
+	_bag_scroll = sc.scroll_vertical
+
+
 func _bag_columns() -> int:
 	return 4 if _narrow() else 5
 
@@ -309,6 +321,12 @@ func _move_detail(dir: int) -> void:
 
 
 func _show_tab(i: int) -> void:
+	if _tab == 1 and visible:
+		var old_sc := _find_scroll(_content)
+		if old_sc:
+			_bag_scroll = old_sc.scroll_vertical
+	elif i == 1:
+		_bag_scroll = 0   # 다른 탭에서 가방으로 오면 맨 위부터 (고른 것은 아래에서 보이게 맞춰요)
 	_tab = i
 	_key_labels.clear()
 	_refresh_hint()
@@ -555,6 +573,7 @@ func _build_bag() -> void:
 	scroll.add_child(grid)
 
 	var items := _bag_items()
+	var chosen_tile: Control = null
 	if items.is_empty():
 		grid.add_child(_label("비어 있어요 — 탐험해서 종자와 흙을 찾아보세요", 14, INK_SOFT))
 	if _bag_detail_key == &"" or not items.has(_bag_detail_key):
@@ -589,6 +608,12 @@ func _build_bag() -> void:
 			_bag_detail_key = k
 			_show_tab(1))
 		grid.add_child(b)
+		if chosen:
+			chosen_tile = b
+	# 다시 그려도 스크롤을 제자리에 두고, 고른 칸이 화면 밖이면 보이게 (2026-12-15 고침:
+	# 예전엔 고를 때마다 맨 위로 돌아가서 십자키·방향키로 아래 줄을 고르면 고른 칸이 안 보였고,
+	# 마우스로 내려서 아래 칸을 누르면 목록이 맨 위로 튀었어요)
+	_restore_bag_scroll.call_deferred(scroll, chosen_tile)
 
 	# 오른쪽: 자세히
 	var detail := PanelContainer.new()
@@ -685,7 +710,7 @@ func _info(key: StringName) -> Dictionary:
 		var cc: Array = def.get("color", [0.7, 0.7, 0.7])
 		var kt: String = {"material": "재료", "fish": "물고기", "ore": "광석", "relic": "옛 물건", "usable": "화단에 쓰는 것"}.get(String(def.get("kind", "")), "재료")
 		var nm0 := _state.item_name(iid)
-		return {"kind": "item", "kind_text": kt, "name": nm0, "short": nm0, "count": _state.item_count(iid),
+		return {"kind": "item", "kind_text": kt, "name": nm0, "short": nm0.split(" (")[0], "count": _state.item_count(iid),
 			"tint": Color(cc[0], cc[1], cc[2]), "lines": [String(def.get("desc", "")), "상점에 팔면 %d 코인" % int(def.get("price", 0))]}
 	if String(key).begins_with(GameState.TOOL_PREFIX):
 		var tid := String(key).trim_prefix(GameState.TOOL_PREFIX)
