@@ -546,7 +546,12 @@ func endless_paid_left() -> int:
 	return maxi(0, ENDLESS_PAID - int(e.get("n", 0))) if e.get("day", "") == kst_day() else ENDLESS_PAID
 
 
-func endless_jelly(sc: int) -> int:
+## [자동 결정 2026-12-15 02시] sobo = 그 판이 sobosuba 판(무한, 스위치 sobo_board)이었는지. 그 판은 판이 약 2배 길고 점수가 3~4배라
+## 제곱 곡선 젤리가 판당 4~5배(던진 수당 약 2배)로 뛰어서, 점수를 economy.json endless.sobo_score_div 로 나눠 셈(1 이면 예전).
+## 점수·랭킹·최고 기록은 그대로 — 젤리 계산만.
+func endless_jelly(sc: int, sobo := false) -> int:
+	if sobo:
+		sc = int(sc / maxf(0.01, econ_f("endless", "sobo_score_div", 1.0)))
 	var k := sc / 10000
 	var m := sc / 100000
 	return econ_i("endless", "per10k", 5) * k * (k + 1) / 2 + econ_i("endless", "per10k_lin", 5) * k + econ_i("endless", "per100k", 150) * m * (m + 1) / 2
@@ -730,6 +735,12 @@ func feat(k: String, def := false) -> bool:
 func econ_i(sec: String, k: String, def: int) -> int:
 	var o = economy.get(sec)
 	return int(o.get(k, def)) if o is Dictionary else def
+
+
+## data/economy.json 의 묶음 sec 안 키 k (실수). 없으면 def
+func econ_f(sec: String, k: String, def: float) -> float:
+	var o = economy.get(sec)
+	return float(o.get(k, def)) if o is Dictionary else def
 
 
 ## 상점 「재화」 탭: 보석 → 젤리 교환 (로드맵 F4, 스위치 gem_exchange, 수치 economy.json gem_exchange) [자동 결정 2026-12-08]

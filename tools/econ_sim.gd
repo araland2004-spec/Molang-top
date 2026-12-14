@@ -53,6 +53,7 @@ var PROFILE := [
 ]
 
 var puzzle := {}      # F8 실험 B: 판 보상 더하기 {per_throw, cap}
+var sobo := false     # [12-15 02시] "sobo": true = 표본이 sobosuba 판(무한) 판 → 젤리에 economy endless.sobo_score_div 적용 (오늘의 판도 같은 표본이라 같이 나눔 — 근사)
 var S                 # scripts/save.gd 인스턴스 (트리에 안 붙임 → _ready·저장 없음)
 var t_h := 0.0        # 설치 뒤 지난 시간
 var play_min := 0.0   # 실제로 판을 한 분
@@ -130,6 +131,7 @@ func _initialize() -> void:
 	gx = int(exp_json.get("gx", -1))
 	gem_bal = int(exp_json.get("gem0", 0))
 	plan = str(exp_json.get("plan", "full"))
+	sobo = bool(exp_json.get("sobo", false))
 	if not exp_json.is_empty():
 		print("EXP|%s" % JSON.stringify(exp_json))
 	S.d["dex"] = {}
@@ -195,7 +197,7 @@ func _initialize() -> void:
 			for i in n_dy:
 				var r: Array = pool[rng_run.randi() % pool.size()]
 				_play(DAILY_MIN, day)
-				_add("daily", S.econ_i("daily", "base", 30) + S.endless_jelly(int(r[2])), day)
+				_add("daily", S.econ_i("daily", "base", 30) + S.endless_jelly(int(r[2]), sobo), day)
 				daily_plays += 1
 				if daily_plays % 7 == 0:
 					_gem("streak", S.econ_i("daily", "streak_gem", 30))
@@ -211,7 +213,7 @@ func _initialize() -> void:
 					var raw_score := int(r[2])
 					var score_bonus := int(raw_score * S.mol_bonus("score") / 100.0)
 					var final_score := raw_score + maxi(0, score_bonus)
-					_add("endless", int(S.endless_jelly(final_score) * (1.0 + S.mol_bonus("jelly") / 100.0)), day)
+					_add("endless", int(S.endless_jelly(final_score, sobo) * (1.0 + S.mol_bonus("jelly") / 100.0)), day)
 					# 게임과 같은 「끝까지 한 판」 보너스 (봇 판은 모두 정상 종료)
 					_add("bonus", S.endless_bonus(final_score, int(r[1])), day)
 					if not puzzle.is_empty():      # 옛 실험 B: 던진 수 비례 추가(상한)

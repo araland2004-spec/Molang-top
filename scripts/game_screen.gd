@@ -834,7 +834,7 @@ func _game_over(reason: String) -> void:
 			reward = "이 판 보상은 이미 받았어요"
 		elif Save.endless_paid_left() > 0:
 			Save.d["erew_rid"] = core.run_id      # 같은 판 보상은 한 번만 (홈·목록·이어 하기 어디로 나가도)
-			j = int(Save.endless_jelly(core.score) * (1.0 + Save.mol_bonus("jelly") / 100.0))
+			j = int(Save.endless_jelly(core.score, core.board_sobo) * (1.0 + Save.mol_bonus("jelly") / 100.0))
 			# 끝까지 한 판 보너스 (정상 종료 + 발사 20번·1,000점 이상, 같은 하루 5판·판당 1번 안에서) [GPT #19 승인 2026-12-07]
 			var jb: int = Save.endless_bonus(core.score, core.thrown)
 			j += jb
