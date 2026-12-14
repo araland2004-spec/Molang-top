@@ -8,6 +8,8 @@
   "cost_base": 80,
   "cost_pow": 1.5,
   "cost_tier": 0.15,
+  "awake_note": "[자동 결정 2026-12-15 03시] 각성(Lv0 → 1) 젤리만 단계 몫을 awake_tier 로: round(cost_base × 1 × (1 + 단계 × awake_tier) / 10) × 10 → 2 160 · 32 480 · 1024 880 · 16384 1200. sobo 판 뒤 플레이 30분에 각성 10~12번·첫날 12마리 다 → 3~4번·첫날 6~8마리(econ_sim 3실력 × 씨앗 2). 되돌리려면 이 키를 지우거나 0.15",
+  "awake_tier": 1.0,
   "farm_note": "[미정] 시간당 젤리 = 각성한 몰랑이마다 레벨 × (farm_base + 단계 × farm_tier), farm_cap_h 시간치까지 쌓임. 2026-12-07 F8: 2·1 → 0.5·0.25 (¼, GPT #19 승인 — 되돌리려면 2·1)",
   "farm_base": 0.5,
   "farm_tier": 0.25,

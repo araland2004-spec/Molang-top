@@ -856,7 +856,9 @@ func mol_need(t: int, lv: int) -> int:
 
 
 func mol_cost(t: int, lv: int) -> int:
-	return int(round(_gf("cost_base", 80.0) * pow(lv + 1, _gf("cost_pow", 1.5)) * (1.0 + t * _gf("cost_tier", 0.15)) / 10.0)) * 10
+	# [자동 결정 2026-12-15 03시] 각성(Lv0 → 1)만 단계 몫을 growth.json awake_tier 로 — 큰 숫자 각성을 더 비싸게 해서 첫날에 각성이 다 끝나지 않게(로드맵 F7). 키가 없으면 예전 식(cost_tier)
+	var tier := _gf("awake_tier", _gf("cost_tier", 0.15)) if lv == 0 else _gf("cost_tier", 0.15)
+	return int(round(_gf("cost_base", 80.0) * pow(lv + 1, _gf("cost_pow", 1.5)) * (1.0 + t * tier) / 10.0)) * 10
 
 
 func mol_abil_text(t: int, lv: int) -> String:
