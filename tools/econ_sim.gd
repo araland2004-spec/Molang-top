@@ -132,6 +132,11 @@ func _initialize() -> void:
 	gem_bal = int(exp_json.get("gem0", 0))
 	plan = str(exp_json.get("plan", "full"))
 	sobo = bool(exp_json.get("sobo", false))
+	# [2026-12-15 04시] 03시 비교에서 sobo 표본 파일을 쓰면서 실험 JSON 에 "sobo": true 를 빠뜨려 ÷1.75 가 안 들어간 채 잼 →
+	# 표본 파일 이름에 sobo 가 있고 "sobo" 를 안 적었으면 켜요(끄려면 "sobo": false 를 적기).
+	if not exp_json.has("sobo") and a.size() > 4 and "sobo" in str(a[4]):
+		sobo = true
+		print("NOTE|표본 파일이 sobo 판이라 sobo 나누기를 켰어요 (끄려면 실험 JSON 에 \"sobo\": false)")
 	if not exp_json.is_empty():
 		print("EXP|%s" % JSON.stringify(exp_json))
 	S.d["dex"] = {}
