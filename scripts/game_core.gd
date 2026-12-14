@@ -21,7 +21,7 @@ const COLORS := ["#ff4034", "#ffe135", "#5cff3a", "#2bf5b0", "#4a94ff", "#ad66ff
 
 const W := 360.0
 const ASPECT := 1.3
-const H := W * ASPECT
+static var H := W * ASPECT      # 판 높이 — [사용자 요청 2026-12-14] sobosuba 판 비율이면 무한에서 W × physics.json sobo_board.aspect (스위치 sobo_board)
 const SHELF_TOP := 35.0
 const SHELF_BOT := 65.0
 const ROW_Y := 50.0
@@ -916,7 +916,7 @@ func _nat_setup() -> void:
 	if use_native and Save.feat("native_phys", true) and ClassDB.class_exists("MolPhys"):
 		nat = ClassDB.instantiate("MolPhys")
 	if nat:
-		_pb.resize(29); _pw.resize(11); _pi.resize(14); _pp.resize(16)
+		_pb.resize(30); _pw.resize(12); _pi.resize(14); _pp.resize(16)
 		nat.set_obstacles(bars, pegs)
 
 
@@ -924,7 +924,7 @@ func _nat_setup() -> void:
 func _body_step_nat(b: Blob, gx: float, gy: float, damp: float, h: float) -> void:
 	_pb[0] = h; _pb[1] = gx; _pb[2] = gy; _pb[3] = damp; _pb[4] = b.s; _pb[5] = b.L; _pb[6] = b.r; _pb[7] = b.sq
 	_pb[8] = b.ga; _pb[9] = b.gb; _pb[10] = b.wob; _pb[11] = b.load; _pb[12] = b.A0; _pb[13] = b.af; _pb[14] = b.age
-	_pb[15] = b.id; _pb[16] = chamfer; _pb[17] = sensor_y; _pb[18] = gauge[0]; _pb[19] = gauge[1]; _pb[20] = press[0]; _pb[21] = press[1]; _pb[22] = P_K; _pb[23] = P_FREE; _pb[24] = P_PRESS; _pb[25] = P_FLAT * b.fl if not (b.row or b.lane) else 0.0; _pb[26] = 1.0 - (1.0 - P_TEN) * b.fl if not (b.row or b.lane) else 1.0; _pb[27] = P_HEAVY; _pb[28] = P_HYDRO * b.fl if not (b.row or b.lane) else 0.0
+	_pb[15] = b.id; _pb[16] = chamfer; _pb[17] = sensor_y; _pb[18] = gauge[0]; _pb[19] = gauge[1]; _pb[20] = press[0]; _pb[21] = press[1]; _pb[22] = P_K; _pb[23] = P_FREE; _pb[24] = P_PRESS; _pb[25] = P_FLAT * b.fl if not (b.row or b.lane) else 0.0; _pb[26] = 1.0 - (1.0 - P_TEN) * b.fl if not (b.row or b.lane) else 1.0; _pb[27] = P_HEAVY; _pb[28] = P_HYDRO * b.fl if not (b.row or b.lane) else 0.0; _pb[29] = H
 	var f := (1 if b.row else 0) | (2 if b.lane else 0) | (4 if b == sel else 0) | (8 if b.entering else 0)
 	var r: Array = nat.body_step(b.x, b.y, b.px, b.py, b.vx, b.vy, b.rx, b.ry, b.sx, b.sy, _pb, f)
 	b.x = r[0]; b.y = r[1]; b.px = r[2]; b.py = r[3]; b.vx = r[4]; b.vy = r[5]; b.cx = r[6]; b.cy = r[7]
@@ -935,7 +935,7 @@ func _body_step_nat(b: Blob, gx: float, gy: float, damp: float, h: float) -> voi
 
 func _walls_nat(b: Blob) -> void:
 	_pw[0] = b.cx; _pw[1] = b.r; _pw[2] = b.s; _pw[3] = b.age; _pw[4] = b.id; _pw[5] = chamfer; _pw[6] = sensor_y
-	_pw[7] = gauge[0]; _pw[8] = gauge[1]; _pw[9] = press[0]; _pw[10] = press[1]
+	_pw[7] = gauge[0]; _pw[8] = gauge[1]; _pw[9] = press[0]; _pw[10] = press[1]; _pw[11] = H
 	var f := (1 if b.row else 0) | (2 if b.lane else 0) | (8 if b.entering else 0)
 	var r: Array = nat.walls(b.x, b.y, b.px, b.py, b.vx, b.vy, _pw, f)
 	b.x = r[0]; b.y = r[1]
@@ -2009,8 +2009,38 @@ func refresh_items() -> void:
 	shake_left = item_start("shake")
 
 
+## [사용자 요청 2026-12-14] sobosuba 판 비율 + 숫자 크기 (스크린샷에서 잼): 판 높이/폭 aspect, 숫자 지름/판 폭 = a × g^단계 (최대 dmax).
+## 값은 data/physics.json sobo_board, 스위치 features.json sobo_board, 어느 모드에 쓸지는 sobo_board.modes. 끄면 예전 판(높이 1.3배)·크기
+var board_sobo := false
+var force_old_board := false    # 예전 판으로 저장된 이어 하기를 예전 판으로 불러올 때 (restore)
+static var SOBO := {}
+
+
+static func sobo_cfg() -> Dictionary:
+	if SOBO.is_empty():
+		var all = JSON.parse_string(FileAccess.get_file_as_string("res://data/physics.json"))
+		SOBO = all.get("sobo_board", {}) if all is Dictionary else {}
+		if SOBO.is_empty():
+			SOBO = {"aspect": ASPECT}
+	return SOBO
+
+
+func _apply_board() -> void:
+	var c := sobo_cfg()
+	board_sobo = not force_old_board and Save.feat("sobo_board", false) and mode in c.get("modes", ["endless"])
+	H = W * (float(c.get("aspect", ASPECT)) if board_sobo else ASPECT)
+	if board_sobo:
+		size_k = -1.0; size_sobo_on = false
+		var a := float(c.get("a", 0.1025)); var g := float(c.get("g", 1.124)); var dmax := float(c.get("dmax", 0.86))
+		for i in TIER_MAX + 1:
+			tiers_r[i] = W * 0.5 * minf(dmax, a * pow(g, i))
+
+
 func new_game() -> void:
-	if Save.feat("size_sobo", true):
+	_apply_board()
+	if board_sobo:
+		pass
+	elif Save.feat("size_sobo", true):
 		_set_size(size_override if size_override > 0.0 else 1.0, true)      # [사용자 요청 2026-12-12] 무한·스테이지 모두 sobosuba 크기 (끄면 예전: 스테이지 1 · 무한 1.2배)
 	else:
 		# [자동 결정 2026-12-14 02시] 스위치 daily_size 를 켜면 오늘의 판도 무한처럼 1.2배 (기본 꺼짐 — 「오늘의 판은 1.0배 그대로」 12-06 사용자 결정, 디렉터가 고르게 준비만)
@@ -2137,11 +2167,14 @@ func snapshot() -> Dictionary:
 		bl.append(e)
 	for q: Blob in queue:
 		qu.append(q.t)
-	return {"score": score, "max_tier": max_tier, "throws_left": throws_left, "over": over, "blobs": bl, "queue": qu, "streak": streak, "rid": run_id, "got": got_items, "thrown": thrown}
+	return {"score": score, "max_tier": max_tier, "throws_left": throws_left, "over": over, "blobs": bl, "queue": qu, "streak": streak, "rid": run_id, "got": got_items, "thrown": thrown, "bd": "sobo" if board_sobo else "old"}
 
 
 func restore(d: Dictionary) -> void:
+	# 판 모양이 바뀌기 전에 저장한 이어 하기(bd 없음)는 예전 판·크기로 이어서 (판 밖·바로 끝남 방지)
+	force_old_board = str(d.get("bd", "old")) != "sobo" and not (d.get("blobs", []) as Array).is_empty()
 	new_game()
+	force_old_board = false
 	streak = int(d.get("streak", 0))   # 이어 하기: 연속 합치기 배율도 그대로 (new_game 이 0으로 만든 뒤에)
 	run_id = int(d.get("rid", run_id))
 	got_items = int(d.get("got", 0))

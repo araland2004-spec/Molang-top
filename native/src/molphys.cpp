@@ -50,6 +50,7 @@ struct WallIn {
 	double gauge[2];
 	double press[2];
 	bool touch;
+	double H = 360.0 * 1.3;   // 판 높이 (body_step p[29] · walls p[11], 없으면 예전 468) [12-14 sobosuba 판 비율]
 };
 
 // game_core.gd internal_constraints
@@ -230,6 +231,7 @@ void internal_constraints(double *x, double *y, int n, const double *rx, const d
 // game_core.gd walls
 void walls(double *x, double *y, int n, const double *px, const double *py, const double *bvx, const double *bvy, WallIn &b, const World &w) {
 	const double chamfer = b.chamfer;
+	const double H = b.H;
 	const size_t nbars = w.bars.size() / 5;
 	const size_t npegs = w.pegs.size() / 3;
 	for (int i = 0; i < n; i++) {
@@ -692,6 +694,7 @@ Array MolPhys::body_step(const PackedFloat64Array &x, const PackedFloat64Array &
 	wi.id = (int64_t)P[15];
 	wi.chamfer = P[16];
 	wi.sensor_y = P[17];
+	if (p.size() > 29) wi.H = P[29];
 	wi.gauge[0] = P[18];
 	wi.gauge[1] = P[19];
 	wi.press[0] = P[20];
@@ -734,6 +737,7 @@ Array MolPhys::walls(const PackedFloat64Array &x, const PackedFloat64Array &y, c
 	wi.id = (int64_t)P[4];
 	wi.chamfer = P[5];
 	wi.sensor_y = P[6];
+	if (p.size() > 11) wi.H = P[11];
 	wi.gauge[0] = P[7];
 	wi.gauge[1] = P[8];
 	wi.press[0] = P[9];

@@ -160,7 +160,10 @@ func _build_ui() -> void:
 	board_area.add_child(crop)
 	crop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	crop.add_child(core)
-	core.draw.connect(func(): frame.sync(core))
+	core.draw.connect(func():
+		frame.sync(core)
+		if not is_equal_approx(_lay_h, GameCore.H):     # [12-14] 판 높이가 모드마다 다를 수 있어 (스위치 sobo_board) 바뀌면 자리 다시
+			_layout())
 
 	hint_lbl = Mol.lbl("위에 있는 숫자 하나를 골라\n끌었다 놓으면 그 방향으로 날아가요.\n같은 숫자끼리 닿으면 합쳐져요.\n양쪽 반원이 납작해지면 끝나요.", 26, Color("#dad6ff"), "r")
 	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -305,7 +308,10 @@ const COL_W := 760.0
 const BOARD_ZOOM_MAX := 1.1
 
 
+var _lay_h := 0.0
+
 func _layout() -> void:
+	_lay_h = GameCore.H
 	var full := size
 	var cw := minf(full.x, COL_W)
 	var x0 := (full.x - cw) / 2.0
