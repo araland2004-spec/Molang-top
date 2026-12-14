@@ -325,7 +325,8 @@ func _layout() -> void:
 	board_scale = k * board_zoom
 	var bw := GameCore.W * board_scale
 	var bh := GameCore.H * board_scale
-	var top := 216.0 if landscape else (156.0 + 732.0 - GameCore.H * board_zoom) / 2.0
+	# 가로: 예전 판(높이 W × ASPECT)의 가운데에 맞춰요 — 판 높이가 다른 무한 sobo 판(스위치 sobo_board)이 위에 붙고 아래가 비던 것 [야간 QA 2026-12-15]
+	var top := 216.0 + (GameCore.W * GameCore.ASPECT - GameCore.H) * board_zoom / 2.0 if landscape else (156.0 + 732.0 - GameCore.H * board_zoom) / 2.0
 	board_area.position = hud.canvas.position + Vector2((412*k-bw)/2, top*k)
 	board_area.size = Vector2(bw,bh)
 	core.scale = Vector2.ONE * board_scale
