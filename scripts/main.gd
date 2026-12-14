@@ -2359,6 +2359,7 @@ void fragment(){
 				else: _go_game("endless"))
 		dock.add_child(b)
 		hud_blocks.append(b)
+		if key=="dex": preload("res://scripts/ui/dex_dot.gd").attach(b)      # 각성할 몰랑이가 있으면 빨간 점 (F7, 스위치 dex_lv_dot)
 
 
 
