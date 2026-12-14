@@ -392,6 +392,8 @@ func _slot(tint: Color, selected: bool, square: bool, alpha := -1.0) -> StyleBox
 var _nb_button: Button
 var _last_quests: QuestManager
 var _hint_ver := 0
+var _prompt_raw := ""
+var _prompt_enabled := false
 
 
 func set_prompt(text: String, enabled: bool, progress := -1.0) -> void:
@@ -403,10 +405,17 @@ func set_prompt(text: String, enabled: bool, progress := -1.0) -> void:
 	_marker_on = on
 	_button.visible = on and _touch
 	_button.disabled = not enabled
+	_prompt_raw = text
+	_prompt_enabled = enabled
 	if on:
-		var key := "" if _touch else ("[%s] " % InputHints.key("interact") if enabled else "")
-		_prompt.text = key + text
-		_prompt.add_theme_color_override("font_color", Color(1, 1, 1) if enabled else Color(1, 1, 1, 0.65))
+		_write_prompt()
+
+
+## 상호작용 안내 글 = 지금 입력 장치의 버튼 이름 + 할 일
+func _write_prompt() -> void:
+	var key := "" if _touch else ("[%s] " % InputHints.key("interact") if _prompt_enabled else "")
+	_prompt.text = key + _prompt_raw
+	_prompt.add_theme_color_override("font_color", Color(1, 1, 1) if _prompt_enabled else Color(1, 1, 1, 0.65))
 
 
 ## 지금 할 일 표시 (퀘스트가 바뀔 때마다)
@@ -546,6 +555,10 @@ func _process(delta: float) -> void:
 			_nb_button.text = "수첩 (%s)" % InputHints.key("notebook")
 		if _last_quests:
 			refresh_quest(_last_quests)
+		# 글상자·수첩이 열려 게임이 멈춘 동안엔 상호작용 안내가 다시 안 그려져서, 예전 장치 키([Space])가
+		# 남아 있었어요 → 장치가 바뀌면 바로 다시 써요 (2026-12-15)
+		if _prompt_panel.visible and _prompt_raw != "":
+			_write_prompt()
 	if _hurt_t > 0.0:
 		_hurt_t = maxf(0.0, _hurt_t - delta)
 		_hurt_rect.color.a = _hurt_t * 0.6

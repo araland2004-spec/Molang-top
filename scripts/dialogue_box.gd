@@ -68,6 +68,9 @@ func _ready() -> void:
 	v.add_child(_more)
 
 
+var _hint_ver := -1
+
+
 func is_open() -> bool:
 	return visible
 
@@ -110,6 +113,12 @@ func _set_pause(on: bool) -> void:
 func _refresh() -> void:
 	_label.text = String(_lines[_i])
 	_label.visible_characters = int(_shown)
+	_write_more()
+
+
+## 아래 '다음·닫기' 안내 — 지금 입력 장치의 버튼 이름으로
+func _write_more() -> void:
+	_hint_ver = InputHints.version
 	var touch := DisplayServer.is_touchscreen_available()
 	var last := _i >= _lines.size() - 1
 	_more.text = ("눌러서 " if touch else ("A — " if InputHints.pad else "Space · 클릭 — ")) + ("닫기" if last else "다음")
@@ -118,6 +127,10 @@ func _refresh() -> void:
 func _process(delta: float) -> void:
 	if not visible or _i >= _lines.size():
 		return
+	# 글상자가 열린 채 키보드·마우스 ↔ 게임패드를 바꾸면 안내도 바로 바꿔요 — 예전엔 다음 줄로 넘어갈 때까지
+	# 예전 장치 키('Space · 클릭' / 'A')가 남아 있었어요 (2026-12-15)
+	if _hint_ver != InputHints.version:
+		_write_more()
 	var total := String(_lines[_i]).length()
 	if _shown < total:
 		_shown = minf(total, _shown + delta * 32.0)

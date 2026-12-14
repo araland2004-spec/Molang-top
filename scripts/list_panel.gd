@@ -82,6 +82,21 @@ func is_open() -> bool:
 	return _root.visible
 
 
+var _hint_ver := -1
+
+
+## 닫기 키 안내를 지금 입력 장치에 맞춰요 (키보드 Esc · 게임패드 B · 폰은 글자만)
+func _write_close_text() -> void:
+	_hint_ver = InputHints.version
+	_close_btn.text = "닫기" if (DisplayServer.is_touchscreen_available() and not InputHints.pad) else "닫기 (%s)" % InputHints.key("cancel")
+
+
+func _process(_delta: float) -> void:
+	# 창이 열린 채 키보드 ↔ 게임패드를 바꾸면 '닫기 (Esc)' ↔ '닫기 (B)' 도 바로 (예전엔 다시 그릴 때까지 남음, 2026-12-15)
+	if _root.visible and _hint_ver != InputHints.version:
+		_write_close_text()
+
+
 ## builder: () -> {"title", "sub", "rows"} — 버튼을 누를 때마다 다시 불러서 그려요
 func open(builder: Callable) -> void:
 	_builder = builder
@@ -100,7 +115,7 @@ func _redraw() -> void:
 	# 다시 그린 뒤에도 같은 줄에 포커스가 남게 (게임패드·키보드로 연달아 사기)
 	var keep := -1
 	# 닫기 키 안내를 지금 입력 장치에 맞춰요 (키보드 Esc · 게임패드 B · 폰은 글자만)
-	_close_btn.text = "닫기" if (DisplayServer.is_touchscreen_available() and not InputHints.pad) else "닫기 (%s)" % InputHints.key("cancel")
+	_write_close_text()
 	var fo := get_viewport().gui_get_focus_owner()
 	var old_buttons: Array = []
 	for row in _rows.get_children():

@@ -31,6 +31,9 @@ var _ppl := 0         # '사람' 탭에서 고른 사람
 var _ppl_story := 0   # 고른 들은 이야기 (다시 듣기)
 var _hint: Label      # 탭 줄 옆 조작 안내 (마지막 입력 장치에 맞춰 바뀜)
 var _hint_ver := -1
+## 탭 안의 키 안내 글들 [Label, 글을 만드는 Callable] — 입력 장치가 바뀌면 글만 다시 써요
+## (탭을 다시 그리면 스크롤·포커스가 처음으로 돌아가서 글만 바꿔요, 2026-12-15)
+var _key_labels: Array = []
 
 
 func setup(state: GameState, clock: GameClock, level: Level, player: Node3D, hud: Hud) -> void:
@@ -304,6 +307,7 @@ func _move_detail(dir: int) -> void:
 
 func _show_tab(i: int) -> void:
 	_tab = i
+	_key_labels.clear()
 	_refresh_hint()
 	for j in _tab_buttons.size():
 		_style_button(_tab_buttons[j], Color(0.42, 0.55, 0.47) if j == i else Color(0.88, 0.82, 0.7), j == i)
@@ -355,6 +359,9 @@ func _process(_delta: float) -> void:
 	# 수첩을 연 채로 키보드 ↔ 게임패드를 바꾸면 안내도 바로 바꿔요
 	if visible and _hint_ver != InputHints.version:
 		_refresh_hint()
+		for kl in _key_labels:
+			if is_instance_valid(kl[0]):
+				(kl[0] as Label).text = String((kl[1] as Callable).call())
 
 
 func _style_button(b: Button, c: Color, active: bool) -> void:
@@ -430,8 +437,9 @@ func _build_quests() -> void:
 			v.add_child(_label(text, 16, INK_SOFT if ok else INK))
 			if not ok and not hint_shown:
 				hint_shown = true
-				var hint := InputHints.fill(String(st.get("hint_touch", st.get("hint", ""))) if touch else String(st.get("hint", "")))
-				var hl := _label(hint, 13, INK_SOFT)
+				var raw_hint := String(st.get("hint_touch", st.get("hint", ""))) if touch else String(st.get("hint", ""))
+				var hl := _label(InputHints.fill(raw_hint), 13, INK_SOFT)
+				_key_labels.append([hl, func(): return InputHints.fill(raw_hint)])
 				hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				v.add_child(hl)
 			col.add_child(row)
@@ -644,7 +652,9 @@ func _build_bag() -> void:
 		mv.add_child(sl)
 		mv.add_child(b_next)
 	if not DisplayServer.is_touchscreen_available():
-		var hint := _label("십자키 고르기 · A 손에 들기 · X/Y 핫바 앞·뒤로" if InputHints.pad else "방향키 고르기 · Enter 손에 들기 · Z/C 핫바 앞·뒤로", 12, INK_SOFT)
+		var bag_hint := func(): return "십자키 고르기 · A 손에 들기 · X/Y 핫바 앞·뒤로" if InputHints.pad else "방향키 고르기 · Enter 손에 들기 · Z/C 핫바 앞·뒤로"
+		var hint := _label(bag_hint.call(), 12, INK_SOFT)
+		_key_labels.append([hint, bag_hint])
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		dv.add_child(hint)
 
@@ -1059,10 +1069,12 @@ func _build_people() -> void:
 		var title := "%s · %s" % [npc.display_name, st.get("title", "")]
 		b2.pressed.connect(func(): _replay_story(stc, title))
 		col.add_child(b2)
-	var hint := ("십자키 ← → 사람 · ↑ ↓ 이야기 고르기 · A 다시 보기" if InputHints.pad
+	var ppl_hint := func(): return ("십자키 ← → 사람 · ↑ ↓ 이야기 고르기 · A 다시 보기" if InputHints.pad
 		else "← → 사람 · ↑ ↓ 이야기 고르기 · Enter 다시 보기")
 	if not DisplayServer.is_touchscreen_available():
-		col.add_child(_label(hint, 12, INK_SOFT))
+		var pl := _label(ppl_hint.call(), 12, INK_SOFT)
+		_key_labels.append([pl, ppl_hint])
+		col.add_child(pl)
 
 
 func _gift_name(key: String) -> String:
