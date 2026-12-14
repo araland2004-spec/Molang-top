@@ -7,7 +7,7 @@ const PATH := "user://settings.cfg"
 static var fullscreen := false
 ## UI 크기 배율 (0.85 작게 / 1.0 보통 / 1.2 크게)
 static var ui_scale := 1.0
-## 전체 소리 크기 0..1 (아직 소리가 없어서 미리 만들어 둔 것)
+## 전체 소리 크기 0..1 (지금은 코드로 만든 임시 효과음 `Sfx` 에만 — 배경음은 아직 없음)
 static var volume := 0.8
 ## 시간 흐름 배율 (1.5 = 하루가 1.5배 길어짐, 느긋하게) [제안: 시간 압박이 부담스러운 사람용]
 static var day_length := 1.0

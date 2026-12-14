@@ -97,6 +97,9 @@ func setup(state: GameState, clock: GameClock, level: Level, player: Node3D, hud
 	hint.add_theme_color_override("font_color", INK_SOFT)
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# 좁은 창(5:4·4:3 + 'UI 크게')에서 안내 글이 길면 '닫기' 를 화면 밖으로 밀어내서 → 넘치는 부분은 … 로 줄여요 (2026-12-15)
+	hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	hint.clip_text = true
 	tabs.add_child(hint)
 	var close := Button.new()
 	close.text = "닫기"
@@ -781,7 +784,15 @@ func _build_village() -> void:
 	var side := VBoxContainer.new()
 	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	side.add_theme_constant_override("separation", 6)
-	row.add_child(side)
+	if _narrow():
+		row.add_child(side)
+	else:
+		# 화면 높이가 낮으면('UI 크게' 1.2배 → 보이는 높이 600) 아래 범례가 잘려서 → 오른쪽 설명은 스크롤로 (↑↓·휠) (2026-12-15)
+		var side_scroll := ScrollContainer.new()
+		side_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		side_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		row.add_child(side_scroll)
+		side_scroll.add_child(side)
 	side.add_child(_label("첫 정착지", 18))
 	var er := _state.eco_rules
 	var gv := get_tree().get_first_node_in_group("verdance")
@@ -953,8 +964,13 @@ func _build_calendar() -> void:
 		grid.add_child(cell)
 
 	var left := _clock.minutes_left()
-	col.add_child(_label("오늘 %s  ·  %s  ·  잠들 때까지 %d시간 %d분" % [_clock.date_text(), _clock.time_text(), int(left / 60), left % 60], 14))
-	col.add_child(_label("★ 이야기 = 무슨 일이 있을 것 같은 날 (아직 안 본 이야기)", 12, Color(0.75, 0.45, 0.2)))
+	# 두 줄은 줄바꿈 — 안 그러면 글 폭(약 790)이 달력 전체 폭이 되어 좁은 창에서 오른쪽이 잘렸어요 (2026-12-15)
+	var today_l := _label("오늘 %s  ·  %s  ·  잠들 때까지 %d시간 %d분" % [_clock.date_text(), _clock.time_text(), int(left / 60), left % 60], 14)
+	today_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(today_l)
+	var star_l := _label("★ 이야기 = 무슨 일이 있을 것 같은 날 (아직 안 본 이야기)", 12, Color(0.75, 0.45, 0.2))
+	star_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(star_l)
 	var tip := _label("하루는 오전 6시에 시작해서 새벽 2시가 되면 그 자리에서 잠들어요. 잠자리에서 일찍 잘 수도 있어요. 잠든 동안에도 꽃은 자라요. 심기·물 주기 같은 행동에도 시간이 들어요.", 12, INK_SOFT)
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(tip)
