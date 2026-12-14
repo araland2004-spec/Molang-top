@@ -14,17 +14,22 @@
 //    판 도중에 들어온 사람은 관전자(c.spec): 같은 시드의 'start'(spec) 를 받고 스냅샷·피드로 보기만, 다음 판부터 자리를 받음
 // (2-4 정리) 1단계의 클라 위치 보고('st')·위치 중계('snap')는 없앰 — 판은 서버 sim 하나, 클라는 'in' 입력만
 //  - (4단계) 입력 번호: 'in' 의 s 를 자리별로 기억하고 스냅샷에 [자리, 번호, 그 뒤 돈 틱 수] 를 실음 → 클라가 정확히 보정
-// 아직 안 하는 일 (README 로드맵 하위 항목): 배틀 모션 먼저 보여 주기·보간 지연 자동 조절·재접속(4단계), 방 목록·배포(5단계)
+//  - (4단계 재접속) 'welcome' 에 비밀 열쇠 key. 판 도중 끊기면 그 자리는 바로 봇이 이어받고 열쇠를 GHOST_SEC 초 동안 기억(ghost)
+//    → 같은 열쇠로 'hello'(resume) 하면 같은 자리로 돌아옴('start' resume + 스냅샷), 다른 사람에겐 'back'. 사람이 다 끊겨도 기다리는 동안은 방·판 유지
+//    끊긴 걸 서버가 아직 모를 때(폰 와이파이 전환 등) 같은 열쇠가 오면 옛 연결을 닫고 새 연결로 바꿈
+// 아직 안 하는 일 (README 로드맵 하위 항목): 보간 지연 자동 조절(4단계), 방 목록·배포(5단계)
 'use strict';
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { accept } = require('./ws');
 const { loadRules } = require('./rules-loader');
 
 const PORT = +process.env.PORT || 8787;
 const MAX = 16;
 const SIM_HZ = 30, SIM_DT = 1 / SIM_HZ, SS_HZ = 15;
+const GHOST_SEC = 60; // 4단계 재접속: 끊긴 사람 자리를 이만큼 기억 (그동안은 봇이 조종)
 const RULES = loadRules(); // index.html 을 고치면 서버를 다시 켜야 반영돼요
 const ACTS = new Set(['chal', 'heal', 'bite', 'dash', 'special', 'cmd_attack', 'cmd_dodge', 'cmd_special', 'item_heal', 'item_snack', 'item_shell', 'item_orb', 'skip']);
 const ROOT = path.join(__dirname, '..');
@@ -34,7 +39,7 @@ let nextCid = 1;
 
 function room(name) {
   let r = rooms.get(name);
-  if (!r) { r = { name, clients: [], host: null, state: 'lobby', seed: 0, round: 0, fast: false, sim: null, result: null }; rooms.set(name, r); }
+  if (!r) { r = { name, clients: [], host: null, state: 'lobby', seed: 0, round: 0, fast: false, sim: null, result: null, ghosts: new Map() }; rooms.set(name, r); }
   return r;
 }
 const send = (c, m) => c.conn.send(JSON.stringify(m));
@@ -48,7 +53,7 @@ function cleanName(s) { s = String(s || '').replace(/[\u0000-\u001f<>]/g, '').tr
 function startRound(r, o = {}) {
   r.state = 'play'; r.round++;
   r.seed = (o.seed >>> 0) || (Math.random() * 0x7fffffff) >>> 0 || 1; // 방장 주소에 ?seed 가 있으면 그 시드 (테스트·재현용)
-  r.fast = !!o.fast; r.result = null; // 방장의 ?fast 를 모두에게 (전엔 각자 자기 주소 옵션을 써서 마감 시간이 사람마다 달랐음)
+  r.fast = !!o.fast; r.result = null; r.ghosts.clear(); // 방장의 ?fast 를 모두에게 (전엔 각자 자기 주소 옵션을 써서 마감 시간이 사람마다 달랐음)
   // 사람 자리: 0~15 중 무작위로 (봇 자리와 섞이게)
   const slots = [...Array(MAX).keys()];
   for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
@@ -85,7 +90,7 @@ function simTick(r) {
 // 2-4: 서버 판 끝 → 방 상태 'end', 확정 결과를 모두에게 한 번 (클라 화면의 결과보다 이게 기준)
 function endRound(r, now) {
   const G = r.sim.G, who = p => ({ slot: p.id, name: p.name, place: p.place });
-  r.endAt = now; r.state = 'end';
+  r.endAt = now; r.state = 'end'; r.ghosts.clear(); // 판이 끝나면 돌아올 자리 없음 (다시 들어오면 확정 결과를 받음)
   r.result = { round: r.round, sec: Math.round(G.t), winners: G.result.winners.map(who), ranking: G.result.ranking.map(who),
     humans: r.clients.filter(c => c.inRound).map(c => ({ id: c.id, slot: c.slot, place: G.players[c.slot].place })) };
   bcast(r, { t: 'result', ...r.result });
@@ -128,10 +133,15 @@ function onMessage(c, raw) {
   if (m.t === 'hello') {
     if (r) return;
     const rm = room(String(m.room || 'main').slice(0, 20));
+    // 4단계 재접속: 열쇠가 맞으면 같은 자리로. 못 돌아오면 fallback(새로 연 페이지)은 보통 입장, 아니면(혼자 이어 하던 판) 실패만 알리고 닫음
+    if (typeof m.resume === 'string' && m.resume) {
+      if (resume(rm, c, m.resume, !!m.auto)) return;
+      if (!m.fallback) { send(c, { t: 'resume', ok: false }); c.conn.close(); if (!rm.clients.length && !rm.ghosts.size) rooms.delete(rm.name); return; }
+    }
     if (rm.clients.length >= MAX) { send(c, { t: 'full' }); c.conn.close(); return; }
-    c.name = cleanName(m.name); c.room = rm; c.slot = -1; c.inRound = false; c.auto = !!m.auto;
+    c.name = cleanName(m.name); c.room = rm; c.slot = -1; c.inRound = false; c.auto = !!m.auto; c.key = newKey();
     rm.clients.push(c); if (!rm.host) rm.host = c;
-    send(c, { t: 'welcome', id: c.id, room: rm.name });
+    send(c, { t: 'welcome', id: c.id, room: rm.name, key: c.key });
     bcast(rm, lobbyMsg(rm));
     if (rm.state === 'play' && rm.sim) joinAsSpectator(rm, c); // 2-4: 판 도중이면 관전
     else if (rm.state === 'end' && rm.result) send(c, { t: 'result', ...rm.result });
@@ -139,7 +149,7 @@ function onMessage(c, raw) {
   }
   if (!r) return;
   if (m.t === 'start') { if (r.host === c) startRound(r, { fast: !!m.fast, seed: typeof m.seed === 'number' ? m.seed : 0 }); return; }
-  if (m.t === 'lobby') { if (r.host === c) { r.state = 'lobby'; r.sim = null; for (const k of r.clients) { k.inRound = false; k.slot = -1; k.spec = false; } bcast(r, lobbyMsg(r)); } return; }
+  if (m.t === 'lobby') { if (r.host === c) { r.state = 'lobby'; r.sim = null; r.ghosts.clear(); for (const k of r.clients) { k.inRound = false; k.slot = -1; k.spec = false; } bcast(r, lobbyMsg(r)); } return; }
   if (m.t === 'in') {
     // 사람 입력: 이동 벡터(월드 방향, 길이 1 이하) + 이번에 누른 것들. 판정은 서버 sim 이 함
     if (!c.inRound || !r.sim) return;
@@ -155,13 +165,50 @@ function onMessage(c, raw) {
 }
 
 function onClose(c) {
-  const r = c.room; if (!r) return;
+  const r = c.room; if (!r || c.replaced) return; // replaced: 같은 열쇠로 새 연결이 이미 자리를 가져감
   r.clients = r.clients.filter(k => k !== c);
   if (r.host === c) r.host = r.clients[0] || null;
-  if (!r.clients.length) { rooms.delete(r.name); return; }
-  if (c.inRound) { botTakeover(r, c); bcast(r, { t: 'left', slot: c.slot, id: c.id }); }
+  if (c.inRound) {
+    botTakeover(r, c);
+    // 4단계 재접속: 판 도중이면 자리를 잠깐 기억 → 같은 열쇠로 돌아오면 그 자리로
+    if (r.state === 'play' && r.sim && c.key) r.ghosts.set(c.key, { id: c.id, name: c.name, slot: c.slot, round: r.round, until: Date.now() + GHOST_SEC * 1000 });
+    if (r.clients.length) bcast(r, { t: 'left', slot: c.slot, id: c.id });
+  }
+  if (!r.clients.length) { if (!r.ghosts.size) rooms.delete(r.name); return; } // 끊긴 사람이 돌아오길 기다리는 동안은 판(봇)이 계속 돌아감
   bcast(r, lobbyMsg(r));
 }
+function newKey() { return crypto.randomBytes(12).toString('base64url'); }
+// 4단계 재접속: 열쇠로 자리 찾기 — 끊긴 자리(ghost) 또는 서버가 아직 끊긴 줄 모르는 옛 연결(같은 열쇠)
+function resume(r, c, key, auto) {
+  if (r.state !== 'play' || !r.sim) return false;
+  let g = r.ghosts.get(key);
+  const old = r.clients.find(k => k.key === key && k.inRound);
+  if (old) { // 반쯤 끊긴 옛 연결 → 닫고 그 자리를 새 연결로 (봇 전환·'left' 없이)
+    g = { id: old.id, name: old.name, slot: old.slot, round: r.round };
+    old.replaced = true; r.clients = r.clients.filter(k => k !== old); try { old.conn.close(); } catch (e) {}
+    if (r.host === old) r.host = null;
+  }
+  if (!g || g.round !== r.round) return false;
+  r.ghosts.delete(key);
+  Object.assign(c, { id: g.id, name: g.name, room: r, slot: g.slot, inRound: true, spec: false, auto, key, seq: 0, tickSeq: 0, seqTicks: 0 });
+  r.clients.push(c); if (!r.host) r.host = c;
+  const p = r.sim.G.players[g.slot];
+  p.human = true; p.ai = auto; p.goal = null; p.input.x = p.input.z = 0; p.input.acts.length = 0; // 봇이 조종하던 자리를 다시 사람 입력으로
+  send(c, { t: 'welcome', id: c.id, room: r.name, key, resumed: true });
+  bcast(r, lobbyMsg(r));
+  send(c, { t: 'start', resume: true, seed: r.seed, round: r.round, fast: r.fast, humans: r.clients.filter(k => k.inRound).map(k => ({ id: k.id, name: k.name, slot: k.slot })) });
+  send(c, ssMsg(r));
+  for (const k of r.clients) if (k !== c) send(k, { t: 'back', slot: g.slot, id: g.id, name: g.name });
+  return true;
+}
+// 기다리는 시간이 지난 자리는 잊음 (사람이 아무도 없으면 방도 정리)
+function sweepGhosts(now) {
+  for (const r of rooms.values()) {
+    for (const [k, g] of r.ghosts) if (now > g.until) r.ghosts.delete(k);
+    if (!r.clients.length && !r.ghosts.size) rooms.delete(r.name);
+  }
+}
+setInterval(() => sweepGhosts(Date.now()), 1000);
 
 // 30Hz 규칙 sim
 setInterval(() => { for (const r of rooms.values()) if (r.sim) { try { simTick(r); } catch (e) { console.error('sim 오류', r.name, e); r.sim = null; } } }, 1000 / SIM_HZ);
@@ -171,7 +218,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 const server = http.createServer((req, res) => {
   let p = decodeURIComponent((req.url || '/').split('?')[0]);
   if (p === '/') p = '/index.html';
-  if (p === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, rooms: [...rooms.values()].map(r => ({ name: r.name, n: r.clients.length, state: r.state, sim: r.sim ? { st: r.sim.G.state, t: Math.round(r.sim.G.t), phase: r.sim.G.phase, alive: r.sim.G.players.filter(p => p.alive).length, battles: r.sim.G.battles.length, ev: r.evN, result: r.result || null } : null })) })); return; }
+  if (p === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, rooms: [...rooms.values()].map(r => ({ name: r.name, n: r.clients.length, ghosts: r.ghosts.size, state: r.state, sim: r.sim ? { st: r.sim.G.state, t: Math.round(r.sim.G.t), phase: r.sim.G.phase, alive: r.sim.G.players.filter(p => p.alive).length, battles: r.sim.G.battles.length, ev: r.evN, result: r.result || null } : null })) })); return; }
   const f = path.join(ROOT, path.normalize(p));
   if (!f.startsWith(ROOT) || f.includes(path.sep + 'server' + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { res.writeHead(404); res.end('not found'); return; }
   res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache' });
