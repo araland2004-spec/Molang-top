@@ -89,7 +89,7 @@ func setup(width: float, show_title := true, show_tip := true, title_text := "�
 		tp.patch_margin_bottom = 40
 		tp.size = Vector2(TW - 120, 130)
 		tp.position = Vector2(60, TH + 24)
-		tp.modulate = Color(1, 1, 1, 0.85)
+		tp.self_modulate = Color(0.52, 0.48, 0.8, 0.95)      # [자동 결정 2026-12-16 06시] 폴드처럼 밝은 풀밭 위에 오면 흰 글이 안 읽혀서 상자만 짙게 (예전: modulate 흰색 0.85 — 글자까지 옅어짐)
 		tp.mouse_filter = MOUSE_FILTER_IGNORE
 		inner.add_child(tp)
 		tip_l = Label.new()
@@ -97,7 +97,7 @@ func setup(width: float, show_title := true, show_tip := true, title_text := "�
 		tip_l.add_theme_font_override("font", font)
 		tip_l.add_theme_font_size_override("font_size", 44)
 		tip_l.add_theme_color_override("font_color", Color.WHITE)
-		tip_l.add_theme_color_override("font_outline_color", Color(0.08, 0.06, 0.22, 0.6))
+		tip_l.add_theme_color_override("font_outline_color", Color(0.08, 0.06, 0.22, 0.85))
 		tip_l.add_theme_constant_override("outline_size", 12)
 		tip_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tip_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
