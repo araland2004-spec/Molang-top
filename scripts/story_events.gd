@@ -38,6 +38,13 @@ func start_new() -> void:
 	changed.emit()
 
 
+func get_def(id: StringName) -> StoryEventData:
+	for ev: StoryEventData in defs:
+		if id != &"" and ev.id == id:
+			return ev
+	return null
+
+
 ## 그 날 아침 깰 때 보여 줄 이벤트 (없으면 null)
 func pick_wake(clock: GameClock, quests: QuestManager) -> StoryEventData:
 	return _pick("wake", &"", clock, quests)

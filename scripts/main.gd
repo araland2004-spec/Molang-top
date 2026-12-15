@@ -59,6 +59,12 @@ var npc_lines := {}
 var indoors := false
 var _ground_pv := {}
 var _done_queue: Array = []
+## 잠든 사이(아침에 깨는 계산 중)에 일어난 소식 — 하나씩 알리면 아침 알림에 덮여서, 모아 아침 알림에 이어 붙여요
+var _waking := false
+var _night_blooms: Array = []   # [꽃 이름, 새 꽃 기록이면 등급 이름 아니면 ""]
+var _night_news: Array = []     # 생명체 탄생·터전 단계 글
+## 아침 자동 저장 때 아직 못 본 아침 이야기 {"summary": 새해 돌아보기 글, "event": 아침 이야기 id} — 저장돼요
+var _morning := {}
 var activities: Activities
 var weather: Weather
 var friendship: Friendship
@@ -304,9 +310,20 @@ func _continue_game() -> void:
 	# 자동 저장은 막 깬 순간이라 그 아침의 이야기는 아직 '안 본 것' 으로 저장돼 있어요 → 이어하면 다시 보여 줘요.
 	# 예전엔 그냥 지나가서 그 이야기가 영영 안 나오고, 그 뒤에 이어지는 이야기(requires_event)도 막혔어요 (2026-12-16)
 	if clock.minutes == clock.rules.day_start_hour * 60:
-		var morning := events.pick_wake(clock, quests)
-		if morning:
-			_play_event(morning, clock.date_text())
+		# 새해 돌아보기·마지막 밤의 화단 이야기는 올해 기록을 비운 뒤라 다시 고를 수 없어서 저장해 둔 것으로 (2026-12-16)
+		var morning := events.get_def(StringName(String(_morning.get("event", ""))))
+		if morning == null:
+			morning = events.pick_wake(clock, quests)
+		_play_morning(_morning.get("summary", []), morning)
+
+
+## 아침 글: (새해면) 돌아보기 → 아침 이야기
+func _play_morning(summary: Array, ev: StoryEventData) -> void:
+	_morning = {}
+	var then := func():
+		if ev:
+			_play_event(ev, clock.date_text())
+	dialogue.show_lines(summary, "%d년차 돌아보기" % (clock.year - 1), then)   # 글이 없으면 바로 then
 
 
 ## 일시정지 메뉴 열기. reason: 저절로 멈췄을 때 까닭 한 줄 (away_pause.gd)
@@ -379,12 +396,15 @@ func _on_plot_stage(plot: Node, stage: int) -> void:
 	var ups := verdance.add_harvest(plot.global_position, BLOOM_GREEN_AMOUNT)
 	if ups > 0:
 		quests.report("greened", {"count": ups})
-		if not first and not new_variant:
+		if not first and not new_variant and not _waking:
 			hud.toast("꽃이 피자 주변 땅에 색이 돌아요")
 	if pollution:
 		pollution.add_green_points(false, vgrade)   # 푸른 땅 점수 (아침마다 집 둘레부터 넓어져요)
-	if first or new_variant:
-		hud.toast("새 꽃 기록! %s (%s)" % [plot.call("variant_label"), GameState.GRADE_NAMES[clampi(vgrade, 0, 3)]], 4.0)
+	var grade_name: String = GameState.GRADE_NAMES[clampi(vgrade, 0, 3)]
+	if _waking:
+		_night_blooms.append([sd.display_name.split(" (")[0], grade_name if first or new_variant else ""])
+	elif first or new_variant:
+		hud.toast("새 꽃 기록! %s (%s)" % [plot.call("variant_label"), grade_name], 4.0)
 	quests.report("bloomed", {"seed": String(sd.id)})
 	# 공생체는 정해진 꽃이 맞는 환경에서 피면 처음 한 번만 태어나요 (조건은 data/creatures/*.tres)
 	# 생명체는 최고 등급 꽃(흙·물 모두 맞음) 안에서만 태어나요 [2026-12-09 사용자 결정]
@@ -392,7 +412,7 @@ func _on_plot_stage(plot: Node, stage: int) -> void:
 	if born and state.discover_creature(born.id):
 		_spawn_companion(plot.global_position + Vector3(0, 0.5, 0), born)
 		Fx.burst(self, plot.global_position + Vector3(0, 0.5, 0), "sparkle", 1.4)
-		hud.toast("새 생명체 발견! %s — 도감에 기록했어요." % born.display_name, 4.0)
+		_tell("새 생명체 발견! %s — 도감에 기록했어요" % born.display_name, 4.0)
 		quests.report("creature_born", {"creature": String(born.id)})
 	_check_eco_stage()
 	_refresh_event_marks()   # 화단 조건 이벤트를 기다리는 사람 머리 위 !
@@ -408,8 +428,28 @@ func _check_eco_stage() -> void:
 	state.eco_stage = reach
 	Sfx.play("quest")
 	Fx.burst(self, player.global_position + Vector3(0, 1.4, 0), "sparkle", 2.0)
-	hud.toast("터전이 '%s' 단계가 되었어요 (%d/%d단계)" % [state.eco_stage_name(), reach + 1, state.eco_rules.stages.size()], 4.5)
+	_tell("터전이 '%s' 단계가 되었어요 (%d/%d단계)" % [state.eco_stage_name(), reach + 1, state.eco_rules.stages.size()], 4.5)
 	quests.report("eco_stage", {"stage": reach})
+
+
+## 알림 — 잠든 사이에 일어난 일이면 모아 뒀다가 아침 알림에 이어 붙여요.
+## 예전엔 밤사이 핀 꽃·새로 태어난 생명체·터전 단계 알림이 바로 뒤의 아침 알림에 덮여 아예 안 보였어요 (2026-12-16)
+func _tell(text: String, seconds: float) -> void:
+	if _waking:
+		_night_news.append(text)
+	else:
+		hud.toast(text, seconds)
+
+
+## 밤사이 핀 꽃 한 줄 ("" = 없음)
+func _night_bloom_text() -> String:
+	if _night_blooms.is_empty():
+		return ""
+	var fresh := _night_blooms.filter(func(b): return String(b[1]) != "")
+	if _night_blooms.size() == 1:
+		var one: Array = _night_blooms[0]
+		return "밤사이 %s 피었어요%s" % [Josa.i(String(one[0])), " — 새 꽃 기록! (%s)" % one[1] if one[1] != "" else ""]
+	return "밤사이 꽃 %d송이가 피었어요%s" % [_night_blooms.size(), " — 새 꽃 기록 %d가지!" % fresh.size() if not fresh.is_empty() else ""]
 
 
 ## 따라다니는 생명체 (지금은 한 마리만 — 여러 마리 동행은 [미정])
@@ -1395,6 +1435,9 @@ func _on_day_ended(forced: bool) -> void:
 
 
 func _wake_up() -> void:
+	_waking = true
+	_night_blooms = []
+	_night_news = []
 	var skipped := clock.start_next_day()   # 게임 속 분
 	hp = _max_hp()   # 자고 나면 기운이 다 차요
 	hud.set_hp(hp, _max_hp())
@@ -1412,6 +1455,9 @@ func _wake_up() -> void:
 		var wr := String(p.call("settle_after_sleep"))
 		if wr != "":
 			withered.append(wr.split("|"))
+	# 지난해 개화도는 지난해에 있던 화단으로만 세요 — 예전엔 새해 첫 아침에 완성된 화단까지 들어가서,
+	# 목표를 채운 해(6칸 중 5칸, 83%)가 '8칸 중 5칸, 63%' 로 못 채운 것이 됐어요 (2026-12-16)
+	var last_year_plots := habitat_plot_count()
 	# 마을 짓기 의뢰가 다 찼으면 아침에 완성 [제안 2026-12-10] — 잠든 시간이 지난 뒤라 새 화단은 깨끗한 채로
 	var built_msgs := _finish_builds()
 	built_msgs.append_array(shop_stock.on_new_day(state, StoryEvents.abs_day(clock)))   # 가게 늘리기 [제안 2026-12-10]
@@ -1421,6 +1467,7 @@ func _wake_up() -> void:
 	var grown := pollution.on_new_day(verdance) if pollution else 0
 	if grown > 0:
 		_check_eco_stage()
+	_waking = false
 	# 아침엔 잠자리 옆에서 깨어나요
 	var bed := get_tree().get_first_node_in_group("rest_spot") as Node3D
 	if bed:
@@ -1441,34 +1488,41 @@ func _wake_up() -> void:
 		msg = "%s — 새해가 밝았어요" % clock.date_text()
 	elif clock.day_of_season() == 1 and clock.day_index > 0:
 		msg = "%s — %s이 왔어요" % [clock.date_text(), clock.season_name()]
+	var news: Array = [msg]
 	if weather.is_raining():
-		msg += " · 비가 와요 — 오늘은 바깥 화단에 물을 안 줘도 돼요"
+		news.append("비가 와요 — 오늘은 바깥 화단에 물을 안 줘도 돼요")
+	var bloom_text := _night_bloom_text()
+	if bloom_text != "":
+		news.append(bloom_text)
+	news.append_array(_night_news)
 	if withered.size() == 1:
-		msg += " · 밤사이 %s %s 시들었어요" % [Josa.i(String(withered[0][0])), String(withered[0][1])]
+		news.append("밤사이 %s %s 시들었어요" % [Josa.i(String(withered[0][0])), String(withered[0][1])])
 	elif withered.size() > 1:
-		msg += " · 밤사이 화단 %d칸의 꽃이 시들었어요" % withered.size()
+		news.append("밤사이 화단 %d칸의 꽃이 시들었어요" % withered.size())
 	if grown > 0:
-		msg += " · 밤사이 집 둘레 푸른 땅이 %d칸 넓어졌어요" % grown
+		news.append("밤사이 집 둘레 푸른 땅이 %d칸 넓어졌어요" % grown)
 	for bm in built_msgs:
-		msg += " · " + bm
-	hud.toast(msg, 4.5 if weather.is_raining() or not built_msgs.is_empty() or not withered.is_empty() else 3.5)
-	var summary: Array = []
-	if new_year:
-		var pct := state.year_bloom_percent(habitat_plot_count())
-		summary = _year_summary(clock.year - 1, state.take_year_log(), pct)
+		news.append(bm)
+	# 소식이 셋 넘게 겹치면 한 줄에 하나씩 — 한 덩어리로 이으면 네 줄짜리 글이 낱말 가운데서 잘려 읽기 어려워요 (2026-12-16)
+	msg = ("\n" if news.size() > 3 else " · ").join(PackedStringArray(news))
+	# 소식이 많을수록 오래 (짧으면 3.5초, 길어도 9초)
+	var secs := clampf(msg.length() * 0.09, 3.5, 9.0)
+	hud.toast(msg, secs)
 	# 저장보다 먼저 — 예전엔 '잠자기' 기록이 저장된 뒤에 올라서, 자고 나서 껐다가 이어하면
 	# 할 일 '하루의 끝' 이 다시 안 한 것으로 돌아가 있었어요 (2026-12-16)
 	quests.report("slept")
-	if not save_game():
-		hud.toast("%s — 자동 저장을 하지 못했어요" % msg, 5.0)
+	# 아침 이야기는 올해 기록을 비우기 전에 골라요 — 예전엔 한 해의 마지막 밤에 화단이 다 피어도
+	# 새해 아침에 '화단 조건' 이야기가 안 나왔어요 (2026-12-16)
 	var morning := events.pick_wake(clock, quests)
-	var play_morning := func():
-		if morning:
-			_play_event(morning, clock.date_text())
-	if not summary.is_empty():
-		dialogue.show_lines(summary, "%d년차 돌아보기" % (clock.year - 1), play_morning)
-	else:
-		play_morning.call()
+	var summary: Array = []
+	if new_year:
+		var pct := state.year_bloom_percent(last_year_plots)
+		summary = _year_summary(clock.year - 1, state.take_year_log(), pct, last_year_plots)
+	# 자동 저장에 '아직 못 본 아침 글' 을 같이 넣어요 — 예전엔 새해 아침에 껐다 이어하면 돌아보기가 영영 안 나왔어요
+	_morning = {"summary": summary, "event": String(morning.id) if morning else ""}
+	if not save_game():
+		hud.toast("%s — 자동 저장을 하지 못했어요" % msg, secs)
+	_play_morning(summary, morning)
 	_refresh_event_marks()
 
 
@@ -1483,12 +1537,12 @@ func habitat_plot_count() -> int:
 
 
 ## 기준은 꽃밭의 플로레: 마지막 날 '화단을 80% 이상 꽃으로 채웠는가' 하나로 판정 (못 채워도 끝나지 않고 다음 해에 다시)
-func _year_summary(year: int, ylog: Dictionary, bloom_percent: int) -> Array:
+func _year_summary(year: int, ylog: Dictionary, bloom_percent: int, plot_total: int) -> Array:
 	var lines: Array = ["%d년차가 지나고 새해 아침이에요. 지난 한 해를 돌아봐요." % year]
 	var goal := clock.rules.year_goal_bloom_percent
 	var done := (ylog.get("plots", []) as Array).size()
 	# 새해 아침에 보여 주는 글이라 '올해' 라고 하면 막 시작한 해로 읽혀요 → 'n년차 개화도' (2026-12-12)
-	lines.append("%d년차 개화도 %d%% — 지정 화단 %d칸 중 %d칸에 꽃을 피웠어요. (목표 %d%%)" % [year, bloom_percent, habitat_plot_count(), done, goal])
+	lines.append("%d년차 개화도 %d%% — 지정 화단 %d칸 중 %d칸에 꽃을 피웠어요. (목표 %d%%)" % [year, bloom_percent, plot_total, done, goal])
 	if bloom_percent >= goal:
 		lines.append("터전이 꽃으로 가득한 한 해였어요. 이 땅에 생명이 자리를 잡아 가요.")
 	else:
@@ -1538,6 +1592,7 @@ func save_game() -> bool:
 		"indoors": indoors,
 		"weather": weather.today,
 		"hp": hp,
+		"morning": _morning,
 		"pollution": pollution.to_dict() if pollution else {},
 	}
 	return SaveFile.write(SAVE_PATH, data)
@@ -1576,6 +1631,7 @@ func load_game() -> bool:
 		pollution.from_dict(data.get("pollution", {}))   # 예전 저장엔 없음 → 처음 오염
 	for cr in get_tree().get_nodes_in_group("creature_crossing"):
 		cr.call("restore", state)
+	_morning = data.get("morning", {})   # 예전 저장엔 없음 → 아침 이야기를 다시 골라요
 	indoors = bool(data.get("indoors", false))
 	hp = clampi(int(data.get("hp", _max_hp())), 1, _max_hp())
 	hud.set_hp(hp, _max_hp())

@@ -473,7 +473,10 @@ func toast(text: String, seconds := 3.0) -> void:
 	# 화면 너비를 넘어 물뿌리개 칸·할 일 상자를 덮고, 폰 세로 화면에선 양옆이 잘렸어요
 	var maxw := _toast_room() - 24.0
 	var font := _toast.get_theme_font("font")
-	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x if font else 0.0
+	var w := 0.0
+	for line in text.split("\n"):
+		if font:
+			w = maxf(w, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x)
 	if w > maxw:
 		_toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_toast.custom_minimum_size.x = maxw
