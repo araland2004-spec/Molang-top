@@ -151,6 +151,11 @@ func close():
 	dialog_id=-1
 	game.input_guard=0.18
 
+func _action(p:Control,title:String,x:int,y:int,w:int,h:int,cb:Callable,mint:bool,sz:int):
+	var b:=hit(p,title,x,y,w,h,cb)
+	Pop.S.plate(b,mint,h*.5)
+	label(b,title,6,0,w-12,h,sz,DARK if mint else Color.WHITE)
+
 func show_dialog(id:int,body:="",icon:="hammer"):
 	if game.dragging or game.core.sel:
 		game.core.release(false)
@@ -184,7 +189,7 @@ func show_dialog(id:int,body:="",icon:="hammer"):
 		var n:=0
 		for title in ["계속하기","다시 시작","설정","홈으로"]:
 			if daily and title=="다시 시작": continue
-			Pop.button(paused,title,43,94+n*(86 if daily else 68),258,58,choose.bind(0,title),n==0,27)
+			_action(paused,title,43,94+n*(86 if daily else 68),258,58,choose.bind(0,title),n==0,27)
 			n+=1
 		return
 	if id==4:
@@ -210,7 +215,7 @@ func show_dialog(id:int,body:="",icon:="hammer"):
 		Pop.pic(help,Pop.glyph(8),106,232,58,58)
 		label(help,"당겨서 던져요",10,285,344,38,25)
 		label(help,"대기줄에서도 합칠 수 있어요 · 양쪽 반원이 눌리면 끝!",8,321,348,26,14)
-		Pop.button(help,"확인",55,356,254,61,choose.bind(4,"확인"),true,29)
+		_action(help,"확인",55,356,254,61,choose.bind(4,"확인"),true,29)
 		return
 	var d=Layout.DIALOGS[id]
 	var box:=Pop.panel(p,31,roundi((915-d[1])*.5),350,d[1],36)
@@ -220,7 +225,7 @@ func show_dialog(id:int,body:="",icon:="hammer"):
 		art(box,"crown" if id==6 else icon,105,53,141,117)
 	label(box,body if body!="" else d[2][0],12,171 if id in [5,6] else 56,326,101,d[2][1],tc)
 	for a in d[3]:
-		Pop.button(box,a[0],a[1],a[2],a[3],a[4],choose.bind(id,a[0]),a[5]!="violet",a[6])
+		_action(box,a[0],a[1],a[2],a[3],a[4],choose.bind(id,a[0]),a[5]!="violet",a[6])
 
 func _help_piece(p:Control,x:int,y:int,w:int,purple:bool):
 	var piece:=Pop.pic(p,Mol.reward(8),x-5,y-8,w+10,91)
@@ -267,8 +272,8 @@ func settings(p:Control):
 	Pop.sound_row(inner,0,1,"효과음",not bool(Save.d.get("muted",false)),toggle.bind(1),"vol_sfx")
 	Pop.sound_row(inner,177,2,"진동",bool(Save.d.get("vibe",true)),toggle.bind(2))
 	Pop.sound_row(inner,290,3,"배경 음악",Bgm.is_on(),toggle.bind(0),"vol_bgm")
-	Pop.button(box,"게임 도움말",23,354,314,56,func(): help_return=12; show_dialog(4),false,24)
-	Pop.button(box,"돌아가기",23,424,314,56,show_dialog.bind(0),true,24)
+	_action(box,"게임 도움말",23,354,314,56,func(): help_return=12; show_dialog(4),false,24)
+	_action(box,"돌아가기",23,424,314,56,show_dialog.bind(0),true,24)
 
 func toggle(i:int):
 	if i==0: Bgm.toggle()

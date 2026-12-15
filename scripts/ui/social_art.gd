@@ -53,8 +53,17 @@ static func panel(p:Control,x:int,y:int,w:int,h:int,r:=36,mint:=false)->Control:
 
 static func button(p:Control,title:String,x:int,y:int,w:int,h:int,cb:Callable,mint:=true,sz:=38,icon:Texture2D=null)->Button:
 	var b:=D.button("",mint,h,sz)
+	var chevron:=title.ends_with("›")
+	if chevron: title=title.trim_suffix("›").strip_edges()
 	b.accessibility_name=title
 	place(p,b,x,y,w,h)
+	if chevron:
+		var arrow:=Control.new()
+		place(b,arrow,w-56,(h-38)*.5,38,38)
+		arrow.draw.connect(func():
+			var pts:=PackedVector2Array([Vector2(9,3),Vector2(25,19),Vector2(9,35)])
+			arrow.draw_polyline(pts,Color.WHITE,6,true)
+			for point in pts: arrow.draw_circle(point,3,Color.WHITE,true,-1,true))
 	if icon:
 		var icon_size:=mini(h-12,sz+23)
 		var tw:=minf(w-16-icon_size,Mol.font("b").get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x+10)
