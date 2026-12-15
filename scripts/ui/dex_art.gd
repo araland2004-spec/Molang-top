@@ -40,7 +40,7 @@ static func button(txt:String,on:bool,h:int,sz:int)->Button:
 
 static func tabs(items:Array,current:String,cb:Callable,league:=false)->HBoxContainer:
 	var row:=HBoxContainer.new()
-	row.add_theme_constant_override("separation",20 if league else 8)
+	row.add_theme_constant_override("separation",6 if league else 8)
 	for item in items:
 		var key:String=item[0]
 		var on:=current==key
@@ -55,13 +55,29 @@ static func tabs(items:Array,current:String,cb:Callable,league:=false)->HBoxCont
 			b.add_theme_constant_override("icon_max_width",42 if league else 66)
 			b.get_theme_stylebox("normal").content_margin_left=13
 		if league:
+			var icon_id:int={"week":12,"friends":8,"daily":9}[key]
+			b.icon=null
+			b.accessibility_name=item[1]
+			b.text=""
+			var pair:=HBoxContainer.new()
+			pair.mouse_filter=Control.MOUSE_FILTER_IGNORE
+			pair.alignment=BoxContainer.ALIGNMENT_CENTER
+			b.add_child(pair)
+			pair.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			var glyph:=preload("res://scripts/ui/rank_art.gd").pic(icon_id,46,46)
+			if on and key!="week": glyph.modulate=Color("#06534f")
+			pair.add_child(glyph)
+			pair.add_child(caption(item[1],28,Mol.MINT_TEXT if on else Color.WHITE))
+			b.add_theme_constant_override("icon_max_width",44)
+			b.add_theme_constant_override("h_separation",4)
+			b.get_child(0).material.set_shader_parameter("radius",30.0)
 			b.size_flags_stretch_ratio=1.0
 			b.resized.connect(func(): b.pivot_offset=b.size/2)
 			b.scale=Vector2.ONE*(.88 if on else 1.0)
 			var tw:=b.create_tween().set_parallel()
 			tw.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 			tw.tween_property(b,"size_flags_stretch_ratio",1.19 if on else .97,.33)
-			tw.tween_property(b,"scale",Vector2.ONE*(1.05 if on else .96),.33)
+			tw.tween_property(b,"scale",Vector2.ONE*(1.025 if on else .96),.33)
 			if on:
 				var mat:ShaderMaterial=b.get_child(0).material
 				mat.set_shader_parameter("active",0.0)
