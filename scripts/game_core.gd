@@ -167,6 +167,7 @@ var synth = null    # 소리 (game_screen 이 넣어 줌)
 
 
 class Blob:
+	var bead := 0.0         # 구슬 고리 물리(scripts/bead_phys.gd)일 때 그릴 때 밖으로 넓힐 양 = 구슬 반지름
 	var fl := 0.0            # 납작하게 퍼진 정도 0~1 (닿아 있으면 차오르고 공중이면 빠져요 · physics.json flat) [사용자 요청 2026-12-11]
 	var rest := false        # 멈춰서 쉬는 중: 움직임 계산을 건너뜀 (반원 누름은 계속 셈)
 	var anchor := Vector2(-999, -999)   # 쉬기 판정: 이 자리에서 크게 안 벗어나면 「제자리 떨림」으로 봄
@@ -719,15 +720,21 @@ func walls(b: Blob) -> void:
 	var py := b.py
 	var bvx := b.vx
 	var bvy := b.vy
+	# 구슬 고리 물리(bead_phys)면 점이 구슬 가운데라 벽·반원·막대에서 구슬 반지름만큼 떨어져요 (예전 물리는 0 → 같은 계산)
+	var wr := b.bead
+	var Hb := H - wr
+	var chb := chamfer + wr * 1.4142
+	var ma_b := MEM_A + wr
+	var mb_b := MEM_B + wr
 	for i in n:
-		if y[i] > H:
-			y[i] = H; x[i] -= (x[i] - px[i]) * 0.18; b.touch = true
+		if y[i] > Hb:
+			y[i] = Hb; x[i] -= (x[i] - px[i]) * 0.18; b.touch = true
 		elif y[i] < 0:
 			y[i] = 0; x[i] -= (x[i] - px[i]) * 0.12; b.touch = true
-		var dl := chamfer - (x[i] + H - y[i])
+		var dl := chb - (x[i] + H - y[i])
 		if dl > 0:
 			x[i] += dl / 2; y[i] -= dl / 2; b.touch = true
-		var dr := chamfer - (W - x[i] + H - y[i])
+		var dr := chb - (W - x[i] + H - y[i])
 		if dr > 0:
 			x[i] -= dr / 2; y[i] -= dr / 2; b.touch = true
 		if not b.row:
@@ -737,7 +744,7 @@ func walls(b: Blob) -> void:
 				var dx: float = w[2] - ax
 				var dy: float = w[3] - ay
 				var L2 := dx * dx + dy * dy
-				var R: float = w[4] / 2.0
+				var R: float = w[4] / 2.0 + wr
 				var t := ((x[i] - ax) * dx + (y[i] - ay) * dy) / L2
 				t = clampf(t, 0.0, 1.0)
 				var qx := ax + dx * t
@@ -770,7 +777,7 @@ func walls(b: Blob) -> void:
 				var ex: float = x[i] - p[0]
 				var ey: float = y[i] - p[1]
 				var d2 := ex * ex + ey * ey
-				var pr: float = p[2]
+				var pr: float = p[2] + wr
 				if d2 < pr * pr:
 					var d := sqrt(d2)
 					if d == 0.0:
@@ -781,13 +788,13 @@ func walls(b: Blob) -> void:
 						var side := (1.0 if b.id % 2 else -1.0) if b.cx == p[0] else signf(b.cx - p[0])
 						x[i] += side * 0.35
 			var dy2 := y[i] - sensor_y
-			if dy2 > -MEM_B and dy2 < MEM_B:
+			if dy2 > -mb_b and dy2 < mb_b:
 				var side := 0 if x[i] < W / 2 else 1
 				var dx2: float = x[i] - W if side == 1 else x[i]
 				var off: float = MEM_TRAVEL * gauge[side]
-				var ma := MEM_A - off
+				var ma := ma_b - off
 				var sx: float = dx2 - off if side == 1 else dx2 + off
-				var q2 := sx * sx / (MEM_A * MEM_A) + dy2 * dy2 / (MEM_B * MEM_B)
+				var q2 := sx * sx / (ma_b * ma_b) + dy2 * dy2 / (mb_b * mb_b)
 				if q2 < 1:
 					var q := 1.0 / sqrt(q2) if q2 > 0.0004 else 1.02
 					var ox := sx * q
@@ -800,14 +807,14 @@ func walls(b: Blob) -> void:
 					var hit_sp := Vector2(bvx[i], bvy[i]).length()
 					if hit_sp > 150:
 						gauge[side] = maxf(gauge[side], minf(0.22, hit_sp / 3500.0))
-				elif b.age > 0.8 and absf(dx2) < ma + 1.5 and absf(dy2) < MEM_B * 0.85:
+				elif b.age > 0.8 and absf(dx2) < ma + 1.5 and absf(dy2) < mb_b * 0.85:
 					press[side] += 0.15
 		if b.entering:
 			continue
-		if x[i] < 0:
-			x[i] = 0; y[i] -= (y[i] - py[i]) * 0.06
-		elif x[i] > W:
-			x[i] = W; y[i] -= (y[i] - py[i]) * 0.06
+		if x[i] < wr:
+			x[i] = wr; y[i] -= (y[i] - py[i]) * 0.06
+		elif x[i] > W - wr:
+			x[i] = W - wr; y[i] -= (y[i] - py[i]) * 0.06
 	# 막대·기둥에 꿰이지 않게 몸 전체를 밀어냄
 	if not b.row and not b.lane and (bars.size() or pegs.size()):
 		var mx := 0.0; var my := 0.0; var qx0 := 0.0; var qy0 := 0.0
@@ -891,13 +898,15 @@ static var P_HYDRO := 0.0     # physics.json hydro: 넓이 보정을 아래로 �
 static var P_TEN := 1.0       # physics.json tension: 닿아 있을 때 껍질 줄 세기 배수 (1 = 예전)
 static var P_HEAVY := 1.0     # physics.json heavy: 깔린 숫자 버티는 힘 배수 (1 = 예전)
 static var P_FLAT := 0.0      # physics.json flat: 닿아 있을 때 쉬는 모양을 위아래로 눌러 옆으로 퍼지게 (0 = 동그란 그대로)
-static func phys_load() -> void:
+static func phys_load(force_key := "") -> void:
 	var all = JSON.parse_string(FileAccess.get_file_as_string("res://data/physics.json"))
 	var key := "soft" if Save.feat("soft_phys", true) else "classic"
 	if key == "soft" and Save.feat("phys_mochi", true) and all is Dictionary and all.get("mochi") is Dictionary:
 		key = "mochi"      # [사용자 요청 2026-12-11 낮] 더 튀고 출렁이고 납작하게 퍼지는 손맛 (끄면 soft)
 		if Save.feat("phys_liquid", true) and all.get("liquid") is Dictionary:
 			key = "liquid"      # [사용자 요청 2026-12-12] 더 물렁하게, 약간 액체같이 (끄면 mochi)
+	if force_key != "" and all is Dictionary and all.get(force_key) is Dictionary:
+		key = force_key
 	PHYS = {"jiggle": 0.992, "jiggle_wob": 0.9975, "visc": 0.14, "contact": 0.975, "shape_k": 1.0, "shape_free": 1.0, "pressure": 1.0, "flat": 0.0, "tension": 1.0, "heavy": 1.0, "hydro": 0.0}
 	if all is Dictionary and all.get(key) is Dictionary:
 		for k in PHYS.keys():
@@ -910,7 +919,25 @@ var _pi := PackedFloat64Array()
 var _pp := PackedFloat64Array()
 
 
+## [사용자 요청 2026-12-15] sobosuba 식 구슬 고리 물리 (scripts/bead_phys.gd, 스위치 phys_bead, 값 physics.json bead). null 이면 예전 물리
+var bead_phys = null
+var force_old_phys := false     # 시험용: true 면 phys_bead 가 켜져 있어도 예전 물리
+
+
+static func bead_cfg() -> Dictionary:
+	var all = JSON.parse_string(FileAccess.get_file_as_string("res://data/physics.json"))
+	return all.get("bead", {}) if all is Dictionary and all.get("bead") is Dictionary else {}
+
+
 func _nat_setup() -> void:
+	bead_phys = null
+	var bc := bead_cfg()
+	if not force_old_phys and Save.feat("phys_bead", false) and not bc.is_empty() and mode in bc.get("modes", ["endless"]):
+		bead_phys = preload("res://scripts/bead_phys.gd").new()
+		bead_phys.setup(bc)
+		phys_load("bead")
+		nat = null      # C++ 확장은 예전 물리 식이라 구슬 물리에선 안 써요
+		return
 	phys_load()
 	nat = null
 	if use_native and Save.feat("native_phys", true) and ClassDB.class_exists("MolPhys"):
@@ -1103,6 +1130,8 @@ func collide() -> void:
 				continue
 			if a.rest and b.rest:
 				continue      # 둘 다 쉬는 중이면 이미 자리를 잡은 사이
+			if bead_phys and not (a.row or a.lane or b.row or b.lane):
+				continue      # 판 위 숫자끼리는 구슬 물리(bead_phys)가 맡아요
 			# [12-08 고침 · 사용자 요청] 위로 던져 대기줄 위를 미끄러지는 숫자는 다른 숫자인 대기줄 몰랑이와 부딪히지 않고 뒤로 지나가요
 			# (예전: 대기줄 몰랑이를 파고들어 서로 찌그러져 겹쳐 보였음). 같은 숫자·×2 별은 그대로 닿아서 합쳐져요.
 			if (a.lane and b.row) or (b.lane and a.row):
@@ -1114,8 +1143,6 @@ func collide() -> void:
 				var mover: Blob = b if a.rest else a
 				if mover.spd > WAKE_SPD or mover.launch or mover.row:
 					_wake(a if a.rest else b)
-			var wild_pair := (a.wild or b.wild) and not (a.wild and b.wild) and not (a.wild and a.row) and not (b.wild and b.row)
-			var same := not a.rock and not b.rock and ((a.t == b.t and not a.wild and not b.wild) or wild_pair) and maxi(0 if a.wild else a.t, 0 if b.wild else b.t) < TIER_MAX and not (a.sleep and b.sleep)
 			var h1: bool
 			var h2: bool
 			if nat:
@@ -1128,18 +1155,8 @@ func collide() -> void:
 				var up: Blob = a if a.cy < b.cy else b
 				var low: Blob = b if up == a else a
 				low.load_next += up.r * up.r + up.load * 0.6
-			if same and (h1 or h2):
-				var key := a.id * 1000000 + b.id
-				var e = touches.get(key)
-				if e == null or tick - e[1] > 8:
-					e = [tick, tick]
-				e[1] = tick
-				touches[key] = e
-				if tick - e[0] >= MERGE_SUBSTEPS:
-					touches.erase(key)
-					a.flag = true; b.flag = true
-					pending.append([a, b])
-					break
+			if (h1 or h2) and _note_touch(a, b):
+				break
 			if nat:
 				_pair_push_nat(a, b)
 				continue
@@ -1183,6 +1200,26 @@ func collide() -> void:
 				for k in b.n:
 					bxs[k] += ux * fb; bys[k] += uy * fb
 				b.x = bxs; b.y = bys
+
+
+## 두 숫자가 닿았을 때: 같은 숫자(×2 별 포함)면 계속 닿아 있는지 세다가 MERGE_SUBSTEPS 만큼 닿으면 합치기 대기(pending) → true
+func _note_touch(a: Blob, b: Blob) -> bool:
+	var wild_pair := (a.wild or b.wild) and not (a.wild and b.wild) and not (a.wild and a.row) and not (b.wild and b.row)
+	var same := not a.rock and not b.rock and ((a.t == b.t and not a.wild and not b.wild) or wild_pair) and maxi(0 if a.wild else a.t, 0 if b.wild else b.t) < TIER_MAX and not (a.sleep and b.sleep)
+	if not same:
+		return false
+	var key := a.id * 1000000 + b.id
+	var e = touches.get(key)
+	if e == null or tick - e[1] > 8:
+		e = [tick, tick]
+	e[1] = tick
+	touches[key] = e
+	if tick - e[0] >= MERGE_SUBSTEPS:
+		touches.erase(key)
+		a.flag = true; b.flag = true
+		pending.append([a, b])
+		return true
+	return false
 
 
 func _center_inside(s: Blob, B: Blob) -> bool:
@@ -1408,6 +1445,7 @@ func substep(h: float) -> void:
 		if nat:
 			_body_step_nat(b, gx, gy, damp, h)
 			continue
+		var bead_free: bool = bead_phys != null and not (b.row or b.lane)
 		var vx: PackedFloat64Array = b.vx
 		var vy: PackedFloat64Array = b.vy
 		var x: PackedFloat64Array = b.x
@@ -1421,11 +1459,15 @@ func substep(h: float) -> void:
 			px[i] = x[i]; py[i] = y[i]
 			x[i] += vx[i] * h; y[i] += vy[i] * h
 		b.vx = vx; b.vy = vy; b.x = x; b.y = y; b.px = px; b.py = py
+		if bead_free:
+			continue      # 껍질·압력·벽은 bead_phys.solve 에서
 		internal_constraints(b)
 		walls(b)
 	collide()
+	if bead_phys:
+		bead_phys.solve(self, h)
 	# 겹침 정리 두 번째: 숫자가 많을 땐 한 번만 (꽉 찬 판에서 프레임이 뚝뚝 끊기던 가장 큰 원인 중 하나)
-	if blobs.size() <= heavy_blobs:
+	elif blobs.size() <= heavy_blobs:
 		for b: Blob in blobs:
 			if not b.rest:
 				walls(b)
@@ -2399,7 +2441,7 @@ var draw_gap := -1.0
 
 func _inset(pts: PackedVector2Array, g: float) -> PackedVector2Array:
 	var n := pts.size()
-	if n < 3 or g <= 0.0:
+	if n < 3 or g == 0.0:
 		return pts
 	var ar := 0.0
 	for i in n:
@@ -2422,7 +2464,9 @@ func draw_blob(b: Blob) -> void:
 		var all = JSON.parse_string(FileAccess.get_file_as_string("res://data/physics.json"))
 		draw_gap = float(all.get("draw_gap", 1.0)) if all is Dictionary and Save.feat("blob_gap", false) else 0.0
 	if draw_gap > 0.0 and not b.entering:
-		pts = _inset(pts, minf(draw_gap, b.r * b.s * 0.2))
+		pts = _inset(pts, minf(draw_gap, b.r * b.s * 0.2) - b.bead)
+	elif b.bead > 0.0:
+		pts = _inset(pts, -b.bead)      # 구슬 고리: 점은 구슬 가운데 → 구슬 바깥 둘레까지 넓혀 그려요
 	# 잠든 숫자: 반투명이면 뒤 숫자가 비쳐 겹친 것처럼 보여서, 불투명하게 두고 어둡게 숨 쉬듯 깜빡임
 	var alpha := 1.0
 	var col: Color

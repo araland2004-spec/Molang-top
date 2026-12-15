@@ -175,5 +175,7 @@
   "dex_lv_dot": true,
   "dex_lv_dot_note": "true = 각성할 수 있는 몰랑이(젤리·만든 수 다 참)가 있으면 아래 탭 「도감」 칸 오른쪽 위에 빨간 점 · false = 점 없음(예전) [자동 결정 2026-12-15 06시, 로드맵 F7]",
   "mol2d": true,
-  "mol2d_note": "true = 도감·프로필 사진 등 UI 의 숫자 몰랑이 14종과 상자 몰랑이 6종(고양이·토끼·곰돌·줄무늬 고양이·무지개·산타 물범)을 3D 털 몰랑이 정면을 보고 다시 그린 2D 캐릭터(assets/mollang2d, tools/make_mol2d.py)로 · false = 예전 젤리 그림 [사용자 요청 2026-12-15]"
+  "mol2d_note": "true = 도감·프로필 사진 등 UI 의 숫자 몰랑이 14종과 상자 몰랑이 6종(고양이·토끼·곰돌·줄무늬 고양이·무지개·산타 물범)을 3D 털 몰랑이 정면을 보고 다시 그린 2D 캐릭터(assets/mollang2d, tools/make_mol2d.py)로 · false = 예전 젤리 그림 [사용자 요청 2026-12-15]",
+  "phys_bead": true,
+  "phys_bead_note": "true = 무한 모드 판 위 숫자끼리 sobosuba 식 구슬 고리 물리(scripts/bead_phys.gd, 값 data/physics.json bead) — 막 던져도 서로 파고들어 엉기지 않게 · false = 예전 물리(liquid) [사용자 요청 2026-12-15 「시험 판을 메인 플레이에」]"
 }

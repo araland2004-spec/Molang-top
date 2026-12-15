@@ -1,0 +1,288 @@
+extends RefCounted
+## 구슬 고리 판 물리 (sobosuba 식) — [사용자 요청 2026-12-15 「막 던지면 뭉치기도 함 · sobosuba 방식 시험 판을 메인 플레이에」]
+## 스위치 data/features.json `phys_bead` · 값 data/physics.json `bead` (modes = 이 물리를 쓰는 모드)
+##
+## sobosuba 개발자 설명(80.lv): 몰랑이마다 「작은 원 구슬을 둥글게 이은 고리」 + 이웃 구슬을 붙잡는 껍질 힘 + 바깥으로 미는 넓이 압력.
+## 예전 물리와 다른 점:
+##   · 예전: 몸 둘레의 「점」이 다른 몸 「안에 들어갔는지」를 보고 밀어냄 → 빠르게 던지면 점이 깊이 파고들어 서로 겹치고 엉김(뭉침).
+##   · 구슬: 둘레 점마다 두께(반지름 rb)가 있는 구슬. 다른 몸의 구슬과 rb+rb 보다 가까워지면 바로 밀어내요 → 겹치기 전에 막힘.
+##     구슬 사이가 벌어져도 구슬 지름이 간격과 같아 다른 구슬이 빠져나가지 못해요.
+##   · 모양을 되돌리는 힘이 없어요(껍질 + 압력만) → 눌리면 눌린 대로, 닿은 면이 평평하게 맞닿아요.
+## 그리기: 구슬 고리의 바깥 둘레가 몸 모양 → 점들을 rb 만큼 안쪽에 두고, 그릴 때 rb 만큼 밖으로 넓혀요(Blob.bead).
+## 줄(대기줄·위로 던진 숫자 lane)은 예전 계산 그대로 — 판 위로 떨어진 숫자끼리만 구슬로 계산해요.
+
+var iters := 2          # 한 서브스텝 안에서 껍질·압력·부딪힘을 몇 번 맞출지 (많을수록 단단·정확, 무거움)
+var skin := 0.5         # 껍질(이웃 구슬 거리) 세기 0~1
+var press := 0.5         # 넓이 압력 세기 0~1 (sobosuba 처럼 1 보다 작으면 세게 눌릴 때 잠깐 작아졌다 돌아와요)
+var bead_k := 0.5       # 구슬 반지름 = bead_k × 둘레 점 간격(원래 크기 기준). 0.5 = 이웃 구슬끼리 딱 붙음
+var fric := 0.1         # 몸끼리 닿은 면에서 미끄러짐을 줄이는 정도 0~1
+var smooth := 0.08      # 둘레를 고르게 (꼬임 방지)
+var near := 1.35        # 같은 숫자 합치기 판정 거리 = 닿는 거리 × near (구슬은 딱 붙기 전에 서로 밀어내서, 닿았다고 보는 폭을 조금 넓게)
+
+func setup(cfg: Dictionary) -> void:
+	iters = int(cfg.get("iters", iters))
+	skin = float(cfg.get("skin", skin))
+	press = float(cfg.get("press", press))
+	bead_k = float(cfg.get("bead_k", bead_k))
+	fric = float(cfg.get("fric", fric))
+	smooth = float(cfg.get("smooth", smooth))
+	near = float(cfg.get("near", near))
+
+
+## 구슬 반지름 (판 단위)
+func rb(b) -> float:
+	return bead_k * b.L * b.s
+
+
+## 구슬 고리일 때 점들이 놓이는 원 반지름 비율 (몸 반지름 r 에서 구슬 반지름만큼 안쪽)
+func kq(b) -> float:
+	return maxf(0.5, 1.0 - bead_k * b.L / b.r)
+
+
+static func free_blob(b) -> bool:
+	return not (b.row or b.lane)
+
+
+## core.substep 이 점을 움직인(중력·속도) 다음 부름. 껍질·압력·구슬 부딪힘·벽을 iters 번 맞춰요.
+func solve(core, h: float) -> void:
+	var free: Array = []
+	for b in core.blobs:
+		if free_blob(b):
+			free.append(b)
+			var tgt := rb(b)
+			b.bead += (tgt - b.bead) * minf(1.0, h * 14.0)
+		else:
+			b.bead += (0.0 - b.bead) * minf(1.0, h * 14.0)
+	for it in iters:
+		var last: bool = it == iters - 1
+		for b in free:
+			if b.rest:
+				continue
+			_shape(b)
+			if last:
+				core.walls(b)      # 마지막만 진짜 벽(반원 센서·막대·기둥 포함 — 반원 누름은 한 번만 세요)
+			else:
+				_walls_light(core, b)
+		_contacts(core, free, last)      # 부딪힘을 맨 끝에: 벽이 밀어 넣은 구슬도 바로 떼어 놓아요(겹침이 다음 스텝까지 남지 않게)
+
+
+## 껍질(이웃 거리) + 넓이 압력 + 꼬임 방지
+func _shape(b) -> void:
+	var n: int = b.n
+	var x: PackedFloat64Array = b.x
+	var y: PackedFloat64Array = b.y
+	b.x = PackedFloat64Array(); b.y = PackedFloat64Array()
+	var q := kq(b)
+	var L: float = b.L * b.s * q
+	for i in n:
+		var j := 0 if i + 1 == n else i + 1
+		var dx := x[j] - x[i]
+		var dy := y[j] - y[i]
+		var d := sqrt(dx * dx + dy * dy)
+		if d < 1e-6:
+			d = 1e-6
+		var c := (d - L) / d * 0.5 * skin
+		x[i] += dx * c; y[i] += dy * c; x[j] -= dx * c; y[j] -= dy * c
+	var area := 0.0
+	var gg := 0.0
+	for i in n:
+		var j := 0 if i + 1 == n else i + 1
+		var k := n - 1 if i == 0 else i - 1
+		area += x[i] * y[j] - x[j] * y[i]
+		var gx := 0.5 * (y[j] - y[k])
+		var gy := 0.5 * (x[k] - x[j])
+		gg += gx * gx + gy * gy
+	area *= 0.5
+	var A: float = b.A0 * b.s * b.s * b.af * q * q
+	var lam := (A - area) / (gg if gg != 0.0 else 1.0) * press
+	var ox := x.duplicate()
+	var oy := y.duplicate()
+	for i in n:
+		var j := 0 if i + 1 == n else i + 1
+		var k := n - 1 if i == 0 else i - 1
+		x[i] += lam * 0.5 * (oy[j] - oy[k])
+		y[i] += lam * 0.5 * (ox[k] - ox[j])
+	var cx := 0.0
+	var cy := 0.0
+	for i in n:
+		cx += x[i]; cy += y[i]
+	cx /= n; cy /= n
+	b.cx = cx; b.cy = cy
+	if b.age > 0.1:
+		ox = x.duplicate()
+		oy = y.duplicate()
+		var R: float = b.r * b.s * q
+		var lo := R * 0.4
+		var hi := R * 2.0
+		for i in n:
+			var j := 0 if i + 1 == n else i + 1
+			var k := n - 1 if i == 0 else i - 1
+			x[i] += ((ox[k] + ox[j]) * 0.5 - ox[i]) * smooth
+			y[i] += ((oy[k] + oy[j]) * 0.5 - oy[i]) * smooth
+			var ex := x[i] - cx
+			var ey := y[i] - cy
+			var d := sqrt(ex * ex + ey * ey)
+			if d < 0.01:
+				d = 0.01
+			var e := lo - d if d < lo else (hi - d if d > hi else 0.0)
+			if e != 0.0:
+				x[i] += ex / d * e * 0.5; y[i] += ey / d * e * 0.5
+	b.x = x; b.y = y
+
+
+## 바닥·옆벽·아래 모서리(챔퍼)만 — 구슬 두께만큼 떨어지게
+func _walls_light(core, b) -> void:
+	var n: int = b.n
+	var r := rb(b)
+	var x: PackedFloat64Array = b.x
+	var y: PackedFloat64Array = b.y
+	b.x = PackedFloat64Array(); b.y = PackedFloat64Array()
+	var W: float = core.W
+	var H: float = core.H
+	var ch: float = core.chamfer
+	var s2 := sqrt(2.0)
+	for i in n:
+		if y[i] > H - r:
+			y[i] = H - r; b.touch = true
+		var dl := ch - (x[i] + H - y[i]) + r * s2
+		if dl > 0:
+			x[i] += dl / 2; y[i] -= dl / 2; b.touch = true
+		var dr := ch - (W - x[i] + H - y[i]) + r * s2
+		if dr > 0:
+			x[i] -= dr / 2; y[i] -= dr / 2; b.touch = true
+		if not b.entering:
+			if x[i] < r:
+				x[i] = r
+			elif x[i] > W - r:
+				x[i] = W - r
+	b.x = x; b.y = y
+
+
+## 몸끼리 구슬 부딪힘 (판 위 숫자끼리). 같은 숫자가 닿으면 합치기 판정(core._note_touch)
+func _contacts(core, free: Array, last: bool) -> void:
+	var N := free.size()
+	for b in free:
+		core.bounds(b)
+	for ii in N:
+		var a = free[ii]
+		if a.flag:
+			continue
+		var ra := rb(a)
+		for jj in range(ii + 1, N):
+			var b = free[jj]
+			if b.flag or a.flag:
+				continue
+			if a.rest and b.rest:
+				continue
+			var rbb := rb(b)
+			var m := ra + rbb
+			if a.x1 + m < b.x0 or b.x1 + m < a.x0 or a.y1 + m < b.y0 or b.y1 + m < a.y0:
+				continue
+			if a.rest != b.rest:
+				var mover = b if a.rest else a
+				if mover.spd > core.WAKE_SPD or mover.launch:
+					core._wake(a if a.rest else b)
+			var wa: float = 0.0 if a.rest else a.w
+			var wb: float = 0.0 if b.rest else b.w
+			if wa + wb <= 0.0:
+				continue
+			var res := _pair(a, b, ra, rbb, wa / (wa + wb), wb / (wa + wb))
+			# 받침: 구슬이 다른 몸 「안쪽」까지 들어가 버리면(합쳐져 커진 몸이 겹쳐 생기는 경우 등) 둘레 구슬과 멀어서 위 검사로는 못 찾아요
+			# → 마지막 회차에만 예전 「점이 몸 안에 있나」 검사로 바깥 둘레까지 밀어내요(드묾·몸 상자가 겹칠 때만)
+			if last and not (a.x1 < b.x0 or b.x1 < a.x0 or a.y1 < b.y0 or b.y1 < a.y0):
+				var h1: bool = core.points_into(a, b, true)
+				var h2: bool = core.points_into(b, a, true)
+				if (h1 or h2) and res == 0:
+					res = 2
+			if res == 0:
+				continue
+			if res == 1:      # 가까이만 (밀지 않음) — 같은 숫자면 합치기 판정만
+				if core._note_touch(a, b):
+					break
+				continue
+			a.touch = true; b.touch = true; a.hit = true; b.hit = true
+			if last:
+				var up = a if a.cy < b.cy else b
+				var low = b if up == a else a
+				low.load_next += up.r * up.r + up.load * 0.6
+			if core._note_touch(a, b):
+				break
+
+
+## 두 몸의 구슬 쌍을 모두 보고 밀어냄 → 0 안 닿음 · 1 가까이만(합치기 판정 거리 안) · 2 닿아서 밀어냄
+func _pair(a, b, ra: float, rbb: float, fa: float, fb: float) -> int:
+	var ax: PackedFloat64Array = a.x
+	var ay: PackedFloat64Array = a.y
+	var bx: PackedFloat64Array = b.x
+	var by: PackedFloat64Array = b.y
+	var apx: PackedFloat64Array = a.px
+	var apy: PackedFloat64Array = a.py
+	var bpx: PackedFloat64Array = b.px
+	var bpy: PackedFloat64Array = b.py
+	a.x = PackedFloat64Array(); a.y = PackedFloat64Array(); b.x = PackedFloat64Array(); b.y = PackedFloat64Array()
+	var dmin := ra + rbb
+	var d2min := dmin * dmin
+	var dn := dmin * near
+	var d2n := dn * dn
+	var x0: float = b.x0 - dn
+	var x1: float = b.x1 + dn
+	var y0: float = b.y0 - dn
+	var y1: float = b.y1 + dn
+	var hit := 0
+	var n: int = a.n
+	var m: int = b.n
+	# b 의 구슬 중 a 근처(a 의 상자 + 닿는 거리)에 있는 것만 골라 둬요 (옆으로 닿을 땐 몇 개뿐)
+	var ax0: float = a.x0 - dn
+	var ax1: float = a.x1 + dn
+	var ay0: float = a.y0 - dn
+	var ay1: float = a.y1 + dn
+	var jl := PackedInt32Array()
+	for j in m:
+		var qx := bx[j]
+		var qy := by[j]
+		if qx >= ax0 and qx <= ax1 and qy >= ay0 and qy <= ay1:
+			jl.append(j)
+	if jl.is_empty():
+		a.x = ax; a.y = ay; b.x = bx; b.y = by
+		return 0
+	for i in n:
+		var X := ax[i]
+		var Y := ay[i]
+		if X < x0 or X > x1 or Y < y0 or Y > y1:
+			continue
+		for j in jl:
+			var dx := X - bx[j]
+			var dy := Y - by[j]
+			var d2 := dx * dx + dy * dy
+			if d2 >= d2min:
+				if d2 < d2n and hit == 0:
+					hit = 1
+				continue
+			hit = 2
+			var d := sqrt(d2)
+			var nx: float
+			var ny: float
+			if d < 1e-4:
+				nx = a.cx - b.cx; ny = a.cy - b.cy
+				var l := sqrt(nx * nx + ny * ny)
+				if l < 1e-4:
+					nx = 0.0; ny = -1.0
+				else:
+					nx /= l; ny /= l
+				d = 0.0
+			else:
+				nx = dx / d; ny = dy / d
+			var pen := dmin - d
+			ax[i] += nx * pen * fa; ay[i] += ny * pen * fa
+			bx[j] -= nx * pen * fb; by[j] -= ny * pen * fb
+			# 닿은 면 미끄럼 줄이기 (이번 스텝 상대 이동의 접선 성분)
+			if fric > 0.0:
+				var rx := (ax[i] - apx[i]) - (bx[j] - bpx[j])
+				var ry := (ay[i] - apy[i]) - (by[j] - bpy[j])
+				var tn := rx * -ny + ry * nx
+				var f := tn * fric
+				ax[i] -= -ny * f * fa; ay[i] -= nx * f * fa
+				bx[j] += -ny * f * fb; by[j] += nx * f * fb
+			X = ax[i]; Y = ay[i]
+	a.x = ax; a.y = ay; b.x = bx; b.y = by
+	return hit

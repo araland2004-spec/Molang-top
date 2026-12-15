@@ -561,8 +561,11 @@ func endless_paid_left() -> int:
 ## [자동 결정 2026-12-15 02시] sobo = 그 판이 sobosuba 판(무한, 스위치 sobo_board)이었는지. 그 판은 판이 약 2배 길고 점수가 3~4배라
 ## 제곱 곡선 젤리가 판당 4~5배(던진 수당 약 2배)로 뛰어서, 점수를 economy.json endless.sobo_score_div 로 나눠 셈(1 이면 예전).
 ## 점수·랭킹·최고 기록은 그대로 — 젤리 계산만.
-func endless_jelly(sc: int, sobo := false) -> int:
-	if sobo:
+func endless_jelly(sc: int, sobo := false, bead := false) -> int:
+	if bead:
+		# [자동 결정 2026-12-15 · 구슬 고리 물리] 판이 짧고(봇 0.6 약 55~100번) 점수가 1만 안팎이라 젤리를 셀 때만 점수 × bead_score_mul
+		sc = int(sc * maxf(0.01, econ_f("endless", "bead_score_mul", 1.0)))
+	elif sobo:
 		sc = int(sc / maxf(0.01, econ_f("endless", "sobo_score_div", 1.0)))
 	var k := sc / 10000
 	var m := sc / 100000
