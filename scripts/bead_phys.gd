@@ -20,6 +20,10 @@ var smooth := 0.03      # 둘레를 고르게 (꼬임 방지)
 var punch := 0.35       # 세게 던진 숫자의 「밀리는 몫」 배수(작을수록 묵직하게 밀고 들어감, 1 = 끔)
 var punch_t := 0.7      # 던진 뒤 이 시간(초) 동안만
 var row_k := 0.25       # 대기줄 숫자 구슬 반지름 ÷ 점 간격 (lane_free)
+var slide_v0 := 40.0     # 위로 던진 숫자가 옆으로 미끄러지는 속도 = slide_v0 + 당긴 세기 × slide_v1 (판 단위/초, 예전 윗줄 22 + 75)
+var slide_v1 := 110.0
+var slide_area := 0.7    # 미끄러지는 동안 넓이 배수(천장과 대기줄 사이가 좁아서)
+var slide_max := 3.5     # 이 시간(초)이 지나면 미끄러지기 끝 → 대기줄이 틈을 열어 내려보내요
 var row_slide := 0.12   # 대기줄 위에 얹힌 숫자가 옆으로 미끄러지는 세기(서브스텝마다 판 단위)
 var row_push := 0.15    # 막 던진 숫자가 대기줄에 밀리는 몫 배수(작을수록 던진 숫자는 그대로 가고 대기줄이 비켜요)
 var top_room := 0.0      # 판 위로 더 올라갈 수 있는 높이(판 단위) — 위로 던진 숫자가 대기줄 위로 넘어가게
@@ -42,6 +46,10 @@ func setup(cfg: Dictionary) -> void:
 	row_k = float(cfg.get("row_k", row_k))
 	row_push = float(cfg.get("row_push", row_push))
 	row_slide = float(cfg.get("row_slide", row_slide))
+	slide_v0 = float(cfg.get("slide_v0", slide_v0))
+	slide_v1 = float(cfg.get("slide_v1", slide_v1))
+	slide_area = float(cfg.get("slide_area", slide_area))
+	slide_max = float(cfg.get("slide_max", slide_max))
 	punch_t = float(cfg.get("punch_t", punch_t))
 
 
@@ -68,6 +76,8 @@ func solve(core, h: float) -> void:
 			if b.bead <= 0.0:
 				_adopt(b)      # 막 판 위로 나온 숫자(던짐·합쳐짐·이어 하기): 그 자리에서 바로 구슬 고리로 (천천히 바꾸면 잠깐 홀쭉해 보였어요)
 			b.bead = rb(b)
+			if b.lane_v != 0.0:
+				_slide(core, b, h)
 		elif b.bead > 0.0:
 			b.bead = 0.0
 	for it in iters:
@@ -80,13 +90,27 @@ func solve(core, h: float) -> void:
 				core.walls(b)      # 마지막만 진짜 벽(반원 센서·막대·기둥 포함 — 반원 누름은 한 번만 세요)
 			else:
 				_walls_light(core, b)
-		if core.lane_free and it == 0:
+		if core.lane_free:
 			for r in core.queue:
 				core.bounds(r)
 			for b in free:
 				core.bounds(b)
 			_row_contacts(core, free)
 		_contacts(core, free, last)      # 부딪힘을 맨 끝에: 벽이 밀어 넣은 구슬도 바로 떼어 놓아요(겹침이 다음 스텝까지 남지 않게)
+
+
+## 위로 던진 숫자: 천장과 대기줄 사이에 눌린 채 옆으로 미끄러져요(예전 「윗줄」 느낌, 하지만 칸이 아니라 대기줄 숫자와 부딪히며).
+## 옆 속도만 lane_v 로 맞춰 주고, 눌려 있는 동안은 넓이를 조금 줄여요(대기줄 알약처럼). 대기줄 끝·벽을 지나 내려가거나 3.5초가 지나면 끝
+func _slide(core, b, h: float) -> void:
+	b.lane_t += h
+	var up: bool = b.min_y < core.shelf_bot
+	var at_wall: bool = (b.x0 < b.bead + 3.0) if b.lane_v < 0.0 else (b.x1 > core.W - b.bead - 3.0)
+	if (b.lane_t > 0.25 and not up) or (at_wall and b.lane_t > 0.45) or b.lane_t > slide_max:
+		b.lane_v = 0.0; b.af = 1.0
+		return
+	b.af = lerpf(b.af, slide_area, minf(1.0, h * 10.0))
+	var mv: Vector2 = core.blob_motion(b)
+	_shift(b, (b.lane_v - mv.x) * (1.0 - exp(-7.0 * h)) * h, 0.0, false)      # 속도는 자리 차이로 계산돼서, 자리를 옮겨 옆 속도를 맞춰요
 
 
 ## 둘레 점(몸 바깥선)을 구슬 가운데 자리로: 가운데를 기준으로 kq 배 줄여요. 그리는 바깥선은 그대로(점 + 구슬 반지름)
@@ -234,6 +258,35 @@ func _row_contacts(core, free: Array) -> void:
 			var m := ra + rr
 			if a.x1 + m < r.x0 or r.x1 + m < a.x0 or a.y1 + m < r.y0 or r.y1 + m < a.y0:
 				continue
+			# 대기줄보다 위에 있는 숫자(위로 던져 미끄러지는 중 · 위에 얹힘): 알약 윗면을 바닥처럼 — 점마다 윗면 위로 올려요.
+			# (구슬끼리 미는 방식만으론 천장과 알약 사이에 납작하게 눌린 몸이 알약을 뚫고 지나갔어요)
+			if a.cy < r.cy - 2.0 and (a.launch_up or not a.launch):
+				var top: float = r.y0 - ra
+				var lx: float = r.x0 - ra * 0.5
+				var hx: float = r.x1 + ra * 0.5
+				var x: PackedFloat64Array = a.x
+				var y: PackedFloat64Array = a.y
+				var sum := 0.0
+				var near_hit := false
+				for i in a.n:
+					if x[i] > lx and x[i] < hx:
+						if y[i] > top:
+							sum += y[i] - top
+							y[i] = top
+						if y[i] > top - 2.0:
+							near_hit = true
+				a.y = y
+				if near_hit:
+					a.touch = true
+					if sum > 0.0:
+						_shift(r, 0.0, minf(sum / a.n * 0.6, 1.5), false)      # 알약이 눌려 살짝 내려갔다 제자리로
+					if a.lane_v == 0.0 and not a.launch and a.above_t > 0.15:
+						var dir2 := 1.0 if a.cx >= r.cx else -1.0
+						_shift(a, dir2 * row_slide, 0.0, false)
+						_shift(r, -dir2 * row_slide * 0.5, 0.0, false)
+					if core._note_touch(a, r):
+						break
+				continue
 			# 대기줄 숫자는 점마다 밀면 알약 모양이 꼬여요 → 던진 숫자만 점으로 밀어내고, 그 반작용만큼 대기줄 숫자를 통째로 옮겨요
 			var ax0: PackedFloat64Array = a.x.duplicate()
 			var ay0: PackedFloat64Array = a.y.duplicate()
@@ -250,7 +303,7 @@ func _row_contacts(core, free: Array) -> void:
 			_shift(a, -kx, -ky, false)
 			_shift(r, -kx * float(a.n) / r.n * 1.0, -ky * float(a.n) / r.n * 1.0, false)
 			# 대기줄 위에 얹힌 숫자: 알약 윗면이 평평해서 그대로 서 있어요 → 알약 가운데에서 먼 쪽(가까운 끝)으로 살살 미끄러져 틈으로 내려가게
-			if not a.launch and a.above_t > 0.15 and a.cy < r.cy:
+			if not a.launch and a.lane_v == 0.0 and a.above_t > 0.15 and a.cy < r.cy:
 				var dir := 1.0 if a.cx >= r.cx else -1.0
 				_shift(a, dir * row_slide, 0.0, false)
 				_shift(r, -dir * row_slide * 0.5, 0.0, false)

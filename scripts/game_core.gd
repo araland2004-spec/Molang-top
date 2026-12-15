@@ -113,6 +113,7 @@ var sensor_y := SENSOR_Y
 ## [사용자 요청 2026-12-15 「위로 잘 올라가게 · 판이 너무 작아」] 대기줄·반원을 판 안에서 아래로 row_off 만큼 내려 대기줄 위에 빈자리를 둬요
 ## (physics.json sobo_board.row_off, 그 판을 쓰는 모드만 — 다른 판은 0 이라 예전 자리)
 var row_off := 0.0
+var sensor_off := 0.0      # 양쪽 반원만 더 아래로 (physics.json sobo_board.sensor_off) — 판을 세로로 키워도 반원 아래 놀이 칸 깊이(판 길이)는 그대로 두려고
 var row_y := ROW_Y
 var shelf_top := SHELF_TOP
 var shelf_bot := SHELF_BOT
@@ -755,7 +756,7 @@ func walls(b: Blob) -> void:
 		if y[i] > Hb:
 			y[i] = Hb; x[i] -= (x[i] - px[i]) * floor_fr; b.touch = true
 		elif y[i] < top_y:
-			y[i] = top_y; x[i] -= (x[i] - px[i]) * 0.12; b.touch = true
+			y[i] = top_y; x[i] -= (x[i] - px[i]) * (floor_fr if wr > 0.0 else 0.12); b.touch = true
 		var dl := chb - (x[i] + H - y[i])
 		if dl > 0:
 			x[i] += dl / 2; y[i] -= dl / 2; b.touch = true
@@ -1840,7 +1841,7 @@ func tick_row(dt: float) -> void:
 		sum += shelf_width(q)
 	var stuck = null
 	for b: Blob in blobs:
-		if not b.row and b.above_t > 0.5 and (stuck == null or b.above_t > stuck.above_t):
+		if not b.row and b.above_t > 0.5 and (b.lane or b.lane_v == 0.0) and (stuck == null or b.above_t > stuck.above_t):
 			stuck = b
 	var opening: float = 2 * stuck.r * stuck.s * 1.15 + gap if stuck else 0.0
 	var total := sum + gap * maxi(0, n - 1) + opening
@@ -2052,7 +2053,11 @@ func shoot(q: Blob, p: float) -> String:
 		avx[i] = vx; avy[i] = vy
 	q.vx = avx; q.vy = avy
 	q.row = false; q.af = 1; q.launch = true; q.launch_up = vy < 0; q.land_snd = true
-	if vy < 0 and not (bead_phys and lane_free):
+	if vy < 0 and bead_phys and lane_free:
+		# 칸 없이 물리로: 천장과 대기줄 사이에 눌려 옆으로 미끄러져요. 미끄러지는 속도만 예전 윗줄처럼 유지(bead_phys.solve 가 lane_v 를 봄)
+		var dir2 := signf(vx) if absf(vx) > sp * 0.12 else (-1.0 if q.cx < W / 2 else 1.0)
+		q.lane_t = 0; q.lane_v = dir2 * (bead_phys.slide_v0 + p * bead_phys.slide_v1)
+	elif vy < 0:
 		var dir := signf(vx) if absf(vx) > sp * 0.12 else (-1.0 if q.cx < W / 2 else 1.0)
 		q.lane = true; q.lane_t = 0; q.lane_v = dir * (22 + p * 75)
 	q.entering = false; q.age = 0; q.above_t = 0
@@ -2107,6 +2112,7 @@ func _apply_board() -> void:
 	board_sobo = not force_old_board and Save.feat("sobo_board", false) and mode in c.get("modes", ["endless"])
 	H = W * (float(c.get("aspect", ASPECT)) if board_sobo else ASPECT)
 	row_off = float(c.get("row_off", 0.0)) if board_sobo else 0.0
+	sensor_off = float(c.get("sensor_off", 0.0)) if board_sobo else 0.0
 	row_y = ROW_Y + row_off; shelf_top = SHELF_TOP + row_off; shelf_bot = SHELF_BOT + row_off
 	if board_sobo:
 		size_k = -1.0; size_sobo_on = false
@@ -2150,7 +2156,7 @@ func new_game() -> void:
 	sensor_clock = 0
 	var mv = stage_opt("sensorMove")
 	var sy = stage_opt("sensorY")
-	sensor_y = float(mv[0]) if mv else (float(sy) if sy else SENSOR_Y + row_off)
+	sensor_y = float(mv[0]) if mv else (float(sy) if sy else SENSOR_Y + row_off + sensor_off)
 	hammer_left = item_start("hammer"); hammer_armed = false
 	undo_left = item_start("undo"); undo_snap = null
 	x2_left = item_start("x2"); x2_armed = false
