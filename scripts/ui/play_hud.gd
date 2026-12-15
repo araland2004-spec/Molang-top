@@ -111,7 +111,12 @@ func refresh():
 			values[2]="%d회" % c.throws_left
 	# [사용자 요청 2026-12-08] 맨 위 제목 = 지금 모드 — 피그마 06 은 제목 「몰랑팝」 + 알약에 모드라서, 제목은 스위치 `play_top06_title` 을 켤 때만 「몰랑팝」
 	set_label(title,"몰랑팝" if pill and Save.feat("play_top06_title") else values[0],40)
-	if pill: set_label(pill,values[0],23)
+	if pill:
+		if c.mode=="stage" and not Save.feat("play_top06_title"):
+			set_label(pill,values[1],22)
+			values[1]="목표 진행"
+		else:
+			set_label(pill,values[0],23)
 	var low:bool=c.mode in ["stage","daily"] and c.limited() and c.throws_left<=3
 	fields[3].add_theme_color_override("font_color",Color("#ffcb76") if low and c.mode=="stage" else Color.WHITE)
 	fields[1].add_theme_color_override("font_color",Color("#ffcb76") if low and c.mode=="daily" else Color.WHITE)

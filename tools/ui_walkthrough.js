@@ -71,8 +71,14 @@ module.exports = async function review(browser, url) {
     await tap(214,654);
     await tap(226,581);
     await tap(313,528,2400);
+    await capture('returnHome');
+    await tap(133,95);
+    await capture('profile');
+    await tap(388,229);
     await tap(395,819);
+    await capture('shop');
     await tap(380,182);
+    await capture('currency');
     await tap(327,334);
     await capture('exchange');
     console.log('UI review:',out,'errors:',errors.length, errors.slice(0,5));
