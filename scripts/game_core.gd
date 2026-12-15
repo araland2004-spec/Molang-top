@@ -174,6 +174,8 @@ var synth = null    # 소리 (game_screen 이 넣어 줌)
 
 
 class Blob:
+	var air_t := 0.0        # 아무 데도 안 닿은 채 지난 시간(구슬 물리 되튐용)
+	var boost_t := 0.0      # 공중에 있다 막 닿은 뒤 이 시간 동안만 되튐을 키워요(쌓여서 가만히 있는 더미는 안 키움)
 	var pow := 0.0          # 던질 때 당긴 세기 0~1 (구슬 물리: 세게 던질수록 쌓인 숫자 틈을 파고듦)
 	var bead := 0.0         # 구슬 고리 물리(scripts/bead_phys.gd)일 때 그릴 때 밖으로 넓힐 양 = 구슬 반지름
 	var fl := 0.0            # 납작하게 퍼진 정도 0~1 (닿아 있으면 차오르고 공중이면 빠져요 · physics.json flat) [사용자 요청 2026-12-11]
@@ -1573,9 +1575,17 @@ func substep(h: float) -> void:
 		var mx_out := mx * ms
 		var my1 := my * ms
 		var my_out := my1 * (CONTACT - 0.015 - 0.06 * maxf(0, (42 - b.r) / 25.0)) if (b.touch and my < 0 and not up_free) else my1
+		if bead_phys and b.bead > 0.0:
+			if b.touch:
+				if b.air_t > 0.1:
+					b.boost_t = 0.35
+				b.air_t = 0.0
+			else:
+				b.air_t += h
+			b.boost_t = maxf(0.0, b.boost_t - h)
 		if bead_phys and b.bead > 0.0 and b.touch and my < 0 and not up_free and not (b.shot > 0 and b.age < bead_phys.punch_t):      # 막 던진 숫자는 빼고(파고들어야 해서 도로 튀어나오면 안 돼요)
 			# 구슬 물리: 작은 숫자라고 덜 튀게 하지 않고, 빠르게 되튀어 오를 때는 bounce 배로 (physics.json bead.bounce)
-			my_out = my1 * (bead_phys.bounce if my < -bead_phys.bounce_min else minf(CONTACT, 1.0))
+			my_out = my1 * (bead_phys.bounce if (my < -bead_phys.bounce_min and b.boost_t > 0.0) else minf(CONTACT, 1.0))
 		if (P_FLAT > 0.0 or P_TEN < 1.0 or P_HYDRO > 0.0) and not (b.row or b.lane):
 			b.fl = minf(1.0, b.fl + h * 5.0) if b.touch else maxf(0.0, b.fl - h * 1.5)
 		b.touch = false
@@ -2376,7 +2386,7 @@ func sim_step(dt: float) -> void:
 		# 숫자가 많으면(15개+) 한 프레임 3번 → 2번 나눠 계산 (모양은 거의 같고 계산은 2/3)
 		var sub := SUB if blobs.size() < 15 else 2
 		for i in sub:
-			substep(1.0 / (60.0 * sub))
+			substep(1.0 / (60.0 * sub) * (bead_phys.time_scale if bead_phys else 1.0))      # 구슬 물리: 전체 움직임 빠르기(physics.json bead.time_scale, 1 = 예전)
 	clock += dt
 	for b: Blob in blobs:
 		if b.pop_t > 0:

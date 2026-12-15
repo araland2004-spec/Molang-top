@@ -33,6 +33,7 @@ var throw_v1 := 900.0
 var throw_exp := 1.5
 var bounce := 1.0        # [사용자 요청 2026-12-15 「튀어오르는 강도 올려줘」] 닿은 채 위로 되튀어 오르는 속도 배수(서브스텝마다, 1 = 그대로 · 1.03 이면 더 높이 튐)
 var bounce_min := 80.0   # 이보다 빠르게 올라갈 때만 키워요(쌓여서 살살 떨리는 건 안 키움)
+var time_scale := 1.0   # [사용자 요청 2026-12-16 「전체적으로 천천히」] 판 물리 시간 배수(0.8 = 떨어지기·튀기·출렁임이 모두 0.8배 빠르기)
 var pop_max := 1.5      # [12-15 「퍽퍽 튐」] 한 서브스텝에 밀어낸 거리 중 이만큼까지만 속도로 남기고 나머지는 자리만 옮겨요(깊게 겹쳤다 풀릴 때 튀어 나가지 않게)
 var near := 1.35        # 같은 숫자 합치기 판정 거리 = 닿는 거리 × near (구슬은 딱 붙기 전에 서로 밀어내서, 닿았다고 보는 폭을 조금 넓게)
 
@@ -45,6 +46,7 @@ func setup(cfg: Dictionary) -> void:
 	smooth = float(cfg.get("smooth", smooth))
 	near = float(cfg.get("near", near))
 	pop_max = float(cfg.get("pop_max", pop_max))
+	time_scale = float(cfg.get("time_scale", time_scale))
 	punch = float(cfg.get("punch", punch))
 	bounce = float(cfg.get("bounce", bounce))
 	bounce_min = float(cfg.get("bounce_min", bounce_min))
