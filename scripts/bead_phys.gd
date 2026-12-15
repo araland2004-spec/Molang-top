@@ -12,11 +12,12 @@ extends RefCounted
 ## 줄(대기줄·위로 던진 숫자 lane)은 예전 계산 그대로 — 판 위로 떨어진 숫자끼리만 구슬로 계산해요.
 
 var iters := 2          # 한 서브스텝 안에서 껍질·압력·부딪힘을 몇 번 맞출지 (많을수록 단단·정확, 무거움)
-var skin := 0.5         # 껍질(이웃 구슬 거리) 세기 0~1
-var press := 0.5         # 넓이 압력 세기 0~1 (sobosuba 처럼 1 보다 작으면 세게 눌릴 때 잠깐 작아졌다 돌아와요)
+var skin := 0.12        # 껍질(이웃 구슬 거리) 세기 0~1
+var press := 0.4         # 넓이 압력 세기 0~1 (sobosuba 처럼 1 보다 작으면 세게 눌릴 때 잠깐 작아졌다 돌아와요)
 var bead_k := 0.5       # 구슬 반지름 = bead_k × 둘레 점 간격(원래 크기 기준). 0.5 = 이웃 구슬끼리 딱 붙음
-var fric := 0.1         # 몸끼리 닿은 면에서 미끄러짐을 줄이는 정도 0~1
-var smooth := 0.08      # 둘레를 고르게 (꼬임 방지)
+var fric := 0.03        # 몸끼리 닿은 면에서 미끄러짐을 줄이는 정도 0~1
+var smooth := 0.03      # 둘레를 고르게 (꼬임 방지)
+var pop_max := 1.5      # [12-15 「퍽퍽 튐」] 한 서브스텝에 밀어낸 거리 중 이만큼까지만 속도로 남기고 나머지는 자리만 옮겨요(깊게 겹쳤다 풀릴 때 튀어 나가지 않게)
 var near := 1.35        # 같은 숫자 합치기 판정 거리 = 닿는 거리 × near (구슬은 딱 붙기 전에 서로 밀어내서, 닿았다고 보는 폭을 조금 넓게)
 
 func setup(cfg: Dictionary) -> void:
@@ -27,6 +28,7 @@ func setup(cfg: Dictionary) -> void:
 	fric = float(cfg.get("fric", fric))
 	smooth = float(cfg.get("smooth", smooth))
 	near = float(cfg.get("near", near))
+	pop_max = float(cfg.get("pop_max", pop_max))
 
 
 ## 구슬 반지름 (판 단위)
@@ -190,8 +192,13 @@ func _contacts(core, free: Array, last: bool) -> void:
 			# 받침: 구슬이 다른 몸 「안쪽」까지 들어가 버리면(합쳐져 커진 몸이 겹쳐 생기는 경우 등) 둘레 구슬과 멀어서 위 검사로는 못 찾아요
 			# → 마지막 회차에만 예전 「점이 몸 안에 있나」 검사로 바깥 둘레까지 밀어내요(드묾·몸 상자가 겹칠 때만)
 			if last and not (a.x1 < b.x0 or b.x1 < a.x0 or a.y1 < b.y0 or b.y1 < a.y0):
+				var sax: PackedFloat64Array = a.x.duplicate(); var say: PackedFloat64Array = a.y.duplicate()
+				var sbx: PackedFloat64Array = b.x.duplicate(); var sby: PackedFloat64Array = b.y.duplicate()
 				var h1: bool = core.points_into(a, b, true)
 				var h2: bool = core.points_into(b, a, true)
+				if h1 or h2:      # 몸 안에서 꺼낸 건 자리만 옮김 (속도로 남기면 퍽 튀어 나가요)
+					_shift_prev(a, sax, say)
+					_shift_prev(b, sbx, sby)
 				if (h1 or h2) and res == 0:
 					res = 2
 			if res == 0:
@@ -207,6 +214,17 @@ func _contacts(core, free: Array, last: bool) -> void:
 				low.load_next += up.r * up.r + up.load * 0.6
 			if core._note_touch(a, b):
 				break
+
+
+## 점을 옮긴 만큼 이전 자리(px·py)도 옮겨, 옮긴 게 속도로 남지 않게
+func _shift_prev(b, ox: PackedFloat64Array, oy: PackedFloat64Array) -> void:
+	var px: PackedFloat64Array = b.px
+	var py: PackedFloat64Array = b.py
+	var x: PackedFloat64Array = b.x
+	var y: PackedFloat64Array = b.y
+	for i in b.n:
+		px[i] += x[i] - ox[i]; py[i] += y[i] - oy[i]
+	b.px = px; b.py = py
 
 
 ## 두 몸의 구슬 쌍을 모두 보고 밀어냄 → 0 안 닿음 · 1 가까이만(합치기 판정 거리 안) · 2 닿아서 밀어냄
@@ -275,6 +293,10 @@ func _pair(a, b, ra: float, rbb: float, fa: float, fb: float) -> int:
 			var pen := dmin - d
 			ax[i] += nx * pen * fa; ay[i] += ny * pen * fa
 			bx[j] -= nx * pen * fb; by[j] -= ny * pen * fb
+			if pen > pop_max:      # 깊은 겹침: 넘친 만큼은 이전 자리도 같이 옮겨 속도가 안 생기게
+				var ex := pen - pop_max
+				apx[i] += nx * ex * fa; apy[i] += ny * ex * fa
+				bpx[j] -= nx * ex * fb; bpy[j] -= ny * ex * fb
 			# 닿은 면 미끄럼 줄이기 (이번 스텝 상대 이동의 접선 성분)
 			if fric > 0.0:
 				var rx := (ax[i] - apx[i]) - (bx[j] - bpx[j])
@@ -285,4 +307,5 @@ func _pair(a, b, ra: float, rbb: float, fa: float, fb: float) -> int:
 				bx[j] += -ny * f * fb; by[j] += nx * f * fb
 			X = ax[i]; Y = ay[i]
 	a.x = ax; a.y = ay; b.x = bx; b.y = by
+	a.px = apx; a.py = apy; b.px = bpx; b.py = bpy
 	return hit

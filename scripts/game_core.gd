@@ -2437,6 +2437,7 @@ func blob_points(b: Blob) -> PackedVector2Array:
 ## [사용자 요청 2026-12-14 「틈 사이 조금 있게」] 그릴 때만 몸 둘레를 안쪽으로 gap 만큼 들여서 닿은 몰랑이 사이에 판 바탕이 가늘게 보이게
 ## (물리·닿는 판정은 그대로). 값 data/physics.json draw_gap (판 단위, 0 이면 예전처럼 꼭 붙음) · 스위치 features.json blob_gap
 var draw_gap := -1.0
+var blob_line := false      # 판 위 숫자 테두리 선 (스위치 features.json blob_line, draw_blob 이 처음 그릴 때 읽음)
 
 
 func _inset(pts: PackedVector2Array, g: float) -> PackedVector2Array:
@@ -2463,6 +2464,7 @@ func draw_blob(b: Blob) -> void:
 	if draw_gap < 0.0:
 		var all = JSON.parse_string(FileAccess.get_file_as_string("res://data/physics.json"))
 		draw_gap = float(all.get("draw_gap", 1.0)) if all is Dictionary and Save.feat("blob_gap", false) else 0.0
+		blob_line = Save.feat("blob_line", true)
 	if draw_gap > 0.0 and not b.entering:
 		pts = _inset(pts, minf(draw_gap, b.r * b.s * 0.2) - b.bead)
 	elif b.bead > 0.0:
@@ -2522,7 +2524,7 @@ func draw_blob(b: Blob) -> void:
 	elif skin == "basic" or not b.tri_ok:
 		# 기본 숫자 몰랑이는 테두리 없이 단색만 [사용자 결정 12-06]
 		# 대기줄에서만 같은 색끼리 붙어 한 덩이로 보이지 않게, 몸 색보다 조금 짙은 가는 선
-		if b.row:
+		if b.row or blob_line:      # [사용자 요청 2026-12-15 「아래 떨어져서도 라인이 유지되게」] 스위치 blob_line — 판 위 숫자도 같은 선 (그리기만, 물리는 그대로)
 			draw_polyline(loop, Color(col.darkened(0.22), col.a), 1.4, true)
 		elif draw_gap > 0.0:
 			draw_polyline(loop, col, 0.9, true)      # 같은 색 가는 선 — 틈이 보이면 계단처럼 깨진 가장자리가 눈에 띄어 매끈하게만 (테두리로는 안 보임)
