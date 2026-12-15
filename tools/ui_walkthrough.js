@@ -8,7 +8,7 @@ module.exports = async function review(browser, url) {
   if (new URL(url).hostname !== '127.0.0.1') throw Error('Local builds only');
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'molang-review-'));
   const p = await browser.newPage({viewport:{width:444,height:887}, serviceWorkers:'block'});
-  p.setDefaultTimeout(12000);
+  p.setDefaultTimeout(90000);
   await p.route('**/*', r => new URL(r.request().url()).origin === origin ? r.continue() : r.abort());
   const errors = [];
   p.on('pageerror', e => errors.push(e.message));
@@ -23,23 +23,38 @@ module.exports = async function review(browser, url) {
       console.log('::endgroup::');
     }
   };
+  // Wait for the software renderer to present frames, including on slow CI runners.
+  const settle = () => p.evaluate(() => new Promise(resolve => {
+    let count=0;
+    const tick=()=>{ if(++count>=5) resolve(); else requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  }));
   const tap = async (x,y,ms=800) => {
     await p.mouse.click(x,y,{delay:90});
     await p.waitForTimeout(ms);
+    await settle();
   };
   try {
     await p.goto(url);
-    await p.waitForTimeout(10500);
+    await p.waitForFunction(() => {
+      const bar = document.querySelector('#status');
+      return document.querySelector('canvas') && (!bar || getComputedStyle(bar).display==='none' || getComputedStyle(bar).visibility==='hidden');
+    },null,{timeout:90000}).catch(()=>{});
+    await p.waitForTimeout(7000);
+    await settle();
+    await capture('intro');
     await tap(370,714);
     await capture('name');
     await tap(127,638);
     await tap(370,714);
     await tap(370,714,1350);
+    await settle();
     await capture('choice');
     await tap(316,819,4300);
+    await settle();
     await p.mouse.move(210,266);
     await p.mouse.down();
-    await p.mouse.move(250,419,{steps:10});
+    await p.mouse.move(250,419,{steps:5});
     await p.mouse.up();
     await p.waitForTimeout(900);
     await capture('stage');

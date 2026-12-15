@@ -46,7 +46,16 @@ server.listen(0, async () => {
       const event = process.env.GITHUB_EVENT_PATH;
       const requested = process.argv.includes('ui') || (event && process.env.GITHUB_REF === 'refs/heads/main'
         && JSON.parse(fs.readFileSync(event,'utf8')).head_commit?.message?.includes('[ui-qa]'));
-      if (requested) await require('./ui_walkthrough')(b, url);
+      if (requested) {
+        await p.close();
+        let timer;
+        try {
+          await Promise.race([
+            require('./ui_walkthrough')(b, url),
+            new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('UI review time limit')),270000);})
+          ]);
+        } finally { clearTimeout(timer); }
+      }
     } catch (err) {
       console.warn('UI review incomplete:', err.message);
     }
