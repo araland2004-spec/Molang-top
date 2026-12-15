@@ -19,6 +19,9 @@ var fric := 0.03        # 몸끼리 닿은 면에서 미끄러짐을 줄이는 �
 var smooth := 0.03      # 둘레를 고르게 (꼬임 방지)
 var punch := 0.35       # 세게 던진 숫자의 「밀리는 몫」 배수(작을수록 묵직하게 밀고 들어감, 1 = 끔)
 var punch_t := 0.7      # 던진 뒤 이 시간(초) 동안만
+var row_k := 0.25       # 대기줄 숫자 구슬 반지름 ÷ 점 간격 (lane_free)
+var row_push := 0.15    # 막 던진 숫자가 대기줄에 밀리는 몫 배수(작을수록 던진 숫자는 그대로 가고 대기줄이 비켜요)
+var floor_fric := 0.18   # 바닥 마찰(서브스텝마다 옆 속도를 이만큼 줄임). 예전 물리 0.18
 var pop_max := 1.5      # [12-15 「퍽퍽 튐」] 한 서브스텝에 밀어낸 거리 중 이만큼까지만 속도로 남기고 나머지는 자리만 옮겨요(깊게 겹쳤다 풀릴 때 튀어 나가지 않게)
 var near := 1.35        # 같은 숫자 합치기 판정 거리 = 닿는 거리 × near (구슬은 딱 붙기 전에 서로 밀어내서, 닿았다고 보는 폭을 조금 넓게)
 
@@ -32,6 +35,9 @@ func setup(cfg: Dictionary) -> void:
 	near = float(cfg.get("near", near))
 	pop_max = float(cfg.get("pop_max", pop_max))
 	punch = float(cfg.get("punch", punch))
+	floor_fric = float(cfg.get("floor_fric", floor_fric))
+	row_k = float(cfg.get("row_k", row_k))
+	row_push = float(cfg.get("row_push", row_push))
 	punch_t = float(cfg.get("punch_t", punch_t))
 
 
@@ -70,6 +76,12 @@ func solve(core, h: float) -> void:
 				core.walls(b)      # 마지막만 진짜 벽(반원 센서·막대·기둥 포함 — 반원 누름은 한 번만 세요)
 			else:
 				_walls_light(core, b)
+		if core.lane_free and it == 0:
+			for r in core.queue:
+				core.bounds(r)
+			for b in free:
+				core.bounds(b)
+			_row_contacts(core, free)
 		_contacts(core, free, last)      # 부딪힘을 맨 끝에: 벽이 밀어 넣은 구슬도 바로 떼어 놓아요(겹침이 다음 스텝까지 남지 않게)
 
 
@@ -179,12 +191,63 @@ func _walls_light(core, b) -> void:
 		var dr := ch - (W - x[i] + H - y[i]) + r * s2
 		if dr > 0:
 			x[i] -= dr / 2; y[i] -= dr / 2; b.touch = true
+		if y[i] < r:
+			y[i] = r
 		if not b.entering:
 			if x[i] < r:
 				x[i] = r
 			elif x[i] > W - r:
 				x[i] = W - r
 	b.x = x; b.y = y
+
+
+func _shift(b, dx: float, dy: float, with_prev: bool) -> void:
+	var x: PackedFloat64Array = b.x
+	var y: PackedFloat64Array = b.y
+	for i in b.n:
+		x[i] += dx; y[i] += dy
+	b.x = x; b.y = y
+	if with_prev:
+		var px: PackedFloat64Array = b.px
+		var py: PackedFloat64Array = b.py
+		for i in b.n:
+			px[i] += dx; py[i] += dy
+		b.px = px; b.py = py
+
+
+## 판 위 숫자 ↔ 대기줄 숫자 (스위치 lane_free): 위로 던진 숫자가 「윗줄 칸」을 타지 않고, 천장과 대기줄 사이에서 대기줄을 밀며 낑겨 지나가요.
+## 대기줄 숫자는 둘레 점이 몸 바깥선이라 얇은 구슬(row_k)만 줘요. 밀린 대기줄 숫자는 제자리 힘(row_force)으로 돌아와요.
+## 같은 숫자(×2 별 포함)가 닿으면 예전처럼 대기줄 자리에서 합쳐져요.
+func _row_contacts(core, free: Array) -> void:
+	for a in free:
+		if a.flag or a.rest:
+			continue
+		var ra := rb(a)
+		for r in core.queue:
+			if r.flag or a.flag:
+				continue
+			var rr: float = row_k * r.L * r.s
+			var m := ra + rr
+			if a.x1 + m < r.x0 or r.x1 + m < a.x0 or a.y1 + m < r.y0 or r.y1 + m < a.y0:
+				continue
+			# 대기줄 숫자는 점마다 밀면 알약 모양이 꼬여요 → 던진 숫자만 점으로 밀어내고, 그 반작용만큼 대기줄 숫자를 통째로 옮겨요
+			var ax0: PackedFloat64Array = a.x.duplicate()
+			var ay0: PackedFloat64Array = a.y.duplicate()
+			var res := _pair(a, r, ra, rr, 1.0, 0.0, 1.0)
+			if res < 2:
+				continue
+			var sx := 0.0
+			var sy := 0.0
+			for i in a.n:
+				sx += a.x[i] - ax0[i]; sy += a.y[i] - ay0[i]
+			var give: float = (1.0 - row_push) if a.launch else 0.5      # 막 던진 숫자는 거의 그대로 가고 대기줄이 비켜요
+			var kx: float = sx / a.n * give
+			var ky: float = sy / a.n * give
+			_shift(a, -kx, -ky, false)
+			_shift(r, -kx * float(a.n) / r.n * 1.0, -ky * float(a.n) / r.n * 1.0, false)
+			a.touch = true; r.touch = true
+			if core._note_touch(a, r):
+				break
 
 
 ## 몸끼리 구슬 부딪힘 (판 위 숫자끼리). 같은 숫자가 닿으면 합치기 판정(core._note_touch)
@@ -264,7 +327,7 @@ func _punch(b) -> float:
 
 
 ## 두 몸의 구슬 쌍을 모두 보고 밀어냄 → 0 안 닿음 · 1 가까이만(합치기 판정 거리 안) · 2 닿아서 밀어냄
-func _pair(a, b, ra: float, rbb: float, fa: float, fb: float) -> int:
+func _pair(a, b, ra: float, rbb: float, fa: float, fb: float, nr := -1.0) -> int:
 	var ax: PackedFloat64Array = a.x
 	var ay: PackedFloat64Array = a.y
 	var bx: PackedFloat64Array = b.x
@@ -276,7 +339,7 @@ func _pair(a, b, ra: float, rbb: float, fa: float, fb: float) -> int:
 	a.x = PackedFloat64Array(); a.y = PackedFloat64Array(); b.x = PackedFloat64Array(); b.y = PackedFloat64Array()
 	var dmin := ra + rbb
 	var d2min := dmin * dmin
-	var dn := dmin * near
+	var dn := dmin * (near if nr < 0.0 else nr)
 	var d2n := dn * dn
 	var x0: float = b.x0 - dn
 	var x1: float = b.x1 + dn

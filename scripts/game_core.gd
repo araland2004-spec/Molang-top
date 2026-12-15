@@ -739,15 +739,16 @@ func walls(b: Blob) -> void:
 	var bvy := b.vy
 	# 구슬 고리 물리(bead_phys)면 점이 구슬 가운데라 벽·반원·막대에서 구슬 반지름만큼 떨어져요 (예전 물리는 0 → 같은 계산)
 	var wr := b.bead
+	var floor_fr: float = bead_phys.floor_fric if (bead_phys and wr > 0.0) else 0.18      # 바닥에서 옆으로 미끄러지는 걸 줄이는 정도 (구슬 물리는 값으로 — 작을수록 철썩 퍼졌다 돌아오며 출렁여요)
 	var Hb := H - wr
 	var chb := chamfer + wr * 1.4142
 	var ma_b := MEM_A + wr
 	var mb_b := MEM_B + wr
 	for i in n:
 		if y[i] > Hb:
-			y[i] = Hb; x[i] -= (x[i] - px[i]) * 0.18; b.touch = true
-		elif y[i] < 0:
-			y[i] = 0; x[i] -= (x[i] - px[i]) * 0.12; b.touch = true
+			y[i] = Hb; x[i] -= (x[i] - px[i]) * floor_fr; b.touch = true
+		elif y[i] < wr:
+			y[i] = wr; x[i] -= (x[i] - px[i]) * 0.12; b.touch = true
 		var dl := chb - (x[i] + H - y[i])
 		if dl > 0:
 			x[i] += dl / 2; y[i] -= dl / 2; b.touch = true
@@ -938,6 +939,7 @@ var _pp := PackedFloat64Array()
 
 ## [사용자 요청 2026-12-15] sobosuba 식 구슬 고리 물리 (scripts/bead_phys.gd, 스위치 phys_bead, 값 physics.json bead). null 이면 예전 물리
 var bead_phys = null
+var lane_free := false       # 위로 던진 숫자를 「윗줄 칸」 없이 그냥 물리로 (스위치 features.json lane_free, 구슬 물리일 때만)
 var pull_round := false      # 잡아당긴 숫자를 동그랗게 (스위치 features.json pull_round, _nat_setup 에서 읽음)
 var force_old_phys := false     # 시험용: true 면 phys_bead 가 켜져 있어도 예전 물리
 
@@ -949,6 +951,7 @@ static func bead_cfg() -> Dictionary:
 
 func _nat_setup() -> void:
 	pull_round = Save.feat("pull_round", true)
+	lane_free = Save.feat("lane_free", true)
 	bead_phys = null
 	var bc := bead_cfg()
 	if not force_old_phys and Save.feat("phys_bead", false) and not bc.is_empty() and mode in bc.get("modes", ["endless"]):
@@ -1151,6 +1154,8 @@ func collide() -> void:
 				continue      # 둘 다 쉬는 중이면 이미 자리를 잡은 사이
 			if bead_phys and not (a.row or a.lane or b.row or b.lane):
 				continue      # 판 위 숫자끼리는 구슬 물리(bead_phys)가 맡아요
+			if bead_phys and lane_free and a.row != b.row and not (a.lane or b.lane):
+				continue      # 판 위 숫자 ↔ 대기줄도 구슬 물리가 (위로 던진 숫자가 대기줄을 밀고 낑겨 지나가게)
 			# [12-08 고침 · 사용자 요청] 위로 던져 대기줄 위를 미끄러지는 숫자는 다른 숫자인 대기줄 몰랑이와 부딪히지 않고 뒤로 지나가요
 			# (예전: 대기줄 몰랑이를 파고들어 서로 찌그러져 겹쳐 보였음). 같은 숫자·×2 별은 그대로 닿아서 합쳐져요.
 			if (a.lane and b.row) or (b.lane and a.row):
@@ -2039,7 +2044,7 @@ func shoot(q: Blob, p: float) -> String:
 		avx[i] = vx; avy[i] = vy
 	q.vx = avx; q.vy = avy
 	q.row = false; q.af = 1; q.launch = true; q.launch_up = vy < 0; q.land_snd = true
-	if vy < 0:
+	if vy < 0 and not (bead_phys and lane_free):
 		var dir := signf(vx) if absf(vx) > sp * 0.12 else (-1.0 if q.cx < W / 2 else 1.0)
 		q.lane = true; q.lane_t = 0; q.lane_v = dir * (22 + p * 75)
 	q.entering = false; q.age = 0; q.above_t = 0
@@ -2488,8 +2493,10 @@ func draw_blob(b: Blob) -> void:
 		var all = JSON.parse_string(FileAccess.get_file_as_string("res://data/physics.json"))
 		draw_gap = float(all.get("draw_gap", 1.0)) if all is Dictionary and Save.feat("blob_gap", false) else 0.0
 		blob_line = Save.feat("blob_line", true)
+	var raw := pts
 	if draw_gap > 0.0 and not b.entering:
-		pts = _inset(pts, minf(draw_gap, b.r * b.s * 0.2) - b.bead)
+		# 대기줄 알약은 모서리가 좁아서 많이 들이면 선이 꼬여요(삼각형 나누기 실패 → 동그라미로 깜빡) → 1 까지만
+		pts = _inset(pts, minf(minf(draw_gap, 1.0) if (b.row or b.lane) else draw_gap, b.r * b.s * 0.2) - b.bead)
 	elif b.bead > 0.0:
 		pts = _inset(pts, -b.bead)      # 구슬 고리: 점은 구슬 가운데 → 구슬 바깥 둘레까지 넓혀 그려요
 	# 잠든 숫자: 반투명이면 뒤 숫자가 비쳐 겹친 것처럼 보여서, 불투명하게 두고 어둡게 숨 쉬듯 깜빡임
@@ -2511,6 +2518,9 @@ func draw_blob(b: Blob) -> void:
 	# 쉬는 숫자는 모양이 안 바뀌니 예전 번호를 그대로 써요 (점 수가 같을 때만).
 	if not b.rest or b.tri_idx.size() != (poly.size() - 2) * 3:
 		b.tri_idx = Geometry2D.triangulate_polygon(poly)
+		if b.tri_idx.is_empty() and raw != pts:      # 틈을 들이다 꼬였으면 들이지 않은 모양으로 한 번 더
+			pts = raw; poly = raw
+			b.tri_idx = Geometry2D.triangulate_polygon(poly)
 	b.tri_ok = not b.tri_idx.is_empty()
 	var ci := get_canvas_item()
 	if not b.tri_ok:
