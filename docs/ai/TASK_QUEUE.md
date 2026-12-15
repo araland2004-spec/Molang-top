@@ -6,6 +6,16 @@
 
 ## 진행 중·대기
 
+### MT-261216-01 · 무한 모드 구슬 물리를 C++ 로 (막 던질 때 끊김 근본 해결)
+- 프로젝트: 몰랑팝 · 요청: 디렉터 「막 던질 때 뚝뚝 끊기는 원인」 (2026-12-16 오전, 156e4dc 의 남은 일) · 담당: Claude Code (Opus) · 우선순위: P1
+- 상태: IN_PROGRESS · 기준 커밋: 54712f4 · 사용자 승인 필요: 아니요
+- 목적: 구슬 물리(`scripts/bead_phys.gd`)가 GDScript 라 숫자 20개가 넘으면 한 프레임을 넘김 → 무거운 계산만 C++ 확장으로
+- 요구사항: 손맛·값은 그대로(결과가 GDScript 와 비트까지 같아야 함). 새 식·새 값 없음. 확장이 없거나 예전 확장이면 지금 GDScript 로
+- 완료 기준: 같은 씨앗 나란히 비교 모든 점 같음 · 프레임 물리 시간 전후 숫자 · CI 웹 빌드 + 크롬 켜기 녹색
+- 관련 파일: scripts/bead_phys.gd, scripts/game_core.gd, native/src/molphys.*
+- 잠금: Claude Code 새벽 개발 03시 · 2026-12-16 03:10 · 잠금표 ClaudeCode-2612160310 · scripts/bead_phys.gd, scripts/game_core.gd, native/src/*
+- 다음 담당: 로컬 Codex 검수
+
 ### MT-261207-02 · 물리 머지 플레이 검증 + F8 경제·성장 개선 (GPT 기획실 #19)
 - 프로젝트: 몰랑팝 · 요청: GPT 기획실 (Issue #19, 지시 v2.3) · 담당: Claude Code (Opus) · 우선순위: P1
 - 상태: QA_PENDING · 기준 커밋: 609bc9f · 사용자 승인 필요: 아니요 (보상·농장 기본값 변경·세계관 전환은 승인 전 비교 실험만)
