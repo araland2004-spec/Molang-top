@@ -187,5 +187,7 @@
   "stage_sensor_rule": true,
   "stage_sensor_rule_note": "true = 스테이지 10단계부터 양쪽 반원을 단계가 오를수록 아래로(data/physics.json stage_sensor) · false = 예전 자리 [사용자 요청 2026-12-16]",
   "ad_icons": true,
-  "ad_icons_note": "true = 홈 퀘스트 버튼 아래 작은 아이콘 두 개: 광고 보상(보상형 광고 → 젤리, data/economy.json ad_reward) · 광고 제거(상점 패키지 탭의 광고 제거 결제로) · false = 없음 [사용자 요청 2026-12-16]"
+  "ad_icons_note": "true = 홈 퀘스트 버튼 아래 작은 아이콘 두 개: 광고 보상(보상형 광고 → 젤리, data/economy.json ad_reward) · 광고 제거(상점 패키지 탭의 광고 제거 결제로) · false = 없음 [사용자 요청 2026-12-16]",
+  "popup_no_bg": true,
+  "popup_no_bg_note": "true = X 로 닫는 카드형 페이지(퀘스트·프로필·친구)는 별하늘 배경 없이 뒤에 메인 섬이 살짝 어둡게 보임 · false = 별하늘 배경(예전) [사용자 요청 2026-12-16]"
 }

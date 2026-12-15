@@ -102,6 +102,14 @@ func _page(tab: String) -> VBoxContainer:
 		dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 		dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		bg = dim
+	elif full_page and tab in ["quests","profile","friends"] and Save.feat("popup_no_bg", true):
+		# [사용자 요청 2026-12-16 「팝업으로 처리되는 페이지는 뒤 배경화면 없이 메인 섬 위에 팝업만」] X 로 닫는 카드형 페이지(퀘스트·프로필·친구)는
+		# 별하늘 그림 대신 뒤 섬이 살짝 어둡게 비쳐요(설정·오늘의 판 창과 같은 느낌). 탭 페이지(도감·랭킹·상점)는 그대로
+		var dim2 := ColorRect.new()
+		dim2.color = Color(0.045, 0.03, 0.16, 0.5)
+		dim2.set_anchors_preset(Control.PRESET_FULL_RECT)
+		dim2.mouse_filter = Control.MOUSE_FILTER_STOP      # 뒤 섬(몰랑이·화살표)은 안 눌리게
+		bg = dim2
 	elif full_page:
 		var sky:=TextureRect.new()
 		sky.texture=preload("res://assets/ui/jelly26/store_sky.png")
