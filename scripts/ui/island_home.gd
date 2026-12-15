@@ -15,6 +15,7 @@ var farm:Button
 var farm_state:Label
 var dot:Label
 var quest:Button
+var ads      # 광고 아이콘 (scripts/ui/ad_icons.gd)
 var quest_bg:Control
 var nav
 var avatar_icon:Control  # 고른 프로필 사진 (스위치 hud_avatar)
@@ -121,6 +122,9 @@ func setup(m):
 	UI.place(quest,store.picture(5,0,0),14,15,88,94)
 	UI.label(quest,"퀘스트",98,20,147,86,38)
 	dot=UI.label(quest,"●",211,-16,52,58,41,Color("#ff506c"))
+	if preload("res://scripts/ui/ad_icons.gd").on():      # 광고 보상 · 광고 제거 아이콘 (퀘스트 아래, 스위치 ad_icons)
+		ads=preload("res://scripts/ui/ad_icons.gd").new()
+		ads.build(main,main.shared_top)
 	# 분화 섬 넘기기 (화살표·점·이름) — 섬이 둘 이상일 때만 보여요
 	nav=preload("res://scripts/ui/isle_nav.gd").new()
 	col.add_child(nav)
@@ -217,6 +221,7 @@ func row3() -> bool:
 	return Save.feat("home_v2", true) and Save.feat("home_row3", true)
 
 func select_page(tab:String):
+	if ads: ads.show_for(tab)
 	if quest_bg: quest_bg.material.set_shader_parameter("active",float(tab=="quests"))
 	dot.visible=Save.quest_dot() and tab!="quests"
 	if row3():

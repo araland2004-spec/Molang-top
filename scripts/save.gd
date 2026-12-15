@@ -807,6 +807,32 @@ func take_free_gift() -> int:
 	return j
 
 
+## 홈 「광고 보상」 아이콘 (scripts/ui/ad_icons.gd, 스위치 ad_icons) [사용자 요청 2026-12-16]
+## 하루(한국 날짜) economy.json ad_reward.per_day 번, 한 번에 젤리 = max(min, 섬 시간당 × hours). 저장 키 ad_rw {day, n} (없으면 오늘 0번)
+func ad_reward_left() -> int:
+	var a = d.get("ad_rw", {})
+	var used := int(a.get("n", 0)) if (a is Dictionary and str(a.get("day", "")) == kst_day()) else 0
+	return maxi(0, econ_i("ad_reward", "per_day", 3) - used)
+
+
+func ad_reward_jelly() -> int:
+	return maxi(econ_i("ad_reward", "min", 80), int(round(farm_rate() * float(econ_i("ad_reward", "hours", 2)))))
+
+
+## 받은 젤리 수 (오늘 다 받았으면 0)
+func take_ad_reward() -> int:
+	if ad_reward_left() <= 0:
+		return 0
+	var a = d.get("ad_rw", {})
+	if not (a is Dictionary) or str(a.get("day", "")) != kst_day():
+		a = {"day": kst_day(), "n": 0}
+	a["n"] = int(a.get("n", 0)) + 1
+	d["ad_rw"] = a
+	var j := ad_reward_jelly()
+	add_jelly(j)      # 저장까지
+	return j
+
+
 ## 상자 희귀·전설 확률 (%) — 상점 안내 글용
 func box_odds() -> Array:
 	var sum: float = RARITY_W[0] + RARITY_W[1] + RARITY_W[2]

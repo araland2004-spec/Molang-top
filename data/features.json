@@ -185,5 +185,7 @@
   "lane_free": true,
   "lane_free_note": "true = (구슬 물리 판에서) 위로 던진 숫자가 「윗줄 칸」을 타고 미끄러지지 않고, 그냥 물리로 천장·대기줄 숫자에 부딪혀 밀고 낑겨 지나가요. 같은 숫자 대기줄에 닿으면 예전처럼 합쳐짐 · false = 예전 윗줄 칸 [사용자 요청 2026-12-15]",
   "stage_sensor_rule": true,
-  "stage_sensor_rule_note": "true = 스테이지 10단계부터 양쪽 반원을 단계가 오를수록 아래로(data/physics.json stage_sensor) · false = 예전 자리 [사용자 요청 2026-12-16]"
+  "stage_sensor_rule_note": "true = 스테이지 10단계부터 양쪽 반원을 단계가 오를수록 아래로(data/physics.json stage_sensor) · false = 예전 자리 [사용자 요청 2026-12-16]",
+  "ad_icons": true,
+  "ad_icons_note": "true = 홈 퀘스트 버튼 아래 작은 아이콘 두 개: 광고 보상(보상형 광고 → 젤리, data/economy.json ad_reward) · 광고 제거(상점 패키지 탭의 광고 제거 결제로) · false = 없음 [사용자 요청 2026-12-16]"
 }
