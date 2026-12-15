@@ -1116,7 +1116,7 @@ function netConnect(resume = null) {
 // 서버 판을 놓음 → 지금 G 그대로 혼자(봇과) 이어서. 다른 사람 자리는 봇이 이어받음
 function netDrop(msg) {
   if (NET.ws) { const w = NET.ws; NET.ws = null; NET.status = 'closed'; w.onclose = null; try { w.close(); } catch (e) {} }
-  if (G && V.net) { for (const p of G.players) if (p.remote) p.remote = false; V.net = null; if (G.state === 'play') toast(msg, '#e03131', 3); }
+  if (G && V.net) { netItpFlush(); for (const p of G.players) if (p.remote) p.remote = false; V.net = null; if (G.state === 'play') toast(msg, '#e03131', 3); }
 }
 // 4단계 재접속: 다음 시도 시각 (1·2·3·4초… 최대 5초 간격, RESUME_SEC 안에서). 내 판이 끝나면 그만 (결과 화면을 뺏지 않게)
 function netRetryNext() {
@@ -1195,6 +1195,7 @@ function netOnMessage(m) {
       }
       netPredBiteSync(pf2, true);
     } else V.predBite = null;
+    netItpSnap(m.s); // 4단계: 다른 사람 위치를 시각과 함께 모아 둠 (보간)
     V.net.auth = true; V.net.ssWait = 0;
     NET.ssN = (NET.ssN || 0) + 1; NET.ssAt = performance.now();
     if (was !== 'end' && G.state === 'end') saveRec();
@@ -1370,8 +1371,66 @@ function netReconcilePet(f, keep) {
   f.predErr = e; f.pred = true; f.face.x = keep.fx; f.face.y = keep.fy;
   if (e < PRED_SNAP) { f.x += ex * RECON_KEEP; f.y += ey * RECON_KEEP; }
 }
+// 4단계: 다른 사람 보간 + 보간 지연 자동 조절 — 스냅샷을 서버 판 시각과 함께 모아 두고, 조금 지난 시각(지연)의 위치를 앞뒤 스냅샷 사이에서 그림
+// → 방향을 바꿀 때 앞질렀다 돌아오거나, 와이파이가 들쭉날쭉할 때 멈칫·휙 하는 것이 줄어듦. 지연은 스냅샷 간격 + 늦게 오는 정도(흔들림)에 맞춰
+//   흔들리면 빨리 늘리고 잔잔해지면 천천히 줄임(0.08~0.4초). 화면 시계는 ±15% 안에서만 빨리·느리게 가서 지연이 바뀌어도 튀지 않음
+// 쓰는 곳: 걷는 다른 사람, 내가 끼지 않은 배틀의 펫. 내 캐릭터·내 배틀(상대 펫과의 거리가 중요)은 예전처럼 지금에 가깝게 앞으로 밀어 그림
+const ITP_ON = !Q.has('noitp'), ITP_MIN = 0.08, ITP_MAX = 0.4, ITP_EXTRA = 0.2; // ?noitp: 예전 방식 (비교·테스트용)
+// 스냅샷이 왔을 때: 도착 시각으로 흔들림을 재고, 사람·펫마다 [시각, x, y, vx, vy, yaw, walk] 를 모음
+function netItpSnap(s) {
+  if (!ITP_ON) return;
+  const now = performance.now() / 1000, t = Math.round(s.t * 30) / 30; // 서버 판 시각은 1/30초 단위 (스냅샷에선 0.01초로 반올림돼 있음)
+  const I = V.net.itp || (V.net.itp = { offs: [], gap: 1 / 15, delay: 0.12, jit: 0, rt: null, at: now, last: -1 });
+  if (t <= I.last) return;
+  if (I.last >= 0) I.gap += (Math.min(0.3, t - I.last) - I.gap) * 0.1;
+  I.last = t;
+  // 도착 시각 − 서버 시각: 가장 작은 것이 가장 빨리 온 것, 그보다 늦은 만큼이 흔들림 (최근 60개 ≈ 4초 중 95% 를 덮게)
+  I.offs.push(now - t); if (I.offs.length > 60) I.offs.shift();
+  const o = [...I.offs].sort((a, b) => a - b); I.base = o[0]; I.jit = o[Math.floor((o.length - 1) * 0.95)] - o[0];
+  const want = clamp(I.gap + I.jit + 0.01, ITP_MIN, ITP_MAX);
+  I.delay += (want - I.delay) * (want > I.delay ? 0.2 : 0.03);
+  for (const p of G.players) { if (p === V.me || p.battle || !p.alive) p.itp = null; else netItpPush(p, [t, p.tx, p.tz, p.vx, p.vz, p.yaw, p.walk], 6); }
+  for (const b of G.battles) for (const tm of b.teams) { const f = tm.pet; if (b.parts.includes(V.me)) f.itp = null; else netItpPush(f, [t, f.tx, f.ty, f.vx, f.vy], 60); }
+}
+// 서버가 순간이동시켰으면(밀려남·입장) 그 사이를 미끄러지지 않게 새로 모음 (이때 화면 위치도 바로 새 자리)
+function netItpPush(o, e, jump) {
+  const q = o.itp, l = q && q[q.length - 1];
+  if (!l || Math.hypot(e[1] - l[1], e[2] - l[2]) > jump) { o.itp = [e]; o.itpS = { ex: 0, ey: 0, late: false }; return; }
+  q.push(e); if (q.length > 40) q.shift();
+}
+// 화면 시계: 서버 판 시각 − 지연 을 따라감 (0.5초 넘게 벌어지면 바로 — 처음·앱 전환 뒤)
+function netItpClock() {
+  const I = V.net.itp; if (!I) return null;
+  const now = performance.now() / 1000, real = now - I.at, goal = now - I.base - I.delay; I.at = now; I.prev = I.rt;
+  if (I.rt == null || Math.abs(goal - I.rt - real) > 0.5) { I.rt = goal; return goal; }
+  I.rt += real + clamp((goal - I.rt - real) * Math.min(1, real * 4), -0.15 * real, 0.15 * real);
+  return I.rt;
+}
+// 시각 t 의 위치. 앞뒤 스냅샷 사이는 직선, 마지막 스냅샷보다 뒤면(늦게 옴) 속도로 잠깐(0.2초까지)만 더 감
+function netItpAt(q, t) {
+  const l = q[q.length - 1];
+  if (t >= l[0]) { const u = Math.min(ITP_EXTRA, t - l[0]); return { x: l[1] + l[3] * u, y: l[2] + l[4] * u, yaw: l[5], walk: l[6], late: t > l[0] }; }
+  if (t <= q[0][0]) return { x: q[0][1], y: q[0][2], yaw: q[0][5], walk: q[0][6], late: false };
+  let i = q.length - 2; while (q[i][0] > t) i--;
+  const a = q[i], b = q[i + 1], u = (t - a[0]) / (b[0] - a[0]);
+  const dy = a[5] == null ? 0 : Math.atan2(Math.sin(b[5] - a[5]), Math.cos(b[5] - a[5]));
+  return { x: lerp(a[1], b[1], u), y: lerp(a[2], b[2], u), yaw: a[5] + dy * u, walk: lerp(a[6], b[6], u), late: false };
+}
+// 한 프레임: 늦게 온 스냅샷 때문에 앞으로 밀어 그린 자리와 실제가 다르면, 그 차이(ex·ey)를 남겼다가 부드럽게 없앰
+function netItpStep(o, ky, rt, dt) {
+  const q = o.itp, S = o.itpS, I = V.net.itp;
+  if (S.late && I.prev != null) { const w = netItpAt(q, I.prev); S.ex = o.x - w.x; S.ey = o[ky] - w.y; }
+  const g = netItpAt(q, rt), c = Math.exp(-dt * 10); S.ex *= c; S.ey *= c; S.late = g.late;
+  o.x = g.x + S.ex; o[ky] = g.y + S.ey;
+  if (ky === 'z') { o.yaw = g.yaw; o.walk = g.walk; }
+}
+// 서버 판을 놓고 혼자 이어갈 때: 늦게 그리던 사람들을 마지막 서버 위치로
+function netItpFlush() {
+  for (const p of G.players) if (p.itp) { p.x = p.tx; p.z = p.tz; p.itp = null; }
+  for (const b of G.battles) for (const t of b.teams) if (t.pet.itp) { t.pet.x = t.pet.tx; t.pet.y = t.pet.ty; t.pet.itp = null; }
+}
 // 2-3: 서버 스냅샷으로 그리는 동안의 화면 시간 — 규칙 판정은 하지 않고, 스냅샷 사이(15Hz)를 부드럽게만
-// 위치는 속도로 조금씩 앞으로 밀고(추측) 스냅샷 목표(tx/tz)로 끌어당김. 타이머는 줄여 두었다가 스냅샷마다 맞춰짐
+// 다른 사람은 보간(위). 나머지 위치는 속도로 조금씩 앞으로 밀고(추측) 스냅샷 목표(tx/tz)로 끌어당김. 타이머는 줄여 두었다가 스냅샷마다 맞춰짐
 function netStep(dt) {
   for (const p of G.players) p.input.acts.length = 0; // 내 버튼은 서버로만 (netActs)
   const pq = V.predQ; V.predQ = []; V.predCd.bite -= dt; V.predCd.dash -= dt; // 물기·구르기 먼저 보여 주기 (내 펫일 때만 씀)
@@ -1381,10 +1440,11 @@ function netStep(dt) {
   // 판 도중 6초(화면 시간) 넘게 스냅샷이 없으면 서버 판이 멈춘 것 → 놓고 혼자(봇과) 이어서 (백그라운드에서 돌아올 땐 dt 가 작아서 안 걸림)
   V.net.ssWait += dt; if (V.net.ssWait > 6) { netDrop('서버 응답 없음 · 봇과 계속'); return; }
   G.timeLeft -= dt;
-  const k = Math.min(1, dt * 12);
+  const k = Math.min(1, dt * 12), rt = netItpClock();
   for (const p of G.players) {
     if (!p.alive) { p.deadT += dt; continue; }
     if (p.battle || p.tx == null) continue;
+    if (p.itp) { netItpStep(p, 'z', rt, dt); if (p.stun > 0) p.stun -= dt; continue; }
     if (p === V.me && netCanPredMe()) { netPredictMe(p, dt); continue; }
     if (p === V.me) p.pred = false;
     p.tx += p.vx * dt; p.tz += p.vz * dt;
@@ -1400,6 +1460,7 @@ function netStep(dt) {
     for (const t of b.teams) {
       const f = t.pet; f.t += dt; f.biteT -= dt; f.hurtT -= dt;
       if (f.tx == null) continue;
+      if (f.itp) { netItpStep(f, 'y', rt, dt); continue; }
       if (f === myPet) { if (V.predBite) { V.predBite.t -= dt; V.predBite.age += dt; } const dash = netPredActs(f, pq); f.cd.bite = Math.max(f.cd.bite, V.predCd.bite); f.cd.dash = Math.max(f.cd.dash, V.predCd.dash); netPredBiteSync(f);
         if (netCanPred(f)) { netPredictPet(f, dt, dash); continue; } }
       if (f === myPet) { f.pred = false; f.svx = f.vx; f.svy = f.vy; }
@@ -1585,13 +1646,29 @@ function drawJoy(x, y, active) {
 const fmtT = s => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 // ---------------------------------------------------------------- HUD: 플레이
+// 탐험 화면 위쪽 HUD 가 차지한 칸들 (센터 이름표가 그 뒤로 숨지 않게 — drawPlayHUD 의 자리와 같게)
+function playHudRects() {
+  const tw = Math.min(W - 130 * U, 250 * U), r = [
+    { x: 10 * U, y: 10 * U, w: 38 * U, h: 36 * U }, // 소리
+    { x: W / 2 - tw / 2, y: 10 * U, w: tw, h: (V.net || NET.retry ? 64 : 50) * U }, // 마감 + 온라인 줄
+    { x: W - 112 * U, y: 72 * U, w: 100 * U, h: 100 * U }, // 미니맵
+  ];
+  if (humanP().alive) r.push({ x: 10 * U, y: 72 * U, w: 150 * U, h: 92 * U }); // 내 상태
+  ctx.font = `800 ${11 * U}px ${FONT}`;
+  V.feed.forEach((f, i) => { if (f.age < 8) r.push({ x: 10 * U, y: 172 * U + i * 24 * U, w: ctx.measureText(f.t).width + 16 * U, h: 20 * U }); });
+  return r;
+}
 function drawWorldLabels() {
-  const me = humanP();
+  const me = humanP(), taken = playHudRects();
   for (const c of G.centers) {
     if (!c.alive) continue;
     const s = toScreen(c.x, 7.2, c.z); if (!s.vis) continue;
     const full = c.occ.size >= CAP, d = Math.round(dXZ(me, c));
-    const w = 92 * U, h = 30 * U;
+    const w = 92 * U, h = 30 * U, hh = h + (me.alive && me.center !== c ? 16 * U : 0);
+    // HUD 칸·먼저 그린 센터 이름표와 겹치면 그 아래로 내림 (위에서부터 차례로)
+    taken.sort((a, b) => a.y - b.y);
+    for (const r of taken) if (s.x + w / 2 > r.x && s.x - w / 2 < r.x + r.w && s.y - h / 2 < r.y + r.h && s.y - h / 2 + hh > r.y) s.y = r.y + r.h + h / 2 + 3 * U;
+    taken.push({ x: s.x - w / 2, y: s.y - h / 2, w, h: hh });
     ctx.save(); ctx.globalAlpha = 0.95;
     ctx.fillStyle = full ? 'rgba(224,49,49,0.92)' : me.center === c ? 'rgba(43,138,62,0.92)' : 'rgba(28,126,214,0.92)';
     rr(s.x - w / 2, s.y - h / 2, w, h, h / 2); ctx.fill();
