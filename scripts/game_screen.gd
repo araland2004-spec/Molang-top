@@ -460,7 +460,7 @@ func start_daily() -> void:
 	_close_overlays()
 	_paint_info()
 	hint_lbl.visible = false
-	_toast("오늘의 판 · %s — %s" % [Save.league.rule()["n"], Save.league.rule()["d"]])
+	_toast("오늘의 판 · %s\n%s" % [Save.league.rule()["n"], Save.league.rule()["d"]])
 
 
 ## 판에서 숫자를 만들 때마다: 도감 기록 (처음 만든 숫자면 젤리 보상)
@@ -576,6 +576,13 @@ func _show_mission(i: int) -> void:
 func _toast(text: String) -> void:
 	toast_lbl.text = text
 	toast_lbl.visible = true
+	# 긴 글(「오늘의 판 · 규칙 — 설명」)이 화면 밖으로 나가지 않게: 한 줄로 안 들어가면 화면 폭 안에서 줄바꿈
+	toast_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	toast_lbl.custom_minimum_size.x = 0
+	var max_w := size.x - 48
+	if toast_lbl.get_minimum_size().x > max_w:
+		toast_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		toast_lbl.custom_minimum_size.x = max_w
 	toast_lbl.reset_size()
 	# 처음 안내 글이 떠 있으면 그 위쪽(대기줄 아래)에, 아니면 판 가운데쯤
 	var ty := 0.22 if hint_lbl.visible else 0.55
@@ -852,7 +859,9 @@ func _game_over(reason: String) -> void:
 			Save.add_jelly(j)
 			Save.d["last_reward"] = j
 			if j > 0:
-				reward = "무한 모드 보상 젤리 +%d" % j + (" (끝까지 한 판 +%d 포함)" % jb if jb > 0 else "")
+				reward = "보상 젤리 +%d" % j + (" (끝까지 한 판 +%d)" % jb if jb > 0 else "")
+				# [자동 결정 2026-12-16 04시] 하루 보상 판이 몇 번 남았는지 결과 카드에서 바로 보이게 (예전엔 다 쓴 뒤에야 알았어요)
+				reward += "\n오늘 보상 판 %d번 남음" % Save.endless_paid_left() if Save.endless_paid_left() > 0 else "\n오늘 보상 판을 다 썼어요"
 			elif not count_play:
 				reward = "보상 판은 안 썼어요 (오늘 %d번 남음)" % Save.endless_paid_left()
 			else:

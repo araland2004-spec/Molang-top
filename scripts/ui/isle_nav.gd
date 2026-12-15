@@ -81,7 +81,7 @@ func _step(dir: int) -> void:
 		if not nxt.is_empty():
 			Snd.sfx("ui_tab")
 			var nn := str(nxt.get("name", "새 섬"))
-			main.toast("「%s」%s 아직 잠겨 있어요 · %s" % [nn, Mol.josa(nn, "은", "는").substr(nn.length()), _how(nxt)])
+			main.toast("「%s」%s 아직 잠겨 있어요\n%s" % [nn, Mol.josa(nn, "은", "는").substr(nn.length()), _how(nxt)])
 
 
 func _next_locked() -> Dictionary:
@@ -98,7 +98,9 @@ func _how(e: Dictionary) -> String:
 	var names := []
 	for t in ts:
 		names.append(Save.mol_label(int(t)))      # 각성한 몰랑이는 동물 이름까지
-	return "%s 몰랑이를 Lv.%d 로 키우면 열려요" % [" · ".join(names) if not names.is_empty() else "몰랑이", ISLES.evolve_lv()]
+	# 여럿이면 그중 한 마리만 키워도 열려요 (isles.gd unlocked)
+	var who := "몰랑이를" if names.is_empty() else (str(names[0]) + " 몰랑이를" if names.size() == 1 else ", ".join(names) + "\n중 한 마리를")
+	return "%s Lv.%d 로 키우면 열려요" % [who, ISLES.evolve_lv()]
 
 
 func refresh() -> void:

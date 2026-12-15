@@ -24,6 +24,7 @@ const WAKE_H := 16.0          # 하루 깨어 있는 시간
 const THROW_SEC := 2.5        # 사람 기준 던지기 한 번 (밸런스-기준 판 길이 계산과 같음)
 const STAGE_MIN := 3.0        # 스테이지 한 판 분
 const STAGE_MADE := 0.3       # 스테이지 판에서 만드는 횟수 = 무한 한 판의 30%
+const DAILY_RUNS := "res://tools/balance_runs_20261216_daily.txt"      # 오늘의 판 표본(규칙별, 마지막 칸 = 규칙). 실험 JSON "daily_runs": "-" 면 예전 표본
 const DAILY_MIN := 6.0        # 오늘의 판 한 판 분
 const STAGE_MAX_T := 7        # 스테이지 판에서 만드는 가장 큰 단계(1~10단계 목표가 128 까지)
 const BOX_FIRST := 2          # 처음 상자 2개는 살 수 있으면 레벨 업보다 먼저(퀘스트 「상자 열기」·첫날 목표)
@@ -82,8 +83,27 @@ var gem_ex_spent := 0
 var daily_plays := 0
 var x2_day := -1
 var last_away_h := 0.0
+var daily_real := false
 var marks_done := {}
 var att_days := 0
+
+
+## 오늘의 판 표본 파일에서 그 실력 줄만
+func _daily_runs(path: String, skill: float) -> Array:
+	var out: Array = []
+	if not FileAccess.file_exists(path):
+		return out
+	for ln in FileAccess.get_file_as_string(path).split("\n"):
+		var f := ln.strip_edges().split("|")
+		if f.size() < 6 or f[0] != "RUN" or absf(float(f[1]) - skill) > 0.16:
+			continue
+		var m := {}
+		for kv in f[5].split(","):
+			var p := kv.split(":")
+			if p.size() == 2:
+				m[int(p[0])] = int(p[1])
+		out.append([float(f[1]), int(f[2]), int(f[3]), int(f[4]), m])
+	return out
 
 
 func _initialize() -> void:
@@ -123,6 +143,11 @@ func _initialize() -> void:
 				for k in exp_json["economy"][sec]:
 					cur[k] = exp_json["economy"][sec][k]
 				S.economy[sec] = cur
+		# [2026-12-16 04시] 아래 값은 save.gd 가 읽을 때 변수로 옮겨 둬서, 덮어써도 실험에 안 먹던 것(paid_per_day 5 와 8 이 똑같이 나옴) → 다시 옮겨요
+		S.ENDLESS_PAID = S.econ_i("endless", "paid_per_day", 5)
+		S.BOX_PRICE = S.econ_i("box", "price", 200)
+		S.BOX10_PRICE = S.econ_i("box", "price10", 1800)
+		S.BOX_DUP_JELLY = S.econ_i("box", "dup_jelly", 40)
 	if exp_json.get("features") is Dictionary:
 		for k in exp_json["features"]:
 			S.features[k] = exp_json["features"][k]
@@ -143,7 +168,12 @@ func _initialize() -> void:
 	if bead:
 		sobo = false
 		daily_pool = PROFILE.filter(func(q): return absf(float(q[0]) - skill) < 0.16)
-		print("NOTE|구슬 물리 표본: 무한 젤리 = 점수 × bead_score_mul, 오늘의 판은 예전 판 표본 %d개" % daily_pool.size())
+		# [2026-12-16 04시] 오늘의 판은 지금 물리(liquid·1.0배 크기)로 다시 잰 표본을 써요 — 12-07 PROFILE(최고 5.7만 점)은 지금 판(약 400번 · 15만 점)보다 훨씬 작아 젤리를 적게 셌어요
+		var dr := _daily_runs(str(exp_json.get("daily_runs", DAILY_RUNS)), skill)
+		if not dr.is_empty():
+			daily_pool = dr
+			daily_real = true
+		print("NOTE|구슬 물리 표본: 무한 젤리 = 점수 × bead_score_mul, 오늘의 판 표본 %d개 (%s)" % [daily_pool.size(), "12-16 다시 잰 것" if daily_real else "예전 판"])
 	if not exp_json.is_empty():
 		print("EXP|%s" % JSON.stringify(exp_json))
 	S.d["dex"] = {}
@@ -208,7 +238,7 @@ func _initialize() -> void:
 			stage_left -= n_st
 			for i in n_dy:
 				var r: Array = daily_pool[rng_run.randi() % daily_pool.size()]
-				_play(DAILY_MIN, day)
+				_play(int(r[1]) * THROW_SEC / 60.0 if daily_real else DAILY_MIN, day)
 				_add("daily", S.econ_i("daily", "base", 30) + S.endless_jelly(int(r[2]), sobo), day)
 				daily_plays += 1
 				if daily_plays % 7 == 0:

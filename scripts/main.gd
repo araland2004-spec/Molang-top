@@ -2756,8 +2756,11 @@ func _pop_skin(k: String) -> Control:
 	var b: Button
 	if not Save.skin_owned(k):
 		b = Mol.btn("보석 %d" % int(sk["gem"]), "primary", 22)
-		b.disabled = Save.gem() < int(sk["gem"])
+		# 보석이 모자라면: 흐리게 보이고, 누르면 얼마나 모자란지 알려 줘요 (예전엔 밝은 버튼인데 눌러도 아무 반응이 없었어요)
 		b.pressed.connect(func():
+			if Save.gem() < int(sk["gem"]):
+				_toast("보석이 %d개 모자라요 · 퀘스트에서 받을 수 있어요" % (int(sk["gem"]) - Save.gem()))
+				return
 			if Save.skin_buy(k):
 				_toast(str(sk["n"]) + "을(를) 샀어요! 다음 판부터 바뀌어요")
 				hud_t = 0
@@ -2773,7 +2776,11 @@ func _pop_skin(k: String) -> Control:
 	Store.skin(b)
 	if not Save.skin_owned(k): b.icon=gem_icon()
 	if b.icon: Store.price(b,34,68)
-	c.add_child(b)
+	var wrap := MarginContainer.new()      # 흐리기는 감싼 칸에 (버튼 자체는 누르는 효과가 색을 되돌려요)
+	if not Save.skin_owned(k) and Save.gem() < int(sk["gem"]):
+		wrap.modulate.a = 0.55
+	wrap.add_child(b)
+	c.add_child(wrap)
 	return h
 
 

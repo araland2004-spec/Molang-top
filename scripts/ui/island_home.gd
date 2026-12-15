@@ -223,7 +223,7 @@ func row3() -> bool:
 func select_page(tab:String):
 	if ads: ads.show_for(tab)
 	if quest_bg: quest_bg.material.set_shader_parameter("active",float(tab=="quests"))
-	dot.visible=Save.quest_dot() and tab!="quests"
+	dot.visible=v2.quest_btn_dot(tab) if v2 and row3() else (Save.quest_dot() and tab!="quests")
 	if row3():
 		quest.visible=true
 		return
