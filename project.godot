@@ -50,3 +50,10 @@ anti_aliasing/quality/msaa_3d=1
 [editor_plugins]
 
 enabled=PackedStringArray("res://addons/GodotGooglePlayBilling/plugin.cfg")
+
+[shader_globals]
+
+caustic_tex={
+"type": "sampler2D",
+"value": "res://assets/water/caustic.png"
+}

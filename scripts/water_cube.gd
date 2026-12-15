@@ -112,8 +112,8 @@ func _build_water() -> void:
 	add_child(front)
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(W, W)
-	pm.subdivide_width = 40
-	pm.subdivide_depth = 40
+	pm.subdivide_width = 24
+	pm.subdivide_depth = 24
 	var top := MeshInstance3D.new()
 	top.mesh = pm
 	top.position.y = H

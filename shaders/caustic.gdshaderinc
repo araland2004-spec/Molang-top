@@ -19,9 +19,14 @@ float _cz_cell(vec2 p, float t) {
 	}
 	return d2 - d1;
 }
+// [2026-12-16 물속 섬 끊김] 예전엔 화소마다 칸 9개 × 2겹을 돌며 계산했어요(물 윗면·모래·몰랑이 털 전부) → 폰에서 무거움.
+// 같은 무늬를 미리 구운 그림(assets/water/caustic.png: R = 굵은 그물, G = 가는 그물, 8칸이 이어 붙는 무늬) 두 겹을
+// 서로 다른 쪽으로 흘리고 일렁임을 줘서 읽기 2번으로 끝내요. 모양·밝기는 예전 식 그대로(a² × 0.75 + b³ × 0.45).
+global uniform sampler2D caustic_tex : repeat_enable, filter_linear_mipmap;
 float caustic(vec2 p, float t) {
 	vec2 w = p + 0.18 * vec2(sin(p.y * 1.7 + t * 0.6), cos(p.x * 1.5 - t * 0.5));
-	float a = 1.0 - smoothstep(0.0, 0.22, _cz_cell(w * 0.62, t * 0.9));
-	float b = 1.0 - smoothstep(0.0, 0.16, _cz_cell(w * 1.15 + 7.3, t * 1.2 + 2.0));
+	vec2 wob = 0.035 * vec2(sin(w.y * 2.3 + t * 0.9), cos(w.x * 2.1 - t * 0.8));      // 칸 안 점이 맴돌던 느낌
+	float a = texture(caustic_tex, w * 0.62 / 8.0 + wob + vec2(t * 0.006, t * 0.004)).r;
+	float b = texture(caustic_tex, (w * 1.15 + 7.3) / 8.0 - wob * 1.4 - vec2(t * 0.007, -t * 0.005)).g;
 	return a * a * 0.75 + b * b * b * 0.45;
 }

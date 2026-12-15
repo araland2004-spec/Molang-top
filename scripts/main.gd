@@ -526,7 +526,7 @@ func _zoom_for_isle(id: String) -> float:
 	var k := _show_kind(id)
 	if k != "":
 		var kk := _peek_conf("view_zoom", 0.88) if isle_peek_on() else 1.0
-		return clampf(27.0 * (SHOW.radius(k) + 0.8) / 3.6 * kk * (CAM_CLOSE if id == "" else 1.0), ZOOM_MIN, ZOOM_MAX)
+		return clampf(27.0 * (SHOW.radius(k) + 0.8) / 3.6 * kk * (CAM_CLOSE if id == "" else 1.0) * float(ISLES.info(id).get("zoom", 1.0)), ZOOM_MIN, ZOOM_MAX)      # zoom = data/islands.json 섬마다 거리 배수(작을수록 크게)
 	return _zoom_for_cells(_isle_cells_for(id).size())
 
 
