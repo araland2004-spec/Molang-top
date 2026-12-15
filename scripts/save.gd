@@ -569,7 +569,10 @@ func endless_jelly(sc: int, sobo := false, bead := false) -> int:
 		sc = int(sc / maxf(0.01, econ_f("endless", "sobo_score_div", 1.0)))
 	var k := sc / 10000
 	var m := sc / 100000
-	return econ_i("endless", "per10k", 5) * k * (k + 1) / 2 + econ_i("endless", "per10k_lin", 5) * k + econ_i("endless", "per100k", 150) * m * (m + 1) / 2
+	var lin := econ_i("endless", "per10k_lin", 5)
+	if bead:      # [자동 결정 2026-12-16 02시] 구슬 판은 판이 짧아 하루 5판 젤리가 1/3 로 줄어서, 1만 점마다 주는 몫을 따로 (키가 없으면 per10k_lin 그대로)
+		lin = econ_i("endless", "bead_per10k_lin", lin)
+	return econ_i("endless", "per10k", 5) * k * (k + 1) / 2 + lin * k + econ_i("endless", "per100k", 150) * m * (m + 1) / 2
 
 
 ## 무한 모드 「끝까지 한 판」 보너스 (GPT 기획실 #19 F8 승인 2026-12-07 06:32, 스위치 endless_bonus)

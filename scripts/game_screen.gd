@@ -940,11 +940,11 @@ func _show_card(title: String, big: String, note: String, reward: String, main: 
 	if core.mode == "stage":
 		var i: int = core.stage_idx
 		var jump := i >= 24 and (i + 1) % 5 == 0
-		card_head.text = "STAGE %d%s" % [i + 1, " · 고비" if jump else ""]
+		card_head.text = "스테이지 %d%s" % [i + 1, " · 고비" if jump else ""]
 	elif core.mode == "daily":
-		card_head.text = "DAILY"
+		card_head.text = "오늘의 판"
 	else:
-		card_head.text = "ENDLESS"
+		card_head.text = "무한 모드"
 	card_hero.texture=Mol.reward(14 if title in ["클리어!","모든 단계를 깼어요!","스테이지 완료!"] else 13)
 	card_title.text = title
 	card_big.text = big

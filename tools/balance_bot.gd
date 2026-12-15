@@ -65,10 +65,12 @@ func _run() -> void:
 		core.made.connect(func(t, _s): made[t] = int(made.get(t, 0)) + 1)
 		core.new_game()
 		for f in 60: core.sim_step(1.0 / 60.0)
+		# [12-16 02시] 구슬 물리는 판 시간이 time_scale 배로 느려서, 던지는 사이도 그만큼 길게(같은 판 시간 40프레임)
+		var gap := int(40.0 / core.bead_phys.time_scale) if core.bead_phys else 40
 		var guard := 0
 		while not core.over and guard < 900:
 			guard += 1
-			for f in 40:
+			for f in gap:
 				core.sim_step(1.0 / 60.0)
 			if core.over or core.queue.is_empty() or not core.can_throw(): continue
 			_aim(core, skill)

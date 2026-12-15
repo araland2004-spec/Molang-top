@@ -909,7 +909,8 @@ func open_dex_detail(t:int,e:Dictionary)->void:
 		Store.skin(ub)
 		ub.add_theme_font_size_override("font_size",30)
 		ub.icon = main._jelly_icon()
-		ub.add_theme_constant_override("icon_max_width", 32)
+		ub.add_theme_constant_override("icon_max_width", 40)
+		ub.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT      # [12-16 02시] 가운데 정렬이면 젤리 그림이 「젤리」 글자를 덮었어요
 		var jelly_only: bool = why == "젤리가 모자라요" and main.JellyShort.on()      # 젤리만 모자라면 눌러서 「어디서 버나요」 창 (F4)
 		ub.disabled = why != "" and not jelly_only
 		if jelly_only:

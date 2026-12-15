@@ -54,6 +54,7 @@ var PROFILE := [
 
 var puzzle := {}      # F8 실험 B: 판 보상 더하기 {per_throw, cap}
 var sobo := false     # [12-15 02시] "sobo": true = 표본이 sobosuba 판(무한) 판 → 젤리에 economy endless.sobo_score_div 적용 (오늘의 판도 같은 표본이라 같이 나눔 — 근사)
+var bead := false     # [12-16 02시] "bead": true = 표본이 구슬 고리 물리(무한, phys_bead) 판 → 젤리에 endless.bead_score_mul. 오늘의 판은 예전 물리라 PROFILE 표본으로
 var S                 # scripts/save.gd 인스턴스 (트리에 안 붙임 → _ready·저장 없음)
 var t_h := 0.0        # 설치 뒤 지난 시간
 var play_min := 0.0   # 실제로 판을 한 분
@@ -137,6 +138,12 @@ func _initialize() -> void:
 	if not exp_json.has("sobo") and a.size() > 4 and "sobo" in str(a[4]):
 		sobo = true
 		print("NOTE|표본 파일이 sobo 판이라 sobo 나누기를 켰어요 (끄려면 실험 JSON 에 \"sobo\": false)")
+	bead = bool(exp_json.get("bead", a.size() > 4 and "bead" in str(a[4])))      # 표본 파일 이름에 bead 가 있으면 켜요
+	var daily_pool: Array = pool
+	if bead:
+		sobo = false
+		daily_pool = PROFILE.filter(func(q): return absf(float(q[0]) - skill) < 0.16)
+		print("NOTE|구슬 물리 표본: 무한 젤리 = 점수 × bead_score_mul, 오늘의 판은 예전 판 표본 %d개" % daily_pool.size())
 	if not exp_json.is_empty():
 		print("EXP|%s" % JSON.stringify(exp_json))
 	S.d["dex"] = {}
@@ -200,7 +207,7 @@ func _initialize() -> void:
 				_check_play_marks()
 			stage_left -= n_st
 			for i in n_dy:
-				var r: Array = pool[rng_run.randi() % pool.size()]
+				var r: Array = daily_pool[rng_run.randi() % daily_pool.size()]
 				_play(DAILY_MIN, day)
 				_add("daily", S.econ_i("daily", "base", 30) + S.endless_jelly(int(r[2]), sobo), day)
 				daily_plays += 1
@@ -218,7 +225,7 @@ func _initialize() -> void:
 					var raw_score := int(r[2])
 					var score_bonus := int(raw_score * S.mol_bonus("score") / 100.0)
 					var final_score := raw_score + maxi(0, score_bonus)
-					_add("endless", int(S.endless_jelly(final_score, sobo) * (1.0 + S.mol_bonus("jelly") / 100.0)), day)
+					_add("endless", int(S.endless_jelly(final_score, sobo, bead) * (1.0 + S.mol_bonus("jelly") / 100.0)), day)
 					# 게임과 같은 「끝까지 한 판」 보너스 (봇 판은 모두 정상 종료)
 					_add("bonus", S.endless_bonus(final_score, int(r[1])), day)
 					if not puzzle.is_empty():      # 옛 실험 B: 던진 수 비례 추가(상한)
