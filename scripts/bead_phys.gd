@@ -20,7 +20,9 @@ var smooth := 0.03      # 둘레를 고르게 (꼬임 방지)
 var punch := 0.35       # 세게 던진 숫자의 「밀리는 몫」 배수(작을수록 묵직하게 밀고 들어감, 1 = 끔)
 var punch_t := 0.7      # 던진 뒤 이 시간(초) 동안만
 var row_k := 0.25       # 대기줄 숫자 구슬 반지름 ÷ 점 간격 (lane_free)
+var row_slide := 0.12   # 대기줄 위에 얹힌 숫자가 옆으로 미끄러지는 세기(서브스텝마다 판 단위)
 var row_push := 0.15    # 막 던진 숫자가 대기줄에 밀리는 몫 배수(작을수록 던진 숫자는 그대로 가고 대기줄이 비켜요)
+var top_room := 0.0      # 판 위로 더 올라갈 수 있는 높이(판 단위) — 위로 던진 숫자가 대기줄 위로 넘어가게
 var floor_fric := 0.18   # 바닥 마찰(서브스텝마다 옆 속도를 이만큼 줄임). 예전 물리 0.18
 var pop_max := 1.5      # [12-15 「퍽퍽 튐」] 한 서브스텝에 밀어낸 거리 중 이만큼까지만 속도로 남기고 나머지는 자리만 옮겨요(깊게 겹쳤다 풀릴 때 튀어 나가지 않게)
 var near := 1.35        # 같은 숫자 합치기 판정 거리 = 닿는 거리 × near (구슬은 딱 붙기 전에 서로 밀어내서, 닿았다고 보는 폭을 조금 넓게)
@@ -36,8 +38,10 @@ func setup(cfg: Dictionary) -> void:
 	pop_max = float(cfg.get("pop_max", pop_max))
 	punch = float(cfg.get("punch", punch))
 	floor_fric = float(cfg.get("floor_fric", floor_fric))
+	top_room = float(cfg.get("top_room", top_room))
 	row_k = float(cfg.get("row_k", row_k))
 	row_push = float(cfg.get("row_push", row_push))
+	row_slide = float(cfg.get("row_slide", row_slide))
 	punch_t = float(cfg.get("punch_t", punch_t))
 
 
@@ -191,8 +195,8 @@ func _walls_light(core, b) -> void:
 		var dr := ch - (W - x[i] + H - y[i]) + r * s2
 		if dr > 0:
 			x[i] -= dr / 2; y[i] -= dr / 2; b.touch = true
-		if y[i] < r:
-			y[i] = r
+		if y[i] < r - top_room:
+			y[i] = r - top_room
 		if not b.entering:
 			if x[i] < r:
 				x[i] = r
@@ -245,6 +249,11 @@ func _row_contacts(core, free: Array) -> void:
 			var ky: float = sy / a.n * give
 			_shift(a, -kx, -ky, false)
 			_shift(r, -kx * float(a.n) / r.n * 1.0, -ky * float(a.n) / r.n * 1.0, false)
+			# 대기줄 위에 얹힌 숫자: 알약 윗면이 평평해서 그대로 서 있어요 → 알약 가운데에서 먼 쪽(가까운 끝)으로 살살 미끄러져 틈으로 내려가게
+			if not a.launch and a.above_t > 0.15 and a.cy < r.cy:
+				var dir := 1.0 if a.cx >= r.cx else -1.0
+				_shift(a, dir * row_slide, 0.0, false)
+				_shift(r, -dir * row_slide * 0.5, 0.0, false)
 			a.touch = true; r.touch = true
 			if core._note_touch(a, r):
 				break

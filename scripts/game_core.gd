@@ -110,6 +110,12 @@ var run_id := 0          # 판마다 새 번호: 같은 판 보상을 두 번 �
 var got_items := 0       # 무한 모드: 이번 판에 목표 게이지로 받은 아이템 수
 var thrown := 0          # 무한 모드: 이번 판에 던진 수 (던지기 제한 없음, 보여 주기만)
 var sensor_y := SENSOR_Y
+## [사용자 요청 2026-12-15 「위로 잘 올라가게 · 판이 너무 작아」] 대기줄·반원을 판 안에서 아래로 row_off 만큼 내려 대기줄 위에 빈자리를 둬요
+## (physics.json sobo_board.row_off, 그 판을 쓰는 모드만 — 다른 판은 0 이라 예전 자리)
+var row_off := 0.0
+var row_y := ROW_Y
+var shelf_top := SHELF_TOP
+var shelf_bot := SHELF_BOT
 var sensor_clock := 0.0
 var pegs: Array = []
 var bars: Array = []
@@ -739,6 +745,7 @@ func walls(b: Blob) -> void:
 	var bvy := b.vy
 	# 구슬 고리 물리(bead_phys)면 점이 구슬 가운데라 벽·반원·막대에서 구슬 반지름만큼 떨어져요 (예전 물리는 0 → 같은 계산)
 	var wr := b.bead
+	var top_y: float = wr - (bead_phys.top_room if (bead_phys and wr > 0.0) else 0.0)      # 천장: 구슬 물리 판은 판 위로 top_room 만큼 더 올라갈 수 있어요(위로 던지기)
 	var floor_fr: float = bead_phys.floor_fric if (bead_phys and wr > 0.0) else 0.18      # 바닥에서 옆으로 미끄러지는 걸 줄이는 정도 (구슬 물리는 값으로 — 작을수록 철썩 퍼졌다 돌아오며 출렁여요)
 	var Hb := H - wr
 	var chb := chamfer + wr * 1.4142
@@ -747,8 +754,8 @@ func walls(b: Blob) -> void:
 	for i in n:
 		if y[i] > Hb:
 			y[i] = Hb; x[i] -= (x[i] - px[i]) * floor_fr; b.touch = true
-		elif y[i] < wr:
-			y[i] = wr; x[i] -= (x[i] - px[i]) * 0.12; b.touch = true
+		elif y[i] < top_y:
+			y[i] = top_y; x[i] -= (x[i] - px[i]) * 0.12; b.touch = true
 		var dl := chb - (x[i] + H - y[i])
 		if dl > 0:
 			x[i] += dl / 2; y[i] -= dl / 2; b.touch = true
@@ -1312,7 +1319,7 @@ func row_force(b: Blob, h: float) -> void:
 	var held: bool = b == sel
 	var mv := blob_motion(b)
 	var tx := b.tx + (ux * pull * 16 if held else 0.0)
-	var ty := ROW_Y + (uy * pull * 16 if held else 0.0)
+	var ty := row_y + (uy * pull * 16 if held else 0.0)
 	var c := 1 - exp(-14 * h)
 	var ax := (tx - b.cx) * 55 * h - mv.x * c
 	var ay := (ty - b.cy) * 55 * h - mv.y * c
@@ -1336,7 +1343,7 @@ func row_force(b: Blob, h: float) -> void:
 			vx[i] += ux * f; vy[i] += uy * f
 	b.vx = vx; b.vy = vy
 	if not held:
-		var dy := (ROW_Y - b.cy) * 0.06
+		var dy := (row_y - b.cy) * 0.06
 		var y := b.y
 		var py := b.py
 		for i in n:
@@ -1411,7 +1418,7 @@ func warp_blobs(h: float) -> void:
 							if dir.y > 0.3:
 								dir = Vector2(dir.x, -0.3).normalized()
 							var p2 := Vector2(o.cx, o.cy) + dir * lim2
-							tx = clampf(p2.x, R, W - R); ty = clampf(p2.y, SHELF_BOT + R, H - R)
+							tx = clampf(p2.x, R, W - R); ty = clampf(p2.y, shelf_bot + R, H - R)
 							moved = true
 					if not moved:
 						break
@@ -1554,7 +1561,8 @@ func substep(h: float) -> void:
 		var ms := 1.0
 		if b.hit and not b.row and spd > 520:
 			ms = 520 / spd
-		if b.launch_up and b.touch:
+		var up_free: bool = bead_phys != null and lane_free and b.launch_up      # 위로 던진 숫자(칸 없음): 대기줄에 스쳐도 올라가는 속도를 안 죽여요
+		if b.launch_up and b.touch and not up_free:
 			ms *= 0.92
 		b.hit = false
 		if b.land_snd and b.touch and not b.row and b.age > 0.1:
@@ -1562,7 +1570,7 @@ func substep(h: float) -> void:
 			land_sound(b)
 		var mx_out := mx * ms
 		var my1 := my * ms
-		var my_out := my1 * (CONTACT - 0.015 - 0.06 * maxf(0, (42 - b.r) / 25.0)) if (b.touch and my < 0) else my1
+		var my_out := my1 * (CONTACT - 0.015 - 0.06 * maxf(0, (42 - b.r) / 25.0)) if (b.touch and my < 0 and not up_free) else my1
 		if (P_FLAT > 0.0 or P_TEN < 1.0 or P_HYDRO > 0.0) and not (b.row or b.lane):
 			b.fl = minf(1.0, b.fl + h * 5.0) if b.touch else maxf(0.0, b.fl - h * 1.5)
 		b.touch = false
@@ -1733,7 +1741,7 @@ func judge_miss() -> void:
 
 
 func drop_rock() -> void:
-	var o := make_blob(5, 60 + randf() * (W - 120), SHELF_BOT + 40, 0, 120, 1)
+	var o := make_blob(5, 60 + randf() * (W - 120), shelf_bot + 40, 0, 120, 1)
 	o.rock = true; o.age = 2
 	blobs.append(o)
 	toast.emit("돌덩이가 떨어졌어요! 옆에서 합치면 부서져요")
@@ -1815,7 +1823,7 @@ func info_text() -> String:
 # ───────────────────────── 대기줄 ─────────────────────────
 
 func shelf_half(q: Blob) -> float:
-	return minf((SHELF_BOT - SHELF_TOP) / 2, q.r * q.s * sqrt(ROW_AREA))
+	return minf((shelf_bot - shelf_top) / 2, q.r * q.s * sqrt(ROW_AREA))
 
 
 func shelf_width(q: Blob) -> float:
@@ -1875,7 +1883,7 @@ func tick_row(dt: float) -> void:
 		if wild:
 			t = 3
 		var r := tiers_r[t]
-		var nb := make_blob(t, -r - 2 if left else W + r + 2, ROW_Y, 0, 0, 1)
+		var nb := make_blob(t, -r - 2 if left else W + r + 2, row_y, 0, 0, 1)
 		nb.row = true; nb.entering = true; nb.age = 2; nb.tx = r if left else W - r
 		if wild:
 			nb.wild = true
@@ -2098,6 +2106,8 @@ func _apply_board() -> void:
 	var c := sobo_cfg()
 	board_sobo = not force_old_board and Save.feat("sobo_board", false) and mode in c.get("modes", ["endless"])
 	H = W * (float(c.get("aspect", ASPECT)) if board_sobo else ASPECT)
+	row_off = float(c.get("row_off", 0.0)) if board_sobo else 0.0
+	row_y = ROW_Y + row_off; shelf_top = SHELF_TOP + row_off; shelf_bot = SHELF_BOT + row_off
 	if board_sobo:
 		size_k = -1.0; size_sobo_on = false
 		var a := float(c.get("a", 0.1025)); var g := float(c.get("g", 1.124)); var dmax := float(c.get("dmax", 0.86))
@@ -2140,7 +2150,7 @@ func new_game() -> void:
 	sensor_clock = 0
 	var mv = stage_opt("sensorMove")
 	var sy = stage_opt("sensorY")
-	sensor_y = float(mv[0]) if mv else (float(sy) if sy else SENSOR_Y)
+	sensor_y = float(mv[0]) if mv else (float(sy) if sy else SENSOR_Y + row_off)
 	hammer_left = item_start("hammer"); hammer_armed = false
 	undo_left = item_start("undo"); undo_snap = null
 	x2_left = item_start("x2"); x2_armed = false
@@ -2154,7 +2164,7 @@ func new_game() -> void:
 		if st.get("row"):
 			var i := 0
 			for t in st["row"]:
-				var q := make_blob(int(t), 52 + i * 85, ROW_Y, 0, 0, 1)
+				var q := make_blob(int(t), 52 + i * 85, row_y, 0, 0, 1)
 				q.row = true; q.age = 2; q.tx = q.cx
 				blobs.append(q); queue.append(q)
 				i += 1
@@ -2186,7 +2196,7 @@ func _free_spot(x: float, y: float, r: float, placed: Array) -> Vector2:
 			var a := k * TAU / 12.0
 			var c := Vector2(x, y) + Vector2(cos(a), sin(a)) * ring * 12.0
 			c.x = clampf(c.x, r + 2, W - r - 2)
-			c.y = clampf(c.y, SHELF_BOT + r + 6, H - r - 2)
+			c.y = clampf(c.y, shelf_bot + r + 6, H - r - 2)
 			if _spot_ok(c, r, placed):
 				var d := c.distance_to(Vector2(x, y))
 				if d < best_d:
@@ -2272,7 +2282,7 @@ func restore(d: Dictionary) -> void:
 		blobs.append(b)
 	var i := 0
 	for t in d.get("queue", []):
-		var q := make_blob(int(t), 50 + i * 87, ROW_Y, 0, 0, 1)
+		var q := make_blob(int(t), 50 + i * 87, row_y, 0, 0, 1)
 		q.row = true; q.age = 2; q.tx = q.cx
 		blobs.append(q); queue.append(q)
 		i += 1
@@ -2340,11 +2350,11 @@ func update_stuck(b: Blob, dt: float) -> void:
 			b.lane = false; b.launch = false; b.launch_up = false; b.af = 1
 			b.above_t = 0.0 if past else 0.35
 		return
-	if b.launch and (b.age > 0.55 or b.min_y > SHELF_BOT + 2):
+	if b.launch and (b.age > 0.55 or b.min_y > shelf_bot + 2):
 		b.launch = false; b.launch_up = false
-	if b.min_y > SHELF_BOT + 4:
+	if b.min_y > shelf_bot + 4:
 		b.above_t = 0
-	elif b.min_y < SHELF_TOP or b.above_t > 0:
+	elif b.min_y < shelf_top or b.above_t > 0:
 		b.above_t += dt
 
 
@@ -2715,7 +2725,7 @@ func _draw() -> void:
 		draw_circle(Vector2(p[0] - p[2] * 0.3, p[1] - p[2] * 0.3), p[2] * 0.25, FRAME_HI)
 	if rocks_on():
 		for k in MISS_LIMIT:
-			draw_circle(Vector2(W / 2 - 16 + k * 16, SHELF_BOT + 15), 4.5, Color("#e2574c") if k < miss_count else Color(0, 0, 0, 0.15))
+			draw_circle(Vector2(W / 2 - 16 + k * 16, shelf_bot + 15), 4.5, Color("#e2574c") if k < miss_count else Color(0, 0, 0, 0.15))
 	for b: Blob in blobs:
 		if not b.row:
 			draw_blob(b)
