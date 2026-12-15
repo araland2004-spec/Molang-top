@@ -356,6 +356,7 @@ func ask_name(_title: String, def: String, cb: Callable) -> void:
 	Social.label(c,"이름 바꾸기",196,24,310,104,50)
 	var ring:=Panel.new()
 	ring.add_theme_stylebox_override("panel",Mol.sb(Color("#098877"),Color("#e8deff"),102,Vector2.ZERO,6))
+	ring.get_theme_stylebox("panel").corner_detail=24
 	Social.place(c,ring,218,135,204,204)
 	Social.pic(ring,DArt.texture(Save.avatar()),12,12,180,180)
 	Social.spark(c,170,196,18)
@@ -1300,6 +1301,14 @@ func open_music() -> void:
 			Bgm.set_track(idx)
 			open_music())
 		b.disabled=not unlocked
+		var play:=Social.panel(b,484,10,67,67,34)
+		play.get_child(0).material.set_shader_parameter("lavender",1.0)
+		var triangle:=Control.new()
+		Social.place(play,triangle,0,0,67,67)
+		triangle.draw.connect(func():
+			var pts:=PackedVector2Array([Vector2(26,18),Vector2(49,33),Vector2(26,48),Vector2(26,18)])
+			triangle.draw_colored_polygon(pts.slice(0,3),Color("#40267d"))
+			triangle.draw_polyline(pts,Color("#40267d"),3,true))
 		if not unlocked: b.modulate.a=.52
 		if playing:
 			Social.label(b,"재생 중",364,0,123,87,29,Social.MINT)
@@ -1696,6 +1705,7 @@ func open_profile() -> void:
 	face.get_child(0).material.set_shader_parameter("radius",120.0)
 	var ring:=Panel.new()
 	ring.add_theme_stylebox_override("panel",Mol.sb(Color("#108979"),Color("#e0e5ff"),120,Vector2.ZERO,5))
+	ring.get_theme_stylebox("panel").corner_detail=24
 	Social.place(face,ring,12,12,212,212)
 	Social.pic(face,DArt.texture(Save.avatar()),24,23,188,188)
 	Social.spark(c,169,96,21)

@@ -2545,7 +2545,7 @@ func _shop_confirm(title:String, detail:String, image:Texture2D, action:String, 
 		var amounts:=detail.split(" → ",false,1)
 		PopArt.label(c,title,34,21,572,94,56)
 		PopArt.pic(c,Mol.art("cur_gem"),73,141,174,151)
-		PopArt.pic(c,Mol.reward(8),388,137,177,159)
+		PopArt.pic(c,image,388,137,177,159)
 		PopArt.spark(c,69,165,15)
 		PopArt.spark(c,558,158,18)
 		PopArt.label(c,"→",256,153,126,124,70)
@@ -3285,7 +3285,16 @@ func open_stage_popup(cur: int, goal := "") -> void:
 		v.add_child(t)
 		Mol.ribbon(t)
 	if Mol.x_corner_on():
-		Mol.corner_close(p, _close_stage_popup, 64)
+		var dismiss:=Mol.corner_close(p,_close_stage_popup,76)
+		dismiss.icon=null
+		dismiss.accessibility_name="닫기"
+		Store.skin(dismiss,false)
+		dismiss.custom_minimum_size=Vector2(76,76)
+		dismiss.position+=Vector2(-23,13)
+		dismiss.draw.connect(func():
+			for dir in [-1,1]:
+				var diag:=Vector2(14,dir*14)
+				dismiss.draw_line(Vector2(38,38)-diag,Vector2(38,38)+diag,Color.WHITE,8,true))
 	else:
 		var x := Mol.close_btn(60)
 		x.set_anchors_preset(Control.PRESET_CENTER_RIGHT)

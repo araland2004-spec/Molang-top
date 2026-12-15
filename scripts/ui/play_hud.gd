@@ -192,19 +192,21 @@ func show_dialog(id:int,body:="",icon:="hammer"):
 		label(help,"도움말",10,9,344,54,35)
 		for x in [32,96,225]:
 			var v:="4" if x==225 else "2"
-			art(help,"jelly_"+v,x,70,88 if x==225 else 70,78)
+			_help_piece(help,x,70,88 if x==225 else 70,v=="4")
 			label(help,v,x,70,88 if x==225 else 70,78,36)
 		label(help,"→",175,77,49,62,36)
 		label(help,"같은 숫자를 합쳐요",12,151,340,40,25)
-		art(help,"jelly_2",58,205,81,68)
-		help.draw.connect(func():
+		_help_piece(help,58,201,81,false)
+		var arrow:=Control.new()
+		place(help,arrow,0,0,364,437)
+		arrow.draw.connect(func():
 			for k in 14:
-				help.draw_arc(Vector2(278,242),33,k*TAU/14,(k+.57)*TAU/14,8,Color.WHITE,3,true)
+				arrow.draw_arc(Vector2(278,242),33,k*TAU/14,(k+.57)*TAU/14,8,Color.WHITE,3,true)
 			var curve:=Curve2D.new()
 			curve.add_point(Vector2(121,251),Vector2.ZERO,Vector2(46,-51))
 			curve.add_point(Vector2(232,226),Vector2(-32,-14))
-			help.draw_polyline(curve.get_baked_points(),Pop.MINT,9,true)
-			help.draw_polyline(PackedVector2Array([Vector2(223,208),Vector2(234,226),Vector2(214,233)]),Pop.MINT,7,true))
+			arrow.draw_polyline(curve.get_baked_points(),Pop.MINT,9,true)
+			arrow.draw_polyline(PackedVector2Array([Vector2(223,208),Vector2(234,226),Vector2(214,233)]),Pop.MINT,7,true))
 		Pop.pic(help,Pop.glyph(8),106,232,58,58)
 		label(help,"당겨서 던져요",10,285,344,38,25)
 		label(help,"대기줄에서도 합칠 수 있어요 · 양쪽 반원이 눌리면 끝!",8,321,348,26,14)
@@ -219,6 +221,14 @@ func show_dialog(id:int,body:="",icon:="hammer"):
 	label(box,body if body!="" else d[2][0],12,171 if id in [5,6] else 56,326,101,d[2][1],tc)
 	for a in d[3]:
 		Pop.button(box,a[0],a[1],a[2],a[3],a[4],choose.bind(id,a[0]),a[5]!="violet",a[6])
+
+func _help_piece(p:Control,x:int,y:int,w:int,purple:bool):
+	var piece:=Pop.pic(p,Mol.reward(8),x-5,y-8,w+10,91)
+	if purple:
+		var mat:=ShaderMaterial.new()
+		mat.shader=Shader.new()
+		mat.shader.code="shader_type canvas_item; void fragment(){vec3 c=COLOR.rgb; COLOR.rgb=vec3(mix(c.g,c.r,.42),c.g,c.r);}"
+		piece.material=mat
 
 func choose(id:int,txt:String):
 	if dialog_id!=id: return

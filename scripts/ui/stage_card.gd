@@ -9,22 +9,30 @@ const MolIcon := preload("res://scripts/ui/mol_icon.gd")
 
 ## 민트 알약 제목 + 왼쪽 분홍 깃발 (코드로 그림)
 static func title(cur: int) -> Label:
-	var t := MOL.lbl("스테이지 %d" % (cur + 1), 36, Color.WHITE, "b")
+	var t := MOL.lbl("     스테이지 %d" % (cur + 1), 53, Color.WHITE, "b")
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	t.add_theme_stylebox_override("normal", MOL.jelly_tab(true))
+	var backing:=Control.new()
+	backing.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	backing.show_behind_parent=true
+	t.add_child(backing)
+	backing.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	preload("res://scripts/ui/store_art.gd").plate(backing,true,56)
 	t.add_theme_font_override("font", preload("res://assets/fonts/Jua-Regular.ttf"))
 	t.add_theme_color_override("font_outline_color", Color("#1F7A63"))
 	t.add_theme_constant_override("outline_size", 8)
-	t.custom_minimum_size.y = 96
+	t.custom_minimum_size=Vector2(490,113)
+	t.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
 	var flag := Control.new()
 	flag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	flag.custom_minimum_size = Vector2(56, 56)
 	flag.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	flag.offset_left = 22
-	flag.offset_right = 78
-	flag.offset_top = -28
-	flag.offset_bottom = 28
+	flag.offset_left = 44
+	flag.offset_right = 100
+	flag.offset_top = -46
+	flag.offset_bottom = 10
+	flag.scale=Vector2.ONE*1.55
+	flag.rotation=.16
 	flag.draw.connect(func():
 		flag.draw_line(Vector2(14, 6), Vector2(14, 52), Color("#FFF1D6"), 6.0, true)
 		flag.draw_circle(Vector2(14, 6), 5.0, Color("#FFD36B"))
@@ -45,9 +53,7 @@ static func goal_card(parts: Array, tier: int, icon := 8) -> PanelContainer:
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	pc.add_child(h)
 	if tier > 0:
-		var ic := MolIcon.new()
-		ic.custom_minimum_size = Vector2(104, 104)
-		ic.set_who("t:%d" % tier)
+		var ic:=MOL.hero(8,142)
 		h.add_child(ic)
 	else:
 		h.add_child(MOL.hero(icon, 96))
@@ -56,12 +62,12 @@ static func goal_card(parts: Array, tier: int, icon := 8) -> PanelContainer:
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(col)
-	col.add_child(MOL.lbl("목표", 24, MOL.CREAM, "b"))
+	col.add_child(MOL.lbl("목표", 35, MOL.CREAM, "b"))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(row)
-	var sizes := [30, 44, 30]
+	var sizes := [35, 60, 35]
 	var cols := [Color.WHITE, MOL.MINT, Color.WHITE]
 	for i in 3:
 		var s := str(parts[i]) if i < parts.size() else ""
@@ -150,13 +156,14 @@ static func item_tile(key: String, name: String, n: int, on_toggle: Callable) ->
 static func start_btn(width: float) -> Button:
 	var go := MOL.btn("시작하기     ", "glow", 36)
 	preload("res://scripts/ui/store_art.gd").skin(go,true)
-	go.custom_minimum_size = Vector2(width, 100)
+	go.custom_minimum_size = Vector2(minf(width,508), 120)
+	go.add_theme_font_size_override("font_size",47)
 	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var tri := Control.new()
 	tri.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tri.set_anchors_preset(Control.PRESET_CENTER)
-	tri.offset_left = 78
-	tri.offset_right = 102
+	tri.offset_left = 104
+	tri.offset_right = 128
 	tri.offset_top = -14
 	tri.offset_bottom = 14
 	tri.draw.connect(func():

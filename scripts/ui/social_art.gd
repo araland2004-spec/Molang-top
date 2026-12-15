@@ -33,6 +33,7 @@ static func pic(p:Control,t:Texture2D,x:float,y:float,w:float,h:float)->TextureR
 
 static func label(p:Control,title:String,x:float,y:float,w:float,h:float,sz:int,col:=Color.WHITE)->Label:
 	var l:=D.caption(title,sz,col)
+	l.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 	while sz>17 and l.get_theme_font("font").get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x>w-3:
 		sz-=1
 	l.add_theme_font_size_override("font_size",sz)
@@ -73,7 +74,9 @@ static func spark(p:Control,x:int,y:int,r:=15):
 		for k in 8: a.draw_circle(Vector2.ZERO,r+k*2,Color(1,.78,.54,.024),true,-1,true)
 		var pts:=PackedVector2Array()
 		for j in 8: pts.append(Vector2(r if j%2==0 else r*.36,0).rotated(j*PI/4)*Vector2(.82,1))
-		a.draw_colored_polygon(pts,GOLD))
+		a.draw_colored_polygon(pts,GOLD)
+		pts.append(pts[0])
+		a.draw_polyline(pts,GOLD,1.1,true))
 
 static func card(parent:Control,exit:Callable,height:=848)->Control:
 	var c:=panel(parent,20,32,640,height,65)
@@ -168,6 +171,7 @@ static func option(c:Control,y:int,ic:int,title:String,cb:Callable)->Button:
 	b.accessibility_name=title
 	pic(b,glyph(ic) if ic>=0 else tex(8),30,9,69,69)
 	label(b,title,120,0,390,87,35).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	if ic==3: return b
 	b.draw.connect(func():
 		b.draw_polyline(PackedVector2Array([Vector2(514,28),Vector2(530,44),Vector2(514,60)]),Color.WHITE,6,true))
 	return b
@@ -190,6 +194,17 @@ static func sound_row(c:Control,y:int,ic:int,title:String,on:bool,toggle:Callabl
 		s.add_theme_stylebox_override(state,Mol.sb(Color("#564293" if state=="slider" else "#26f5bf"),Color("#ad94ef" if state=="slider" else "#baffec"),12,Vector2(8,11),2))
 	place(a,s,45,80,476,62)
 	s.mouse_filter=Control.MOUSE_FILTER_STOP
+	var thumb:=Panel.new()
+	var thumb_style:=Mol.sb(Color("#fffaff"),Color("#d9d5ff"),20,Vector2.ZERO,2)
+	thumb_style.shadow_color=Color("#19084385")
+	thumb_style.shadow_size=5
+	thumb_style.shadow_offset=Vector2(0,3)
+	thumb.add_theme_stylebox_override("panel",thumb_style)
+	place(s,thumb,0,6,36,50)
+	var paint:=func(value:float):
+		thumb.position.x=roundf((s.size.x-16)*value/100.0)-10
+	s.value_changed.connect(paint)
+	paint.call(s.value)
 	s.value_changed.connect(func(v):
 		Save.d[key]=v/100.0
 		if key=="vol_bgm": Bgm.apply_volume()
