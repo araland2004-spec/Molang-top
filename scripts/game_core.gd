@@ -1573,6 +1573,9 @@ func substep(h: float) -> void:
 		var mx_out := mx * ms
 		var my1 := my * ms
 		var my_out := my1 * (CONTACT - 0.015 - 0.06 * maxf(0, (42 - b.r) / 25.0)) if (b.touch and my < 0 and not up_free) else my1
+		if bead_phys and b.bead > 0.0 and b.touch and my < 0 and not up_free and not (b.shot > 0 and b.age < bead_phys.punch_t):      # 막 던진 숫자는 빼고(파고들어야 해서 도로 튀어나오면 안 돼요)
+			# 구슬 물리: 작은 숫자라고 덜 튀게 하지 않고, 빠르게 되튀어 오를 때는 bounce 배로 (physics.json bead.bounce)
+			my_out = my1 * (bead_phys.bounce if my < -bead_phys.bounce_min else minf(CONTACT, 1.0))
 		if (P_FLAT > 0.0 or P_TEN < 1.0 or P_HYDRO > 0.0) and not (b.row or b.lane):
 			b.fl = minf(1.0, b.fl + h * 5.0) if b.touch else maxf(0.0, b.fl - h * 1.5)
 		b.touch = false
