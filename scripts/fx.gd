@@ -172,6 +172,7 @@ static func make_glimmer(color: Color, amount := 6, radius := 0.25) -> CPUPartic
 	p.material_override = _mat("soft")
 	p.amount = amount
 	p.lifetime = 1.6
+	p.preprocess = p.lifetime   # 처음부터 고르게 떠 있게 (아직 안 나온 알갱이가 한곳에 겹쳐 보이지 않게)
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	p.emission_sphere_radius = radius
 	p.direction = Vector3.UP

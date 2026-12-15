@@ -37,6 +37,9 @@ func _ready() -> void:
 	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	motes.emission_box_extents = Vector3(9, 2.5, 7)
 	motes.lifetime = 7.0
+	# 시작할 때 이미 떠다니던 것처럼 — 예전엔 시작 뒤 7초 동안 아직 안 나온 알갱이들이 한곳에 겹쳐
+	# 주인공 머리 위에 검은 동그라미로 보였어요 (구름 그림자가 아니었음, 2026-12-16)
+	motes.preprocess = motes.lifetime
 	motes.initial_velocity_min = 0.05
 	motes.initial_velocity_max = 0.18
 	motes.spread = 180.0

@@ -148,7 +148,10 @@ func _ready() -> void:
 	add_child(hud)
 	hud.setup(state, clock, player, camera_rig)
 	hud.interact_pressed.connect(_on_interact)
-	hud.notebook_pressed.connect(func(): notebook.toggle())
+	# 화면 속 수첩 버튼도 키(Tab)와 같은 조건으로 — 예전엔 잠드는 중에 누르면 수첩이 열려 '잠들 때 이야기' 글상자와 겹쳤어요 (2026-12-16)
+	hud.notebook_pressed.connect(func():
+		if not _input_locked():
+			notebook.toggle())
 	state.changed.connect(hud.refresh_inventory)
 	hud.refresh_inventory()
 	notebook = Notebook.new()
@@ -259,6 +262,11 @@ func _enter_play() -> void:
 
 func _start_new_game() -> void:
 	SaveFile.remove(SAVE_PATH)
+	_begin_new_game()
+
+
+## 처음부터 시작 (새로 하기 · 저장을 하나도 못 읽었을 때 같은 출발점)
+func _begin_new_game() -> void:
 	quests.start_new()
 	events.start_new()
 	state.coins = 30   # 처음 가진 돈 [임시값]
@@ -275,10 +283,9 @@ func _start_new_game() -> void:
 
 func _continue_game() -> void:
 	if not load_game():
-		hud.toast("저장된 진행을 불러오지 못했어요")
-		quests.start_new()
-		events.start_new()
-		_enter_play()
+		# 처음부터 시작하되 새로 하기와 똑같이 — 예전엔 처음 가진 돈 30 코인·시작 이야기 없이 시작했어요 (2026-12-16)
+		_begin_new_game()
+		hud.toast("저장된 진행을 불러오지 못했어요 — 처음부터 시작해요", 5.0)
 		return
 	_enter_play()
 	if _loaded_from_backup:
@@ -335,14 +342,19 @@ func _on_plot_stage(plot: Node, stage: int) -> void:
 	var sd: SeedData = plot.get("planted")
 	if sd == null:
 		return
+	if _restoring:
+		# 저장한 꽃을 다시 놓는 것뿐이라 '올해 기록'엔 더하지 않아요 — 예전엔 해를 넘겨 피어 있던 꽃이
+		# 이어하기만 하면 새해 개화도에 들어갔어요 (2026-12-16). 도감 기록은 예전 저장을 위해 채워 둬요
+		state.bloomed[sd.id] = true
+		state.discovered[sd.id] = true
+		state.record_variant(sd.id, plot.call("soil_id"), plot.get("bloom_water"), int(plot.get("bloom_grade")))
+		return
 	var first := state.record_bloom(sd.id)
 	# 흙 × 물 조합 기록 (같은 종자라도 다른 꽃) [제안 2026-12-09]
 	var vgrade := int(plot.get("bloom_grade"))
 	var new_variant := state.record_variant(sd.id, plot.call("soil_id"), plot.get("bloom_water"), vgrade)
 	if plot.get("habitat_soil") != &"":
 		state.log_year("plots", StringName(plot.name))   # 올해 개화도 (연말 결산)
-	if _restoring:
-		return
 	# 꽃이 피면 주변 땅에 색이 돌아요 (수확하면 더 번져요) — 2026-12-06 사용자 결정
 	var ups := verdance.add_harvest(plot.global_position, BLOOM_GREEN_AMOUNT)
 	if ups > 0:
@@ -418,8 +430,15 @@ func _process(delta: float) -> void:
 		_check_place_events()
 
 
+## 잠드는 중이거나 화면이 어두워지는 동안(문 드나들기·쓰러짐)엔 상호작용·수첩·메뉴를 받지 않아요.
+## 예전엔 문 앞에서 버튼을 여러 번 누르면 집을 들락날락했고, 쓰러지는 중에 게시판·상점 창이 열려
+## 집 앞에서 깬 뒤에도 그 창이 열린 채 멈춰 있었어요 (2026-12-16)
+func _input_locked() -> bool:
+	return _sleeping or _fainting or mode != "play" or (hud != null and hud.is_dark())
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if _sleeping or mode != "play":
+	if _input_locked():
 		return
 	if event.is_action_pressed("pause_menu"):
 		menus.show_pause()
@@ -515,7 +534,7 @@ func _update_focus() -> void:
 
 
 func _on_interact() -> void:
-	if _sleeping:
+	if _input_locked():
 		return
 	if activities and activities.is_fishing():
 		activities.reel()
@@ -596,7 +615,7 @@ func _on_interact() -> void:
 	var flowers_before := _count_all(state.flowers)
 	var prime_before := state.item_count(FlowerPlot.PRIME_ITEM)
 	var msg: String = target.call("interact", state)
-	if msg == "":
+	if msg == "" and not _sleeping:   # 잠자리는 글 없이 바로 잠들어요 — 예전엔 잠드는 소리에 '안 돼요' 소리가 겹쳤어요 (2026-12-16)
 		Sfx.play("deny")
 	if msg != "":
 		hud.toast(msg)
@@ -976,7 +995,7 @@ func _play_event(ev: StoryEventData, default_title := "", on_done := Callable())
 ## 그 시각에 이야기 장소(레벨 EventPlaces)에 들어가면 저절로 이야기가 일어나요 (꽃밭의 플로레처럼).
 ## 글상자·수첩·메뉴가 열려 있거나, 행동(심기·물 주기…) 중이거나, 잠드는 중·집 안이면 기다렸다가 나중에.
 func _check_place_events() -> void:
-	if events == null or _sleeping or indoors or get_tree().paused or dialogue.is_open():
+	if events == null or _input_locked() or indoors or get_tree().paused or dialogue.is_open():
 		return
 	if player == null or player.is_acting():
 		return

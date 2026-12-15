@@ -38,6 +38,7 @@ var _marker: Control
 var _marker_pos := Vector3.ZERO
 var _marker_on := false
 var _fade: ColorRect
+var _dark := 0   # 지금 어두워져 있는 화면 전환 수 (sleep_transition)
 var _quest_panel: PanelContainer
 var _top_left: VBoxContainer   # 왼쪽 위 날짜·물뿌리개·코인 묶음 (알림 폭을 정할 때 피해 가요)
 var _coin_panel: PanelContainer
@@ -538,13 +539,20 @@ func set_haze(amount: float, col: Color) -> void:
 
 
 func sleep_transition(mid: Callable) -> Tween:
+	_dark += 1
 	var tw := create_tween()
 	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	tw.tween_property(_fade, "color:a", 1.0, 0.8)
 	tw.tween_callback(mid)
 	tw.tween_interval(0.6)
+	tw.tween_callback(func(): _dark -= 1)
 	tw.tween_property(_fade, "color:a", 0.0, 0.9)
 	return tw
+
+
+## 화면이 어두워지는 중·어두운 동안인지 (문 드나들기·잠·쓰러짐). 이때 누른 상호작용·수첩·메뉴는 main.gd 가 무시해요
+func is_dark() -> bool:
+	return _dark > 0
 
 
 func _process(delta: float) -> void:
