@@ -920,6 +920,7 @@ func walls(b: Blob) -> void:
 ## 결과도 같아요(같은 난수로 나란히 돌려 비교함). 확장을 못 불러오면(앱·에디터에 없음) nat = null 이라 예전 GDScript 로 계산해요.
 ## GDScript 쪽 물리를 바꾸면 native/src/molphys.cpp 도 같이 바꿔야 해요.
 var nat = null
+var nat_outline := false      # 확장에 outline(둘레 그리기 점)이 있는지 — 예전 확장이면 GDScript
 ## 판 물리 손맛 값 (data/physics.json, 스위치 soft_phys) [사용자 요청 2026-12-11]
 static var PHYS := {}
 static var P_JIG := 0.992
@@ -975,14 +976,26 @@ func _nat_setup() -> void:
 		bead_phys = preload("res://scripts/bead_phys.gd").new()
 		bead_phys.setup(bc)
 		phys_load("bead")
-		nat = null      # C++ 확장은 예전 물리 식이라 구슬 물리에선 안 써요
+		nat = null
+		# [2026-12-16 막 던질 때 끊김] 구슬 물리의 무거운 계산도 C++ 로 (스위치 bead_native, 결과는 GDScript 와 비트까지 같음).
+		# 확장이 없거나 구슬 함수가 없는 예전 확장이면 null → 지금까지처럼 GDScript
+		if use_native and Save.feat("native_phys", true) and Save.feat("bead_native", true) and ClassDB.class_exists("MolPhys"):
+			nat = ClassDB.instantiate("MolPhys")
+			if nat and not nat.has_method("bead_begin"):
+				nat = null
+		bead_phys.nat = nat
+		nat_outline = nat != null and nat.has_method("outline")
+		if nat:
+			_pb.resize(30); _pw.resize(15); _pi.resize(14); _pp.resize(16)
+			nat.set_obstacles(bars, pegs)
 		return
 	phys_load()
 	nat = null
 	if use_native and Save.feat("native_phys", true) and ClassDB.class_exists("MolPhys"):
 		nat = ClassDB.instantiate("MolPhys")
 	if nat:
-		_pb.resize(30); _pw.resize(12); _pi.resize(14); _pp.resize(16)
+		nat_outline = nat.has_method("outline")
+		_pb.resize(30); _pw.resize(15); _pi.resize(14); _pp.resize(16)
 		nat.set_obstacles(bars, pegs)
 
 
@@ -1002,6 +1015,7 @@ func _body_step_nat(b: Blob, gx: float, gy: float, damp: float, h: float) -> voi
 func _walls_nat(b: Blob) -> void:
 	_pw[0] = b.cx; _pw[1] = b.r; _pw[2] = b.s; _pw[3] = b.age; _pw[4] = b.id; _pw[5] = chamfer; _pw[6] = sensor_y
 	_pw[7] = gauge[0]; _pw[8] = gauge[1]; _pw[9] = press[0]; _pw[10] = press[1]; _pw[11] = H
+	_pw[12] = b.bead; _pw[13] = bead_phys.top_room if bead_phys else 0.0; _pw[14] = bead_phys.floor_fric if bead_phys else 0.18      # 구슬 물리: 벽에서 구슬 반지름만큼
 	var f := (1 if b.row else 0) | (2 if b.lane else 0) | (8 if b.entering else 0)
 	var r: Array = nat.walls(b.x, b.y, b.px, b.py, b.vx, b.vy, _pw, f)
 	b.x = r[0]; b.y = r[1]
@@ -1159,9 +1173,16 @@ func collide() -> void:
 	var N := blobs.size()
 	for i in N:
 		bounds(blobs[i])
+	# [2026-12-16 막 던질 때 끊김] 구슬 물리(+ lane_free)에선 판 위 숫자가 낀 쌍을 아래에서 모두 건너뛰어요 → 윗줄 칸(lane)을 탄 숫자가 없으면 아예 안 돌아요(결과 같음)
+	var skip_free: bool = bead_phys != null and lane_free
+	if skip_free:
+		for b: Blob in blobs:
+			if b.lane:
+				skip_free = false
+				break
 	for i in N:
 		var a: Blob = blobs[i]
-		if a.flag:
+		if a.flag or (skip_free and not a.row):
 			continue
 		for j in range(i + 1, N):
 			var b: Blob = blobs[j]
@@ -1483,10 +1504,14 @@ func substep(h: float) -> void:
 		var gx := (tilt_g * (g / GRAV) + shake_ax) * h if g != 0.0 else 0.0
 		# 기울이면 아래로 당기는 힘도 그만큼 줄어요 (진짜 판을 기울인 것처럼 → 옆으로 와르르)
 		var gy := (g * tilt_cos + (shake_ay if g != 0.0 else 0.0)) * h
-		if nat and not (pull_round and b == sel):      # 잡아당긴 숫자 모양(pull_round)은 GDScript 쪽 계산으로
+		var bead_free: bool = bead_phys != null and not (b.row or b.lane)
+		if nat and bead_free:      # 구슬 물리: 움직이기만 (껍질·압력·벽은 bead_phys.solve 에서)
+			var rm: Array = nat.bead_move(b.x, b.y, b.vx, b.vy, gx, gy, damp, h)
+			b.x = rm[0]; b.y = rm[1]; b.px = rm[2]; b.py = rm[3]; b.vx = rm[4]; b.vy = rm[5]
+			continue
+		if nat and b.bead <= 0.0 and not (pull_round and b == sel):      # 잡아당긴 숫자 모양(pull_round)은 GDScript 쪽 계산으로
 			_body_step_nat(b, gx, gy, damp, h)
 			continue
-		var bead_free: bool = bead_phys != null and not (b.row or b.lane)
 		var vx: PackedFloat64Array = b.vx
 		var vy: PackedFloat64Array = b.vy
 		var x: PackedFloat64Array = b.x
@@ -2536,18 +2561,22 @@ func _inset(pts: PackedVector2Array, g: float) -> PackedVector2Array:
 
 
 func draw_blob(b: Blob) -> void:
-	var pts := blob_points(b)
 	if draw_gap < 0.0:
 		var all = JSON.parse_string(FileAccess.get_file_as_string("res://data/physics.json"))
 		draw_gap = float(all.get("draw_gap", 1.0)) if all is Dictionary and Save.feat("blob_gap", false) else 0.0
 		blob_line = Save.feat("blob_line", true)
 		num_scale = float(all.get("num_text_scale", 1.0)) if all is Dictionary else 1.0
-	var raw := pts
+	var gin := 0.0      # 둘레를 안쪽으로 들일 양(음수 = 바깥으로)
 	if draw_gap > 0.0 and not b.entering:
 		# 대기줄 알약은 모서리가 좁아서 많이 들이면 선이 꼬여요(삼각형 나누기 실패 → 동그라미로 깜빡) → 1 까지만
-		pts = _inset(pts, minf(minf(draw_gap, 1.0) if (b.row or b.lane) else draw_gap, b.r * b.s * 0.2) - b.bead)
+		gin = minf(minf(draw_gap, 1.0) if (b.row or b.lane) else draw_gap, b.r * b.s * 0.2) - b.bead
 	elif b.bead > 0.0:
-		pts = _inset(pts, -b.bead)      # 구슬 고리: 점은 구슬 가운데 → 구슬 바깥 둘레까지 넓혀 그려요
+		gin = -b.bead      # 구슬 고리: 점은 구슬 가운데 → 구슬 바깥 둘레까지 넓혀 그려요
+	var pts: PackedVector2Array
+	if nat and nat_outline and b.pop_t <= 0.0:
+		pts = nat.outline(b.x, b.y, gin)      # blob_points + _inset 을 C++ 로 [2026-12-16 끊김]
+	else:
+		pts = _inset(blob_points(b), gin)
 	# 잠든 숫자: 반투명이면 뒤 숫자가 비쳐 겹친 것처럼 보여서, 불투명하게 두고 어둡게 숨 쉬듯 깜빡임
 	var alpha := 1.0
 	var col: Color
@@ -2567,8 +2596,8 @@ func draw_blob(b: Blob) -> void:
 	# 쉬는 숫자는 모양이 안 바뀌니 예전 번호를 그대로 써요 (점 수가 같을 때만).
 	if not b.rest or b.tri_idx.size() != (poly.size() - 2) * 3:
 		b.tri_idx = Geometry2D.triangulate_polygon(poly)
-		if b.tri_idx.is_empty() and raw != pts:      # 틈을 들이다 꼬였으면 들이지 않은 모양으로 한 번 더
-			pts = raw; poly = raw
+		if b.tri_idx.is_empty() and gin != 0.0:      # 틈을 들이다 꼬였으면 들이지 않은 모양으로 한 번 더
+			pts = blob_points(b); poly = pts
 			b.tri_idx = Geometry2D.triangulate_polygon(poly)
 	b.tri_ok = not b.tri_idx.is_empty()
 	var ci := get_canvas_item()

@@ -39,6 +39,26 @@ server.listen(0, async () => {
     if (started && phys && wantNative) break;
   }
   console.log(logs.slice(0, 30).join('\n'));
+  // main 배포(native): 켜지는 것만으론 판 물리 C++ 이 진짜로 도는지 몰라요 → #bench 로 무한 판 1200프레임을 돌려 봐요.
+  // 오류·멈춤이면 실패 → build.yml 이 확장 없이(GDScript) 다시 내보내요. #benchgd 는 비교용 숫자만(실패해도 통과) [2026-12-16]
+  if (ok && wantNative && !wantBench && path.basename(dir) === 'web') {
+    for (const h of ['#bench', '#benchgd']) {
+      const q = await b.newPage({ viewport: { width: 412, height: 915 } });
+      const errs = [];
+      q.on('pageerror', e => errs.push(e.message));
+      await q.goto(url + h);
+      let r = null;
+      const t1 = Date.now();
+      while (Date.now() - t1 < 150000 && !r && !errs.length) {
+        await q.waitForTimeout(2000);
+        r = await q.evaluate(() => window.__bench || null);
+      }
+      console.log(`WEB_BENCH ${h}: ${r || 'no result'}${errs.length ? ' ERROR ' + errs[0] : ''}`);
+      if (h === '#bench' && (!r || errs.length)) ok = false;
+      await q.close();
+      if (!ok) break;
+    }
+  }
   console.log(ok ? 'WEB_SMOKE OK' : 'WEB_SMOKE FAIL');
   // Optional visual QA for the main web export only. Never use a player's profile.
   if (ok && !wantBench && path.basename(dir) === 'web') {

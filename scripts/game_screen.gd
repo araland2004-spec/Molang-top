@@ -867,7 +867,7 @@ func _game_over(reason: String) -> void:
 		else:
 			_show_card(reason, GameCore.score_text(core.score), "최고 기록 %s · 가장 큰 숫자 %s%s" % [GameCore.score_text(core.best), GameCore.num_text(core.max_tier), ("\n몰랑이 보너스 +%s" % GameCore.score_text(mb)) if mb > 0 else ""], reward, "다시 하기", false)
 		card_act = "retry"
-		if core.score > prev_best: hud.show_dialog(6,GameCore.score_text(core.score))
+		if core.score > prev_best: hud.show_dialog(6,GameCore.score_text(maxi(core.best, core.score)))      # 되돌리기로 점수가 줄면 저장된 최고 기록과 다른 숫자가 뜨던 것 [2026-12-16 03시]
 
 
 func _stage_clear() -> void:

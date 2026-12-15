@@ -76,6 +76,7 @@ func show_for(tab: String) -> void:
 	var home: bool = tab == ""
 	if is_instance_valid(reward): reward.visible = home
 	if is_instance_valid(remove): remove.visible = home and not Save.monet.has_no_ads()
+	if home: refresh()      # 켜 둔 채 날이 바뀌면 남은 횟수가 어제 값으로 흐리게 남던 것 [2026-12-16 03시]
 
 
 func refresh() -> void:

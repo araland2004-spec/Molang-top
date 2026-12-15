@@ -627,7 +627,16 @@ func _place_tracker2() -> void:
 		if tr_max_w > 0:
 			tracker.position = Vector2(tr_right - tracker.size.x, tr_mid_y - tracker.size.y * 0.5)
 		elif tr_center:
-			tracker.position = Vector2(_col.x + (_col.y - tracker.size.x) * 0.5, tr_top)
+			tracker.scale = Vector2.ONE
+			var tx := _col.x + (_col.y - tracker.size.x) * 0.5
+			# 글이 길면 오른쪽 광고 아이콘(ad_icons)이 「0/1」을 가리던 것 → 아이콘 앞에서 끝나게 왼쪽으로, 그래도 넓으면 줄여요 [2026-12-16 03시]
+			if home.ads and is_instance_valid(home.ads.reward):
+				var lim: float = home.ads.reward.get_global_rect().position.x - global_position.x - 10.0 * _s
+				var lo: float = _col.x + 22.0 * _s      # 왼쪽 빨간 점 자리
+				var k := clampf((lim - lo) / maxf(1.0, tracker.size.x), 0.6, 1.0)
+				tracker.scale = Vector2(k, k)
+				tx = maxf(lo, minf(tx, lim - tracker.size.x * k))
+			tracker.position = Vector2(tx, tr_top)
 		else:
 			tracker.position = Vector2(tr_right - tracker.size.x, tr_top)
 

@@ -13,6 +13,9 @@
 | `pair_push` | `collide` 안 겹침 밀어내기 (`_center_inside`) |
 | `bounds` | `bounds` |
 | `vel_a` · `vel_b` | `substep` 끝 속도 정리 두 묶음 |
+| `bead_move` · `bead_shape` · `bead_pair` | 무한 구슬 물리 `bead_phys.gd`: 움직이기 · `_shape`+`_walls_light` · `_pair` (스위치 `bead_native`) [2026-12-16] |
+| `bead_begin` → `bead_hit`·`bead_deep`·`bead_wake` → `bead_end` | `bead_phys.gd` `_contacts`·`_contact`: 숫자를 한 번에 올려 두고 쌍마다 계산. 그 사이엔 GDScript 쪽 `b.x` 가 옛 값 |
+| `outline` | 그리기 둘레 점 `blob_points` + `_inset` |
 
 ## 꼭 지킬 것
 - **손맛 값(data/physics.json, 스위치 soft_phys)** [12-11]: `body_step` 의 p[22] shape_k · p[23] shape_free · p[24] pressure · p[25] flat(physics.json flat × 숫자마다 퍼진 정도 Blob.fl, 없으면 0 = 동그란 그대로) 를 GDScript 가 넘겨요(없으면 예전). jiggle·visc·contact 는 GDScript 에서 계산해 `vel_a`·`vel_b` 에 넘기니 C++ 를 안 고쳐도 돼요.
