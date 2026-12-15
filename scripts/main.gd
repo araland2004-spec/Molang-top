@@ -1789,7 +1789,7 @@ func page_rect() -> Rect2:
 		top = 271.0*shared_top.scale.y + 20.0      # 폰 세로(0.855배)에선 예전 252 그대로
 		bottom = ui_root.size.y - 184.0*shared_dock.scale.y - 40.0
 	var gap:=page_inset()
-	if page_tab!="shop" and Save.feat("page_popup", true) and Mol.x_corner_on():
+	if page_tab not in ["shop","rank","dex"] and Save.feat("page_popup", true) and Mol.x_corner_on():
 		gap += 18.0      # 모서리 X 가 절반 밖으로 나가도 화면 안에 들어오게
 		top += 10.0
 	return Rect2(gap, top, ui_root.size.x - 2*gap, maxf(400, bottom - top))

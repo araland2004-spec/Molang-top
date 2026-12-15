@@ -403,6 +403,17 @@ func _push_daily(score: int) -> void:
 
 
 func _rows_to_board(rows, my: int, include_me: bool) -> Array:
+	var profiles:Dictionary={}
+	if rows is Array and not rows.is_empty():
+		var ids:=PackedStringArray()
+		for entry in rows:
+			var id:=str(entry.get("uid",""))
+			if id.length()==36 and id.replace("-","").is_valid_hex_number(): ids.append(id)
+		if not ids.is_empty():
+			var response:Array=await _http(HTTPClient.METHOD_GET,SUPA_URL+"/rest/v1/profiles?uid=in.(%s)&select=uid,avatar"%",".join(ids),_hd())
+			if int(response[0])==200 and response[1] is Array:
+				for profile in response[1]: profiles[str(profile.uid)]=str(profile.get("avatar",""))
+
 	var out: Array = []
 	var uid := str(st().get("uid", ""))
 	var found := false
@@ -410,7 +421,7 @@ func _rows_to_board(rows, my: int, include_me: bool) -> Array:
 		for r in rows:
 			var me: bool = str(r.get("uid", "")) == uid
 			found = found or me
-			out.append({"name": str(r.get("name", "?")), "score": int(r.get("score", 0)), "me": me, "bot": false})
+			out.append({"name": str(r.get("name", "?")), "score": int(r.get("score", 0)), "me": me, "bot": false,"avatar":profiles.get(str(r.get("uid","")),"")})
 	if include_me and not found:
 		out.append({"name": nick(), "score": my, "me": true, "bot": false})
 	out.sort_custom(func(a, b): return int(a["score"]) > int(b["score"]))
@@ -423,7 +434,7 @@ func _fetch_week() -> void:
 		var q := "/rest/v1/league_scores?week=eq.%s&tier=eq.%d&select=uid,name,score&order=score.desc&limit=100" % [week_key(), tier()]
 		var res: Array = await _http(HTTPClient.METHOD_GET, SUPA_URL + q, _hd())
 		if int(res[0]) == 200:
-			board = _rows_to_board(res[1], my_best(), true)
+			board = await _rows_to_board(res[1], my_best(), true)
 			_cache_rank()
 		else:
 			last_error = "랭킹을 불러오지 못했어요"
@@ -436,7 +447,7 @@ func _fetch_daily() -> void:
 		var q := "/rest/v1/daily_scores?day=eq.%s&select=uid,name,score&order=score.desc&limit=50" % Save.kst_day()
 		var res: Array = await _http(HTTPClient.METHOD_GET, SUPA_URL + q, _hd())
 		if int(res[0]) == 200:
-			daily_board = _rows_to_board(res[1], today_score(), played_today())
+			daily_board = await _rows_to_board(res[1], today_score(), played_today())
 		else:
 			last_error = "랭킹을 불러오지 못했어요"
 	loading = false

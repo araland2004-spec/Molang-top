@@ -89,10 +89,9 @@ func setup(m):
 		var face:=Panel.new()
 		face.add_theme_stylebox_override("panel",Mol.sb(Color("#137e79"),Color("#f6ddff"),64,Vector2.ZERO,4))
 		UI.place(profile,face,19,9,126,126)
-		avatar_icon=preload("res://scripts/ui/mol_icon.gd").new()
-		avatar_icon.show_num=false
+		avatar_icon=preload("res://scripts/ui/dex_art.gd").pic(Save.avatar(),0,0)
 		UI.place(face,avatar_icon,9,9,108,108)
-		avatar_icon.set_who(Save.avatar())
+		avatar_icon.texture=preload("res://scripts/ui/dex_art.gd").texture(Save.avatar())
 	var gear:=button("설정",712,26,116,122,func():main.menus.open_settings())
 	var pink:=button("젤리 상점",18,168,297,98,main._open_shop)
 	jelly=value(pink,98,224,100,19,57,36)
@@ -194,10 +193,9 @@ void fragment(){
 		ring.add_theme_stylebox_override("panel",Mol.sb(Mol.CREAM,Color(1,1,1,0.9),999,Vector2.ZERO,4))
 		ring.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		UI.place(profile,ring,2,2,88,88)
-		avatar_icon=preload("res://scripts/ui/mol_icon.gd").new()
-		avatar_icon.show_num=false
+		avatar_icon=preload("res://scripts/ui/dex_art.gd").pic(Save.avatar(),0,0)
 		UI.place(ring,avatar_icon,8,8,72,72)
-		avatar_icon.set_who(Save.avatar())
+		avatar_icon.texture=preload("res://scripts/ui/dex_art.gd").texture(Save.avatar())
 	# 이름·리그 글자: 예전 글자 크기(47·31) 그대로 쓰고 칸에 맞게 줄인 상자 안에
 	var k:=0.66
 	var tw:=246.0
@@ -262,7 +260,7 @@ func _collect():
 
 func refresh():
 	if avatar_icon:
-		avatar_icon.set_who(Save.avatar())
+		avatar_icon.texture=preload("res://scripts/ui/dex_art.gd").texture(Save.avatar())
 	if v2:
 		v2.refresh()
 		UI.set_label(title,str(Save.home().get("name","몰랑이네")),47)

@@ -91,7 +91,8 @@ func _page(tab: String) -> VBoxContainer:
 	sheet = root
 	# Backdrop behind the existing profile and tab controls, above the island.
 	# [사용자 요청 2026-12-09] 페이지를 팝업처럼: 뒤 섬이 어둡게 비치고 오른쪽 위 X 로 바로 홈 (스위치 page_popup)
-	var popup_on := tab!="shop" and Save.feat("page_popup", true)
+	var full_page:=tab in ["shop","rank","dex"]
+	var popup_on := not full_page and Save.feat("page_popup", true)
 	var bg: Control
 	if popup_on:
 		var dim := ColorRect.new()
@@ -99,7 +100,7 @@ func _page(tab: String) -> VBoxContainer:
 		dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 		dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		bg = dim
-	elif tab=="shop":
+	elif full_page:
 		var sky:=TextureRect.new()
 		sky.texture=preload("res://assets/ui/jelly26/store_sky.png")
 		sky.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
@@ -123,7 +124,7 @@ func _page(tab: String) -> VBoxContainer:
 		st.content_margin_right=gap+6
 	adapt.call()
 	st.content_margin_top = 22
-	p.add_theme_stylebox_override("panel", StyleBoxEmpty.new() if tab=="shop" else st)
+	p.add_theme_stylebox_override("panel", StyleBoxEmpty.new() if full_page else st)
 	p.position = r.position
 	p.size = r.size
 	p.custom_minimum_size = r.size
@@ -133,7 +134,7 @@ func _page(tab: String) -> VBoxContainer:
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.scroll_deadzone = 12
-	if tab=="shop": sc.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	if full_page: sc.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	p.add_child(sc)
 	# 스크롤 막대가 보일 때만 오른쪽을 비워요 (막대가 오른쪽 끝 글자 「남은 시간」 등을 가리던 것)
 	var mg := MarginContainer.new()
@@ -144,7 +145,7 @@ func _page(tab: String) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	if tab=="shop":
+	if full_page:
 		var stage:=Control.new()
 		stage.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		mg.add_child(stage)
@@ -725,47 +726,6 @@ func open_quests() -> void:
 
 # ───────────────────────── 몰랑이 도감 ─────────────────────────
 
-class DexCell extends Control:
-	var t := 1
-	var got := false
-	var shiny := false
-	var card := true          # false: 바깥 카드는 칸(PanelContainer)이 그려요 (피그마 04)
-	var font: Font
-	func _el(c: Vector2, rx: float, ry: float) -> PackedVector2Array:
-		var p := PackedVector2Array()
-		for i in 28:
-			var a := TAU * i / 28.0
-			p.append(c + Vector2(cos(a) * rx, sin(a) * ry))
-		return p
-	func _draw() -> void:
-		var c := size / 2 + Vector2(0, -6)
-		var rr := minf(size.x, size.y) * 0.36
-		if got:
-			# 시안 도감 칸: 크림 카드 위 젤리 몰랑이 (꼭지·속살·광택)
-			if card:
-				draw_style_box(Mol.panel_tex("blush" if shiny else "cream"), Rect2(Vector2(4, 2), size - Vector2(8, 10)))
-			# 피그마 04: HD 젤리 캐릭터 + 얼굴 아래 숫자 (MolIcon.draw_hd)
-			var sz := minf(size.x, size.y) * 0.92
-			var bc := c + Vector2(0, rr * 0.06)
-			if shiny:
-				draw_circle(bc, sz * 0.48, Color(1, 0.86, 0.35, 0.4))
-			MolIcon.draw_hd(self, bc, sz, t, font, MolIcon.mol2d_tex("t%d" % t) == null)      # 2D 캐릭터면 숫자는 칸 아래 이름 줄에만
-			if true:      # 피그마 04: 칸 오른쪽 위 하트 (예전 128~1024 특별 그림은 상자 몰랑이로 옮김)
-				var hs := size.x * 0.17
-				draw_texture_rect(MolIcon._hd_tex("ic_heart"), Rect2(Vector2(size.x - hs - 6, 2), Vector2(hs, hs)), false)
-		else:
-			# 시안: 회색 카드 + 몰랑이 그림자 + ?
-			if card:
-				var gcard := Mol.panel_tex("cream")
-				gcard.modulate_color = Color(0.62, 0.66, 0.68, 0.75)
-				draw_style_box(gcard, Rect2(Vector2(4, 2), size - Vector2(8, 10)))
-			# 피그마 리소스 c10: 회색 몰랑이 그림자 + ?
-			var ut := MolIcon._hd_tex("dex_unknown")
-			var uw := size.x * 0.92
-			var uh := uw * ut.get_height() / ut.get_width()
-			draw_texture_rect(ut, Rect2(Vector2((size.x - uw) / 2, (size.y - uh) / 2 + 4), Vector2(uw, uh)), false)
-
-
 var dex_tab := "num"
 var dex_filter := "all"
 const DEX_FILTERS := [["all", "전체"], ["n", "일반"], ["r", "희귀"], ["s", "특별"]]      # (예전 숫자 몰랑이 나눔 — 12-08 부터 안 써요)
@@ -785,168 +745,147 @@ func _dex_pass(t: int) -> bool:
 	return true
 
 
-## 피그마 04 머리: 크림 네모 안 책 아이콘 · 「몰랑이 도감」 · 오른쪽 수집률 n/m + 막대
-func _dex_head(title: String, got: int, total: int) -> Control:
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 14)
-	var ib := PanelContainer.new()
-	ib.add_theme_stylebox_override("panel", Mol.sb(Mol.CREAM, Color(0, 0, 0, 0), 18, Vector2(10, 10)))
-	ib.custom_minimum_size = Vector2(72, 72)
-	h.add_child(ib)
-	var ic := TextureRect.new()
-	ic.texture = load("res://assets/ui/hd/ic_book.png")
-	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	ib.add_child(ic)
-	var tl := Mol.lbl(title, 32, Mol.CREAM, "b")
-	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(tl)
-	var rc := VBoxContainer.new()
-	rc.alignment = BoxContainer.ALIGNMENT_CENTER
-	rc.add_theme_constant_override("separation", 6)
-	rc.custom_minimum_size.x = 250
-	h.add_child(rc)
-	var rh := HBoxContainer.new()
-	rc.add_child(rh)
-	var a := Mol.lbl("수집률", 22, Mol.CREAM, "b")
-	a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rh.add_child(a)
-	rh.add_child(Mol.lbl("%d/%d" % [got, total], 24, Mol.CREAM, "num"))
-	rc.add_child(Mol.bar("cream", float(got) / maxf(1, total), 26))
-	return h
+const DArt=preload("res://scripts/ui/dex_art.gd")
+const Store=preload("res://scripts/ui/store_art.gd")
 
-
-## 피그마 04 칸: 크림 카드 안에 몰랑이 · 이름 · ◇ 희귀도 (반짝이는 분홍 카드, 미발견은 회색)
-func _dex_tile(t: int, e: Dictionary, font: Font) -> Control:
-	var got := int(e.get("n", 0)) > 0
-	var shiny := int(e.get("s", 0)) > 0
-	var p := PanelContainer.new()
-	# 피그마 리소스: 크림 칸(꼬물이) · 회색 칸(미발견) · 반짝이는 분홍 판
-	var st: StyleBoxTexture = Mol.glass("slot" if got else "toolbar",Vector2(6,8))      # 크림 정원 칸 (반짝이는 노란 테두리)
-	st.content_margin_bottom = 16
-	p.add_theme_stylebox_override("panel", st)
-	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var cell := VBoxContainer.new()
-	cell.add_theme_constant_override("separation", 0)
-	cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.add_child(cell)
-	var dc := DexCell.new()
-	dc.t = t
-	dc.got = got
-	dc.shiny = shiny
-	dc.card = false
-	dc.font = font
-	dc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dc.custom_minimum_size = Vector2(120, 112)
-	cell.add_child(dc)
-	var l := Mol.lbl(num_name(t) if got else "미발견", 21, Color.WHITE if got else Color("#c3bce9"), "b")
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.clip_text = true
-	cell.add_child(l)
-	var lvn := Save.mol_lv(t)
-	var can := got and Save.mol_block(t) == ""
-	var sub := ""
-	if got:
-		sub = "각성 가능!" if can and lvn == 0 else ("Lv.%d ▲" % lvn if can else ("Lv.%d" % lvn if lvn > 0 else "◇".repeat(rarity(t))))
-	elif Save.dex_reward(t) > 0:
-		sub = "젤리 +%d" % Save.dex_reward(t)
-	var rl := Mol.lbl(sub, Mol.T_MICRO, ([Color("#8A9AA6"), Color("#2F9C7C"), Color("#8a63e0"), Color("#C98A12")][rarity(t) - 1] if not can else Color("#C2386E")) if got else Color("#4a5a62"), "b" if can else "m")
-	rl.add_theme_color_override("font_color",Color("#ffdf7d") if can else Color("#dddbff"))
-	rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	cell.add_child(rl)
-	if got:
-		var ee: Dictionary = e
-		# PASS: 칸 위에서 끌어도 페이지(ScrollContainer)가 스크롤돼요 (STOP 이면 칸이 끌기를 먹어서 폰에서 도감이 거의 안 내려갔음, 12-05·06 QA)
-		# 왼쪽 버튼(폰 터치도 왼쪽 클릭으로 같이 들어와요)을 누른 자리 근처에서 뗄 때만 열어요 — 휠·오른쪽 클릭·끌어서 스크롤은 안 열림
-		p.mouse_filter = Control.MOUSE_FILTER_PASS
-		var down := {"at": Vector2.INF}
-		p.gui_input.connect(func(ev: InputEvent):
-			if not (ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT):
-				return
-			if ev.pressed:
-				down["at"] = ev.global_position
-			else:
-				var near: bool = down["at"] != Vector2.INF and ev.global_position.distance_to(down["at"]) < 16.0
-				down["at"] = Vector2.INF
-				if near:
-					open_dex_detail(t, ee))
-	return p
-
+func _collection_page()->VBoxContainer:
+	var base:=_page("dex")
+	var panel:=Store.panel(878)
+	base.add_child(panel)
+	var v:=VBoxContainer.new()
+	v.add_theme_constant_override("separation",12)
+	panel.add_child(v)
+	return v
 
 func open_dex(tab := "") -> void:
-	if tab != "":
-		dex_tab = tab
-	var v := _page("dex")
-	v.add_child(Mol.tabs([["num", "숫자 몰랑이"], ["box", "상자 몰랑이"]], dex_tab, func(k: String): open_dex(k)))
-	if dex_tab == "box":
-		v.add_child(_dex_head("상자 몰랑이", Save.boxmol_count(), Save.BOX_MOLS.size()))
-		_box_dex(v)
-		_close_btn(v)
-		return
-	var total := Save.DEX_TO - Save.DEX_FROM + 1
-	v.add_child(_dex_head("숫자 몰랑이", Save.dex_count(), total))
-	# [사용자 요청 2026-12-08] 숫자 몰랑이는 일반·희귀 나눔 없이 숫자 순서대로만
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
-	v.add_child(grid)
-	var font := load("res://assets/fonts/Poppins-Light.ttf") as Font
-	var next_t := -1
-	for t in range(Save.DEX_FROM, Save.DEX_TO + 1):
-		var e: Dictionary = Save.dex().get(str(t), {})
-		if int(e.get("n", 0)) <= 0 and next_t < 0:
-			next_t = t
-		grid.add_child(_dex_tile(t, e, font))
-	if next_t > 0:
-		var rwd := Save.dex_reward(next_t)
-		v.add_child(_wrap("다음 목표: %s 만들기%s" % [GameCore.num_text(next_t), (" · 젤리 +%d" % rwd) if rwd > 0 else ""], 20, Mol.AMBER))
-	if Save.shiny_on():
-		v.add_child(_wrap("반짝이 몰랑이: 합칠 때 가끔 금빛 테두리 몰랑이가 나와요. 반짝이가 끼어 합치면 네 배로 뛰어요!", 18, Mol.TEXT_DIM))
+	if tab!="": dex_tab=tab
+	var v:=_collection_page()
+	var box:=dex_tab=="box"
+	v.add_child(DArt.tabs([["num","숫자 몰랑이"],["box","상자 몰랑이"]],dex_tab,open_dex))
+	var count:=DArt.button("모은 몰랑이   %d/%d"%[Save.boxmol_count(),Save.BOX_MOLS.size()] if box else "수집률   %d/%d"%[Save.dex_count(),Save.DEX_TO-Save.DEX_FROM+1],false,65,29)
+	count.icon=Store.icon(12 if box else 1)
+	count.icon_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	count.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	v.add_child(count)
+	if box:
+		v.add_child(DArt.tabs(BOX_FILTERS,box_filter,func(k): box_filter=k; open_dex("box")))
 	else:
-		v.add_child(_wrap("??? 스테이지 %d단계를 깨면 판에서 반짝이 몰랑이가 나타나요" % Save.SHINY_STAGE, 18, Mol.TEXT_DIM))
-	_close_btn(v)
+		v.add_child(DArt.tabs(DEX_FILTERS,dex_filter,func(k): dex_filter=k; open_dex("num")))
+	var grid:=GridContainer.new()
+	grid.columns=3 if box else 4
+	grid.add_theme_constant_override("h_separation",10)
+	grid.add_theme_constant_override("v_separation",10)
+	grid.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	if box:
+		var sc:=ScrollContainer.new()
+		sc.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+		sc.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_SHOW_NEVER
+		sc.scroll_deadzone=10
+		sc.custom_minimum_size.y=474
+		sc.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+		v.add_child(sc)
+		sc.add_child(grid)
+		for m in Save.BOX_MOLS:
+			if box_filter!="all" and int(m.r)!=int(box_filter): continue
+			var n:=int(Save.boxmol().get(m.id,0))
+			var cell:=DArt.tile("b:"+str(m.id),n>0,true,"")
+			cell.accessibility_name=str(m.n) if n>0 else "미발견"
+			cell.pressed.connect(show_box_character.bind(m,n))
+			grid.add_child(cell)
+		var go:=DArt.button("상자 열기",true,88,35)
+		go.icon=Store.icon(12)
+		go.icon_alignment=HORIZONTAL_ALIGNMENT_LEFT
+		go.pressed.connect(func(): main.shop_tab="rec"; main._open_shop())
+		v.add_child(go)
+	else:
+		v.add_child(grid)
+		for t in range(Save.DEX_FROM,Save.DEX_TO+1):
+			if not _dex_pass(t): continue
+			var e:Dictionary=Save.dex().get(str(t),{})
+			var owned:=int(e.get("n",0))>0
+			var badge:=num_name(t) if owned else ""
+			if owned and Save.mol_block(t)=="": badge+=" ▲"
+			elif int(e.get("s",0))>0: badge+=" ★"
+			var cell:=DArt.tile("t:%d"%t,owned,false,badge)
+			cell.accessibility_name=badge if owned else "미발견"
+			cell.pressed.connect(open_dex_detail.bind(t,e))
+			grid.add_child(cell)
 
+func _detail_header(v:VBoxContainer,title:String,tab:String):
+	var head:=HBoxContainer.new()
+	var spacer:=Control.new()
+	spacer.custom_minimum_size.x=74
+	head.add_child(spacer)
+	var name_l:=DArt.caption(title,45)
+	name_l.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	head.add_child(name_l)
+	var x:=DArt.button("×",false,74,44)
+	x.size_flags_horizontal=Control.SIZE_SHRINK_END
+	x.custom_minimum_size.x=74
+	x.pressed.connect(open_dex.bind(tab))
+	head.add_child(x)
+	v.add_child(head)
 
-## 도감 상세 (시안 05_collection 오른쪽): 큰 몰랑이 + 실제 기록
-func open_dex_detail(t: int, e: Dictionary) -> void:
-	# 피그마 34 · 35: 가운데 동그란 몰랑이 → 금색 상태(각성 전 · Lv) → 크림 줄 3개 → 능력 글 → 알약 버튼
-	var v := _sheet("숫자 몰랑이 · " + Save.mol_label(t), 636)      # 1차 각성 뒤엔 「16 다람쥐」처럼 동물 이름까지
-	var cc := CenterContainer.new()
-	v.add_child(cc)
-	var ring := PanelContainer.new()
-	ring.add_theme_stylebox_override("panel", Mol.sb(Mol.CREAM, Color(1, 1, 1, 0.9), 999, Vector2(12, 12), 4))
-	cc.add_child(ring)
-	var big := MolIcon.new()
-	big.custom_minimum_size = Vector2(150, 150)
-	big.set_who("t:%d" % t, int(e.get("s", 0)) > 0)
-	ring.add_child(big)
-	var lv := Save.mol_lv(t)
-	v.add_child(Mol.lbl("각성 전" if lv == 0 else "Lv.%d / %d" % [lv, Save.MOL_LV_MAX], 28, Mol.AMBER, "b"))
-	if Save.feat("species_reveal", true) and not Save.species(t).is_empty():
-		# [사용자 요청 2026-12-09] 1차 각성을 하면 어떤 동물로 자랄지 알 수 있어요 (각성 전엔 비밀)
-		var sp: Dictionary = Save.species(t)
-		var stxt := "각성하면 어떤 동물로 자랄지 알 수 있어요"
-		if Save.species_known(t):
-			var isle_nm: String = ISLES.name_of(str(sp.get("isle", "")))
-			stxt = "%s 자라요 · Lv.%d 에 %s 돋고 「%s」에서 살아요" % [Mol.josa(str(sp.get("animal", "")), "으로", "로"), ISLES.evolve_lv(), Mol.josa(str(sp.get("stage2", "귀·꼬리")).split(" (")[0], "이", "가"), isle_nm]
-		var sl := _wrap(stxt, 22, Mol.MINT if Save.species_known(t) else Mol.TEXT_SUB)
-		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(sl)
-	for row in [["만든 횟수", "%d번" % int(e.get("n", 0))], ["반짝이", "%d번" % int(e.get("s", 0))], ["발견 조건", "%s 만들기" % GameCore.num_text(t)]]:
-		v.add_child(_row(str(row[0]), str(row[1])))
-	v.add_child(Mol.lbl(("지금 · " + Save.mol_abil_text(t, lv) + "  (시간당 젤리 +%s)" % Save.farm_gain_text(t, lv)) if lv > 0 else "각성하면 능력이 생겨요", 22, Mol.TEXT, "m"))
-	if lv < Save.MOL_LV_MAX:
-		v.add_child(Mol.lbl(("다음 레벨 · " if lv > 0 else "각성하면 · ") + Save.mol_abil_text(t, lv + 1), 22, Mol.MINT, "b"))
-		var need := Save.mol_need(t, lv)
-		v.add_child(Mol.lbl("%d / %d" % [int(e.get("n", 0)), need], 20, Mol.AMBER, "b"))
-	for c in v.get_children():
-		if c is Label:
-			(c as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			(c as Label).custom_minimum_size.x = 540
+func show_box_character(m:Dictionary,n:int):
+	var v:=_collection_page()
+	_detail_header(v,m.n,"box")
+	var stage:=DArt.podium("b:"+str(m.id),454)
+	v.add_child(stage)
+	var owned:=Save.BOX_MOLS.filter(func(entry): return int(Save.boxmol().get(entry.id,0))>0)
+	var idx:=owned.find(m)
+	if owned.size()>1:
+		for dir in [-1,1]:
+			var b:=DArt.button("‹" if dir<0 else "›",false,78,54)
+			stage.add_child(b)
+			b.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT if dir<0 else Control.PRESET_CENTER_RIGHT)
+			b.offset_left=6 if dir<0 else -84
+			b.offset_right=84 if dir<0 else -6
+			b.offset_top=-39
+			b.offset_bottom=39
+			var target:Dictionary=owned[posmod(idx+dir,owned.size())]
+			b.pressed.connect(show_box_character.bind(target,int(Save.boxmol()[target.id])))
+	var dots:=HBoxContainer.new()
+	dots.alignment=BoxContainer.ALIGNMENT_CENTER
+	v.add_child(dots)
+	for j in owned.size(): dots.add_child(DArt.caption("●",19 if owned.size()<15 else 14,Mol.MINT if j==idx else Color("#a58adb")))
+	v.add_child(DArt.caption("%s  ·  모은 수 %d"%[Save.RARITY[m.r],n],28,Mol.AMBER))
+	var back:=DArt.button("도감으로",true,110,38)
+	back.icon=Store.icon(1)
+	back.icon_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	back.pressed.connect(open_dex.bind("box"))
+	v.add_child(back)
+
+func open_dex_detail(t:int,e:Dictionary)->void:
+	var v:=_collection_page()
+	_detail_header(v,Save.mol_label(t),"num")
+	v.add_child(DArt.podium("t:%d"%t,324))
+	var lv:=Save.mol_lv(t)
+	var made:=int(e.get("n",0))
+	v.add_child(DArt.caption("Lv.%d   ·   발견 횟수 %d회   ·   반짝이 %d회"%[lv,made,int(e.get("s",0))],27,Mol.AMBER))
+	if lv<Save.MOL_LV_MAX:
+		var meter:=ProgressBar.new()
+		meter.max_value=maxi(1,Save.mol_need(t,lv))
+		meter.value=made
+		meter.show_percentage=false
+		meter.custom_minimum_size.y=60
+		meter.add_theme_stylebox_override("background",Mol.sb(Color("#201750"),Color("#ccacff"),30,Vector2.ZERO,3))
+		meter.add_theme_stylebox_override("fill",Mol.sb(Color("#10c9ac"),Color("#baffef"),30,Vector2.ZERO,2))
+		var label:=DArt.caption("%d / %d   →   Lv.%d"%[made,int(meter.max_value),lv+1],24)
+		label.add_theme_constant_override("outline_size",6)
+		label.add_theme_color_override("font_outline_color",Color("#191344"))
+		meter.add_child(label)
+		label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		v.add_child(meter)
+	var hint:="각성하면 어떤 동물로 자랄지 알 수 있어요"
+	if Save.species_known(t):
+		hint=Save.mol_abil_text(t,lv)+"  ·  시간당 젤리 +"+Save.farm_gain_text(t,lv)
+	v.add_child(_wrap(hint,22,Color.WHITE,520))
+	if lv<Save.MOL_LV_MAX: v.add_child(_wrap("다음 레벨 · "+Save.mol_abil_text(t,lv+1),22,Mol.MINT,520))
 	var why := Save.mol_block(t)
 	if lv < Save.MOL_LV_MAX:
 		var ub := Mol.btn(("각성하기" if lv == 0 else "레벨 업") + " · 젤리 " + main._comma(Save.mol_cost(t, lv)), "primary", 26)
+		Store.skin(ub)
+		ub.add_theme_font_size_override("font_size",30)
 		ub.icon = main._jelly_icon()
 		ub.add_theme_constant_override("icon_max_width", 32)
 		var jelly_only: bool = why == "젤리가 모자라요" and main.JellyShort.on()      # 젤리만 모자라면 눌러서 「어디서 버나요」 창 (F4)
@@ -982,7 +921,7 @@ func open_dex_detail(t: int, e: Dictionary) -> void:
 			var wl := Mol.lbl(why, 20, Mol.TEXT, "m")
 			wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			v.add_child(wl)
-	var back: Button = _jbtn("도감으로", "cream", 24)
+	var back:=DArt.button("도감으로",false,66,26)
 	back.pressed.connect(func(): open_dex("num"))
 	v.add_child(back)
 
@@ -994,22 +933,27 @@ func open_rank(tab := "") -> void:
 		rank_tab = tab
 	var L = Save.league
 	var v := _page("rank")
-	v.add_child(Mol.tabs([["week", "주간 리그"], ["friends", "친구"], ["daily", "오늘의 판"]], rank_tab, func(k: String): open_rank(k)))
+	v.add_child(DArt.tabs([["week","주간 리그"],["friends","친구"],["daily","오늘의 판"]],rank_tab,open_rank,true))
+	var panel:=Store.panel(770)
+	v.add_child(panel)
+	v=VBoxContainer.new()
+	v.add_theme_constant_override("separation",10)
+	panel.add_child(v)
 	if not L.online() and rank_tab != "friends":
-		v.add_child(_wrap("연습 리그 · 랭킹 서버를 연결하기 전이라 이 기기의 연습 상대와 겨뤄요", Mol.T_CAPTION, Color("#d9d2ff")))
+		v.add_child(DArt.caption("연습 리그  ·  이 기기의 연습 상대와 겨뤄요",19,Color("#d9d2ff")))
 	if rank_tab == "week":
 		await L.refresh_week()
-		if sheet == null or not is_instance_valid(v):
+		if sheet == null or not is_instance_valid(v) or not sheet.is_ancestor_of(v):
 			return
 		_week_view(v)
 	elif rank_tab == "friends":
 		await L.refresh_friends()
-		if sheet == null or not is_instance_valid(v):
+		if sheet == null or not is_instance_valid(v) or not sheet.is_ancestor_of(v):
 			return
 		_friend_view(v)
 	else:
 		await L.refresh_daily()
-		if sheet == null or not is_instance_valid(v):
+		if sheet == null or not is_instance_valid(v) or not sheet.is_ancestor_of(v):
 			return
 		_daily_view(v)
 	_close_btn(v)
@@ -1077,12 +1021,10 @@ func _week_view(v: VBoxContainer) -> void:
 		v.add_child(_podium(rows))
 	var list := _rank_list(v)
 	for i in rows.size():
-		if i < 3 and rows.size() >= 3:
-			continue
 		var r: Dictionary = rows[i]
 		var zone := "up" if i < z.x else ("down" if (z.y > 0 and i >= rows.size() - z.y) else "")
 		list.add_child(_rank_row(i + 1, str(r["name"]), int(r["score"]), bool(r["me"]), zone, str(r.get("avatar", ""))))
-	v.add_child(_best_footer(L.my_best()))
+	v.add_child(DArt.caption("내 최고 기록  %s      이번 주  %s"%[GameCore.score_text(int(Save.d.get("best",0))),GameCore.score_text(L.my_best())],22,Mol.MINT))
 	v.add_child(_cta("무한 모드로 기록 올리기", "ic_infinity", func():
 		close_sheet()
 		main._go_game("endless")))
@@ -1091,7 +1033,8 @@ func _week_view(v: VBoxContainer) -> void:
 ## 피그마 큰 주 버튼 (금색 젤리 · 왼쪽 선 아이콘 · 오른쪽 ›)
 func _cta(text: String, ic: String, cb: Callable, kind := "primary") -> Button:
 	var b := Mol.btn(text + "  ›", kind, 30)
-	b.custom_minimum_size.y = 104
+	Store.skin(b)
+	b.custom_minimum_size.y=78
 	if ic != "":
 		b.icon = load("res://assets/ui/hd/%s.png" % ic)
 		b.expand_icon = false
@@ -1105,10 +1048,14 @@ func _cta(text: String, ic: String, cb: Callable, kind := "primary") -> Button:
 
 ## 피그마 순위표: 크림 판 하나에 줄을 쌓아요 (내 줄만 민트 알약)
 func _rank_list(v: VBoxContainer) -> VBoxContainer:
-	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Mol.glass("toolbar",Vector2(20,22)))
+	var p:=ScrollContainer.new()
+	p.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	p.scroll_deadzone=9
+	p.custom_minimum_size.y=215 if rank_tab=="week" else 300
+	p.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	v.add_child(p)
-	var box := VBoxContainer.new()
+	var box:=VBoxContainer.new()
+	box.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	box.add_theme_constant_override("separation", 2)
 	p.add_child(box)
 	return box
@@ -1118,9 +1065,9 @@ func _rank_list(v: VBoxContainer) -> VBoxContainer:
 func _podium(rows: Array) -> Control:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
-	var rims := [Color("#DCE3EA"), Color("#FFD36A"), Color("#EDB48C")]
-	var heights := [96, 124, 84]
-	var avs := ["t:4", "t:6", "t:3"]
+	var rims := [Color("#b4bded"), Color("#ffc542"), Color("#fc9960")]
+	var heights := [58, 78, 58]
+
 	for k in 3:
 		var idx: int = [1, 0, 2][k]
 		var r: Dictionary = rows[idx]
@@ -1128,30 +1075,18 @@ func _podium(rows: Array) -> Control:
 		col.alignment = BoxContainer.ALIGNMENT_END
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		col.add_theme_constant_override("separation", 0)
-		var ic := MolIcon.new()
-		var s := 176 if idx == 0 else 148
-		ic.custom_minimum_size = Vector2(s, s)
-		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		ic.show_num = false
-		var av := str(r.get("avatar", ""))
-		if bool(r.get("me", false)):
-			av = Save.avatar()
-		ic.set_who(av if av != "" else avs[k])
+		var av:=str(r.get("avatar",""))
+		if bool(r.get("me",false)): av=Save.avatar()
+		var ic:=DArt.pic(av if av!="" else "t:%d"%(2+absi(str(r.name).hash())%9),0,116 if idx==0 else 94)
 		col.add_child(ic)
 		var ped := PanelContainer.new()
-		var st := Mol.sb(Color("#975c22") if idx == 0 else Color("#534397"), Color(0, 0, 0, 0), 20, Vector2(8, 6))
-		st.border_color = rims[k]
-		st.border_width_top = 6
-		st.shadow_color = Color(0.02, 0.08, 0.09, 0.55)
-		st.shadow_size = 1
-		st.shadow_offset = Vector2(0, 8)
+		var st:=Mol.sb(rims[k].darkened(.18),rims[k].lightened(.45),18,Vector2(5,3),3)
 		ped.add_theme_stylebox_override("panel", st)
 		ped.custom_minimum_size.y = heights[k]
 		col.add_child(ped)
-		var md := TextureRect.new()
-		md.texture = Mol.art("medal_%d" % (idx + 1), 64)
-		md.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-		md.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var md:=DArt.caption(str(idx+1),46)
+		md.add_theme_constant_override("outline_size",5)
+		md.add_theme_color_override("font_outline_color",rims[k].darkened(.55))
 		ped.add_child(md)
 		var nm := Mol.lbl(str(r["name"]) + (" (나)" if bool(r.get("me", false)) else ""), 22, Mol.CREAM, "b")
 		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1190,26 +1125,31 @@ func _best_footer(week_best: int) -> Control:
 func _daily_view(v: VBoxContainer) -> void:
 	var L = Save.league
 	var ru: Dictionary = L.rule()
-	var box := PanelContainer.new()
-	box.add_theme_stylebox_override("panel", Mol.tex9("kit:sm_row_dark", 26, 26, 26, 30, Vector2(22, 16)))      # Sky Mint: 짙은 청록 줄 (밝은 글씨)
+	var box:=Store.panel(160)      # Sky Mint: 짙은 청록 줄 (밝은 글씨)
 	v.add_child(box)
 	var bv := VBoxContainer.new()
 	box.add_child(bv)
-	bv.add_child(Mol.lbl("오늘의 규칙 · " + str(ru["n"]), 26, Mol.AMBER, "b"))
+	var rule:=HBoxContainer.new()
+	bv.add_child(rule)
+	rule.add_child(DArt.pic(Save.avatar(),110,88))
+	rule.add_child(DArt.caption("오늘의 규칙   "+str(ru["n"]),32,Mol.AMBER))
 	var dl := Mol.lbl(str(ru["d"]), 20, Mol.TEXT, "r")
 	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bv.add_child(dl)
 	var stk: int = L.streak()
-	bv.add_child(Mol.lbl(("오늘 기록 %s" % GameCore.score_text(L.today_score())) if L.played_today() else "아직 안 했어요 · 하루 한 번만 기록돼요", 20, Mol.TEXT_SUB, "m"))
+	if not L.played_today(): bv.add_child(DArt.caption("하루 한 번만 기록돼요",20,Mol.TEXT_SUB))
 	if stk > 0:
 		bv.add_child(Mol.lbl("%d일 연속 · 7일마다 보석 30" % stk, 18, Mol.MINT, "m"))
+	var record:=DArt.button("내 기록    "+(GameCore.score_text(L.today_score()) if L.played_today() else "도전 전"),true,74,29)
+	record.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	v.add_child(record)
 	var list := _rank_list(v)
 	var rows: Array = L.daily_board
 	if rows.is_empty():
 		list.add_child(_wrap("아직 아무도 안 했어요. 첫 번째가 되어 봐요!", 20))
 	for i in rows.size():
 		var r: Dictionary = rows[i]
-		list.add_child(_rank_row(i + 1, str(r["name"]), int(r["score"]), bool(r["me"]), ""))
+		list.add_child(_rank_row(i + 1, str(r["name"]), int(r["score"]), bool(r["me"]), "",str(r.get("avatar",""))))
 	var go := _cta("오늘의 판 도전하기" if not L.played_today() else "내일 또 만나요", "ic_calendar", func():
 		close_sheet()
 		main._go_game("daily"))
@@ -1221,22 +1161,25 @@ func _friend_view(v: VBoxContainer) -> void:
 	var L = Save.league
 	if not L.online():
 		_friend_empty(v, "아직 친구가 없어요", "랭킹 서버에 연결하면 친구 랭킹이 열려요.")
-		var sb0: Button = _jbtn("게임 공유하기", "gold", 24)
+		var sb0:=DArt.button("친구 초대",true,92,32)
 		sb0.custom_minimum_size.x = 516
 		sb0.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		sb0.pressed.connect(main.share_game)
 		v.add_child(sb0)
 		return
-	v.add_child(_wrap("친구끼리 이번 주 무한 모드 최고 점수 · 남은 시간 " + L.left_text(L.week_left_sec()), 19))
+	_friend_scores(v,L.friend_board)
+
+func _friend_scores(v:VBoxContainer,rows:Array):
+	var L=Save.league
+	v.add_child(DArt.caption("이번 주 무한 모드  ·  남은 시간 " + L.left_text(L.week_left_sec()), 22))
 	var list := _rank_list(v)
-	var rows: Array = L.friend_board
 	for i in rows.size():
 		var r: Dictionary = rows[i]
 		list.add_child(_rank_row(i + 1, str(r["name"]), int(r["score"]), bool(r["me"]), "", str(r.get("avatar", ""))))
 	if rows.size() <= 1:
 		_friend_empty(v, "아직 친구가 없어요", "친구를 초대해 무한 모드 기록을 겨뤄요.")
 	for it in [["친구 초대", "gold", main.share_game], ["코드로 추가", "cream", open_friends]]:
-		var fb: Button = _jbtn(str(it[0]), str(it[1]), 24)
+		var fb:=DArt.button(it[0],it[1]=="gold",88,30)
 		fb.custom_minimum_size.x = 516
 		fb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		fb.pressed.connect(it[2])
@@ -1285,13 +1228,8 @@ func _rank_row(n: int, nm: String, sc: int, me: bool, zone: String, av := "") ->
 		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		row.add_child(nl)
-	var ic := MolIcon.new()
-	ic.custom_minimum_size = Vector2(46, 46)
-	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ic.show_num = false
-	if me:
-		av = Save.avatar()
-	ic.set_who(av if av != "" else "t:%d" % (2 + absi(nm.hash()) % 9))
+	if me: av=Save.avatar()
+	var ic:=DArt.pic(av if av!="" else "t:%d"%(2+absi(nm.hash())%9),68,62)
 	row.add_child(ic)
 	var name_l := Mol.lbl(nm + (" (나)" if me else ""), 22, Mol.MINT_TEXT if me else Color.WHITE, "b" if me else "m")
 	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1328,12 +1266,18 @@ func show_league_result() -> bool:
 	Save.save()
 	var v := _sheet("지난주 리그 결과", 636, false)
 	var sh := TextureRect.new()
-	sh.texture = Mol.reward(12)
+	sh.texture = preload("res://assets/ui/jelly26/league_medal.png")
+	sh.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	sh.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	sh.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	sh.custom_minimum_size = Vector2(0, 170)
+	sh.custom_minimum_size = Vector2(0, 330)
 	v.add_child(sh)
-	v.add_child(Mol.lbl("%s 리그  %d등" % [L.TIERS[int(r["from"])], int(r["rank"])], 32, Mol.AMBER, "b"))
+	var tier:=DArt.caption("%s 리그"%L.TIERS[int(r["from"])],27)
+	sh.add_child(tier)
+	tier.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	tier.offset_top=-99
+	tier.offset_bottom=-40
+	v.add_child(DArt.caption("%d위"%int(r["rank"]),52))
 	v.add_child(Mol.lbl("최고 기록  %s  ·  %d명 중" % [GameCore.score_text(int(r["best"])), int(r["size"])], 22, Mol.CREAM, "b"))
 	var mv := ""
 	match str(r["moved"]):
@@ -1344,8 +1288,8 @@ func show_league_result() -> bool:
 		_: mv = "이번 주도 %s 리그예요." % L.TIERS[int(r["to"])]
 	if int(r["gem"]) > 0:
 		mv += "  보석 +%d" % int(r["gem"])
-	v.add_child(Mol.lbl(mv, 24, Mol.MINT, "b"))
-	var okb: Button = _jbtn("좋아요", "gold", 24)
+	v.add_child(_wrap(mv,24,Mol.MINT,508))
+	var okb:=DArt.button("좋아요",true,92,34)
 	okb.pressed.connect(func():
 		close_sheet()
 		main.refresh_ui())
@@ -1531,69 +1475,6 @@ func open_dev() -> void:
 			main.toast("했어요: " + str(a[0])))
 		v.add_child(b)
 	_close_btn(v)
-
-
-func _box_dex(v: VBoxContainer) -> void:
-	v.add_child(_wrap("상점에서 몰랑이 상자를 열면 나와요 · 모은 몰랑이 %d/%d · 섬에 놀러 와요" % [Save.boxmol_count(), Save.BOX_MOLS.size()], 20))
-	# [사용자 요청 2026-12-08] 등급으로 골라 보기: 전체 · 일반 · 희귀 · 에픽 · 이벤트
-	var fr := Mol.tabs(BOX_FILTERS, box_filter, func(k: String):
-		box_filter = k
-		open_dex("box"))
-	for b in fr.get_children():
-		b.custom_minimum_size.y = 60
-	v.add_child(fr)
-	var list := _scroll(v, 720)
-	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
-	list.add_child(grid)
-	for m in Save.BOX_MOLS:
-		if box_filter != "all" and int(m["r"]) != int(box_filter):
-			continue
-		var n := int(Save.boxmol().get(m["id"], 0))
-		var cell := VBoxContainer.new()
-		cell.custom_minimum_size = Vector2(136, 0)
-		cell.add_theme_constant_override("separation", 0)
-		var ic := MolIcon.new()
-		ic.custom_minimum_size = Vector2(130, 110)
-		ic.set_who("b:" + str(m["id"]), false, n <= 0)
-		cell.add_child(ic)
-		var rc := Color(Save.RARITY_COL[int(m["r"])])
-		var l := Mol.lbl(str(m["n"]) if n > 0 else "???", Mol.T_CAPTION, Mol.TEXT if n > 0 else Mol.TEXT_DIM, "m")
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.clip_text = true
-		cell.add_child(l)
-		var l2 := Mol.lbl(Save.RARITY[int(m["r"])] + ((" · %d" % n) if n > 0 else ""), Mol.T_MICRO, rc, "r")
-		l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		cell.add_child(l2)
-		if n > 0 and Save.feat("boxmol_view", true):
-			# [12-08 05시] 피그마 15 오팔몰랑 감상: 모은 몰랑이 칸을 누르면 큰 그림 창 (도감 칸처럼 끌면 스크롤, 누른 자리에서 뗄 때만)
-			cell.mouse_filter = Control.MOUSE_FILTER_PASS
-			var mm: Dictionary = m
-			var nn := n
-			var down := {"at": Vector2.INF}
-			cell.gui_input.connect(func(ev: InputEvent):
-				if not (ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT):
-					return
-				if ev.pressed:
-					down["at"] = ev.global_position
-				else:
-					var near: bool = down["at"] != Vector2.INF and ev.global_position.distance_to(down["at"]) < 16.0
-					down["at"] = Vector2.INF
-					if near:
-						Snd.sfx("ui_tap")
-						load("res://scripts/ui/boxmol_view.gd").open(self, mm, nn))
-		var tile:=PanelContainer.new()
-		tile.add_theme_stylebox_override("panel",Mol.glass("slot" if n>0 else "toolbar",Vector2(6,12)))
-		tile.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		grid.add_child(tile)
-		tile.add_child(cell)
-	var go: Button = main._px_btn("상점에서 상자 열기", main.C_YELLOW, 22)
-	go.pressed.connect(func():
-		close_sheet()
-		main._open_shop())
-	v.add_child(go)
 
 
 # ───────────────────────── 상자 열기 ─────────────────────────
@@ -1896,10 +1777,7 @@ func open_profile() -> void:
 	var ring := PanelContainer.new()
 	ring.add_theme_stylebox_override("panel", Mol.sb(Mol.CREAM, Color(1, 1, 1, 0.9), 999, Vector2(10, 10), 4))
 	cc.add_child(ring)
-	var big := MolIcon.new()
-	big.custom_minimum_size = Vector2(124, 124)
-	big.show_num = false
-	big.set_who(Save.avatar())
+	var big:=DArt.pic(Save.avatar(),124,124)
 	ring.add_child(big)
 	v.add_child(Mol.lbl(str(Save.home()["name"]), 34, Mol.CREAM, "b"))
 	if TITLES.on(Save):
@@ -1938,11 +1816,13 @@ func open_profile() -> void:
 		var st := Mol.sb(Color("#8FF5D8") if on else Mol.CREAM, Color(1, 1, 1, 0.9) if on else Color(0, 0, 0, 0), 24, Vector2(4, 4), 3 if on else 0)      # 피그마 20: 크림 칸, 고른 칸은 민트
 		for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
 			b.add_theme_stylebox_override(k, st)
-		var ic := MolIcon.new()
-		ic.set_anchors_preset(Control.PRESET_FULL_RECT)
-		ic.show_num = a.begins_with("t:")
-		ic.set_who(a)
+		var ic:=DArt.pic(a,0,0)
 		b.add_child(ic)
+		ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		ic.offset_left=7
+		ic.offset_right=-7
+		ic.offset_top=7
+		ic.offset_bottom=-7
 		var av: String = a
 		b.pressed.connect(func():
 			Save.home()["avatar"] = av
