@@ -288,6 +288,14 @@ static func _dm_dot() -> bool:
 	return Save.dm_any_ready() or Save.att_ready()
 
 
+## 위 줄 「퀘스트」 버튼의 빨간 점: 홈에선 미션 줄에 점이 따로 있으니 줄을 숨겼을 때만,
+## 다른 페이지(상점·도감·랭킹·프로필…)에선 미션 줄이 안 보이니 버튼에. 퀘스트 페이지에선 없음
+static func quest_btn_dot(tab: String) -> bool:
+	if tab == "quests" or not Save.quest_dot():
+		return false
+	return tab != "" or tracker_hidden()
+
+
 func _dm_dot_refresh() -> void:
 	if is_instance_valid(tr_dot):
 		tr_dot.visible = _dm_dot() and not tracker_hidden() and is_instance_valid(tracker)
@@ -319,7 +327,7 @@ func toggle_tracker() -> void:
 			tracker.modulate.a = 0.0
 			tracker.create_tween().tween_property(tracker, "modulate:a", 1.0, 0.2)
 	if is_instance_valid(home.dot):
-		home.dot.visible = (Save.quest_ready() or _dm_dot()) and tracker_hidden()
+		home.dot.visible = quest_btn_dot(main.page_tab)
 		_dm_dot_refresh()
 
 
@@ -666,7 +674,7 @@ func _refresh3() -> void:
 		tr_check.visible = not Save.quest_cur().is_empty()
 		tr_check.queue_redraw()
 	if is_instance_valid(home.dot):
-		home.dot.visible = (Save.quest_ready() or _dm_dot()) and tracker_hidden()
+		home.dot.visible = quest_btn_dot(main.page_tab)
 		_dm_dot_refresh()
 	if is_instance_valid(daily_l):
 		UI.set_label(daily_l, "오늘 완료" if Save.league.played_today() else str(Save.league.rule()["n"]), daily_l.get_theme_font_size("font_size"))
