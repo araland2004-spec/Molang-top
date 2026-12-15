@@ -246,14 +246,20 @@ class Blob:
 	var sx := PackedFloat64Array()
 	var sy := PackedFloat64Array()
 
+	## [2026-12-16 끊김] 던질 때마다 되돌리기용으로 모든 숫자를 베껴요. 예전엔 숫자마다 get_property_list() 로 변수 목록을
+	## 새로 만들어서(숫자 30개면 한 번 던질 때 3~5ms, 폰 웹에선 그 몇 배) 던지는 순간 뚝 끊겼어요 → 변수 이름 목록은 한 번만 만들어 둬요.
+	static var _clone_names: Array = []
 	func clone() -> Blob:
 		var b := Blob.new()
-		for p in get_property_list():
-			if p["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE:
-				var v = get(p["name"])
-				if v is PackedFloat64Array:
-					v = v.duplicate()
-				b.set(p["name"], v)
+		if _clone_names.is_empty():
+			for p in get_property_list():
+				if p["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE:
+					_clone_names.append(p["name"])
+		for nm in _clone_names:
+			var v = get(nm)
+			if v is PackedFloat64Array:
+				v = v.duplicate()
+			b.set(nm, v)
 		return b
 
 
@@ -2174,6 +2180,14 @@ func new_game() -> void:
 	var mv = stage_opt("sensorMove")
 	var sy = stage_opt("sensorY")
 	sensor_y = float(mv[0]) if mv else (float(sy) if sy else SENSOR_Y + row_off + sensor_off)
+	# [사용자 요청 2026-12-16 「스테이지 10부터 너무 쉽지 않게 — 양쪽 눌리는 원을 아래로」] 규칙: from 단계부터 반원을 add + (단계 − from) × step 만큼(최대 max) 내려요
+	# (physics.json stage_sensor, 스위치 stage_sensor_rule · 움직이는 반원 단계는 그대로)
+	if mode == "stage" and not mv and not sy and Save.feat("stage_sensor_rule", true):      # 반원 자리를 따로 정한 단계(sensorY)도 그대로
+		var all = JSON.parse_string(FileAccess.get_file_as_string("res://data/physics.json"))
+		var sr = all.get("stage_sensor") if all is Dictionary else null
+		if sr is Dictionary and stage_idx + 1 >= int(sr.get("from", 10)):
+			var add := minf(float(sr.get("max", 120)), float(sr.get("add", 40)) + (stage_idx + 1 - int(sr.get("from", 10))) * float(sr.get("step", 2.5)))
+			sensor_y = minf(sensor_y + add, H - float(sr.get("floor_room", 150)))
 	hammer_left = item_start("hammer"); hammer_armed = false
 	undo_left = item_start("undo"); undo_snap = null
 	x2_left = item_start("x2"); x2_armed = false

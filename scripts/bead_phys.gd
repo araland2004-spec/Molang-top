@@ -34,6 +34,7 @@ var throw_exp := 1.5
 var bounce := 1.0        # [사용자 요청 2026-12-15 「튀어오르는 강도 올려줘」] 닿은 채 위로 되튀어 오르는 속도 배수(서브스텝마다, 1 = 그대로 · 1.03 이면 더 높이 튐)
 var bounce_min := 80.0   # 이보다 빠르게 올라갈 때만 키워요(쌓여서 살살 떨리는 건 안 키움)
 var time_scale := 1.0   # [사용자 요청 2026-12-16 「전체적으로 천천히」] 판 물리 시간 배수(0.8 = 떨어지기·튀기·출렁임이 모두 0.8배 빠르기)
+var slack := 1.0         # [사용자 요청 2026-12-16 「좀 더 물렁하게」] 둘레 길이 여유 배수(1.06 = 6% 느슨 → 닿으면 더 납작하게 퍼지고 틈을 메움)
 var pop_max := 1.5      # [12-15 「퍽퍽 튐」] 한 서브스텝에 밀어낸 거리 중 이만큼까지만 속도로 남기고 나머지는 자리만 옮겨요(깊게 겹쳤다 풀릴 때 튀어 나가지 않게)
 var near := 1.35        # 같은 숫자 합치기 판정 거리 = 닿는 거리 × near (구슬은 딱 붙기 전에 서로 밀어내서, 닿았다고 보는 폭을 조금 넓게)
 
@@ -46,6 +47,7 @@ func setup(cfg: Dictionary) -> void:
 	smooth = float(cfg.get("smooth", smooth))
 	near = float(cfg.get("near", near))
 	pop_max = float(cfg.get("pop_max", pop_max))
+	slack = float(cfg.get("slack", slack))
 	time_scale = float(cfg.get("time_scale", time_scale))
 	punch = float(cfg.get("punch", punch))
 	bounce = float(cfg.get("bounce", bounce))
@@ -154,7 +156,7 @@ func _shape(b) -> void:
 	var y: PackedFloat64Array = b.y
 	b.x = PackedFloat64Array(); b.y = PackedFloat64Array()
 	var q := kq(b)
-	var L: float = b.L * b.s * q
+	var L: float = b.L * b.s * q * slack      # 둘레에 여유(slack)가 있어야 넓이를 지키면서도 눌려 퍼질 수 있어요(여유 0 이면 동그라미밖에 못 돼요)
 	for i in n:
 		var j := 0 if i + 1 == n else i + 1
 		var dx := x[j] - x[i]
@@ -355,7 +357,12 @@ func _contacts(core, free: Array, last: bool) -> void:
 			var res := _pair(a, b, ra, rbb, wa / (wa + wb), wb / (wa + wb))
 			# 받침: 구슬이 다른 몸 「안쪽」까지 들어가 버리면(합쳐져 커진 몸이 겹쳐 생기는 경우 등) 둘레 구슬과 멀어서 위 검사로는 못 찾아요
 			# → 마지막 회차에만 예전 「점이 몸 안에 있나」 검사로 바깥 둘레까지 밀어내요(드묾·몸 상자가 겹칠 때만)
-			if last and not (a.x1 < b.x0 or b.x1 < a.x0 or a.y1 < b.y0 or b.y1 < a.y0):
+			# [2026-12-16 끊김] 이 검사는 무거워서(점마다 다각형 검사) 붙어 있는 모든 쌍에 매번 하면 꽉 찬 판에서 느려져요
+			# → 두 몸의 상자가 「깊이」 겹칠 때만(가로·세로 모두 작은 쪽 지름의 0.3 넘게), 그리고 서브스텝 두 번에 한 번만
+			var ovx: float = minf(a.x1, b.x1) - maxf(a.x0, b.x0)
+			var ovy: float = minf(a.y1, b.y1) - maxf(a.y0, b.y0)
+			var dlim: float = 0.6 * minf(a.r * a.s, b.r * b.s)
+			if last and ovx > dlim and ovy > dlim and (core.tick + a.id + b.id) % 2 == 0:
 				var sax: PackedFloat64Array = a.x.duplicate(); var say: PackedFloat64Array = a.y.duplicate()
 				var sbx: PackedFloat64Array = b.x.duplicate(); var sby: PackedFloat64Array = b.y.duplicate()
 				var h1: bool = core.points_into(a, b, true)
