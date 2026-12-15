@@ -174,6 +174,7 @@ var synth = null    # 소리 (game_screen 이 넣어 줌)
 
 
 class Blob:
+	var pow := 0.0          # 던질 때 당긴 세기 0~1 (구슬 물리: 세게 던질수록 쌓인 숫자 틈을 파고듦)
 	var bead := 0.0         # 구슬 고리 물리(scripts/bead_phys.gd)일 때 그릴 때 밖으로 넓힐 양 = 구슬 반지름
 	var fl := 0.0            # 납작하게 퍼진 정도 0~1 (닿아 있으면 차오르고 공중이면 빠져요 · physics.json flat) [사용자 요청 2026-12-11]
 	var rest := false        # 멈춰서 쉬는 중: 움직임 계산을 건너뜀 (반원 누름은 계속 셈)
@@ -1560,7 +1561,7 @@ func substep(h: float) -> void:
 			b.still = 0.0
 			b.anchor = c
 		var ms := 1.0
-		if b.hit and not b.row and spd > 520:
+		if b.hit and not b.row and spd > 520 and not (bead_phys and b.shot > 0 and b.age < bead_phys.punch_t):      # 막 세게 던진 숫자(구슬 물리)는 부딪혀도 속도를 안 깎아요 → 틈을 파고듦
 			ms = 520 / spd
 		var up_free: bool = bead_phys != null and lane_free and b.launch_up      # 위로 던진 숫자(칸 없음): 대기줄에 스쳐도 올라가는 속도를 안 죽여요
 		if b.launch_up and b.touch and not up_free:
@@ -2046,6 +2047,9 @@ func shoot(q: Blob, p: float) -> String:
 		sfx("it_x2")
 		items_changed.emit()
 	var sp := 30 + pow(p, 1.7) * 540
+	if bead_phys:      # [사용자 요청 2026-12-15 「던지는 파워가 당기는 화살에 따라 더 달라지게」] 살살 = 툭 떨어짐 · 끝까지 = 훨씬 빠르게
+		sp = bead_phys.throw_v0 + pow(p, bead_phys.throw_exp) * bead_phys.throw_v1
+		q.pow = p
 	var vx := sin(aim) * sp
 	var vy := cos(aim) * sp
 	var avx := q.vx; var avy := q.vy
@@ -2481,6 +2485,7 @@ func blob_points(b: Blob) -> PackedVector2Array:
 ## [사용자 요청 2026-12-14 「틈 사이 조금 있게」] 그릴 때만 몸 둘레를 안쪽으로 gap 만큼 들여서 닿은 몰랑이 사이에 판 바탕이 가늘게 보이게
 ## (물리·닿는 판정은 그대로). 값 data/physics.json draw_gap (판 단위, 0 이면 예전처럼 꼭 붙음) · 스위치 features.json blob_gap
 var draw_gap := -1.0
+var num_scale := 1.0        # 몰랑이 위 숫자 글자 크기 배수 (physics.json num_text_scale)
 var blob_line := false      # 판 위 숫자 테두리 선 (스위치 features.json blob_line, draw_blob 이 처음 그릴 때 읽음)
 
 
@@ -2509,6 +2514,7 @@ func draw_blob(b: Blob) -> void:
 		var all = JSON.parse_string(FileAccess.get_file_as_string("res://data/physics.json"))
 		draw_gap = float(all.get("draw_gap", 1.0)) if all is Dictionary and Save.feat("blob_gap", false) else 0.0
 		blob_line = Save.feat("blob_line", true)
+		num_scale = float(all.get("num_text_scale", 1.0)) if all is Dictionary else 1.0
 	var raw := pts
 	if draw_gap > 0.0 and not b.entering:
 		# 대기줄 알약은 모서리가 좁아서 많이 들이면 선이 꼬여요(삼각형 나누기 실패 → 동그라미로 깜빡) → 1 까지만
@@ -2603,7 +2609,7 @@ func draw_blob(b: Blob) -> void:
 		draw_colored_polygon(star, Color.WHITE)
 		_text_center("×2", Vector2(b.cx, b.cy), maxf(10, R * 0.42), INK, num_font)
 		return
-	var size := minf(R * 0.85, 13 + R * 0.1)
+	var size := minf(R * 0.85, 13 + R * 0.1) * num_scale      # physics.json num_text_scale
 	_text_center(num_text(b.t), Vector2(b.cx, b.cy + size * 0.05), size, INK, num_font, blob_angle(b), skin != "basic")
 
 
@@ -2674,7 +2680,7 @@ func draw_arrow() -> void:
 	var hy: float = q.cy
 	var edge: float = q.r * q.s * (1 + pull * 0.12)
 	var from := edge + 6
-	var tip := from + 14 + pull * 57
+	var tip := from + 14 + pull * (95 if bead_phys else 57)      # 구슬 물리: 화살이 당긴 만큼 더 길게
 	var room := 1e9
 	if uy < -0.01: room = minf(room, (hy - 5) / -uy)
 	if ux > 0.01: room = minf(room, (W - 5 - hx) / ux)
@@ -2684,12 +2690,16 @@ func draw_arrow() -> void:
 		from = minf(from, maxf(0, tip - 26))
 	var neck := tip - 13
 	var col := INK if from < edge else Color("#12363C")
+	var aw := 4.0
+	if bead_phys:      # 세기가 눈에 보이게: 약하면 민트 가는 화살 → 세면 분홍 굵은 화살
+		col = Color("#7af0d0").lerp(Color("#ff5a8a"), pull)
+		aw = 4.0 + pull * 4.0
 	var o := Vector2(hx, hy)
-	draw_line(o + Vector2(ux, uy) * from, o + Vector2(ux, uy) * neck, col, 4, true)
+	draw_line(o + Vector2(ux, uy) * from, o + Vector2(ux, uy) * neck, col, aw, true)
 	draw_colored_polygon(PackedVector2Array([
 		o + Vector2(ux * tip, uy * tip),
-		o + Vector2(ux * neck - uy * 9, uy * neck + ux * 9),
-		o + Vector2(ux * neck + uy * 9, uy * neck - ux * 9)]), col)
+		o + Vector2(ux * neck - uy * (5 + aw), uy * neck + ux * (5 + aw)),
+		o + Vector2(ux * neck + uy * (5 + aw), uy * neck - ux * (5 + aw))]), col)
 
 
 const GlassBoard = preload("res://scripts/ui/glass_board.gd")

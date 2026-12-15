@@ -28,6 +28,9 @@ var row_slide := 0.12   # 대기줄 위에 얹힌 숫자가 옆으로 미끄러�
 var row_push := 0.15    # 막 던진 숫자가 대기줄에 밀리는 몫 배수(작을수록 던진 숫자는 그대로 가고 대기줄이 비켜요)
 var top_room := 0.0      # 판 위로 더 올라갈 수 있는 높이(판 단위) — 위로 던진 숫자가 대기줄 위로 넘어가게
 var floor_fric := 0.18   # 바닥 마찰(서브스텝마다 옆 속도를 이만큼 줄임). 예전 물리 0.18
+var throw_v0 := 30.0     # 던지는 속도 = throw_v0 + 당긴 세기^throw_exp × throw_v1 (예전 물리 30 + p^1.7 × 540)
+var throw_v1 := 900.0
+var throw_exp := 1.5
 var pop_max := 1.5      # [12-15 「퍽퍽 튐」] 한 서브스텝에 밀어낸 거리 중 이만큼까지만 속도로 남기고 나머지는 자리만 옮겨요(깊게 겹쳤다 풀릴 때 튀어 나가지 않게)
 var near := 1.35        # 같은 숫자 합치기 판정 거리 = 닿는 거리 × near (구슬은 딱 붙기 전에 서로 밀어내서, 닿았다고 보는 폭을 조금 넓게)
 
@@ -41,6 +44,9 @@ func setup(cfg: Dictionary) -> void:
 	near = float(cfg.get("near", near))
 	pop_max = float(cfg.get("pop_max", pop_max))
 	punch = float(cfg.get("punch", punch))
+	throw_v0 = float(cfg.get("throw_v0", throw_v0))
+	throw_v1 = float(cfg.get("throw_v1", throw_v1))
+	throw_exp = float(cfg.get("throw_exp", throw_exp))
 	floor_fric = float(cfg.get("floor_fric", floor_fric))
 	top_room = float(cfg.get("top_room", top_room))
 	row_k = float(cfg.get("row_k", row_k))
@@ -384,7 +390,7 @@ func _shift_prev(b, ox: PackedFloat64Array, oy: PackedFloat64Array) -> void:
 func _punch(b) -> float:
 	if punch >= 1.0 or b.shot <= 0 or b.age >= punch_t:
 		return 1.0
-	var k: float = clampf(b.spd / 500.0, 0.0, 1.0) * (1.0 - b.age / punch_t)
+	var k: float = clampf(pow(b.pow, 1.5) * 1.15, 0.0, 1.0) * (1.0 - b.age / punch_t)      # 당긴 세기(화살 길이)에 따라 — 살살이면 거의 0
 	return 1.0 - (1.0 - punch) * k
 
 
