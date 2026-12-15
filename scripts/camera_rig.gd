@@ -54,6 +54,12 @@ func _ready() -> void:
 	_apply()
 
 
+## 북쪽이 화면 위로 오는 기본 방향으로 바로 (수첩 지도와 같은 방향). 놀이를 시작할 때 불러요
+func reset_yaw() -> void:
+	yaw = 0.0
+	_target_yaw = 0.0
+
+
 func zoom_by(amount: float) -> void:
 	_target_distance = clampf(_target_distance + amount, min_distance, max_distance)
 

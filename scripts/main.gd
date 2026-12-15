@@ -108,6 +108,7 @@ func _ready() -> void:
 	level = packed.instantiate() as Level
 	add_child(level)
 	level.build_colliders()
+	level.optimize_drawing()
 	verdance = Verdance.new()
 	verdance.name = "Verdance"
 	add_child(verdance)
@@ -253,6 +254,9 @@ func _enter_play() -> void:
 	player.visible = true
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	camera_rig.orbit = false
+	# 타이틀에서 섬을 돌던 각도를 되돌려요 — 예전엔 타이틀에 머문 시간만큼 돌아간 채로 시작해서
+	# '서쪽으로' 같은 안내·수첩 지도와 화면 방향이 어긋났어요 (2026-12-16)
+	camera_rig.reset_yaw()
 	camera_rig.process_mode = Node.PROCESS_MODE_INHERIT
 	camera_rig.target = player
 	camera_rig.global_position = player.global_position
@@ -1721,7 +1725,11 @@ func _setup_environment() -> void:
 	sun.light_color = Color(1.0, 0.96, 0.9)
 	sun.light_energy = 0.4
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 60.0
+	# 그림자는 한 장으로 48m 까지 — 위에서 내려다보는 카메라라 가로 화면에선 가장 멀리 당겨도 땅이 40m 안이에요 (폰 세로는 먼 끝만 안개 속).
+	# 예전(4장 나눔·60m)과 화면은 같고, 그림자 그리기가 절반 넘게 줄어요 (2026-12-16)
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 48.0
+	sun.directional_shadow_fade_start = 0.95
 	sun.shadow_opacity = 0.7
 	add_child(sun)
 

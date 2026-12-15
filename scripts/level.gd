@@ -63,6 +63,17 @@ func get_spawn() -> Vector3:
 	return m.global_position if m else Vector3(0, 0.2, 0)
 
 
+## 그리기 횟수 줄이기 (실행할 때만 — 씬 파일은 그대로). 폰 웹·Steam Deck 용
+##  - GridMap 을 8칸 대신 16칸 덩이로 묶어 그려요 (더 크게 하면 안 보이는 곳까지 그려서 오히려 무거움)
+##  - Props 의 자연물은 재질별로 합쳐요 (prop_batcher.gd)
+func optimize_drawing() -> void:
+	ground.cell_octant_size = 16
+	decor.cell_octant_size = 16
+	var props := get_node_or_null("Props") as Node3D
+	if props:
+		PropBatcher.batch(props, self)
+
+
 func build_colliders() -> void:
 	var walls := StaticBody3D.new()
 	walls.name = "AutoWalls"

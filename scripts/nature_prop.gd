@@ -58,6 +58,11 @@ func _rebuild() -> void:
 	_mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
+## 보이는 메시 노드 (PropBatcher 가 묶어 그릴 때 써요)
+func mesh_node() -> MeshInstance3D:
+	return _mesh_node
+
+
 ## 막는 자연물인지 (장면 안에 Body 가 있으면)
 func is_blocking() -> bool:
 	return get_node_or_null("Body") is StaticBody3D
