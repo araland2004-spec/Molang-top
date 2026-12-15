@@ -293,6 +293,12 @@ func _continue_game() -> void:
 		hud.toast("최근 저장을 못 읽어 한 번 전 저장(%s)으로 이어해요" % clock.date_text(), 5.0)
 	else:
 		hud.toast("이어서 — %s %s" % [clock.date_text(), clock.time_text()], 3.5)
+	# 자동 저장은 막 깬 순간이라 그 아침의 이야기는 아직 '안 본 것' 으로 저장돼 있어요 → 이어하면 다시 보여 줘요.
+	# 예전엔 그냥 지나가서 그 이야기가 영영 안 나오고, 그 뒤에 이어지는 이야기(requires_event)도 막혔어요 (2026-12-16)
+	if clock.minutes == clock.rules.day_start_hour * 60:
+		var morning := events.pick_wake(clock, quests)
+		if morning:
+			_play_event(morning, clock.date_text())
 
 
 func _resume_from_pause() -> void:
@@ -1437,9 +1443,11 @@ func _wake_up() -> void:
 	if new_year:
 		var pct := state.year_bloom_percent(habitat_plot_count())
 		summary = _year_summary(clock.year - 1, state.take_year_log(), pct)
+	# 저장보다 먼저 — 예전엔 '잠자기' 기록이 저장된 뒤에 올라서, 자고 나서 껐다가 이어하면
+	# 할 일 '하루의 끝' 이 다시 안 한 것으로 돌아가 있었어요 (2026-12-16)
+	quests.report("slept")
 	if not save_game():
 		hud.toast("%s — 자동 저장을 하지 못했어요" % msg, 5.0)
-	quests.report("slept")
 	var morning := events.pick_wake(clock, quests)
 	var play_morning := func():
 		if morning:

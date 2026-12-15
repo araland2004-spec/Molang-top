@@ -111,6 +111,18 @@ func time_text() -> String:
 	return "%s %d:%02d" % [ampm, h12, mm]
 
 
+## 0~26시(24 넘으면 자정 넘은 새벽) → "오전 10시" · "낮 12시" · "새벽 2시"
+static func hour_text(h: int) -> String:
+	match h:
+		12:
+			return "낮 12시"
+		24:
+			return "밤 12시"
+	if h > 24 or h < 6:
+		return "새벽 %d시" % (h % 24)
+	return "오전 %d시" % h if h < 12 else "오후 %d시" % (h - 12)
+
+
 func date_text() -> String:
 	return "%d년차 %s %d일" % [year, season_name(), day_of_season()]
 

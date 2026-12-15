@@ -28,3 +28,19 @@ func spot_at(day_minutes: int) -> StringName:
 			if e and (best == null or e.minutes() > best.minutes()):
 				best = e
 	return best.spot if best else &"start"
+
+
+## 이 시각 사이(오늘 0시부터 분)에 차례로 가 있는 자리 — [[그 자리에 있기 시작하는 분, spot], …]
+## 첫 줄은 from_min 에 있는 자리. 같은 자리가 이어지면 한 줄로 묶어요 (수첩 달력 '오늘의 이야기')
+func spots_between(from_min: int, to_min: int) -> Array:
+	var out: Array = [[from_min, spot_at(from_min)]]
+	var starts: Array = []
+	for e in entries:
+		if e and e.minutes() > from_min and e.minutes() < to_min:
+			starts.append(e.minutes())
+	starts.sort()
+	for m: int in starts:
+		var s := spot_at(m)
+		if s != out[out.size() - 1][1]:
+			out.append([m, s])
+	return out

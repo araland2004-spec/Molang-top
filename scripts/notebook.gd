@@ -927,7 +927,13 @@ func _village_places_line(side: Control) -> void:
 func _build_calendar() -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 8)
-	_fill(col)
+	# 작은 창에서 '오늘의 이야기' 줄이 늘어 넘쳐도 내려 볼 수 있게 (넉넉하면 예전처럼 꽉 채워요, 2026-12-16)
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_fill(sc)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.add_child(col)
 	var season := _clock.season() if _cal_season < 0 else _cal_season
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 6)
@@ -948,8 +954,11 @@ func _build_calendar() -> void:
 
 	var grid := GridContainer.new()
 	grid.columns = 7
-	grid.add_theme_constant_override("h_separation", 6)
+	# 폰 세로 화면에선 7칸이 넘쳐 7일·14일이 잘렸어요 → 칸·틈을 줄이고 '오늘 · 날씨' 는 두 줄로 (2026-12-16)
+	var narrow := _narrow()
+	grid.add_theme_constant_override("h_separation", 4 if narrow else 6)
 	grid.add_theme_constant_override("v_separation", 6)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(grid)
 	var days := _clock.rules.days_per_season
@@ -961,10 +970,10 @@ func _build_calendar() -> void:
 		var cell := PanelContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cell.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		cell.custom_minimum_size = Vector2(60, 56)
+		cell.custom_minimum_size = Vector2(44 if narrow else 60, 56)
 		var sb := StyleBoxFlat.new()
 		sb.set_corner_radius_all(8)
-		sb.content_margin_left = 6
+		sb.content_margin_left = 3 if narrow else 6
 		sb.content_margin_top = 3
 		if idx == today_index:
 			sb.bg_color = Color(0.42, 0.55, 0.47)
@@ -985,7 +994,7 @@ func _build_calendar() -> void:
 		if ev_days.has("%d:%d" % [season, d + 1]) and idx >= today_index:
 			v.add_child(_label("★ 이야기", 11, Color(1, 0.95, 0.7) if idx == today_index else Color(0.75, 0.45, 0.2)))
 		if idx == today_index:
-			v.add_child(_label("오늘" + (" · %s" % wthr.call("display_name") if wthr else ""), 11, fc))
+			v.add_child(_label("오늘" + (("\n%s" if narrow else " · %s") % wthr.call("display_name") if wthr else ""), 11, fc))
 		grid.add_child(cell)
 
 	var left := _clock.minutes_left()
@@ -993,12 +1002,77 @@ func _build_calendar() -> void:
 	var today_l := _label("오늘 %s  ·  %s  ·  잠들 때까지 %d시간 %d분" % [_clock.date_text(), _clock.time_text(), int(left / 60), left % 60], 14)
 	today_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(today_l)
+	for t in _today_story_lines():
+		var tl := _label(t, 14, Color(0.62, 0.36, 0.14))
+		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(tl)
 	var star_l := _label("★ 이야기 = 무슨 일이 있을 것 같은 날 (아직 안 본 이야기)", 12, Color(0.75, 0.45, 0.2))
 	star_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(star_l)
 	var tip := _label("하루는 오전 6시에 시작해서 새벽 2시가 되면 그 자리에서 잠들어요. 잠자리에서 일찍 잘 수도 있어요. 잠든 동안에도 꽃은 자라요. 심기·물 주기 같은 행동에도 시간이 들어요.", 12, INK_SOFT)
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(tip)
+
+
+## 달력 아래 '오늘의 이야기' 줄 — 누가(어디서) 언제, 그 시각에 그 사람이 어디 있는지 [제안 2026-12-16]
+## 마을 사람은 하루 일과로 자리를 옮겨서, ★ 만 보고는 어디로 가야 할지 알 수 없었어요. 내용은 미리 알려 주지 않아요
+func _today_story_lines() -> PackedStringArray:
+	var out := PackedStringArray()
+	if events == null:
+		return out
+	for it: Dictionary in events.today_events(_clock, quests):
+		var t := _story_line(it["ev"], bool(it["ready"]))
+		if t != "":
+			out.append(t)
+	return out
+
+
+func _story_line(ev: StoryEventData, ready: bool) -> String:
+	var who := ""
+	var npc: Node = null
+	match ev.trigger:
+		"sleep":
+			return "★ 오늘 잠들 때 — 저절로 일어나요" if ready else ""
+		"npc":
+			npc = _npc_node(String(ev.npc_id))
+			who = String(npc.display_name) if npc else ""
+		"place":
+			for p in get_tree().get_nodes_in_group("event_place"):
+				if p.place_id == ev.place_id:
+					who = String(p.display_name)
+					break
+	if who == "":
+		return ""   # 레벨에 없는 사람·장소
+	var line := "★ 오늘 %s · %s" % [who, _hours_text(ev)]
+	if not ready:
+		var rq := String(ev.requires_quest)
+		if quests and quests.quests.has(rq) and not quests.completed.has(rq):
+			return line + " — 먼저 할 일: %s" % quests.quests[rq].get("title", rq)
+		return line + " — 아직 때가 아닌 것 같아요"
+	if npc == null:
+		return line + (" — 지금 가 보면 저절로 일어나요" if _clock.minutes >= ev.hour_from * 60 else " — 그때 가 보면 저절로 일어나요")
+	var parts := PackedStringArray()
+	var from := maxi(_clock.minutes, ev.hour_from * 60)
+	for w: Array in npc.call("whereabouts", from, ev.hour_to * 60, quests.completed if quests else []):
+		if String(w[1]) == "":
+			continue
+		var m := int(w[0])
+		var at := "지금" if m == _clock.minutes else GameClock.hour_text(int(m / 60)) + (" %d분" % (m % 60) if m % 60 != 0 else "")
+		parts.append("%s %s" % [at, w[1]])
+	return line + (" — 있는 곳: " + " → ".join(parts) if not parts.is_empty() else " — 말을 걸어 봐요")
+
+
+func _hours_text(ev: StoryEventData) -> String:
+	if ev.hour_from <= _clock.rules.day_start_hour and ev.hour_to >= _clock.rules.day_end_hour:
+		return "하루 종일"
+	return "%s~%s" % [GameClock.hour_text(ev.hour_from), GameClock.hour_text(ev.hour_to)]
+
+
+func _npc_node(id: String) -> Node:
+	for n in get_tree().get_nodes_in_group("npc"):
+		if String(n.npc_id) == id:
+			return n
+	return null
 
 
 ## 달력 칸 메모 [미정] — 계절 행사·결산은 아직 기획 전

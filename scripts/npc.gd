@@ -177,12 +177,27 @@ func is_walking() -> bool:
 
 ## 지금 가 있는(가는) 자리 이름 — NpcSpot.display_name, 처음 자리는 일과의 start_name (일과가 없으면 "")
 func current_spot_name() -> String:
-	if _spot == &"" or _spot == &"start":
+	return spot_name(_spot)
+
+
+## 일과 자리(spot) → 사람이 읽는 이름
+func spot_name(id: StringName) -> String:
+	if id == &"" or id == &"start":
 		return schedule.start_name if schedule else ""
 	for s in get_tree().get_nodes_in_group("npc_spot"):
-		if s.spot_id == _spot:
+		if s.spot_id == id:
 			return String(s.display_name) if s.display_name != "" else String(s.spot_id)
 	return ""
+
+
+## 이 시각 사이(오늘 0시부터 분)에 어디 있는지 — [[시작 분, 자리 이름], …]. 일과가 없거나 아직 시작 전이면 처음 자리 하나
+func whereabouts(from_min: int, to_min: int, quests_done: Array) -> Array:
+	if schedule == null or (schedule.requires_quest != "" and not quests_done.has(schedule.requires_quest)):
+		return [[from_min, spot_name(&"start")]]
+	var out: Array = []
+	for it: Array in schedule.spots_between(from_min, to_min):
+		out.append([it[0], spot_name(it[1])])
+	return out
 
 
 ## 일과의 자리 이름 → 위치. "start"(또는 빈 이름)는 레벨에 놓인 처음 자리

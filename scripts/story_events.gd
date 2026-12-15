@@ -59,8 +59,49 @@ func event_days(clock: GameClock) -> Dictionary:
 			continue
 		if ev.once and seen.has(String(ev.id)):
 			continue
+		# 오늘 것은 시각이 이미 지났거나 오늘 벌써 봤으면(해마다 되풀이되는 이야기) 빼요 (2026-12-16 —
+		# 예전엔 시간이 지나 더는 볼 수 없는 날에도 '★ 이야기' 가 남아 있었어요)
+		if ev.season == clock.season() and ev.day == clock.day_of_season() and _over_today(ev, clock):
+			continue
 		out["%d:%d" % [ev.season, ev.day]] = true
 	return out
+
+
+## 오늘은 더 볼 수 없는가 — 시각이 지났거나 오늘 벌써 봄
+func _over_today(ev: StoryEventData, clock: GameClock) -> bool:
+	if not ev.once and int(last_day.get(String(ev.id), -1)) == abs_day(clock):
+		return true
+	if ev.trigger == "sleep":
+		return false
+	if ev.trigger == "wake":   # 깰 때 이미 지나감
+		return clock.minutes > clock.rules.day_start_hour * 60
+	return clock.minutes >= ev.hour_to * 60
+
+
+## 오늘 남은 이야기 (수첩 달력 '오늘의 이야기') — 오늘 날짜에 맞고 아직 볼 수 있는 npc·place·sleep 이벤트.
+## 반환: [{"ev": StoryEventData, "ready": bool}] — ready = 시각 말고 다른 조건(퀘스트·앞 이야기·화단)은 다 채움.
+## 조건을 못 채운 것은 달력에 ★ 로 보이는(날짜가 정해진) 것만 넣어요 [제안 2026-12-16]
+func today_events(clock: GameClock, quests: QuestManager) -> Array:
+	var out: Array = []
+	for ev: StoryEventData in defs:
+		if ev.trigger == "wake" or (ev.once and seen.has(String(ev.id))) or _over_today(ev, clock):
+			continue
+		if not ev.matches_time(clock.year, clock.season(), clock.day_of_season(), float(ev.hour_from)):
+			continue
+		var ok := conditions_ok(ev, quests)
+		if not ok and (ev.season < 0 or ev.day <= 0):
+			continue
+		out.append({"ev": ev, "ready": ok})
+	return out
+
+
+## 날짜·시각 말고 다른 조건 (퀘스트 · 앞 이야기 · 화단)
+func conditions_ok(ev: StoryEventData, quests: QuestManager) -> bool:
+	if ev.requires_quest != &"" and (quests == null or not quests.completed.has(String(ev.requires_quest))):
+		return false
+	if ev.requires_event != &"" and not seen.has(String(ev.requires_event)):
+		return false
+	return bed_condition_ok(ev)
 
 
 ## 지금 이 사람에게 말 걸면 보여 줄 이벤트 (없으면 null)
@@ -110,14 +151,10 @@ func _ready_now(ev: StoryEventData, clock: GameClock, quests: QuestManager, any_
 		return false
 	if not ev.once and int(last_day.get(id, -1)) == abs_day(clock):
 		return false
-	if ev.requires_quest != &"" and (quests == null or not quests.completed.has(String(ev.requires_quest))):
-		return false
-	if ev.requires_event != &"" and not seen.has(String(ev.requires_event)):
-		return false
 	var hr := float(ev.hour_from) if any_hour else clock.minutes / 60.0
 	if not ev.matches_time(clock.year, clock.season(), clock.day_of_season(), hr):
 		return false
-	return bed_condition_ok(ev)
+	return conditions_ok(ev, quests)
 
 
 ## 화단 조건 (플로레의 '화단의 꽃이 일정만큼 피면' 이벤트) — 조건이 없으면 true
