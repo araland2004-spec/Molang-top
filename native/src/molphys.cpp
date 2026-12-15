@@ -50,6 +50,9 @@ struct WallIn {
 	double gauge[2];
 	double press[2];
 	bool touch;
+	double wr = 0.0;          // 구슬 반지름(구슬 고리 물리, walls p[12]) — 0 이면 예전 물리와 같은 계산 [12-16]
+	double top_room = 0.0;    // physics.json bead.top_room (walls p[13])
+	double floor_fr = 0.18;   // 바닥 마찰 (walls p[14])
 	double H = 360.0 * 1.3;   // 판 높이 (body_step p[29] · walls p[11], 없으면 예전 468) [12-14 sobosuba 판 비율]
 };
 
@@ -232,25 +235,32 @@ void internal_constraints(double *x, double *y, int n, const double *rx, const d
 void walls(double *x, double *y, int n, const double *px, const double *py, const double *bvx, const double *bvy, WallIn &b, const World &w) {
 	const double chamfer = b.chamfer;
 	const double H = b.H;
+	const double wr = b.wr;
+	const double top_y = wr - (wr > 0.0 ? b.top_room : 0.0);
+	const double floor_fr = wr > 0.0 ? b.floor_fr : 0.18;
+	const double Hb = H - wr;
+	const double chb = chamfer + wr * 1.4142;
+	const double ma_b = MEM_A + wr;
+	const double mb_b = MEM_B + wr;
 	const size_t nbars = w.bars.size() / 5;
 	const size_t npegs = w.pegs.size() / 3;
 	for (int i = 0; i < n; i++) {
-		if (y[i] > H) {
-			y[i] = H;
-			x[i] -= (x[i] - px[i]) * 0.18;
+		if (y[i] > Hb) {
+			y[i] = Hb;
+			x[i] -= (x[i] - px[i]) * floor_fr;
 			b.touch = true;
-		} else if (y[i] < 0) {
-			y[i] = 0;
-			x[i] -= (x[i] - px[i]) * 0.12;
+		} else if (y[i] < top_y) {
+			y[i] = top_y;
+			x[i] -= (x[i] - px[i]) * (wr > 0.0 ? floor_fr : 0.12);
 			b.touch = true;
 		}
-		double dl = chamfer - (x[i] + H - y[i]);
+		double dl = chb - (x[i] + H - y[i]);
 		if (dl > 0) {
 			x[i] += dl / 2;
 			y[i] -= dl / 2;
 			b.touch = true;
 		}
-		double dr = chamfer - (W - x[i] + H - y[i]);
+		double dr = chb - (W - x[i] + H - y[i]);
 		if (dr > 0) {
 			x[i] -= dr / 2;
 			y[i] -= dr / 2;
@@ -264,7 +274,7 @@ void walls(double *x, double *y, int n, const double *px, const double *py, cons
 				double dx = wb[2] - ax;
 				double dy = wb[3] - ay;
 				double L2 = dx * dx + dy * dy;
-				double R = wb[4] / 2.0;
+				double R = wb[4] / 2.0 + wr;
 				double t = ((x[i] - ax) * dx + (y[i] - ay) * dy) / L2;
 				t = clampf(t, 0.0, 1.0);
 				double qx = ax + dx * t;
@@ -309,7 +319,7 @@ void walls(double *x, double *y, int n, const double *px, const double *py, cons
 				double ex = x[i] - p[0];
 				double ey = y[i] - p[1];
 				double d2 = ex * ex + ey * ey;
-				double pr = p[2];
+				double pr = p[2] + wr;
 				if (d2 < pr * pr) {
 					double d = std::sqrt(d2);
 					if (d == 0.0) {
@@ -326,13 +336,13 @@ void walls(double *x, double *y, int n, const double *px, const double *py, cons
 				}
 			}
 			double dy2 = y[i] - b.sensor_y;
-			if (dy2 > -MEM_B && dy2 < MEM_B) {
+			if (dy2 > -mb_b && dy2 < mb_b) {
 				int side = x[i] < W / 2 ? 0 : 1;
 				double dx2 = side == 1 ? x[i] - W : x[i];
 				double off = MEM_TRAVEL * b.gauge[side];
-				double ma = MEM_A - off;
+				double ma = ma_b - off;
 				double sx = side == 1 ? dx2 - off : dx2 + off;
-				double q2 = sx * sx / (MEM_A * MEM_A) + dy2 * dy2 / (MEM_B * MEM_B);
+				double q2 = sx * sx / (ma_b * ma_b) + dy2 * dy2 / (mb_b * mb_b);
 				if (q2 < 1) {
 					double q = q2 > 0.0004 ? 1.0 / std::sqrt(q2) : 1.02;
 					double ox = sx * q;
@@ -349,7 +359,7 @@ void walls(double *x, double *y, int n, const double *px, const double *py, cons
 					if (hit_sp > 150) {
 						b.gauge[side] = maxf(b.gauge[side], minf(0.22, hit_sp / 3500.0));
 					}
-				} else if (b.age > 0.8 && std::fabs(dx2) < ma + 1.5 && std::fabs(dy2) < MEM_B * 0.85) {
+				} else if (b.age > 0.8 && std::fabs(dx2) < ma + 1.5 && std::fabs(dy2) < mb_b * 0.85) {
 					b.press[side] += 0.15;
 				}
 			}
@@ -357,11 +367,11 @@ void walls(double *x, double *y, int n, const double *px, const double *py, cons
 		if (b.entering) {
 			continue;
 		}
-		if (x[i] < 0) {
-			x[i] = 0;
+		if (x[i] < wr) {
+			x[i] = wr;
 			y[i] -= (y[i] - py[i]) * 0.06;
-		} else if (x[i] > W) {
-			x[i] = W;
+		} else if (x[i] > W - wr) {
+			x[i] = W - wr;
 			y[i] -= (y[i] - py[i]) * 0.06;
 		}
 	}
@@ -613,10 +623,13 @@ void MolPhys::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("pair_push", "ax", "ay", "bx", "by", "p", "flags"), &MolPhys::pair_push);
 	ClassDB::bind_method(D_METHOD("vel_a", "x", "y", "px", "py", "vx", "vy", "h", "cx", "cy", "visc"), &MolPhys::vel_a);
 	ClassDB::bind_method(D_METHOD("vel_b", "vx", "vy", "mx", "my", "mx_out", "my_out", "jg", "vmax"), &MolPhys::vel_b);
+	ClassDB::bind_method(D_METHOD("bead_move", "x", "y", "vx", "vy", "gx", "gy", "damp", "h"), &MolPhys::bead_move);
+	ClassDB::bind_method(D_METHOD("bead_body", "x", "y", "p", "flags"), &MolPhys::bead_body);
+	ClassDB::bind_method(D_METHOD("bead_pair", "ax", "ay", "apx", "apy", "bx", "by", "bpx", "bpy", "p"), &MolPhys::bead_pair);
 }
 
 String MolPhys::version() const {
-	return "molphys 1";
+	return "molphys 2";
 }
 
 void MolPhys::set_obstacles(const Array &p_bars, const Array &p_pegs) {
@@ -723,7 +736,7 @@ Array MolPhys::body_step(const PackedFloat64Array &x, const PackedFloat64Array &
 	return out;
 }
 
-// p: 0 cx, 1 r, 2 s, 3 age, 4 id, 5 chamfer, 6 sensor_y, 7 gauge0, 8 gauge1, 9 press0, 10 press1 · flags: 1 row, 2 lane, 8 entering
+// p: 0 cx, 1 r, 2 s, 3 age, 4 id, 5 chamfer, 6 sensor_y, 7 gauge0, 8 gauge1, 9 press0, 10 press1, 11 판 높이, 12 구슬 반지름, 13 top_room, 14 floor_fric · flags: 1 row, 2 lane, 8 entering
 // 돌려줌: [x, y, touch, gauge0, gauge1, press0, press1]
 Array MolPhys::walls(const PackedFloat64Array &x, const PackedFloat64Array &y, const PackedFloat64Array &px, const PackedFloat64Array &py,
 		const PackedFloat64Array &vx, const PackedFloat64Array &vy, const PackedFloat64Array &p, int flags) {
@@ -738,6 +751,11 @@ Array MolPhys::walls(const PackedFloat64Array &x, const PackedFloat64Array &y, c
 	wi.chamfer = P[5];
 	wi.sensor_y = P[6];
 	if (p.size() > 11) wi.H = P[11];
+	if (p.size() > 14) {
+		wi.wr = P[12];
+		wi.top_room = P[13];
+		wi.floor_fr = P[14];
+	}
 	wi.gauge[0] = P[7];
 	wi.gauge[1] = P[8];
 	wi.press[0] = P[9];
@@ -954,5 +972,257 @@ Array MolPhys::vel_b(const PackedFloat64Array &vx, const PackedFloat64Array &vy,
 	out.resize(2);
 	out[0] = ovx;
 	out[1] = ovy;
+	return out;
+}
+
+// ───── 구슬 고리 물리 (scripts/bead_phys.gd) [2026-12-16] — 식·순서가 GDScript 와 같아요. 한쪽을 바꾸면 둘 다 ─────
+
+// game_core.gd substep 의 「움직이기」 (판 위 구슬 숫자) → [x, y, vx, vy] (px·py 는 움직이기 전 x·y 그대로)
+Array MolPhys::bead_move(const PackedFloat64Array &x, const PackedFloat64Array &y, const PackedFloat64Array &vx, const PackedFloat64Array &vy,
+		double gx, double gy, double damp, double h) const {
+	Pts xy(x, y);
+	Pts v(vx, vy);
+	for (int i = 0; i < xy.n; i++) {
+		v.Y[i] += gy;
+		v.X[i] += gx;
+		v.X[i] *= damp;
+		v.Y[i] *= damp;
+		xy.X[i] += v.X[i] * h;
+		xy.Y[i] += v.Y[i] * h;
+	}
+	Array out;
+	out.resize(4);
+	out[0] = xy.x;
+	out[1] = xy.y;
+	out[2] = v.x;
+	out[3] = v.y;
+	return out;
+}
+
+// bead_phys.gd _shape + (flags 2 면) _walls_light
+// p: 0 L, 1 A(목표 넓이), 2 R, 3 skin, 4 press, 5 smooth, 6 구슬 반지름, 7 판 높이, 8 chamfer, 9 top_room · flags: 1 둘레 고르기(age > 0.1), 2 벽, 4 entering
+// 돌려줌: [x, y, cx, cy, touch]
+Array MolPhys::bead_body(const PackedFloat64Array &px, const PackedFloat64Array &py, const PackedFloat64Array &p, int flags) const {
+	const double *P = p.ptr();
+	Pts xy(px, py);
+	double *x = xy.X;
+	double *y = xy.Y;
+	const int n = xy.n;
+	const double L = P[0], A = P[1], R = P[2], skin = P[3], press = P[4], smooth = P[5];
+	for (int i = 0; i < n; i++) {
+		int j = (i + 1 == n) ? 0 : i + 1;
+		double dx = x[j] - x[i];
+		double dy = y[j] - y[i];
+		double d = std::sqrt(dx * dx + dy * dy);
+		if (d < 1e-6) {
+			d = 1e-6;
+		}
+		double c = (d - L) / d * 0.5 * skin;
+		x[i] += dx * c;
+		y[i] += dy * c;
+		x[j] -= dx * c;
+		y[j] -= dy * c;
+	}
+	double area = 0.0;
+	double gg = 0.0;
+	for (int i = 0; i < n; i++) {
+		int j = (i + 1 == n) ? 0 : i + 1;
+		int k = (i == 0) ? n - 1 : i - 1;
+		area += x[i] * y[j] - x[j] * y[i];
+		double gx = 0.5 * (y[j] - y[k]);
+		double gy = 0.5 * (x[k] - x[j]);
+		gg += gx * gx + gy * gy;
+	}
+	area *= 0.5;
+	double lam = (A - area) / (gg != 0.0 ? gg : 1.0) * press;
+	std::vector<double> ox(x, x + n), oy(y, y + n);
+	for (int i = 0; i < n; i++) {
+		int j = (i + 1 == n) ? 0 : i + 1;
+		int k = (i == 0) ? n - 1 : i - 1;
+		x[i] += lam * 0.5 * (oy[j] - oy[k]);
+		y[i] += lam * 0.5 * (ox[k] - ox[j]);
+	}
+	double cx = 0.0;
+	double cy = 0.0;
+	for (int i = 0; i < n; i++) {
+		cx += x[i];
+		cy += y[i];
+	}
+	cx /= n;
+	cy /= n;
+	if (flags & 1) {
+		ox.assign(x, x + n);
+		oy.assign(y, y + n);
+		double lo = R * 0.4;
+		double hi = R * 2.0;
+		for (int i = 0; i < n; i++) {
+			int j = (i + 1 == n) ? 0 : i + 1;
+			int k = (i == 0) ? n - 1 : i - 1;
+			x[i] += ((ox[k] + ox[j]) * 0.5 - ox[i]) * smooth;
+			y[i] += ((oy[k] + oy[j]) * 0.5 - oy[i]) * smooth;
+			double ex = x[i] - cx;
+			double ey = y[i] - cy;
+			double d = std::sqrt(ex * ex + ey * ey);
+			if (d < 0.01) {
+				d = 0.01;
+			}
+			double e = d < lo ? lo - d : (d > hi ? hi - d : 0.0);
+			if (e != 0.0) {
+				x[i] += ex / d * e * 0.5;
+				y[i] += ey / d * e * 0.5;
+			}
+		}
+	}
+	bool touch = false;
+	if (flags & 2) {
+		const double r = P[6], H = P[7], ch = P[8], top_room = P[9];
+		const double s2 = std::sqrt(2.0);
+		const bool entering = flags & 4;
+		for (int i = 0; i < n; i++) {
+			if (y[i] > H - r) {
+				y[i] = H - r;
+				touch = true;
+			}
+			double dl = ch - (x[i] + H - y[i]) + r * s2;
+			if (dl > 0) {
+				x[i] += dl / 2;
+				y[i] -= dl / 2;
+				touch = true;
+			}
+			double dr = ch - (W - x[i] + H - y[i]) + r * s2;
+			if (dr > 0) {
+				x[i] -= dr / 2;
+				y[i] -= dr / 2;
+				touch = true;
+			}
+			if (y[i] < r - top_room) {
+				y[i] = r - top_room;
+			}
+			if (!entering) {
+				if (x[i] < r) {
+					x[i] = r;
+				} else if (x[i] > W - r) {
+					x[i] = W - r;
+				}
+			}
+		}
+	}
+	Array out;
+	out.resize(5);
+	out[0] = xy.x;
+	out[1] = xy.y;
+	out[2] = cx;
+	out[3] = cy;
+	out[4] = touch;
+	return out;
+}
+
+// bead_phys.gd _pair: 두 몸의 구슬 쌍 밀어내기
+// p: 0 ra, 1 rb, 2 fa, 3 fb, 4 가까움 배수, 5 fric, 6 pop_max, 7~12 a(cx cy x0 x1 y0 y1), 13~18 b(같은 순서)
+// 돌려줌: [0] 안 닿음 · [1] 가까이만 · [2, ax, ay, apx, apy, bx, by, bpx, bpy] 밀어냄
+Array MolPhys::bead_pair(const PackedFloat64Array &pax, const PackedFloat64Array &pay, const PackedFloat64Array &papx, const PackedFloat64Array &papy,
+		const PackedFloat64Array &pbx, const PackedFloat64Array &pby, const PackedFloat64Array &pbpx, const PackedFloat64Array &pbpy,
+		const PackedFloat64Array &p) const {
+	const double *P = p.ptr();
+	const double fa = P[2], fb = P[3], fric = P[5], pop_max = P[6];
+	const double dmin = P[0] + P[1];
+	const double d2min = dmin * dmin;
+	const double dn = dmin * P[4];
+	const double d2n = dn * dn;
+	const int n = (int)pax.size();
+	const int m = (int)pbx.size();
+	Array out;
+	out.push_back(0);
+	// b 의 구슬 중 a 근처에 있는 것만 (읽기만 — 안 닿으면 복사 없이 끝)
+	const double ax0 = P[9] - dn, ax1 = P[10] + dn, ay0 = P[11] - dn, ay1 = P[12] + dn;
+	const double *RX = pbx.ptr();
+	const double *RY = pby.ptr();
+	std::vector<int> jl;
+	jl.reserve(m);
+	for (int j = 0; j < m; j++) {
+		if (RX[j] >= ax0 && RX[j] <= ax1 && RY[j] >= ay0 && RY[j] <= ay1) {
+			jl.push_back(j);
+		}
+	}
+	if (jl.empty()) {
+		return out;
+	}
+	const double x0 = P[15] - dn, x1 = P[16] + dn, y0 = P[17] - dn, y1 = P[18] + dn;
+	Pts A(pax, pay), Ap(papx, papy), B(pbx, pby), Bp(pbpx, pbpy);
+	double *ax = A.X, *ay = A.Y, *apx = Ap.X, *apy = Ap.Y, *bx = B.X, *by = B.Y, *bpx = Bp.X, *bpy = Bp.Y;
+	int hit = 0;
+	for (int i = 0; i < n; i++) {
+		double X = ax[i];
+		double Y = ay[i];
+		if (X < x0 || X > x1 || Y < y0 || Y > y1) {
+			continue;
+		}
+		for (int j : jl) {
+			double dx = X - bx[j];
+			double dy = Y - by[j];
+			double d2 = dx * dx + dy * dy;
+			if (d2 >= d2min) {
+				if (d2 < d2n && hit == 0) {
+					hit = 1;
+				}
+				continue;
+			}
+			hit = 2;
+			double d = std::sqrt(d2);
+			double nx, ny;
+			if (d < 1e-4) {
+				nx = P[7] - P[13];
+				ny = P[8] - P[14];
+				double l = std::sqrt(nx * nx + ny * ny);
+				if (l < 1e-4) {
+					nx = 0.0;
+					ny = -1.0;
+				} else {
+					nx /= l;
+					ny /= l;
+				}
+				d = 0.0;
+			} else {
+				nx = dx / d;
+				ny = dy / d;
+			}
+			double pen = dmin - d;
+			ax[i] += nx * pen * fa;
+			ay[i] += ny * pen * fa;
+			bx[j] -= nx * pen * fb;
+			by[j] -= ny * pen * fb;
+			if (pen > pop_max) {
+				double ex = pen - pop_max;
+				apx[i] += nx * ex * fa;
+				apy[i] += ny * ex * fa;
+				bpx[j] -= nx * ex * fb;
+				bpy[j] -= ny * ex * fb;
+			}
+			if (fric > 0.0) {
+				double rx = (ax[i] - apx[i]) - (bx[j] - bpx[j]);
+				double ry = (ay[i] - apy[i]) - (by[j] - bpy[j]);
+				double tn = rx * -ny + ry * nx;
+				double f = tn * fric;
+				ax[i] -= -ny * f * fa;
+				ay[i] -= nx * f * fa;
+				bx[j] += -ny * f * fb;
+				by[j] += nx * f * fb;
+			}
+			X = ax[i];
+			Y = ay[i];
+		}
+	}
+	out[0] = hit;
+	if (hit == 2) {
+		out.resize(9);
+		out[1] = A.x;
+		out[2] = A.y;
+		out[3] = Ap.x;
+		out[4] = Ap.y;
+		out[5] = B.x;
+		out[6] = B.y;
+		out[7] = Bp.x;
+		out[8] = Bp.y;
+	}
 	return out;
 }

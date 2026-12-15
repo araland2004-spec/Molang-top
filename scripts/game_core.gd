@@ -975,14 +975,25 @@ func _nat_setup() -> void:
 		bead_phys = preload("res://scripts/bead_phys.gd").new()
 		bead_phys.setup(bc)
 		phys_load("bead")
-		nat = null      # C++ 확장은 예전 물리 식이라 구슬 물리에선 안 써요
+		# [자동 결정 2026-12-16 02시] 구슬 물리도 C++ 로(결과는 GDScript 와 비트까지 같음, 스위치 bead_native · 확장이 예전 것이면 GDScript)
+		nat = null
+		if use_native and Save.feat("native_phys", true) and Save.feat("bead_native", true) and ClassDB.class_exists("MolPhys"):
+			nat = ClassDB.instantiate("MolPhys")
+			if nat and not nat.has_method("bead_pair"):
+				nat = null
+		bead_phys.nat = nat
+		_nat_bufs()
 		return
 	phys_load()
 	nat = null
 	if use_native and Save.feat("native_phys", true) and ClassDB.class_exists("MolPhys"):
 		nat = ClassDB.instantiate("MolPhys")
+	_nat_bufs()
+
+
+func _nat_bufs() -> void:
 	if nat:
-		_pb.resize(30); _pw.resize(12); _pi.resize(14); _pp.resize(16)
+		_pb.resize(30); _pw.resize(15); _pi.resize(14); _pp.resize(16)
 		nat.set_obstacles(bars, pegs)
 
 
@@ -1002,6 +1013,7 @@ func _body_step_nat(b: Blob, gx: float, gy: float, damp: float, h: float) -> voi
 func _walls_nat(b: Blob) -> void:
 	_pw[0] = b.cx; _pw[1] = b.r; _pw[2] = b.s; _pw[3] = b.age; _pw[4] = b.id; _pw[5] = chamfer; _pw[6] = sensor_y
 	_pw[7] = gauge[0]; _pw[8] = gauge[1]; _pw[9] = press[0]; _pw[10] = press[1]; _pw[11] = H
+	_pw[12] = b.bead; _pw[13] = bead_phys.top_room if bead_phys else 0.0; _pw[14] = bead_phys.floor_fric if bead_phys else 0.18
 	var f := (1 if b.row else 0) | (2 if b.lane else 0) | (8 if b.entering else 0)
 	var r: Array = nat.walls(b.x, b.y, b.px, b.py, b.vx, b.vy, _pw, f)
 	b.x = r[0]; b.y = r[1]
@@ -1483,10 +1495,15 @@ func substep(h: float) -> void:
 		var gx := (tilt_g * (g / GRAV) + shake_ax) * h if g != 0.0 else 0.0
 		# 기울이면 아래로 당기는 힘도 그만큼 줄어요 (진짜 판을 기울인 것처럼 → 옆으로 와르르)
 		var gy := (g * tilt_cos + (shake_ay if g != 0.0 else 0.0)) * h
-		if nat and not (pull_round and b == sel):      # 잡아당긴 숫자 모양(pull_round)은 GDScript 쪽 계산으로
+		var bead_free: bool = bead_phys != null and not (b.row or b.lane)
+		if nat and bead_free:
+			var mv: Array = nat.bead_move(b.x, b.y, b.vx, b.vy, gx, gy, damp, h)
+			b.px = b.x; b.py = b.y
+			b.x = mv[0]; b.y = mv[1]; b.vx = mv[2]; b.vy = mv[3]
+			continue
+		if nat and b.bead <= 0.0 and not (pull_round and b == sel):      # 잡아당긴 숫자 모양(pull_round)은 GDScript 쪽 계산으로
 			_body_step_nat(b, gx, gy, damp, h)
 			continue
-		var bead_free: bool = bead_phys != null and not (b.row or b.lane)
 		var vx: PackedFloat64Array = b.vx
 		var vy: PackedFloat64Array = b.vy
 		var x: PackedFloat64Array = b.x

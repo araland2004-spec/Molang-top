@@ -38,6 +38,13 @@ public:
 			const PackedFloat64Array &vx, const PackedFloat64Array &vy, double h, double cx, double cy, double visc) const;
 	Array vel_b(const PackedFloat64Array &vx, const PackedFloat64Array &vy, double mx, double my, double mx_out, double my_out,
 			double jg, double vmax) const;
+	// 구슬 고리 물리 (scripts/bead_phys.gd)
+	Array bead_move(const PackedFloat64Array &x, const PackedFloat64Array &y, const PackedFloat64Array &vx, const PackedFloat64Array &vy,
+			double gx, double gy, double damp, double h) const;
+	Array bead_body(const PackedFloat64Array &px, const PackedFloat64Array &py, const PackedFloat64Array &p, int flags) const;
+	Array bead_pair(const PackedFloat64Array &pax, const PackedFloat64Array &pay, const PackedFloat64Array &papx, const PackedFloat64Array &papy,
+			const PackedFloat64Array &pbx, const PackedFloat64Array &pby, const PackedFloat64Array &pbpx, const PackedFloat64Array &pbpy,
+			const PackedFloat64Array &p) const;
 };
 
 } // namespace godot

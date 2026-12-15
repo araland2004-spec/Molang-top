@@ -38,7 +38,14 @@ var slack := 1.0         # [사용자 요청 2026-12-16 「좀 더 물렁하게�
 var pop_max := 1.5      # [12-15 「퍽퍽 튐」] 한 서브스텝에 밀어낸 거리 중 이만큼까지만 속도로 남기고 나머지는 자리만 옮겨요(깊게 겹쳤다 풀릴 때 튀어 나가지 않게)
 var near := 1.35        # 같은 숫자 합치기 판정 거리 = 닿는 거리 × near (구슬은 딱 붙기 전에 서로 밀어내서, 닿았다고 보는 폭을 조금 넓게)
 
+## 판 물리 C++ 확장(native/src/molphys.cpp bead_*) — game_core._nat_setup 이 넣어요. null 이면 아래 GDScript 로(결과는 비트까지 같음).
+## _shape·_walls_light·_pair 식을 바꾸면 molphys.cpp 도 같이 바꿔야 해요.
+var nat = null
+var _pq := PackedFloat64Array()
+var _pr := PackedFloat64Array()
+
 func setup(cfg: Dictionary) -> void:
+	_pq.resize(10); _pr.resize(19)
 	iters = int(cfg.get("iters", iters))
 	skin = float(cfg.get("skin", skin))
 	press = float(cfg.get("press", press))
@@ -99,6 +106,11 @@ func solve(core, h: float) -> void:
 		for b in free:
 			if b.rest:
 				continue
+			if nat:
+				_body_nat(core, b, not last)
+				if last:
+					core.walls(b)
+				continue
 			_shape(b)
 			if last:
 				core.walls(b)      # 마지막만 진짜 벽(반원 센서·막대·기둥 포함 — 반원 누름은 한 번만 세요)
@@ -147,6 +159,17 @@ func _adopt(b) -> void:
 		y[i] = cy + (y[i] - cy) * q
 		px[i] = x[i] - vx; py[i] = y[i] - vy
 	b.x = x; b.y = y; b.px = px; b.py = py
+
+
+## _shape (+ walls 면 _walls_light) 를 C++ 로
+func _body_nat(core, b, walls: bool) -> void:
+	var q := kq(b)
+	_pq[0] = b.L * b.s * q * slack; _pq[1] = b.A0 * b.s * b.s * b.af * q * q; _pq[2] = b.r * b.s * q
+	_pq[3] = skin; _pq[4] = press; _pq[5] = smooth; _pq[6] = rb(b); _pq[7] = core.H; _pq[8] = core.chamfer; _pq[9] = top_room
+	var r: Array = nat.bead_body(b.x, b.y, _pq, (1 if b.age > 0.1 else 0) | (2 if walls else 0) | (4 if b.entering else 0))
+	b.x = r[0]; b.y = r[1]; b.cx = r[2]; b.cy = r[3]
+	if r[4]:
+		b.touch = true
 
 
 ## 껍질(이웃 거리) + 넓이 압력 + 꼬임 방지
@@ -365,8 +388,14 @@ func _contacts(core, free: Array, last: bool) -> void:
 			if last and ovx > dlim and ovy > dlim and (core.tick + a.id + b.id) % 2 == 0:
 				var sax: PackedFloat64Array = a.x.duplicate(); var say: PackedFloat64Array = a.y.duplicate()
 				var sbx: PackedFloat64Array = b.x.duplicate(); var sby: PackedFloat64Array = b.y.duplicate()
-				var h1: bool = core.points_into(a, b, true)
-				var h2: bool = core.points_into(b, a, true)
+				var h1: bool
+				var h2: bool
+				if nat:
+					var hh: Array = core._pair_into_nat(a, b)
+					h1 = hh[0]; h2 = hh[1]
+				else:
+					h1 = core.points_into(a, b, true)
+					h2 = core.points_into(b, a, true)
 				if h1 or h2:      # 몸 안에서 꺼낸 건 자리만 옮김 (속도로 남기면 퍽 튀어 나가요)
 					_shift_prev(a, sax, say)
 					_shift_prev(b, sbx, sby)
@@ -409,6 +438,15 @@ func _punch(b) -> float:
 
 ## 두 몸의 구슬 쌍을 모두 보고 밀어냄 → 0 안 닿음 · 1 가까이만(합치기 판정 거리 안) · 2 닿아서 밀어냄
 func _pair(a, b, ra: float, rbb: float, fa: float, fb: float, nr := -1.0) -> int:
+	if nat:
+		_pr[0] = ra; _pr[1] = rbb; _pr[2] = fa; _pr[3] = fb; _pr[4] = near if nr < 0.0 else nr; _pr[5] = fric; _pr[6] = pop_max
+		_pr[7] = a.cx; _pr[8] = a.cy; _pr[9] = a.x0; _pr[10] = a.x1; _pr[11] = a.y0; _pr[12] = a.y1
+		_pr[13] = b.cx; _pr[14] = b.cy; _pr[15] = b.x0; _pr[16] = b.x1; _pr[17] = b.y0; _pr[18] = b.y1
+		var r: Array = nat.bead_pair(a.x, a.y, a.px, a.py, b.x, b.y, b.px, b.py, _pr)
+		if r[0] == 2:
+			a.x = r[1]; a.y = r[2]; a.px = r[3]; a.py = r[4]
+			b.x = r[5]; b.y = r[6]; b.px = r[7]; b.py = r[8]
+		return r[0]
 	var ax: PackedFloat64Array = a.x
 	var ay: PackedFloat64Array = a.y
 	var bx: PackedFloat64Array = b.x
