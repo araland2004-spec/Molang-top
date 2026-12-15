@@ -197,6 +197,8 @@ static func sound_row(c:Control,y:int,ic:int,title:String,on:bool,toggle:Callabl
 	if key=="": return
 	var s:=HSlider.new()
 	s.accessibility_name=title+" 크기"
+	var percent:=label(a,"",321,0,108,85,27,MINT)
+	percent.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 	s.max_value=100
 	s.value=round(100*(Snd.vol_bgm() if key=="vol_bgm" else Snd.vol_sfx()))
 	for state in ["slider","grabber_area","grabber_area_highlight"]:
@@ -211,6 +213,7 @@ static func sound_row(c:Control,y:int,ic:int,title:String,on:bool,toggle:Callabl
 	thumb.add_theme_stylebox_override("panel",thumb_style)
 	place(s,thumb,0,6,36,50)
 	var paint:=func(value:float):
+		percent.text="%d%%"%roundi(value)
 		thumb.position.x=roundf((s.size.x-16)*value/100.0)-10
 	s.value_changed.connect(paint)
 	paint.call(s.value)

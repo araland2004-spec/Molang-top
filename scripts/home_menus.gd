@@ -347,13 +347,13 @@ func notice(title: String, text: String, ok: String, cb: Callable) -> void:
 	v.add_child(b)
 
 
-func ask_name(_title: String, def: String, cb: Callable) -> void:
+func ask_name(_title: String, def: String, cb: Callable, first_name := false) -> void:
 	var back:=func():
 		close_sheet()
 		cb.call(def)
 	var c:=Social.popup(self,back,680)
 	Social.pic(c,Social.tex(8),105,30,89,89)
-	Social.label(c,"이름 바꾸기",196,24,310,104,50)
+	Social.label(c,"내 이름 짓기" if first_name else "이름 바꾸기",196,24,310,104,50)
 	var ring:=Panel.new()
 	ring.add_theme_stylebox_override("panel",Mol.sb(Color("#098877"),Color("#e8deff"),102,Vector2.ZERO,6))
 	ring.get_theme_stylebox("panel").corner_detail=24
@@ -363,6 +363,7 @@ func ask_name(_title: String, def: String, cb: Callable) -> void:
 	Social.spark(c,470,252,21)
 	var le := LineEdit.new()
 	le.text = def
+	le.accessibility_name="랭킹에 표시할 이름"
 	le.max_length = 10
 	le.add_theme_font_override("font", Mol.font("b"))
 	le.alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -372,18 +373,27 @@ func ask_name(_title: String, def: String, cb: Callable) -> void:
 	for k in ["normal","focus","read_only"]:
 		le.add_theme_stylebox_override(k,Mol.sb(Color("#382683"),Social.MINT if k=="focus" else Color("#deaaff"),44,Vector2(24,8),4))
 	Social.place(c,le,54,363,532,104)
-	var err:=Social.label(c,"랭킹에 보여요",28,469,584,50,25,Social.GOLD)
-	Social.button(c,"취소",46,531,264,104,back,false,42)
+	var hint:="랭킹에 보여요 · 최대 10자" if first_name or name_edits_left()>=99 else "최대 10자 · 저장하면 변경 기회 1회 사용"
+	var err:=Social.label(c,hint,28,469,584,50,25,Social.GOLD)
+	le.text_changed.connect(func(_value): err.text=hint)
+	Social.button(c,"기본 이름" if first_name else "취소",46,531,264,104,back,false,38)
 	var save:=Social.button(c,"저장",330,531,264,104,Callable(),true,42)
 	save.pressed.connect(func():
 		var nm:=le.text.strip_edges()
+		if nm.is_empty():
+			err.text="이름을 입력해 주세요"
+			le.grab_focus()
+			return
 		if NameFilter.bad(nm):      # [사용자 요청 2026-12-09] 욕·비방 말 막기
 			err.text = "쓸 수 없는 말이 들어 있어요. 다른 이름을 지어 주세요"
 			err.visible = true
 			Save.buzz(20)
 			return
+		save.disabled=true
 		close_sheet()
-		cb.call(nm if nm!="" else def))
+		cb.call(nm))
+	le.text_submitted.connect(func(_value):
+		if not save.disabled and sheet and sheet.is_ancestor_of(save): save.pressed.emit())
 
 
 ## 이름 바꾸기 [사용자 요청 2026-12-09]: 처음 지은 뒤 무료로 한 번 더만 (저장 name_edit, 없으면 0 = 아직 안 바꿈). 스위치 name_once
@@ -519,7 +529,7 @@ func say(lines: Array, done: Callable, go := "") -> void:
 		main.sfx_tone("ui_tap", 620 + state["i"] * 40, 760 + state["i"] * 40, 0.06, 0.05)
 	if lines.size() >= 3 and Save.feat("say_choice", true):
 		var sk := Button.new()
-		sk.text = "건너뛰기 ▸▸"
+		sk.text = "건너뛰기"
 		sk.focus_mode = Control.FOCUS_NONE
 		sk.add_theme_font_override("font", Mol.font("b"))
 		sk.add_theme_font_size_override("font_size", 24)
@@ -605,7 +615,7 @@ func run_onboarding() -> bool:
 			main.refresh_names()
 			say(["「%s」, 반가워!" % Save.home()["name"],
 				"섬을 손가락으로 밀면 빙글 돌고, 두 손가락으로 벌리면 커져.",
-				"몰랑이를 누르면 좋아해!"], func(): quest_intro(0))))
+				"몰랑이를 누르면 좋아해!"], func(): quest_intro(0,true)),true))
 	return true
 
 
@@ -628,12 +638,12 @@ func quest_intro(i: int, ask := false) -> void:
 	var q: Dictionary = Save.QUESTS[i]
 	match str(q["kind"]):
 		"prog":
-			say(["퀘스트: %s!" % q["t"], "스테이지는 판마다 목표가 있는 퍼즐이에요.", "깨면 젤리와 무한 모드에서 쓸 아이템을 받아요."], func(): main._go_game("stage:%d" % mini(int(Save.d["prog"]), 196)), "스테이지 하러 가기 ▶" if ask else "")
+			say(["퀘스트: %s!" % q["t"], "스테이지는 판마다 목표가 있는 퍼즐이에요.", "깨면 젤리와 무한 모드에서 쓸 아이템을 받아요."], func(): main._go_game("stage:%d" % mini(int(Save.d["prog"]), 196)), "스테이지 하러 가기" if ask else "")
 		"endless":
 			say(["이번엔 무한 모드예요!", "양쪽 반원이 다 눌리기 전까지 계속 점수를 쌓아요.",
-				"무한 모드 이번 주 최고 점수로 「주간 리그」 순위가 정해져요."], func(): main._go_game("endless"), "무한 모드 하러 가기 ▶" if ask else "")
+				"무한 모드 이번 주 최고 점수로 「주간 리그」 순위가 정해져요."], func(): main._go_game("endless"), "무한 모드 하러 가기" if ask else "")
 		"daily":
-			say(["오늘의 판은 하루에 딱 한 번!", "모두 같은 순서로 몰랑이가 나와서, 실력으로 겨뤄요.", "날마다 규칙이 바뀌어요. 랭킹에서 오늘 순위를 볼 수 있어요."], func(): main.open_daily_or_rank(), "오늘의 판 하러 가기 ▶" if ask else "")
+			say(["오늘의 판은 하루에 딱 한 번!", "모두 같은 순서로 몰랑이가 나와서, 실력으로 겨뤄요.", "날마다 규칙이 바뀌어요. 랭킹에서 오늘 순위를 볼 수 있어요."], func(): main.open_daily_or_rank(), "오늘의 판 하러 가기" if ask else "")
 		"dex":
 			say(["몰랑이 도감을 채워 봐요!", "처음 만든 숫자는 도감에 등록되고, 섬에 놀러 와요.", "큰 숫자일수록 젤리를 많이 줘요."], func(): open_dex())
 		# 아래 종류는 예전엔 「하러 가기」를 눌러도 창만 닫히고 아무 일도 없었어요 (12-06 6시)
@@ -839,7 +849,7 @@ func show_box_character(m:Dictionary,n:int):
 	var idx:=owned.find(m)
 	if owned.size()>1:
 		for dir in [-1,1]:
-			var b:=DArt.button("‹" if dir<0 else "›",false,78,54)
+			var b:=DArt.button("이전" if dir<0 else "다음",false,78,24)
 			stage.add_child(b)
 			b.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT if dir<0 else Control.PRESET_CENTER_RIGHT)
 			b.offset_left=6 if dir<0 else -84
@@ -995,7 +1005,7 @@ func _week_view(v:VBoxContainer):
 
 ## 피그마 큰 주 버튼 (금색 젤리 · 왼쪽 선 아이콘 · 오른쪽 ›)
 func _cta(text: String, ic: String, cb: Callable, kind := "primary") -> Button:
-	var b := Mol.btn(text + "  ›", kind, 30)
+	var b := Mol.btn(text, kind, 30)
 	Store.skin(b)
 	b.custom_minimum_size.y=78
 	if ic != "":
@@ -1118,7 +1128,7 @@ func _friend_view(v: VBoxContainer) -> void:
 		Social.place(scene,art,0,0,604,720)
 		scene.resized.connect(func(): art.position.x=(scene.size.x-604)*.5)
 		Social.pic(art,Social.tex(2),38,42,528,373)
-		Social.label(art,"아직 친구가 없어요",10,425,584,80,52)
+		Social.label(art,"아직 친구가 없어요" if L.online() else "친구 순위 연결 대기 중",10,425,584,80,48)
 		Social.button(art,"게임 공유하기",39,540,526,116,main.share_game,true,43,Mol.icon("share",true))
 		if L.online():
 			Social.button(art,"코드로 추가",120,665,364,65,open_friends,false,26)
@@ -1812,7 +1822,8 @@ func open_friends() -> void:
 	var bottom:=Social.panel(c,23,489,594,194,38)
 	Social.label(bottom,"친구 코드",17,10,182,57,36)
 	var le:=LineEdit.new()
-	le.placeholder_text="코드 입력" if L.online() else "서버 연결 후 사용 가능"
+	le.placeholder_text="친구 코드 8자리" if L.online() else "서버 연결 후 사용 가능"
+	le.accessibility_name="친구 코드"
 	le.editable=L.online()
 	le.max_length=8
 	le.add_theme_font_override("font",Mol.font("b"))
@@ -1826,8 +1837,10 @@ func open_friends() -> void:
 	ab.disabled=not L.online()
 	if ab.disabled: ab.modulate.a=.58
 	ab.pressed.connect(func():
-		if le.text.strip_edges().is_empty():
-			main.toast("친구 코드를 입력해 주세요")
+		if ab.disabled: return
+		if le.text.strip_edges().length()!=8:
+			main.toast("친구 코드 8자리를 입력해 주세요")
+			le.grab_focus()
 			return
 		ab.disabled=true
 		var msg:String=await L.add_friend(le.text)
@@ -1835,6 +1848,8 @@ func open_friends() -> void:
 		ab.disabled=false
 		main.toast(msg)
 		if msg.ends_with("됐어요!"): open_rank("friends"))
+	le.text_submitted.connect(func(_value):
+		if not ab.disabled: ab.pressed.emit())
 	Social.button(c,"친구 랭킹 보기  ›",26,707,588,103,_open_friend_scores,false,39,Store.icon(2))
 	if L.online():
 		inv.disabled=true
@@ -1845,7 +1860,9 @@ func open_friends() -> void:
 			cp.disabled=value==""
 			cp.modulate.a=.58 if cp.disabled else 1.0
 			inv.disabled=false
-			if value=="": inv.get_child(-1).text="게임 공유하기"
+			if value=="":
+				inv.get_child(-1).text="게임 공유하기"
+				inv.accessibility_name="게임 공유하기"
 
 func _open_friend_scores():
 	var source:=sheet
@@ -1859,7 +1876,7 @@ func _open_friend_scores():
 	Social.spark(c,124,226,12)
 	Social.spark(c,504,176,14)
 	Social.pic(c,Social.tex(2),46,103,548,368)
-	Social.label(c,"아직 친구가 없어요",30,481,580,90,51)
+	Social.label(c,"아직 친구가 없어요" if Save.league.online() else "친구 순위 연결 대기 중",30,481,580,90,48)
 	Social.button(c,"게임 공유하기",54,610,532,125,main.share_game,true,43,Mol.icon("share",true))
 	if not Save.league.online():
 		Social.label(c,"서버 연결 후 친구 순위를 볼 수 있어요",18,752,604,50,24)

@@ -197,7 +197,7 @@ func refresh() -> void:
 	# 말풍선
 	var rate := Save.farm_rate()
 	if rate <= 0:
-		UI.set_label(bubble_l, "몰랑이를 각성하면 젤리가 모여요", bubble_l.get_theme_font_size("font_size"))
+		UI.set_label(bubble_l, "도감에서 각성하면 젤리가 모여요", bubble_l.get_theme_font_size("font_size"))
 	else:
 		var p := Save.farm_pending()
 		UI.set_label(bubble_l, ("젤리 %s 받기!" % main._cur_text(p)) if p > 0 else ("모으는 중 · 시간당 %s" % main._cur_text(rate)), bubble_l.get_theme_font_size("font_size"))
@@ -340,7 +340,7 @@ func _layout3() -> void:
 	tr_center = true      # 프로필·퀘스트 아래 가운데
 	tracker = PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.03, 0.02, 0.12, 0.42)
+	sb.bg_color = Color(0.06, 0.04, 0.23, 0.74)
 	sb.set_corner_radius_all(int(22 * s))
 	sb.content_margin_left = 14 * s
 	sb.content_margin_right = 18 * s
@@ -557,7 +557,7 @@ func _text_pill(s: float) -> PanelContainer:
 	pc.mouse_filter = Control.MOUSE_FILTER_STOP
 	var l := Label.new()
 	l.add_theme_font_override("font", UI.symbol_font if UI.symbol_font else UI.FONT)
-	l.add_theme_font_size_override("font_size", int(24 * s))
+	l.add_theme_font_size_override("font_size", int(26 * s))
 	l.add_theme_color_override("font_color", Color.WHITE)
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.35))
 	l.add_theme_constant_override("shadow_offset_y", 2)
@@ -670,7 +670,7 @@ func _refresh3() -> void:
 	var rate := Save.farm_rate()
 	if is_instance_valid(farm_line):      # 글자 줄 + 작은 받기 버튼
 		var p := Save.farm_pending()
-		var t := "몰랑이를 각성하면 젤리가 모여요" if rate <= 0 else ("모으는 중 · 시간당 %s" % main._cur_text(rate))
+		var t := "도감에서 각성하면 젤리가 모여요" if rate <= 0 else ("모으는 중 · 시간당 %s" % main._cur_text(rate))
 		if bubble_l.text != t:
 			bubble_l.text = t
 			farm_line.reset_size()
@@ -679,7 +679,7 @@ func _refresh3() -> void:
 		bubble.modulate.a = 1.0 if p > 0 else 0.6
 		return
 	if rate <= 0:
-		UI.set_label(bubble_l, "몰랑이를 각성하면 젤리가 모여요", bubble_l.get_theme_font_size("font_size"))
+		UI.set_label(bubble_l, "도감에서 각성하면 젤리가 모여요", bubble_l.get_theme_font_size("font_size"))
 	else:
 		var p := Save.farm_pending()
 		UI.set_label(bubble_l, ("젤리 %s 받기!" % main._cur_text(p)) if p > 0 else ("모으는 중 · 시간당 %s" % main._cur_text(rate)), bubble_l.get_theme_font_size("font_size"))

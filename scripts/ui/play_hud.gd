@@ -88,7 +88,7 @@ func _top_old():
 	place(header,sep,205,92,2,28)
 	bonus=label(header,"",22,122,368,28,18,Color("#fff18a"))
 
-## [자동 결정 2026-12-14 03시, 로드맵 F9] 피그마 「06 · 몰랑탑 플레이 · 편집본」 02 무한 모드 · 03 스테이지 · 04 오늘의 판 위 줄:
+## [자동 결정 2026-12-14 03시, 로드맵 F9] 피그마 「06 · 몰랑팝 플레이 · 편집본」 02 무한 모드 · 03 스테이지 · 04 오늘의 판 위 줄:
 ## 정보 판(384x72) 왼쪽에 민트 모드 알약(132x52, 진청록 글 23) + 오른쪽 두 칸(작은 이름 16 위 · 큰 숫자 26 아래, 가운데 맞춤).
 ## 연속·기세 줄은 피그마에 없지만 판 손맛 정보라 정보 판 바로 아래에 남겨요(보너스가 없으면 옅은 안내).
 func _top06():
@@ -103,43 +103,71 @@ func refresh():
 	var c=game.core
 	var values:=["무한 모드","현재 점수",GameCore.score_text(c.score),"최고 기록",GameCore.score_text(c.best)]
 	if c.mode=="stage":
-		values=["스테이지 %d" % (c.stage_idx+1),game.goal_name.trim_prefix("목표 · "),game.goal_val.replace(" ",""),"남은 발사" if c.limited() else "현재 점수",str(c.throws_left) if c.limited() else GameCore.score_text(c.score)]
+		values=["스테이지 %d" % (c.stage_idx+1),game.goal_name.trim_prefix("목표 · "),game.goal_val.replace(" ",""),"남은 던지기" if c.limited() else "현재 점수",str(c.throws_left) if c.limited() else GameCore.score_text(c.score)]
 	elif c.mode=="daily":
 		values=["오늘의 판","오늘의 규칙",str(Save.league.rule()["n"]),"현재 점수",GameCore.score_text(c.score)]
-		if c.limited(): values[2]="남은 발사 %d" % c.throws_left
-	# [사용자 요청 2026-12-08] 맨 위 제목 = 지금 모드 — 피그마 06 은 제목 「몰랑탑」 + 알약에 모드라서, 제목은 스위치 `play_top06_title` 을 켤 때만 「몰랑탑」
-	set_label(title,"몰랑탑" if pill and Save.feat("play_top06_title") else values[0],40)
+		if c.limited():
+			values[1]="남은 던지기"
+			values[2]="%d회" % c.throws_left
+	# [사용자 요청 2026-12-08] 맨 위 제목 = 지금 모드 — 피그마 06 은 제목 「몰랑팝」 + 알약에 모드라서, 제목은 스위치 `play_top06_title` 을 켤 때만 「몰랑팝」
+	set_label(title,"몰랑팝" if pill and Save.feat("play_top06_title") else values[0],40)
 	if pill: set_label(pill,values[0],23)
-	var b:String=game._bonus_str().trim_prefix(" · ")
-	set_label(bonus,b if b!="" else "합치면 연속 · 기세 보너스",18)
-	bonus.modulate.a=1.0 if b!="" else 0.45
+	var low:bool=c.mode in ["stage","daily"] and c.limited() and c.throws_left<=3
+	fields[3].add_theme_color_override("font_color",Color("#ffcb76") if low and c.mode=="stage" else Color.WHITE)
+	fields[1].add_theme_color_override("font_color",Color("#ffcb76") if low and c.mode=="daily" else Color.WHITE)
 	for i in 4: set_label(fields[i],values[i+1],([16,26,16,26] if pill else [16,27,16,25])[i])
 	refresh_items()
 
 func refresh_items():
 	var c=game.core
+	if not is_instance_valid(bonus): return
+	var b:String=game._bonus_str().trim_prefix(" · ")
+	var hint:="숫자를 당겼다 놓아 같은 숫자를 합쳐요" if c.mode=="stage" and c.stage_idx==0 else "연속으로 합치면 보너스 점수를 받아요"
+	if c.mode=="daily": hint="오늘의 규칙 · "+str(Save.league.rule()["n"])
+	if c.hammer_armed: hint="없앨 숫자를 누르세요 · 망치를 다시 누르면 취소"
+	elif c.x2_armed: hint="다음 숫자에 별 적용 · 별을 다시 누르면 취소"
+	var armed:bool=c.hammer_armed or c.x2_armed
+	var line:String=hint if armed or b.is_empty() else b
+	if bonus.text!=line: set_label(bonus,line,18)
+	bonus.modulate.a=1.0 if armed or not b.is_empty() else .86
 	for k in slots:
 		var left:int=c.get(k+"_left")
 		var active:bool=(k=="hammer" and c.hammer_armed) or (k=="x2" and c.x2_armed) or (k=="tilt" and c.tilt_t>0)
 		var a=slots[k]
 		a[0].disabled=c.mode=="daily" and not c.item_open(k)
-		a[0].modulate=Color(1,1,1,0.44) if left<=0 and not active else Color.WHITE
+		var locked:bool=not c.item_open(k) and left<=0 and not active
+		a[0].modulate=Color(1,1,1,.64) if left<=0 and not active else Color.WHITE
 		a[1].text=("%d초" % ceili(c.tilt_t) if k=="tilt" else "선택 중") if active else game.ITEM_NAMES[k]
 		a[1].add_theme_color_override("font_color",Color("#fff18a") if active else Color.WHITE)
-		a[2].visible=left>0
-		a[2].text=str(left)
-	for b in tilt: b.visible=c.tilt_t>0
+		a[2].visible=not active
+		a[2].text="잠김" if locked else str(left)
+		if a[2].get_theme_font_size("font_size")!=(12 if locked else 15):
+			a[2].add_theme_font_size_override("font_size",12 if locked else 15)
+		a[2].position.x=36 if locked else 46
+		a[2].size.x=36 if locked else 26
+		a[0].accessibility_name=game.ITEM_NAMES[k]+(" 선택 중" if active else (" 잠김" if locked else " %d개"%left))
+	for tilt_button in tilt: tilt_button.visible=c.tilt_t>0
 
 func use(k:String):
 	var c=game.core
 	if modal or c.over: return
 	if game.tut.blocking(): return
 	if c.mode=="daily" and not c.item_open(k): return
+	if c.clear_t>0: return
+	if k=="tilt" and c.tilt_t>0:
+		game._toast("양쪽 화살표를 눌러 기울이세요")
+		return
+	if k=="shake" and c.shake_t>0: return
 	if c.get(k+"_left")<=0:
-		if not c.item_open(k) and not (c.mode=="endless" and c.prog+1>=c.item_at[k]):
-			show_dialog(7,"스테이지 %d단계를 깨면\n%s 아이템이 열려요" % [int(c.endless_at[k]),game.ITEM_NAMES[k]])
+		if not c.item_open(k) and c.mode=="stage":
+			show_dialog(7,"스테이지 %d부터\n%s 아이템을 쓸 수 있어요"%[int(c.item_at[k]),game.ITEM_NAMES[k]])
+		elif not c.item_open(k) and c.mode=="endless":
+			show_dialog(7,"스테이지 %d 클리어 후\n무한 모드에서 %s 사용 가능"%[int(c.endless_at[k]),game.ITEM_NAMES[k]])
 		else:
-			show_dialog(5,game.ITEM_NAMES[k]+" 잔량이 없어요.",k)
+			show_dialog(5,"%s 아이템을 모두 썼어요."%game.ITEM_NAMES[k],k)
+		return
+	if k=="undo" and c.undo_snap==null:
+		game._toast("되돌릴 던지기가 없어요")
 		return
 	game._use_item(k)
 

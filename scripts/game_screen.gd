@@ -178,7 +178,6 @@ func _build_ui() -> void:
 
 	# 단계 시작 배너
 	mission = PanelContainer.new()
-	mission.add_theme_stylebox_override("panel", Mol.popup(Vector2(44, 40)))
 	mission.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mission.visible = false
 	add_child(mission)
@@ -186,6 +185,7 @@ func _build_ui() -> void:
 	mvb.alignment = BoxContainer.ALIGNMENT_CENTER
 	mvb.add_theme_constant_override("separation", 14)
 	mission.add_child(mvb)
+	preload("res://scripts/ui/social_art.gd").frame(mission,Vector2(38,32),46)
 	for i in 3:      # 피그마 29: STAGE(흰) → 목표(금색 크게) → 던지기·아이템(민트)
 		var l := Mol.lbl("", [30, 40, 24][i], [Mol.CREAM, Mol.AMBER, Mol.MINT][i], "b")
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -558,7 +558,7 @@ func _show_mission(i: int) -> void:
 	var st: Dictionary = core.stages[i]
 	var jump := i >= 24 and (i + 1) % 5 == 0
 	var labels := mission.get_child(0).get_children()
-	labels[0].text = "STAGE %d%s" % [i + 1, " · 고비" if jump else ""]
+	labels[0].text = "스테이지 %d%s" % [i + 1, " · 고비" if jump else ""]
 	labels[0].add_theme_color_override("font_color", Mol.VIOLET if jump else Mol.CREAM)
 	labels[1].text = core.goal_text(st)
 	var has_items := false
@@ -635,6 +635,8 @@ func _board_input(e: InputEvent, from_tut := false) -> void:
 					_paint_items()
 				return
 			if core.grab(lp.x):
+				mission_t = 0.0
+				mission.hide()
 				dragging = true
 				drag_start = e.position
 				Save.buzz(8)

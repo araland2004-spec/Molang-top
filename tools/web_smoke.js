@@ -40,6 +40,17 @@ server.listen(0, async () => {
   }
   console.log(logs.slice(0, 30).join('\n'));
   console.log(ok ? 'WEB_SMOKE OK' : 'WEB_SMOKE FAIL');
+  // Optional visual QA for the main web export only. Never use a player's profile.
+  if (ok && !wantBench && path.basename(dir) === 'web') {
+    try {
+      const event = process.env.GITHUB_EVENT_PATH;
+      const requested = process.argv.includes('ui') || (event && process.env.GITHUB_REF === 'refs/heads/main'
+        && JSON.parse(fs.readFileSync(event,'utf8')).head_commit?.message?.includes('[ui-qa]'));
+      if (requested) await require('./ui_walkthrough')(b, url);
+    } catch (err) {
+      console.warn('UI review incomplete:', err.message);
+    }
+  }
   if (ok && wantBench) {
     for (const h of ['#bench', '#benchgd']) {
       const q = await b.newPage({ viewport: { width: 412, height: 915 } });

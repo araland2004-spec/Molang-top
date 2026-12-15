@@ -2539,9 +2539,10 @@ func _shop_cur(v: VBoxContainer) -> void:
 	v.add_child(gs[0])
 
 
-func _shop_confirm(title:String, detail:String, image:Texture2D, action:String, accept:Callable) -> void:
+func _shop_confirm(title:String, detail:String, image:Texture2D, action:String, accept:Callable, gem_cost:=0) -> void:
 	if action=="교환" and detail.contains(" → "):
-		var c:=PopArt.popup(menus,Callable(),578,false)
+		var missing:=maxi(0,gem_cost-Save.gem())
+		var c:=PopArt.popup(menus,Callable(),638,false)
 		var amounts:=detail.split(" → ",false,1)
 		PopArt.label(c,title,34,21,572,94,56)
 		PopArt.pic(c,Mol.art("cur_gem"),73,141,174,151)
@@ -2552,8 +2553,15 @@ func _shop_confirm(title:String, detail:String, image:Texture2D, action:String, 
 		for i in 2:
 			var pill:=PopArt.panel(c,48+i*301,304,243,75,37)
 			PopArt.label(pill,amounts[i],7,0,229,75,35)
-		PopArt.button(c,"취소",56,420,252,111,_open_shop,false,48)
-		var confirm:=PopArt.button(c,"교환",329,420,256,111,Callable(),true,48)
+		var status:="보유 보석 %s개"%_comma(Save.gem())
+		if missing>0: status+=" · %s개 부족"%_comma(missing)
+		else: status+="  →  교환 후 %s개"%_comma(Save.gem()-gem_cost)
+		PopArt.label(c,status,22,389,596,68,32,PopArt.GOLD if missing>0 else PopArt.MINT)
+		PopArt.button(c,"취소",56,480,252,111,_open_shop,false,46)
+		if missing>0:
+			PopArt.button(c,"퀘스트 보기",329,480,256,111,menus.open_quests,true,37)
+			return
+		var confirm:=PopArt.button(c,"교환",329,480,256,111,Callable(),true,48)
 		confirm.pressed.connect(func():
 			if confirm.disabled: return
 			confirm.disabled=true
@@ -2632,7 +2640,8 @@ func _currency_page(v:VBoxContainer):
 			col.add_child(_gem_ex_tile(i,Save.gem_exchange_list()[i]))
 	var heading:=Store.panel(96)
 	col.add_child(heading)
-	var caption:=Mol.lbl("보석 구매   ·   "+("인앱 결제" if mo.real() else "가격 예시"),34,Color.WHITE,"b")
+	var preview:bool=OS.has_feature("web") and not mo.real()
+	var caption:=Mol.lbl("보석 가격 안내 · 웹 결제 불가" if preview else ("보석 구매   ·   "+("인앱 결제" if mo.real() else "가격 예시")),34,Color.WHITE,"b")
 	caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	heading.add_child(caption)
 	var i:=0
@@ -2651,7 +2660,12 @@ func _currency_page(v:VBoxContainer):
 		b.custom_minimum_size=Vector2(238,88)
 		b.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 		b.text=mo.price(sku)
-		b.pressed.connect(mo.buy.bind(sku))
+		if preview:
+			b.disabled=true
+			b.modulate=Color("#e0d7f7",.74)
+			b.accessibility_name="가격 예시 "+b.text+" · 웹 결제 불가"
+		else:
+			b.pressed.connect(mo.buy.bind(sku))
 		row.add_child(b)
 		i+=1
 	var note:=Mol.lbl("구매한 보석은 이 기기에 저장돼요." if mo.real() else "웹에서는 결제할 수 없어요.",25,Color("#dfd5ff"),"b")
@@ -2693,12 +2707,7 @@ func _gem_ex_tile(i:int, _e:Dictionary)->Control:
 		Snd.sfx("ui_buy")
 		hud_t = 0
 	b.pressed.connect(func():
-		if Save.gem()<cost:
-			var sc:=shop_panel.find_child("CurrencyScroll",true,false) as ScrollContainer
-			if sc: sc.scroll_vertical=9999
-			_toast("보석이 모자라요")
-			return
-		_shop_confirm("보석 교환","보석 %d개 → 젤리 %s개"%[cost,_comma(j)],Mol.reward(8+i),"교환",exchange))
+		_shop_confirm("보석 교환","보석 %d개 → 젤리 %s개"%[cost,_comma(j)],Mol.reward(8+i),"교환",exchange,cost))
 	c.add_child(b)
 	return p
 
