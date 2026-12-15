@@ -16,6 +16,7 @@ const GREEN := Color(0.42, 0.55, 0.47)
 var has_save := false
 var _title_root: Control
 var _pause_root: Control
+var _pause_reason: Label
 var _settings_root: Control
 var _confirm_root: Control
 var _continue_btn: Button
@@ -46,12 +47,17 @@ func is_open() -> bool:
 func show_title() -> void:
 	hide_all()
 	_continue_btn.disabled = not has_save
+	# 저장이 없으면 건너뛰게 — 예전엔 십자키 ↓·Tab 으로 꺼진 '이어하기' 에 멈추고, 고른 색이 칠해져 글자가 안 보였어요 (2026-12-16)
+	_continue_btn.focus_mode = Control.FOCUS_ALL if has_save else Control.FOCUS_NONE
 	_title_root.visible = true
 	(_continue_btn if has_save else _first_focus).grab_focus()
 
 
-func show_pause() -> void:
+## reason: 저절로 멈췄을 때 까닭 한 줄 (away_pause.gd). 직접 멈췄으면 비움
+func show_pause(reason := "") -> void:
 	hide_all()
+	_pause_reason.text = reason
+	_pause_reason.visible = reason != ""
 	_pause_root.visible = true
 	(_pause_root.find_child("Resume", true, false) as Button).grab_focus()
 
@@ -240,6 +246,10 @@ func _build_pause() -> void:
 	var t := _label("잠시 멈춤", 22)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
+	_pause_reason = _label("", 14, INK_SOFT)
+	_pause_reason.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pause_reason.visible = false
+	v.add_child(_pause_reason)
 	var resume := _btn("계속하기", true)
 	resume.name = "Resume"
 	resume.pressed.connect(func(): resume_pressed.emit())
@@ -336,6 +346,8 @@ func _build_settings() -> void:
 	_add_option(v, "ui", "글자·UI 크기", [["작게", 0.85], ["보통", 1.0], ["크게", 1.2]])
 	_add_option(v, "volume", "소리 크기", [["끔", 0.0], ["작게", 0.4], ["보통", 0.8], ["크게", 1.0]])
 	_add_option(v, "day", "하루 길이", [["보통", 1.0], ["느긋하게 ×1.5", 1.5], ["아주 느긋하게 ×2", 2.0]])
+	if OS.get_name() != "Web" and not touch:   # 폰·웹은 화면을 벗어나면 게임이 통째로 멈춰서 필요 없어요
+		_add_option(v, "away", "다른 창을 볼 때", [["멈춤", true], ["그대로 진행", false]])
 	var note := _label("하루 길이를 늘리면 시간 압박이 줄어요. 지금 소리는 임시 효과음이에요.", 12, INK_SOFT)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(note)
@@ -379,6 +391,8 @@ func _get_value(key: String):
 			return Settings.volume
 		"day":
 			return Settings.day_length
+		"away":
+			return Settings.pause_when_away
 	return null
 
 
@@ -392,6 +406,8 @@ func _set_value(key: String, val) -> void:
 			Settings.volume = val
 		"day":
 			Settings.day_length = val
+		"away":
+			Settings.pause_when_away = val
 	Settings.apply(get_window())
 
 

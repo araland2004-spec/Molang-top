@@ -211,6 +211,10 @@ func _ready() -> void:
 	pollution.name = "Pollution"
 	add_child(pollution)
 	pollution.setup(self, level, activities._town_pos(), activities._home_pos())
+	var away := AwayPause.new()
+	away.name = "AwayPause"
+	add_child(away)
+	away.setup(self)
 	_enter_title()
 
 
@@ -299,6 +303,12 @@ func _continue_game() -> void:
 		var morning := events.pick_wake(clock, quests)
 		if morning:
 			_play_event(morning, clock.date_text())
+
+
+## 일시정지 메뉴 열기. reason: 저절로 멈췄을 때 까닭 한 줄 (away_pause.gd)
+func open_pause_menu(reason := "") -> void:
+	menus.show_pause(reason)
+	set_pause("menu", true)
 
 
 func _resume_from_pause() -> void:
@@ -447,8 +457,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _input_locked():
 		return
 	if event.is_action_pressed("pause_menu"):
-		menus.show_pause()
-		set_pause("menu", true)
+		open_pause_menu()
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("notebook"):

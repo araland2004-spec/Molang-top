@@ -7,6 +7,8 @@ extends RefCounted
 ## 버튼 이름은 Xbox 배치 기준 (Steam Deck 도 같은 자리: A 아래·B 오른쪽·X 왼쪽·Y 위, View·Menu).
 
 static var pad := false
+## 마지막으로 쓴 게임패드 번호 (연결이 끊겼을 때 쓰던 것인지 — away_pause.gd)
+static var pad_device := 0
 ## 바뀌면 +1 (HUD 가 보고 글을 다시 그려요)
 static var version := 0
 
@@ -25,6 +27,8 @@ static func note(event: InputEvent) -> void:
 			now = true
 	elif event is InputEventKey or event is InputEventMouseButton:
 		now = false
+	if now and (event is InputEventJoypadButton or event is InputEventJoypadMotion):
+		pad_device = event.device
 	if now != pad:
 		pad = now
 		version += 1
