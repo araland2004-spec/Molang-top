@@ -265,7 +265,7 @@ func refresh():
 		v2.refresh()
 		UI.set_label(title,str(Save.home().get("name","몰랑이네")),47)
 		var tt2:String=preload("res://scripts/titles.gd").current_name(Save)
-		if tt2!="" and main.page_tab!="rank": UI.set_label(sub,"「%s」 · %s 리그" % [tt2,Save.league.tier_name()],31)
+		if tt2!="" and main.page_tab not in ["rank","quests","profile","friends"]: UI.set_label(sub,"「%s」 · %s 리그" % [tt2,Save.league.tier_name()],31)
 		else: UI.set_label(sub,"도감 %d/%d · %s 리그" % [Save.dex_count(),Save.DEX_TO-Save.DEX_FROM+1,Save.league.tier_name()],31)
 		UI.set_label(jelly,main._cur_text(int(Save.d.get("jelly",0))),36)
 		UI.set_label(gems,main._cur_text(Save.gem()),36)
@@ -273,7 +273,7 @@ func refresh():
 		return
 	UI.set_label(title,str(Save.home().get("name","몰랑이네")),47)
 	var tt:String=preload("res://scripts/titles.gd").current_name(Save)
-	if tt!="" and main.page_tab!="rank": UI.set_label(sub,"「%s」 · %s 리그" % [tt,Save.league.tier_name()],31)      # 단 타이틀 (스위치 titles)
+	if tt!="" and main.page_tab not in ["rank","quests","profile","friends"]: UI.set_label(sub,"「%s」 · %s 리그" % [tt,Save.league.tier_name()],31)      # 단 타이틀 (스위치 titles)
 	else: UI.set_label(sub,"도감 %d/%d · %s 리그" % [Save.dex_count(),Save.DEX_TO-Save.DEX_FROM+1,Save.league.tier_name()],31)
 	UI.set_label(jelly,main._cur_text(int(Save.d.get("jelly",0))),36)
 	UI.set_label(gems,main._cur_text(Save.gem()),36)

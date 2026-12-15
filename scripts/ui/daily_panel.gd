@@ -12,9 +12,6 @@ static func build(menus, v: VBoxContainer) -> void:
 	var main = menus.main
 	_attend(menus, main, v)
 	_missions(menus, main, v)
-	var hd := MOL.lbl("이어지는 퀘스트", 26, MOL.CREAM, "b")
-	hd.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(hd)
 
 
 # ───── 출석 7일 ─────
@@ -56,7 +53,7 @@ static func _attend(menus, main, v: VBoxContainer) -> void:
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			cv.add_child(l)
 	if ready:
-		var b: Button = menus._jbtn("출석 보상 받기", "gold", 24)
+		var b: Button = preload("res://scripts/ui/dex_art.gd").button("출석 보상 받기",true,78,27)
 		b.custom_minimum_size.x = 400
 		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		b.pressed.connect(func():
@@ -66,7 +63,7 @@ static func _attend(menus, main, v: VBoxContainer) -> void:
 			main.sfx_tone("ui_reward", 660, 1320, 0.12, 0.12)
 			Save.buzz(30)
 			main.toast(("보석 %d개를 받았어요!" % int(got["gem"])) if got.has("gem") else ("젤리 %d 를 받았어요!" % int(got.get("jelly", 0))))
-			menus.open_quests())
+			menus._daily_tasks())
 		col.add_child(b)
 	else:
 		var l := MOL.lbl("내일 또 와서 받아요 · 7일째엔 보석 %d개" % int((rows[rows.size() - 1] as Dictionary).get("gem", 0)), 20, MOL.TEXT_SUB, "m")
@@ -108,7 +105,7 @@ static func _missions(menus, main, v: VBoxContainer) -> void:
 			dn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			hb.add_child(dn)
 			continue
-		var b: Button = menus._jbtn("받기" if m["ready"] else "하러 가기", "gold" if m["ready"] else "mint", 22)
+		var b: Button = preload("res://scripts/ui/dex_art.gd").button("받기" if m["ready"] else "하러 가기",m["ready"],70,23)
 		b.custom_minimum_size = Vector2(150, 88)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		hb.add_child(b)
@@ -120,7 +117,7 @@ static func _missions(menus, main, v: VBoxContainer) -> void:
 				main.sfx_tone("ui_reward", 660, 1320, 0.12, 0.12)
 				Save.buzz(30)
 				main.toast("젤리 %d 를 받았어요!" % j)
-				menus.open_quests()
+				menus._daily_tasks()
 				return
 			if Save.dm_list().filter(func(x): return x["id"] == id and (x["got"] or x["ready"])).size() > 0:
 				return      # 두 번 터치 — 이미 받음
@@ -136,7 +133,7 @@ static func _missions(menus, main, v: VBoxContainer) -> void:
 			main.sfx_tone("ui_reward", 660, 1320, 0.12, 0.12)
 			Save.buzz(30)
 			main.toast("보석 %d개를 받았어요!" % g)
-			menus.open_quests())
+			menus._daily_tasks())
 		v.add_child(b)
 	else:
 		var done_all := bool(Save.dm_state().get("all", false))

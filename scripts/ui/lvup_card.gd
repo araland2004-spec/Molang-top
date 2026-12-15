@@ -3,11 +3,11 @@ extends RefCounted
 ## 도감 상세에서 각성하기 / 레벨 업을 누르면 예전엔 화면 아래 알림 한 줄만 떴어요.
 ## 이제 그 몰랑이를 가운데 크게 + 뒤로 도는 빛살 · 떨어지는 색종이 + 「Lv.1 → Lv.2」 알약 + 새 능력 줄 + 확인.
 ## 확인·X 는 모두 그 몰랑이의 도감 상세로 돌아가요(다음 레벨 업을 바로 이어서 할 수 있게).
-## 그림은 새 에셋 없이 코드로(빛살·색종이) + 기존 MolIcon. 저장 키 없음. [자동 결정 2026-12-09 05시]
+## 도감 PNG와 빛살·색종이를 별도 레이어로 표시해요.
 ## 쓰는 법(home_menus.open_dex_detail): if LvupCard.on(): LvupCard.open(main, t, 이전_레벨, func(): 돌아갈_창())
 
 const MOL := preload("res://scripts/ui/mol.gd")
-const MolIcon := preload("res://scripts/ui/mol_icon.gd")
+const A=preload("res://scripts/ui/social_art.gd")
 const GC := preload("res://scripts/game_core.gd")
 
 
@@ -31,9 +31,11 @@ class Rays extends Control:
 			var a := t * 0.35 + TAU * i / n
 			var w := TAU / n * 0.32
 			var pts := PackedVector2Array([c, c + Vector2.from_angle(a - w) * r, c + Vector2.from_angle(a + w) * r])
-			draw_colored_polygon(pts, Color(1.0, 0.8, 0.32, 0.26 if i % 2 == 0 else 0.13))
-		for k in 5:      # 가운데 부드러운 빛
-			draw_circle(c, r * (0.55 - k * 0.09), Color(1.0, 0.9, 0.55, 0.06))
+			var light:=Color(1.0,.81,.35,.81 if i%2==0 else .53)
+			var edge:=Color(1.0,.81,.35,0)
+			draw_polygon(pts,PackedColorArray([light,edge,edge]))
+		for k in 12:      # 가운데 부드러운 빛
+			draw_circle(c, r * (0.86 - k * 0.055), Color(1.0, 0.9, 0.55, 0.048))
 		# 바닥 빛 고리 (피그마: 몰랑이 아래 금빛 타원)
 		var base := Rect2(c.x - r * 0.62, c.y + r * 0.42, r * 1.24, r * 0.26)
 		draw_set_transform(Vector2(c.x, base.get_center().y), 0, Vector2(1.0, 0.21))
@@ -95,75 +97,24 @@ static func open(main: Node, t: int, lv0: int, back := Callable()) -> void:
 			back.call()
 		else:
 			menus.close_sheet()
-	var v: VBoxContainer = menus._sheet("각성!" if lv0 == 0 else "레벨 업!", 636)
-	if back.is_valid():      # X 도 「확인」처럼 도감 상세로 (jelly_short 와 같은 방식)
-		for x in v.get_child(0).get_children():
-			if x is BaseButton and x.pressed.is_connected(menus.close_sheet):
-				x.pressed.disconnect(menus.close_sheet)
-				x.pressed.connect(leave)
-
-	# 가운데 몰랑이 + 빛살 + 색종이 (한 칸에 겹쳐서)
-	var stage := Control.new()
-	stage.custom_minimum_size = Vector2(0, 300)
-	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stage.clip_contents = true
-	v.add_child(stage)
-	var rays := Rays.new()
-	rays.set_anchors_preset(Control.PRESET_FULL_RECT)
-	stage.add_child(rays)
-	var icon := MolIcon.new()
-	icon.custom_minimum_size = Vector2(190, 190)
-	icon.size = Vector2(190, 190)
-	icon.set_who("t:%d" % t, int(Save.dex().get(str(t), {}).get("s", 0)) > 0)
-	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon.set_anchors_preset(Control.PRESET_CENTER)
-	icon.offset_left = -95
-	icon.offset_right = 95
-	icon.offset_top = -110
-	icon.offset_bottom = 80
-	stage.add_child(icon)
-	var conf := Confetti.new()
-	conf.set_anchors_preset(Control.PRESET_FULL_RECT)
-	stage.add_child(conf)
-	# 통 하고 커지는 등장
-	icon.scale = Vector2.ONE * 0.4
-	(func():
-		if not is_instance_valid(icon):
-			return
-		icon.pivot_offset = icon.size / 2
-		var tw := icon.create_tween()
-		tw.tween_property(icon, "scale", Vector2.ONE * 1.12, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tw.tween_property(icon, "scale", Vector2.ONE, 0.16)
-		tw.tween_callback(func(): if is_instance_valid(icon): MOL.bob(icon, 5.0, 1.6))).call_deferred()
-
-	# 「Lv.1 → Lv.2」 알약 (피그마: 어두운 유리 알약, 새 레벨은 민트 크게)
-	var pill := PanelContainer.new()
-	pill.add_theme_stylebox_override("panel", MOL.glass("toolbar", Vector2(36, 12)))
-	pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(pill)
-	var hb := HBoxContainer.new()
-	hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	hb.add_theme_constant_override("separation", 22)
-	pill.add_child(hb)
-	hb.add_child(MOL.lbl("각성 전" if lv0 == 0 else "Lv.%d" % lv0, 30, MOL.CREAM, "b"))
-	hb.add_child(MOL.lbl("→", 34, MOL.CREAM, "b"))
-	hb.add_child(MOL.lbl("Lv.%d" % lv1, 40, MOL.MINT, "b"))
-
-	if lv0 == 0 and Save.feat("species_reveal", true) and not Save.species(t).is_empty():
-		# [사용자 요청 2026-12-09] 1차 각성 = 어떤 동물로 자랄지 알게 되는 순간
-		var rv := MOL.lbl("%s 몰랑이는 %s 자라요!" % [GC.num_text(t), MOL.josa(str(Save.species(t).get("animal", "")), "으로", "로")], 30, MOL.MINT, "b")
-		rv.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(rv)
-	var name_s := GC.num_text(t)
-	var ab := MOL.lbl("숫자 몰랑이 %s · %s" % [name_s, Save.mol_abil_text(t, lv1)], 22, MOL.TEXT, "m")
-	ab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	ab.custom_minimum_size.x = 540
-	v.add_child(ab)
-	var inc := MOL.lbl("섬 젤리 시간당 +%s" % Save.farm_gain_text(t, lv1), 22, MOL.AMBER, "b")
-	v.add_child(inc)
-
-	var ok: Button = menus._jbtn("확인", "mint", 30)
-	ok.custom_minimum_size.y = 96
-	ok.pressed.connect(leave)
-	v.add_child(ok)
+	var c:=A.popup(menus,leave)
+	A.laurels(c,46,130)
+	A.label(c,"각성!" if lv0==0 else "레벨 업!",176,32,288,103,62)
+	var stage:=Control.new()
+	A.place(c,stage,13,129,614,382)
+	stage.clip_contents=true
+	A.place(stage,Rays.new(),0,0,614,382)
+	var icon:=A.pic(stage,A.D.texture("t:%d"%t),136,40,342,305)
+	A.place(stage,Confetti.new(),0,0,614,382)
+	icon.pivot_offset=icon.size*.5
+	icon.scale=Vector2.ONE*.42
+	icon.create_tween().tween_property(icon,"scale",Vector2.ONE,.37).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var pill:=A.panel(c,80,518,480,96,48)
+	A.label(pill,"각성 전" if lv0==0 else "Lv.%d"%lv0,18,0,167,96,43)
+	A.label(pill,"→",186,0,90,96,53,A.MINT)
+	A.label(pill,"Lv.%d"%lv1,275,0,183,96,57,A.MINT)
+	var info:=Save.mol_abil_text(t,lv1)
+	if lv0==0 and Save.feat("species_reveal",true) and not Save.species(t).is_empty():
+		info=GC.num_text(t)+" · "+str(Save.species(t).animal)+" · "+info
+	A.label(c,info+"  ·  시간당 +"+Save.farm_gain_text(t,lv1),33,619,574,66,24,A.GOLD)
+	A.button(c,"확인",55,693,530,114,leave,true,50)

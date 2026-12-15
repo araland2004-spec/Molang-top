@@ -692,6 +692,7 @@ func _maybe_complete() -> void:
 	if str(Save.d.get("onb", "")) != "done" or main.menus.sheet != null or main.menus.page_tab != "":
 		return
 	_anim = true
+	var pending_quest:=Save.quest_idx()
 	(tr_check as Check).on = true
 	tr_check.queue_redraw()
 	tr_strike.p = 0.0
@@ -701,7 +702,9 @@ func _maybe_complete() -> void:
 	tw.tween_interval(0.35)
 	tw.tween_property(tracker, "modulate:a", 0.0, 0.3)
 	tw.tween_callback(func():
-		var got: Dictionary = Save.quest_claim()
+		var got:Dictionary={}
+		if main.menus.sheet==null and main.menus.page_tab=="" and Save.quest_idx()==pending_quest:
+			got=Save.quest_claim()
 		if not got.is_empty():
 			main.sfx_tone("ui_reward", 660, 1320, 0.12, 0.12)
 			main.toast("퀘스트 완료! 보석 +%d" % int(got.get("gem", 0)))

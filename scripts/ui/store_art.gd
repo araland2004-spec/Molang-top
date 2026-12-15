@@ -171,11 +171,14 @@ static func lock_badge(p:PanelContainer):
 		layer.draw_circle(center+Vector2(0,5),5,Color("#352979"),true,-1,true)
 		layer.draw_line(center+Vector2(0,5),center+Vector2(0,16),Color("#352979"),5,true))
 
-static func shop_pic(i:int,w:float,h:float)->TextureRect:
+static func shop_texture(i:int)->AtlasTexture:
 	var tex:=AtlasTexture.new()
 	tex.atlas=preload("res://assets/ui/jelly26/shop2.png")
 	tex.region=Rect2((i%3)*418+5,floori(i/3.0)*418+5,408,408)
 	tex.filter_clip=true
+	return tex
+
+static func shop_pic(i:int,w:float,h:float)->TextureRect:
 	var pic:=picture(0,w,h)
-	pic.texture=tex
+	pic.texture=shop_texture(i)
 	return pic

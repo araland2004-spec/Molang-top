@@ -12,6 +12,7 @@ var main: Node3D
 var ui: Control
 var sheet: Control
 var dev_taps := 0
+const Social=preload("res://scripts/ui/social_art.gd")
 const RA=preload("res://scripts/ui/rank_art.gd")
 var rank_tab := "week"
 var page_tab := ""
@@ -92,7 +93,7 @@ func _page(tab: String) -> VBoxContainer:
 	sheet = root
 	# Backdrop behind the existing profile and tab controls, above the island.
 	# [사용자 요청 2026-12-09] 페이지를 팝업처럼: 뒤 섬이 어둡게 비치고 오른쪽 위 X 로 바로 홈 (스위치 page_popup)
-	var full_page:=tab in ["shop","rank","dex"]
+	var full_page:=tab in ["shop","rank","dex","quests","profile","friends"]
 	var popup_on := not full_page and Save.feat("page_popup", true)
 	var bg: Control
 	if popup_on:
@@ -664,65 +665,68 @@ func _after_claim(q: Dictionary) -> void:
 
 
 func open_quests() -> void:
-	var v := _page("quests")
-	# 피그마 43: 가운데 안내 줄 → 끝낸 퀘스트(크림 줄 · 완료) → 지금 퀘스트(큰 크림 카드 + 금색 받기) → 다음 퀘스트(민트 글)
-	var hl := Mol.lbl("보석 %d개 · 입장 1회에 보석 %d개" % [Save.gem(), Save.STAGE_ENTRY_GEM], 22, Mol.TEXT, "m")
-	hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(hl)
-	preload("res://scripts/ui/daily_panel.gd").build(self, v)      # 출석 7일 + 오늘의 미션 (F6, 스위치 daily_mission)
-	var idx := Save.quest_idx()
-	for i in Save.QUESTS.size():
-		var q: Dictionary = Save.QUESTS[i]
-		var done := i < idx
-		var cur := i == idx
-		if i > idx + 1:
-			break
-		if done and i < idx - 2:
-			continue
-		var rw := "보석 %d개" % int(q.get("gem", 0))
-		if done:
-			v.add_child(_row(str(q["t"]), "완료"))
-		elif cur:
-			var p := PanelContainer.new()
-			p.add_theme_stylebox_override("panel", Mol.glass("toolbar",Vector2(28,32)))
-			v.add_child(p)
-			var col := VBoxContainer.new()
-			col.add_theme_constant_override("separation", 16)
-			p.add_child(col)
-			var tl := Mol.lbl(str(q["t"]), 28, Color.WHITE, "b")
-			tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			col.add_child(tl)
-			col.add_child(Mol.hero(1,210))
-			var pl := Mol.lbl("%d / %d   ·   %s" % [mini(Save.quest_val(q), int(q["need"])), int(q["need"]), rw], 22, Color.WHITE, "b")
-			pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			col.add_child(pl)
-			var ready := Save.quest_ready()
-			var b: Button = _jbtn("받기" if ready else "하러 가기", "gold" if ready else "mint", 26)
-			b.custom_minimum_size.x = 440
-			b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-			b.pressed.connect(func():
-				if Save.quest_ready():
-					var got := Save.quest_claim()
-					close_sheet()
-					main.sfx_tone("ui_reward", 660, 1320, 0.12, 0.12)
-					Save.buzz(30)
-					_after_claim(got)
-				else:
-					close_sheet()
-					quest_intro(Save.quest_idx()))
-			col.add_child(b)
-		else:
-			var n1 := Mol.lbl("다음 퀘스트 · %s" % rw, 22, Mol.MINT, "b")
-			n1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			v.add_child(n1)
-			var n2 := Mol.lbl(str(q["t"]), 24, Mol.CREAM, "b")
-			n2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			n2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			v.add_child(n2)
-	if idx >= Save.QUESTS.size():
-		v.add_child(_wrap("준비된 퀘스트를 모두 깼어요! 곧 새 퀘스트가 생겨요.", 20))
-	_close_btn(v)
+	var c:=Social.page(self,"quests")
+	Social.pic(c,Social.tex(4),215,-51,210,178)
+	Social.spark(c,196,35,19)
+	Social.spark(c,444,30,20)
+	var idx:=clampi(Save.quest_idx(),0,Save.QUESTS.size())
+	var done:=mini(idx,2)
+	for j in done:
+		var q:Dictionary=Save.QUESTS[idx-done+j]
+		var row:=Social.panel(c,24,121+j*110,592,99,32,true)
+		Social.pic(row,Social.tex(7),16,12,75,75)
+		Social.label(row,q.t,102,0,329,99,32,Social.INK).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+		Social.pic(row,main.gem_icon(),437,12,74,75)
+		Social.label(row,str(q.gem),513,0,67,99,36,Social.INK)
+	var y:=121+done*110
+	var area:=Social.panel(c,22,y,596,706-y,45)
+	var h:=int(area.size.y)
+	Social.shine(area,8,15,580,h-45)
+	Social.pic(area,Social.tex(1),44,72+maxi(0,(h-474)/2),508,mini(h-164,310))
+	if idx<Save.QUESTS.size():
+		var q:Dictionary=Save.quest_cur()
+		Social.label(area,q.t,27,10,542,64,43)
+		var ready:=Save.quest_ready()
+		var reward:=Social.panel(area,16,h-92,564,82,41)
+		Social.pic(reward,main.gem_icon(),15,8,72,66)
+		Social.label(reward,"%d/%d  보석 %d개"%[mini(Save.quest_val(q),q.need),q.need,q.gem],94,0,253,82,29)
+		var claim:=Social.button(reward,"받기" if ready else "하러 가기",357,1,206,80,Callable(),true,34)
+		claim.pressed.connect(func():
+			if Save.quest_idx()!=idx: return
+			claim.disabled=true
+			if Save.quest_ready():
+				var got:=Save.quest_claim()
+				close_sheet()
+				main.sfx_tone("ui_reward",660,1320,.12,.12)
+				Save.buzz(30)
+				_after_claim(got)
+			else:
+				close_sheet()
+				quest_intro(idx))
+	else:
+		Social.label(area,"모든 퀘스트 완료!",10,16,576,65,42)
+	if idx+1<Save.QUESTS.size():
+		Social.button(c,"다음 퀘스트  ›",23,731,305 if Save.dm_on() else 594,88,func():
+			var q:Dictionary=Save.QUESTS[idx+1]
+			var next:=Social.popup_list(self,"다음 퀘스트",open_quests)
+			next.add_child(Social.S.picture(5,180,254))
+			next.add_child(DArt.caption(q.t,27))
+			next.add_child(DArt.caption("보석 %d개"%q.gem,32,Social.MINT))
+			var back:=DArt.button("퀘스트로",true,80,31)
+			back.pressed.connect(open_quests)
+			next.add_child(back),false,31)
+	if Save.dm_on():
+		var last:=idx+1>=Save.QUESTS.size()
+		Social.button(c,"출석 · 미션",23 if last else 340,731,594 if last else 277,88,_daily_tasks,false,31)
+
+
+func _daily_tasks():
+	var v:=Social.popup_list(self,"출석 · 오늘의 미션",open_quests)
+	var inner:=_scroll(v,584,.61)
+	preload("res://scripts/ui/daily_panel.gd").build(self,inner)
+	var back:=DArt.button("퀘스트로",true,78,30)
+	back.pressed.connect(open_quests)
+	v.add_child(back)
 
 
 # ───────────────────────── 몰랑이 도감 ─────────────────────────
@@ -1107,15 +1111,20 @@ func _daily_view(v:VBoxContainer):
 
 func _friend_view(v: VBoxContainer) -> void:
 	var L = Save.league
-	if not L.online():
-		_friend_empty(v, "아직 친구가 없어요", "랭킹 서버에 연결하면 친구 랭킹이 열려요.")
-		v.alignment=BoxContainer.ALIGNMENT_CENTER
-		v.add_theme_constant_override("separation",24)
-		var sb0:=RA.action("친구 초대",10)
-		sb0.custom_minimum_size.x = 516
-		sb0.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		sb0.pressed.connect(main.share_game)
-		v.add_child(sb0)
+	if not L.online() or L.friend_board.size()<=1:
+		var scene:=Control.new()
+		scene.size_flags_vertical=Control.SIZE_EXPAND_FILL
+		v.add_child(scene)
+		var art:=Control.new()
+		Social.place(scene,art,0,0,604,720)
+		scene.resized.connect(func(): art.position.x=(scene.size.x-604)*.5)
+		Social.pic(art,Social.tex(2),38,42,528,373)
+		Social.label(art,"아직 친구가 없어요",10,425,584,80,52)
+		Social.button(art,"게임 공유하기",39,540,526,116,main.share_game,true,43,Mol.icon("share",true))
+		if L.online():
+			Social.button(art,"코드로 추가",120,665,364,65,open_friends,false,26)
+		else:
+			Social.label(art,"서버 연결 후 친구 순위를 볼 수 있어요",4,668,596,55,23)
 		return
 	_friend_scores(v,L.friend_board)
 
@@ -1715,9 +1724,9 @@ const TITLES := preload("res://scripts/titles.gd")
 
 ## 타이틀 고르기: 받은 것은 눌러서 달고(민트 = 지금 단 것), 아직 못 받은 것은 흐리게 + 받는 조건
 func open_titles() -> void:
-	var v := _sheet("타이틀", 636)
+	var v := Social.popup_list(self,"타이틀",open_profile)
 	v.add_child(_wrap("리그 1등·승급, 친구, 점수, 도감 같은 걸 해내면 받아요 · 하나를 골라 달면 이름 아래에 보여요", 20))
-	var list := _scroll(v, 760, 0.66)
+	var list := _scroll(v, 488, 0.6)
 	var cur := str(Save.d.get("title", ""))
 	for t in TITLES.list():
 		var id := str(t.get("id", ""))
@@ -1738,30 +1747,50 @@ func open_titles() -> void:
 
 
 func open_profile() -> void:
-	var v := _sheet("프로필", 636)
-	var L = Save.league
-	# 가운데 큰 사진 (크림 동그라미)
-	var cc := CenterContainer.new()
-	v.add_child(cc)
-	var ring := PanelContainer.new()
-	ring.add_theme_stylebox_override("panel", Mol.sb(Mol.CREAM, Color(1, 1, 1, 0.9), 999, Vector2(10, 10), 4))
-	cc.add_child(ring)
-	var big:=DArt.pic(Save.avatar(),124,124)
-	ring.add_child(big)
-	v.add_child(Mol.lbl(str(Save.home()["name"]), 34, Mol.CREAM, "b"))
+	var c:=Social.page(self,"profile")
+	var face:=Social.button(c,"",202,28,236,236,_profile_edit,false)
+	face.accessibility_name="프로필 사진과 타이틀 변경"
+	face.get_child(0).material.set_shader_parameter("radius",120.0)
+	var ring:=Panel.new()
+	ring.add_theme_stylebox_override("panel",Mol.sb(Color("#108979"),Color("#e0e5ff"),120,Vector2.ZERO,5))
+	Social.place(face,ring,12,12,212,212)
+	Social.pic(face,DArt.texture(Save.avatar()),24,23,188,188)
+	Social.spark(c,169,96,21)
+	Social.spark(c,143,126,10)
+	Social.spark(c,467,184,21)
+	Social.spark(c,491,209,11)
+	Social.label(c,str(Save.home()["name"]),36,264,568,78,53)
+	var rename:=_rename_btn(open_profile)
+	rename.text=""
+	rename.accessibility_name="이름 바꾸기"
+	Store.skin(rename)
+	rename.custom_minimum_size=Vector2.ZERO
+	Social.place(c,rename,155,348,330,82)
+	Social.pic(rename,Social.tex(8),30,13,56,56)
+	Social.label(rename,"이름 바꾸기" if not rename.disabled else "변경 횟수 소진",90,0,214,82,32,Social.INK)
+	if rename.disabled: rename.modulate.a=.71
+	for i in 2:
+		var tile:=Social.button(c,"",25+i*302,446,288,231,open_dex.bind("num") if i==0 else open_rank.bind("week"),false)
+		tile.get_child(0).material.set_shader_parameter("radius",39.0)
+		tile.accessibility_name="도감" if i==0 else "최고 기록"
+		Social.pic(tile,Store.icon(1 if i==0 else 2),67,13,154,95)
+		Social.label(tile,tile.accessibility_name,8,101,272,52,32)
+		var value:="%d/%d"%[Save.dex_count(),Save.DEX_TO-Save.DEX_FROM+1] if i==0 else GameCore.score_text(int(Save.d.get("best",0)))
+		Social.label(tile,value,12,148,264,72,51,Social.GOLD)
+	Social.button(c,"친구",25,704,288,104,open_friends,false,42,RA.icon(8))
+	Social.button(c,"공유",327,704,288,104,main.share_game,false,42,Mol.icon("share",true))
+
+
+func _profile_edit():
+	var v:=Social.popup_list(self,"프로필 사진",open_profile)
+	var L=Save.league
 	if TITLES.on(Save):
-		# 타이틀 (사용자 요청 2026-12-08): 단 칭호 + 고르기
-		var tn := TITLES.current_name(Save)
-		var tb: Button = _jbtn(("「%s」" % tn if tn != "" else "타이틀 달기") + "  ·  %d/%d" % [TITLES.owned(Save).size(), TITLES.list().size()], "mint", 22)
-		tb.pressed.connect(open_titles)
-		v.add_child(tb)
-	v.add_child(Mol.lbl("%s 리그 · 최고 %s" % [L.tier_name(), GameCore.score_text(int(Save.d.get("best", 0)))], 22, Mol.TEXT, "m"))
-	var code_l := Mol.lbl("친구 코드 · " + ("불러오는 중…" if L.online() else "랭킹 서버 연결 후"), 22, Mol.AMBER, "b")
-	v.add_child(code_l)
-	v.add_child(_rename_btn(open_profile))
-	v.add_child(Mol.lbl("프로필 사진을 골라요 · 끌어서 더 보기", 22, Mol.TEXT, "m"))
-	# [사용자 요청 2026-12-09] 창이 세로로 너무 길어서 사진 목록은 두 줄 높이로 줄이고 안에서 스크롤 (예전 620 · 12-08)
-	var list := _scroll(v, 226, 0.3) if Save.feat("profile_compact", true) else _scroll(v, 620, 0.62)
+		var name_text:=TITLES.current_name(Save)
+		var title_button:=DArt.button(name_text+" · 타이틀 변경" if name_text!="" else "타이틀 달기",false,78,28)
+		title_button.pressed.connect(open_titles)
+		v.add_child(title_button)
+	v.add_child(DArt.caption("도감에서 만난 몰랑이를 골라요",25))
+	var list:=_scroll(v,420,.5)
 	var gc := CenterContainer.new()
 	gc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_child(gc)
@@ -1782,7 +1811,7 @@ func open_profile() -> void:
 		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size = Vector2(100, 100)
 		var on: bool = a == Save.avatar()
-		var st := Mol.sb(Color("#8FF5D8") if on else Mol.CREAM, Color(1, 1, 1, 0.9) if on else Color(0, 0, 0, 0), 24, Vector2(4, 4), 3 if on else 0)      # 피그마 20: 크림 칸, 고른 칸은 민트
+		var st := Mol.sb(Color("#8FF5D8") if on else Color("#6245ae"), Color(1, 1, 1, 0.9) if on else Color(0, 0, 0, 0), 24, Vector2(4, 4), 3 if on else 0)      # 피그마 20: 크림 칸, 고른 칸은 민트
 		for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
 			b.add_theme_stylebox_override(k, st)
 		var ic:=DArt.pic(a,0,0)
@@ -1800,73 +1829,84 @@ func open_profile() -> void:
 			L.push_profile()
 			open_profile())
 		grid.add_child(b)
-	var fr: Button = _jbtn("친구", "mint", 24)
-	fr.pressed.connect(open_friends)
-	var sh: Button = _jbtn("공유", "gold", 24)
-	sh.pressed.connect(main.share_game)
-	if Save.feat("profile_compact", true):      # 친구 · 공유를 한 줄에
-		var brow := HBoxContainer.new()
-		brow.add_theme_constant_override("separation", 12)
-		v.add_child(brow)
-		for bb in [fr, sh]:
-			bb.set_meta("wide", true)
-			bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			brow.add_child(bb)
-	else:
-		v.add_child(fr)
-		v.add_child(sh)
-	if L.online():
-		var code: String = await L.ensure_code()
-		if is_instance_valid(code_l):
-			code_l.text = "친구 코드 · " + (code if code != "" else "연결 실패")
+	var back:=DArt.button("프로필로",true,82,30)
+	back.pressed.connect(open_profile)
+	v.add_child(back)
 
 
 func open_friends() -> void:
-	var L = Save.league
-	var v := _sheet("친구", 636)
-	v.add_child(Mol.hero(3,144))
-	if not L.online():
-		# 위 큰 그림(hero 3)과 같은 그림을 한 번 더 붙이던 것 지움 (야간 QA 2026-12-12: 친구 창에 하트 몰랑이가 두 번 보였음)
-		var t0 := _wrap("랭킹 서버에 연결하면 친구 기능이 열려요.\n지금은 게임 링크를 공유할 수 있어요.", 22, Mol.TEXT)
-		t0.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(t0)
-		var sh0: Button = _jbtn("게임 공유하기", "gold", 24)
-		sh0.pressed.connect(main.share_game)
-		v.add_child(sh0)
-		return
-	v.add_child(Mol.lbl("내 친구 코드", 22, Mol.TEXT, "m"))
-	var code_l := Mol.lbl("불러오는 중…", 44, Mol.AMBER, "b")
-	v.add_child(code_l)
-	var cp: Button = _jbtn("코드 복사", "cream", 24)
-	cp.pressed.connect(func():
-		DisplayServer.clipboard_set(L.friend_code())
-		main.toast("친구 코드를 복사했어요"))
-	v.add_child(cp)
-	var inv: Button = _jbtn("초대 링크 보내기", "gold", 24)
-	inv.pressed.connect(main.share_game)
-	v.add_child(inv)
-	v.add_child(Mol.lbl("친구 코드로 추가", 22, Mol.TEXT, "m"))
-	var le := LineEdit.new()
-	le.placeholder_text = "예시  3FA9C21B"
-	le.max_length = 8
-	le.add_theme_font_override("font", Mol.font("b"))
-	le.add_theme_font_size_override("font_size", 26)
-	le.add_theme_color_override("font_color", Mol.CREAM_TEXT)
-	le.add_theme_color_override("font_placeholder_color", Color(Mol.CREAM_TEXT, 0.55))
-	le.add_theme_color_override("caret_color", Mol.CREAM_TEXT)
-	for k in ["normal", "focus", "read_only"]:
-		le.add_theme_stylebox_override(k, Mol.sb(Mol.CREAM, Color(0, 0, 0, 0), 24, Vector2(26, 16), 0))
-	v.add_child(le)
-	var ab: Button = _jbtn("추가", "mint", 24)
+	var L=Save.league
+	var c:=Social.page(self,"friends")
+	var top:=Social.panel(c,23,122,594,341,46)
+	Social.pic(c,Social.tex(6),219,25,202,135)
+	Social.spark(c,194,100)
+	Social.spark(c,447,77)
+	Social.label(top,"내 코드",32,31,324,59,34)
+	var code:=Panel.new()
+	var st:=Mol.sb(Color("#073052"),Color("#69ffeb"),24,Vector2.ZERO,4)
+	st.shadow_size=11
+	st.shadow_color=Color("#28ffe683")
+	code.add_theme_stylebox_override("panel",st)
+	Social.place(top,code,23,94,336,94)
+	var code_l:=Social.label(code,"불러오는 중" if L.online() else "서버 미연결",6,0,324,94,38)
+	var cp:=Social.button(top,"코드 복사",369,102,204,80,func():
+		if L.friend_code()!="":
+			DisplayServer.clipboard_set(L.friend_code())
+			main.toast("친구 코드를 복사했어요"),true,31)
+	cp.disabled=true
+	cp.modulate.a=.58
+	var inv:=Social.button(top,"초대 링크 보내기" if L.online() else "게임 공유하기",30,212,534,102,main.share_game,true,38,Mol.icon("share",true))
+	var bottom:=Social.panel(c,23,489,594,194,38)
+	Social.label(bottom,"친구 코드",17,10,182,57,36)
+	var le:=LineEdit.new()
+	le.placeholder_text="코드 입력" if L.online() else "서버 연결 후 사용 가능"
+	le.editable=L.online()
+	le.max_length=8
+	le.add_theme_font_override("font",Mol.font("b"))
+	le.add_theme_font_size_override("font_size",30)
+	for key in ["font_color","font_placeholder_color","font_uneditable_color","caret_color"]:
+		le.add_theme_color_override(key,Color("#432b77"))
+	for key in ["normal","focus","read_only"]:
+		le.add_theme_stylebox_override(key,Mol.sb(Color("#d0bdff"),Color.WHITE,22,Vector2(18,10),3))
+	Social.place(bottom,le,22,78,378,84)
+	var ab:=Social.button(bottom,"추가",414,78,157,84,Callable(),true,36)
+	ab.disabled=not L.online()
+	if ab.disabled: ab.modulate.a=.58
 	ab.pressed.connect(func():
-		var msg: String = await L.add_friend(le.text)
+		if le.text.strip_edges().is_empty():
+			main.toast("친구 코드를 입력해 주세요")
+			return
+		ab.disabled=true
+		var msg:String=await L.add_friend(le.text)
+		if not is_instance_valid(ab) or not sheet or not sheet.is_ancestor_of(ab): return
+		ab.disabled=false
 		main.toast(msg)
-		if msg.ends_with("됐어요!"):
-			open_rank("friends"))
-	v.add_child(ab)
-	var rk: Button = _jbtn("친구 랭킹 보기", "cream", 24)
-	rk.pressed.connect(func(): open_rank("friends"))
-	v.add_child(rk)
-	var code: String = await L.ensure_code()
-	if is_instance_valid(code_l):
-		code_l.text = code if code != "" else "연결 실패"
+		if msg.ends_with("됐어요!"): open_rank("friends"))
+	Social.button(c,"친구 랭킹 보기  ›",26,707,588,103,_open_friend_scores,false,39,Store.icon(2))
+	if L.online():
+		inv.disabled=true
+		var value:String=await L.ensure_code()
+		if is_instance_valid(code_l):
+			code_l.text=value if value!="" else "연결 실패"
+			code_l.add_theme_font_size_override("font_size",47 if value.length()<=8 else 35)
+			cp.disabled=value==""
+			cp.modulate.a=.58 if cp.disabled else 1.0
+			inv.disabled=false
+			if value=="": inv.get_child(-1).text="게임 공유하기"
+
+func _open_friend_scores():
+	var source:=sheet
+	if Save.league.online():
+		await Save.league.refresh_friends()
+		if not is_instance_valid(source) or sheet!=source: return
+		if Save.league.friend_board.size()>1:
+			open_rank("friends")
+			return
+	var c:=Social.page(self,"friends",open_friends)
+	Social.spark(c,124,226,12)
+	Social.spark(c,504,176,14)
+	Social.pic(c,Social.tex(2),46,103,548,368)
+	Social.label(c,"아직 친구가 없어요",30,481,580,90,51)
+	Social.button(c,"게임 공유하기",54,610,532,125,main.share_game,true,43,Mol.icon("share",true))
+	if not Save.league.online():
+		Social.label(c,"서버 연결 후 친구 순위를 볼 수 있어요",18,752,604,50,24)
