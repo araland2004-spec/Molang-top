@@ -91,7 +91,7 @@ func _page(tab: String) -> VBoxContainer:
 	sheet = root
 	# Backdrop behind the existing profile and tab controls, above the island.
 	# [사용자 요청 2026-12-09] 페이지를 팝업처럼: 뒤 섬이 어둡게 비치고 오른쪽 위 X 로 바로 홈 (스위치 page_popup)
-	var popup_on := Save.feat("page_popup", true)
+	var popup_on := tab!="shop" and Save.feat("page_popup", true)
 	var bg: Control
 	if popup_on:
 		var dim := ColorRect.new()
@@ -99,6 +99,13 @@ func _page(tab: String) -> VBoxContainer:
 		dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 		dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		bg = dim
+	elif tab=="shop":
+		var sky:=TextureRect.new()
+		sky.texture=preload("res://assets/ui/jelly26/store_sky.png")
+		sky.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		sky.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		bg=sky
 	else:
 		bg = preload("res://scripts/ui/jelly.gd").new()
 	ui.add_child(bg)
@@ -116,7 +123,7 @@ func _page(tab: String) -> VBoxContainer:
 		st.content_margin_right=gap+6
 	adapt.call()
 	st.content_margin_top = 22
-	p.add_theme_stylebox_override("panel", st)
+	p.add_theme_stylebox_override("panel", StyleBoxEmpty.new() if tab=="shop" else st)
 	p.position = r.position
 	p.size = r.size
 	p.custom_minimum_size = r.size
@@ -126,6 +133,7 @@ func _page(tab: String) -> VBoxContainer:
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.scroll_deadzone = 12
+	if tab=="shop": sc.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	p.add_child(sc)
 	# 스크롤 막대가 보일 때만 오른쪽을 비워요 (막대가 오른쪽 끝 글자 「남은 시간」 등을 가리던 것)
 	var mg := MarginContainer.new()
@@ -136,7 +144,22 @@ func _page(tab: String) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mg.add_child(v)
+	if tab=="shop":
+		var stage:=Control.new()
+		stage.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		mg.add_child(stage)
+		stage.add_child(v)
+		var fit:=func():
+			var zoom:=clampf(minf(sc.size.y/890.0,sc.size.x/680.0),0.78,1.12)
+			v.scale=Vector2.ONE*zoom
+			v.size=Vector2(minf(890.0,sc.size.x/zoom),0)
+			v.position.x=maxf(0,(sc.size.x-v.size.x*zoom)*0.5)
+			stage.custom_minimum_size.y=ceilf(v.size.y*zoom)
+		sc.resized.connect(fit)
+		v.minimum_size_changed.connect(fit)
+		fit.call_deferred()
+	else:
+		mg.add_child(v)
 	if popup_on:      # 제목 + 오른쪽 위 X (팝업 창과 같은 모양)
 		var tl := Mol.lbl({"shop": "상점", "dex": "도감", "rank": "랭킹", "quests": "퀘스트"}.get(tab, ""), 34, Mol.CREAM, "b")
 		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

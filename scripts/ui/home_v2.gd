@@ -337,7 +337,7 @@ func _layout3() -> void:
 	# 미션 줄: 위 줄 아래, 오른쪽(퀘스트 아이콘 아래)에 붙여요
 	tr_right = off.x + st.position.x + 832.0 * st.scale.x
 	tr_top = b.x + 4 * s
-	tr_center = main.dock_quest()      # 퀘스트가 아래 탭에 있으면 위 줄 아래 가운데에
+	tr_center = true      # 프로필·퀘스트 아래 가운데
 	tracker = PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.03, 0.02, 0.12, 0.42)
@@ -483,20 +483,11 @@ func _layout3() -> void:
 		UI.label(dbtn, "오늘의 판", 4 * s, bh * 0.46, bw - 8 * s, bh * 0.28, int(31 * s), Color("#5a2a12"))
 		daily_l = UI.label(dbtn, "", 4 * s, bh * 0.72, bw - 8 * s, bh * 0.2, int(21 * s), Color("#7a3d1c"))
 		daily_dot = _dot(dbtn, bw - 20 * s, -6 * s, s)
-	var top_rt := Save.feat("quest_top_right", true)
-	if top_rt:
-		# [사용자 요청 2026-12-09] 미션 줄은 위 줄 프로필(제목) 오른쪽 빈 칸에 오른쪽 정렬
-		tr_center = false
-		tr_max_w = (832.0 - 580.0) * st.scale.x
-		tr_mid_y = off.y + st.position.y + 184.0 * st.scale.y
-		if home.top_compact():      # 위 줄 작게: 친구·공유 아이콘 아래, 오른쪽 정렬
-			tr_max_w = 470.0 * st.scale.x
-			tr_mid_y = off.y + st.position.y + 196.0 * st.scale.y
 	# 젤리: 작은 [젤리 + 초록 받기] 버튼 + 그 아래 글자 줄 「모으는 중 · 시간당 N」 (스위치 farm_simple, 끄면 큰 말풍선)
 	var atop: float
 	var bhh := 76.0 * s
 	if Save.feat("farm_simple", true):
-		var fy := (b.x + 6 * s) if top_rt else (tr_top + 58 * s)
+		var fy := tr_top + 58 * s
 		if home.top_compact():      # 위 줄이 짧아져서 미션 줄 바로 아래로
 			fy = off.y + st.position.y + 232.0 * st.scale.y
 		var fbw := 168.0 * s
