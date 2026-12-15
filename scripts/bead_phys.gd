@@ -17,6 +17,8 @@ var press := 0.4         # 넓이 압력 세기 0~1 (sobosuba 처럼 1 보다 �
 var bead_k := 0.5       # 구슬 반지름 = bead_k × 둘레 점 간격(원래 크기 기준). 0.5 = 이웃 구슬끼리 딱 붙음
 var fric := 0.03        # 몸끼리 닿은 면에서 미끄러짐을 줄이는 정도 0~1
 var smooth := 0.03      # 둘레를 고르게 (꼬임 방지)
+var punch := 0.35       # 세게 던진 숫자의 「밀리는 몫」 배수(작을수록 묵직하게 밀고 들어감, 1 = 끔)
+var punch_t := 0.7      # 던진 뒤 이 시간(초) 동안만
 var pop_max := 1.5      # [12-15 「퍽퍽 튐」] 한 서브스텝에 밀어낸 거리 중 이만큼까지만 속도로 남기고 나머지는 자리만 옮겨요(깊게 겹쳤다 풀릴 때 튀어 나가지 않게)
 var near := 1.35        # 같은 숫자 합치기 판정 거리 = 닿는 거리 × near (구슬은 딱 붙기 전에 서로 밀어내서, 닿았다고 보는 폭을 조금 넓게)
 
@@ -29,6 +31,8 @@ func setup(cfg: Dictionary) -> void:
 	smooth = float(cfg.get("smooth", smooth))
 	near = float(cfg.get("near", near))
 	pop_max = float(cfg.get("pop_max", pop_max))
+	punch = float(cfg.get("punch", punch))
+	punch_t = float(cfg.get("punch_t", punch_t))
 
 
 ## 구슬 반지름 (판 단위)
@@ -51,10 +55,11 @@ func solve(core, h: float) -> void:
 	for b in core.blobs:
 		if free_blob(b):
 			free.append(b)
-			var tgt := rb(b)
-			b.bead += (tgt - b.bead) * minf(1.0, h * 14.0)
-		else:
-			b.bead += (0.0 - b.bead) * minf(1.0, h * 14.0)
+			if b.bead <= 0.0:
+				_adopt(b)      # 막 판 위로 나온 숫자(던짐·합쳐짐·이어 하기): 그 자리에서 바로 구슬 고리로 (천천히 바꾸면 잠깐 홀쭉해 보였어요)
+			b.bead = rb(b)
+		elif b.bead > 0.0:
+			b.bead = 0.0
 	for it in iters:
 		var last: bool = it == iters - 1
 		for b in free:
@@ -66,6 +71,28 @@ func solve(core, h: float) -> void:
 			else:
 				_walls_light(core, b)
 		_contacts(core, free, last)      # 부딪힘을 맨 끝에: 벽이 밀어 넣은 구슬도 바로 떼어 놓아요(겹침이 다음 스텝까지 남지 않게)
+
+
+## 둘레 점(몸 바깥선)을 구슬 가운데 자리로: 가운데를 기준으로 kq 배 줄여요. 그리는 바깥선은 그대로(점 + 구슬 반지름)
+func _adopt(b) -> void:
+	var n: int = b.n
+	var x: PackedFloat64Array = b.x
+	var y: PackedFloat64Array = b.y
+	var px: PackedFloat64Array = b.px
+	var py: PackedFloat64Array = b.py
+	var cx := 0.0
+	var cy := 0.0
+	for i in n:
+		cx += x[i]; cy += y[i]
+	cx /= n; cy /= n
+	var q := kq(b)
+	for i in n:
+		var vx := x[i] - px[i]
+		var vy := y[i] - py[i]
+		x[i] = cx + (x[i] - cx) * q
+		y[i] = cy + (y[i] - cy) * q
+		px[i] = x[i] - vx; py[i] = y[i] - vy
+	b.x = x; b.y = y; b.px = px; b.py = py
 
 
 ## 껍질(이웃 거리) + 넓이 압력 + 꼬임 방지
@@ -184,8 +211,8 @@ func _contacts(core, free: Array, last: bool) -> void:
 				var mover = b if a.rest else a
 				if mover.spd > core.WAKE_SPD or mover.launch:
 					core._wake(a if a.rest else b)
-			var wa: float = 0.0 if a.rest else a.w
-			var wb: float = 0.0 if b.rest else b.w
+			var wa: float = 0.0 if a.rest else a.w * _punch(a)
+			var wb: float = 0.0 if b.rest else b.w * _punch(b)
 			if wa + wb <= 0.0:
 				continue
 			var res := _pair(a, b, ra, rbb, wa / (wa + wb), wb / (wa + wb))
@@ -225,6 +252,15 @@ func _shift_prev(b, ox: PackedFloat64Array, oy: PackedFloat64Array) -> void:
 	for i in b.n:
 		px[i] += x[i] - ox[i]; py[i] += y[i] - oy[i]
 	b.px = px; b.py = py
+
+
+## 막 던진 숫자는 잠깐 묵직하게(밀리는 몫을 줄임) → 세게 던지면 쌓인 숫자 사이를 비집고 들어가요 (sobosuba 소개 「launch fast to push and squeeze through tight gaps」)
+## 살살 던지면(느리면) 거의 1 이라 옆 숫자를 안 건드려요. 던진 지 punch_t 초가 지나면 1
+func _punch(b) -> float:
+	if punch >= 1.0 or b.shot <= 0 or b.age >= punch_t:
+		return 1.0
+	var k: float = clampf(b.spd / 500.0, 0.0, 1.0) * (1.0 - b.age / punch_t)
+	return 1.0 - (1.0 - punch) * k
 
 
 ## 두 몸의 구슬 쌍을 모두 보고 밀어냄 → 0 안 닿음 · 1 가까이만(합치기 판정 거리 안) · 2 닿아서 밀어냄

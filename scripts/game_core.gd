@@ -598,11 +598,28 @@ func internal_constraints(b: Blob) -> void:
 		var cw := (1.0 - q) / b.r
 		var sx := b.sx
 		var sy := b.sy
+		# [사용자 요청 2026-12-15 「당겨 내릴 때 모양 버그」] 잡아당긴 숫자: 납작한 알약을 당기는 쪽으로 속도만 줘서 늘리면
+		# 비스듬히 찢어진 깃발 모양이 됐어요 → 당긴 만큼 알약 → 동그라미로 바꾸고, 당기는 방향으로 길쭉한 타원이 목표 (스위치 pull_round)
+		var pw := clampf(pull * 2.5, 0.0, 1.0) if (pull_round and b == sel and b.row) else 0.0
+		pw = pw * pw * (3.0 - 2.0 * pw)
+		var pax := sin(aim)
+		var pay := cos(aim)
+		var along := 1.0 + 0.18 * pull
+		var across := 1.0 / along
+		if pw > 0.0:
+			k = lerpf(k, 0.1, pw)
 		for i in n:
 			var ux := rx[i] * cw + sx[i] * q
 			var uy := ry[i] * cw + sy[i] * q
-			x[i] += (cx + ux * b.ga - x[i]) * k
-			y[i] += (cy + uy * b.gb - y[i]) * k
+			var gx := cx + ux * b.ga
+			var gy := cy + uy * b.gb
+			if pw > 0.0:
+				var al := (rx[i] * pax + ry[i] * pay) * s * along
+				var ac := (-rx[i] * pay + ry[i] * pax) * s * across
+				gx = lerpf(gx, cx + al * pax - ac * pay, pw)
+				gy = lerpf(gy, cy + al * pay + ac * pax, pw)
+			x[i] += (gx - x[i]) * k
+			y[i] += (gy - y[i]) * k
 	else:
 		var A := 0.0
 		var B := 0.0
@@ -921,6 +938,7 @@ var _pp := PackedFloat64Array()
 
 ## [사용자 요청 2026-12-15] sobosuba 식 구슬 고리 물리 (scripts/bead_phys.gd, 스위치 phys_bead, 값 physics.json bead). null 이면 예전 물리
 var bead_phys = null
+var pull_round := false      # 잡아당긴 숫자를 동그랗게 (스위치 features.json pull_round, _nat_setup 에서 읽음)
 var force_old_phys := false     # 시험용: true 면 phys_bead 가 켜져 있어도 예전 물리
 
 
@@ -930,6 +948,7 @@ static func bead_cfg() -> Dictionary:
 
 
 func _nat_setup() -> void:
+	pull_round = Save.feat("pull_round", true)
 	bead_phys = null
 	var bc := bead_cfg()
 	if not force_old_phys and Save.feat("phys_bead", false) and not bc.is_empty() and mode in bc.get("modes", ["endless"]):
@@ -1296,7 +1315,7 @@ func row_force(b: Blob, h: float) -> void:
 	var vy := b.vy
 	for i in n:
 		vx[i] += ax; vy[i] += ay
-	if held and pull > 0:
+	if held and pull > 0 and not pull_round:
 		var x := b.x
 		var y := b.y
 		# [12-08 고침 · 사용자 승인] 당길 때 늘어나는 힘을 「나눠 계산 한 번마다」 같은 크기로 (h 대신 기준 1/180초).
@@ -1442,7 +1461,7 @@ func substep(h: float) -> void:
 		var gx := (tilt_g * (g / GRAV) + shake_ax) * h if g != 0.0 else 0.0
 		# 기울이면 아래로 당기는 힘도 그만큼 줄어요 (진짜 판을 기울인 것처럼 → 옆으로 와르르)
 		var gy := (g * tilt_cos + (shake_ay if g != 0.0 else 0.0)) * h
-		if nat:
+		if nat and not (pull_round and b == sel):      # 잡아당긴 숫자 모양(pull_round)은 GDScript 쪽 계산으로
 			_body_step_nat(b, gx, gy, damp, h)
 			continue
 		var bead_free: bool = bead_phys != null and not (b.row or b.lane)
@@ -1823,6 +1842,9 @@ func tick_row(dt: float) -> void:
 		q.sq = clampf((q.ga / q.gb - 1) * 2.5, 0, 1)
 		var coef: float = q.A0 / (q.r * q.r) * (1 - q.sq) + q.c_sq * q.sq
 		q.af = coef * q.ga * q.gb / (q.A0 * q.s * q.s)
+		if pull_round and q == sel and pull > 0:      # 잡아당긴 숫자는 동그라미 넓이로 (알약 넓이 → 원래 넓이)
+			var pw := clampf(pull * 2.5, 0.0, 1.0)
+			q.af = lerpf(q.af, 1.0, pw * pw * (3.0 - 2.0 * pw))
 		q.tx = x + w / 2
 		x += w + gap * f
 	for i in n - 1:
@@ -2202,9 +2224,10 @@ func snapshot() -> Dictionary:
 			# 찌그러져 붙어 있던 같은 숫자끼리 겹쳐 저절로 합쳐졌어요(봇 15번 이어 하기에 25번 · 점수 +4.9만, 플레이QA 12-13)
 			var pp := PackedInt32Array()
 			pp.resize(b.n * 2)
+			var qk: float = bead_phys.kq(b) if (bead_phys and b.bead > 0.0) else 1.0      # 구슬 고리면 점이 안쪽에 있어요 → 바깥 모양으로 저장(되살릴 때 다시 안쪽으로)
 			for i in b.n:
-				pp[i * 2] = roundi(b.x[i] - b.cx)
-				pp[i * 2 + 1] = roundi(b.y[i] - b.cy)
+				pp[i * 2] = roundi((b.x[i] - b.cx) / qk)
+				pp[i * 2 + 1] = roundi((b.y[i] - b.cy) / qk)
 			e["p"] = Array(pp)
 		bl.append(e)
 	for q: Blob in queue:
