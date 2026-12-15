@@ -2475,9 +2475,6 @@ func _open_shop() -> void:
 			v.add_child(_pop_grid("일일 특가", "blue", 4, 4, "", "보석 --", "남은 시간 --:--:--"))
 
 
-## 상점 틀에 실제 상품 채우기 [자동 결정 2026-12-07] — 12-06 시안 이후 상점이 빈 틀이라 상자·아이템을 살 곳이 없었어요
-## (퀘스트 「상자 1번 열기」에서 막힘). 상품은 예전 상점 것 그대로: 추천 = 몰랑이 상자 + 아이템 3개, 아이템 = 5종 전부,
-## 패키지 = 판 스킨(보석) + 테스트 결제, 재화 = 아직 틀(로드맵 F4 「보석 교환」).
 func _shop_fill(v: VBoxContainer) -> void:
 	var prog := int(Save.d.get("prog", 0))
 	var list: Array = Save.data.get("shop", []).duplicate()
@@ -2485,27 +2482,30 @@ func _shop_fill(v: VBoxContainer) -> void:
 	match shop_tab:
 		"item":
 			var grid:=GridContainer.new()
-			grid.columns=2
+			grid.columns=3
 			grid.add_theme_constant_override("h_separation",14)
-			grid.add_theme_constant_override("v_separation",14)
+			grid.add_theme_constant_override("v_separation",18)
 			v.add_child(grid)
-			for i in list.size():
-				var tile:=_shop_tile(list[i],prog)
-				if i==4: v.add_child(tile)
-				else: grid.add_child(tile)
+			for it in list:
+				grid.add_child(_shop_tile(it,prog))
+			if list.size()==5:
+				var locked:=Store.panel(322)
+				locked.modulate=Color(.67,.69,.82)
+				grid.add_child(locked)
+				var lock:=Mol.lbl("준비 중",26,Color.WHITE,"b")
+				lock.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+				locked.add_child(lock)
+				Store.lock_badge(locked)
 		"pack":
-			var card:=Store.panel(254)
+			var card:=Store.panel(285)
 			card.add_child(_pop_skin("jelly"))
 			v.add_child(card)
 			_shop_paid(v)
 		"cur":
-			if Save.feat("gem_exchange",true):
-				for i in Save.gem_exchange_list().size():
-					v.add_child(_gem_ex_tile(i,Save.gem_exchange_list()[i]))
-			else: v.add_child(Mol.lbl("현재 교환할 수 없어요",28,Color.WHITE,"b"))
+			_currency_page(v)
 		_:
 			v.add_child(_shop_banner())
-			var card:=Store.panel(186)
+			var card:=Store.panel(224)
 			v.add_child(card)
 			var col:=VBoxContainer.new()
 			card.add_child(col)
@@ -2521,8 +2521,8 @@ func _shop_fill(v: VBoxContainer) -> void:
 				var b:=Button.new()
 				b.flat=true
 				b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-				b.custom_minimum_size.y=98
-				var pic:=Store.picture(id,0,0)
+				b.custom_minimum_size.y=117
+				var pic:=Store.shop_pic(id-3,0,0) if id in [6,7,8] else Store.picture(id,0,0)
 				b.add_child(pic)
 				pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 				b.pressed.connect(func(): shop_tab="item"; _open_shop())
@@ -2599,20 +2599,73 @@ func _shop_free_tile() -> Control:
 	return b
 
 
+func _currency_page(v:VBoxContainer):
+	var mo=Save.monet
+	if not mo.changed.is_connected(_shop_refresh): mo.changed.connect(_shop_refresh)
+	if not mo.notice.is_connected(_toast): mo.notice.connect(_toast)
+	var sc:=ScrollContainer.new()
+	sc.name="CurrencyScroll"
+	sc.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	sc.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	sc.custom_minimum_size.y=762
+	sc.scroll_deadzone=10
+	v.add_child(sc)
+	var col:=VBoxContainer.new()
+	col.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation",16)
+	sc.add_child(col)
+	if Save.feat("gem_exchange",true):
+		var header:=Store.panel(99)
+		col.add_child(header)
+		var row:=HBoxContainer.new()
+		row.alignment=BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation",14)
+		header.add_child(row)
+		row.add_child(Store.shop_pic(6,75,64))
+		row.add_child(Mol.lbl("→",38,Color.WHITE,"b"))
+		row.add_child(Store.picture(11,70,58))
+		row.add_child(Mol.lbl("  보석 → 젤리 교환",36,Color.WHITE,"b"))
+		for i in Save.gem_exchange_list().size():
+			col.add_child(_gem_ex_tile(i,Save.gem_exchange_list()[i]))
+	var heading:=Store.panel(96)
+	col.add_child(heading)
+	var caption:=Mol.lbl("보석 구매   ·   "+("인앱 결제" if mo.real() else "가격 예시"),34,Color.WHITE,"b")
+	caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_child(caption)
+	var i:=0
+	for sku in mo.GEMS:
+		var card:=Store.panel(187)
+		col.add_child(card)
+		var row:=HBoxContainer.new()
+		card.add_child(row)
+		row.add_child(Store.shop_pic(6+i,164,148))
+		var count:=Mol.lbl(_comma(mo.GEMS[sku][0])+"개",39,Color.WHITE,"b")
+		count.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		count.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		row.add_child(count)
+		var b:=Button.new()
+		Store.skin(b)
+		b.custom_minimum_size=Vector2(238,88)
+		b.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+		b.text=mo.price(sku)
+		b.pressed.connect(mo.buy.bind(sku))
+		row.add_child(b)
+		i+=1
+	var note:=Mol.lbl("구매한 보석은 이 기기에 저장돼요." if mo.real() else "웹에서는 결제할 수 없어요.",25,Color("#dfd5ff"),"b")
+	note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(note)
+
 func _gem_ex_tile(i:int, _e:Dictionary)->Control:
-	var p:=Store.panel(205)
+	var p:=Store.panel(143)
 	var c := HBoxContainer.new()
 	c.alignment = BoxContainer.ALIGNMENT_CENTER
 	c.add_theme_constant_override("separation", 12)
 	p.add_child(c)
-	var ic := TextureRect.new()
-	ic.texture=Store.icon(11) if i==0 else Mol.reward(8+i)
-	ic.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-	ic.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	ic.custom_minimum_size=Vector2(120+i*16,128)
+	var ic:=Store.picture(11,168,103)
+	if i>0: ic.texture=Mol.reward(8+i)
 	c.add_child(ic)
 	var j:int=Save.gem_exchange_jelly(i)
-	var nl:=Mol.lbl(_comma(j)+"  →",44,Color.WHITE,"b")
+	var nl:=Mol.lbl(_comma(j),44,Color.WHITE,"b")
 	nl.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	nl.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	c.add_child(nl)
@@ -2626,7 +2679,7 @@ func _gem_ex_tile(i:int, _e:Dictionary)->Control:
 	b.custom_minimum_size=Vector2(240,96)
 	Store.price(b,40,80)
 	b.size_flags_vertical=Control.SIZE_SHRINK_CENTER
-	b.disabled = Save.gem() < cost
+	b.accessibility_name="보석 %d개로 젤리 %d개 교환"%[cost,j]
 	b.set_meta("snd", "none")
 	var exchange:=func():
 		var got: int = Save.gem_exchange(i)
@@ -2637,6 +2690,11 @@ func _gem_ex_tile(i:int, _e:Dictionary)->Control:
 		Snd.sfx("ui_buy")
 		hud_t = 0
 	b.pressed.connect(func():
+		if Save.gem()<cost:
+			var sc:=shop_panel.find_child("CurrencyScroll",true,false) as ScrollContainer
+			if sc: sc.scroll_vertical=9999
+			_toast("보석이 모자라요")
+			return
 		_shop_confirm("보석 교환","보석 %d개 → 젤리 %s개"%[cost,_comma(j)],Mol.reward(8+i),"교환",exchange))
 	c.add_child(b)
 	return p
@@ -2997,11 +3055,11 @@ func _skin_card(v: VBoxContainer, k: String) -> void:
 
 ## 추천 배너: 몰랑이 상자 (분홍 젤리 카드 + 캐릭터)
 func _shop_banner() -> Control:
-	var p:=Store.panel(558)
-	var c:=VBoxContainer.new()
+	var p:=Store.panel(400)
+	var c:=HBoxContainer.new()
 	c.alignment=BoxContainer.ALIGNMENT_CENTER
 	p.add_child(c)
-	var hero:=Store.picture(12,300,312)
+	var hero:=Store.shop_pic(0,312,314)
 	c.add_child(hero)
 	hero.draw.connect(func():
 		for pos in [Vector2(.18,.3),Vector2(.8,.19),Vector2(.13,.62),Vector2(.87,.61),Vector2(.24,.12),Vector2(.74,.45)]:
@@ -3011,28 +3069,21 @@ func _shop_banner() -> Control:
 			var pts:=PackedVector2Array()
 			for i in 8: pts.append(center+Vector2(13 if i%2==0 else 4,0).rotated(i*PI/4)*Vector2(1,1.35))
 			hero.draw_colored_polygon(pts,Color("#fff6ce")))
-	var title:=Mol.lbl("몰랑이 상자",48,Color.WHITE,"b")
-	title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	c.add_child(title)
-	var row:=HBoxContainer.new()
-	row.add_theme_constant_override("separation",12)
+	var row:=VBoxContainer.new()
+	row.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	row.alignment=BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation",16)
 	c.add_child(row)
+	var title:=Mol.lbl("몰랑이 상자",44,Color.WHITE,"b")
+	title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	row.add_child(title)
 	for pk in [[1, Save.BOX_PRICE, "1개"], [10, Save.BOX10_PRICE, "10개"]]:
 		var bb := Button.new()
-		bb.text = "%s\n젤리 %s" % [pk[2], _comma(int(pk[1]))]
-		bb.focus_mode = Control.FOCUS_NONE
-		bb.add_theme_font_override("font", Mol.font("b"))
-		bb.add_theme_font_size_override("font_size", 24)
-		var bst := Mol.jelly_tab(true)
-		for st in ["normal", "hover", "focus", "pressed", "hover_pressed", "disabled"]:
-			bb.add_theme_stylebox_override(st, bst)
-		for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color", "font_disabled_color"]:
-			bb.add_theme_color_override(st, Mol.MINT_TEXT)
+		bb.text=_comma(int(pk[1]))
 		Store.skin(bb)
 		bb.icon=Store.icon(11)
-		Store.price(bb,32,56)
-		bb.custom_minimum_size = Vector2(0, 122)
-		bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		Store.price(bb,34,58,pk[2])
+		bb.custom_minimum_size.y=84
 		var short_j: bool = int(Save.d["jelly"]) < int(pk[1])
 		bb.disabled = short_j and not JellyShort.on()      # 젤리 모자라도 누르면 「어디서 버나요」 창 (스위치 끄면 예전처럼 흐린 버튼)
 		if short_j:
@@ -3053,24 +3104,24 @@ func _shop_banner() -> Control:
 func _shop_tile(it: Dictionary, prog: int) -> Control:
 	var open: bool = prog >= Save.shop_open_at(it)
 	var k:=str(it["k"])
-	var wide:=k=="x2"
-	var p:=Store.panel(176 if wide else 264)
-	var c:BoxContainer=HBoxContainer.new() if wide else VBoxContainer.new()
+	var p:=Store.panel(322)
+	var c:=VBoxContainer.new()
 	c.alignment=BoxContainer.ALIGNMENT_CENTER
-	c.add_theme_constant_override("separation",22 if wide else 4)
+	c.add_theme_constant_override("separation",5)
 	p.add_child(c)
-	var ic:=Store.picture({"shake":6,"hammer":7,"tilt":8,"undo":9,"x2":10}.get(k,6),130,111)
+	var idx:int={"shake":3,"hammer":4,"tilt":5}.get(k,-1)
+	var ic:=Store.shop_pic(idx,148,145) if idx>=0 else Store.picture(9 if k=="undo" else 10,142,136)
 	c.add_child(ic)
-	var nl:=Mol.lbl("별" if wide else str(it["n"]),33,Color.WHITE,"b")
+	var nl:=Mol.lbl("별" if k=="x2" else str(it["n"]),32,Color.WHITE,"b")
 	nl.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	c.add_child(nl)
 	if open:
 		var b:=Button.new()
-		b.text="젤리 "+_comma(int(it["p"]))
+		b.text=_comma(int(it["p"]))
 		b.icon=Store.icon(11)
 		Store.skin(b)
-		b.custom_minimum_size=Vector2(244,65)
-		Store.price(b,28,48)
+		b.custom_minimum_size=Vector2(142,70)
+		Store.price(b,30,50)
 		b.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 		b.add_theme_font_size_override("font_size",28)
 		b.add_theme_constant_override("icon_max_width",44)
@@ -3108,12 +3159,12 @@ func _shop_tile(it: Dictionary, prog: int) -> Control:
 	return p
 
 
-func _pack_row(v:VBoxContainer,id:int,title:String,b:Button):
-	var p:=Store.panel(222 if title!="" else 193)
+func _pack_row(v:VBoxContainer,title:String,b:Button):
+	var p:=Store.panel(242)
 	v.add_child(p)
 	var h:=HBoxContainer.new()
 	p.add_child(h)
-	h.add_child(Store.picture(id,266,148))
+	h.add_child(Store.shop_pic(1,266,202))
 	var c:=VBoxContainer.new()
 	c.alignment=BoxContainer.ALIGNMENT_CENTER
 	c.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -3122,7 +3173,11 @@ func _pack_row(v:VBoxContainer,id:int,title:String,b:Button):
 		var l:=Mol.lbl(title,40,Color.WHITE,"b")
 		l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		c.add_child(l)
-	Store.skin(b)
+	Store.skin(b,false)
+	b.get_child(0).material.set_shader_parameter("lavender",1.0)
+	for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_disabled_color"]:
+		b.add_theme_color_override(state,Color("#251348"))
+	b.add_theme_font_size_override("font_size",36)
 	c.add_child(b)
 
 func _shop_paid(v:VBoxContainer)->void:
@@ -3134,19 +3189,33 @@ func _shop_paid(v:VBoxContainer)->void:
 		if mo.PACKS[id]["on"] or mo.owns(id): ids.append(id)
 	for id in ids:
 		var b:=Button.new()
-		b.text="구매함" if mo.owns(id) else (mo.price(id) if mo.real() else ("테스트 결제" if mo.available() else "앱에서 구매"))
-		b.disabled=not mo.available() or mo.owns(id) or (id!=mo.NO_ADS and mo.PACKS[id]["items"].is_empty())
-		b.pressed.connect(func(): mo.buy(id))
-		_pack_row(v,14,"광고 제거" if id==mo.NO_ADS else mo.PACKS[id]["n"],b)
+		b.text="구매함" if mo.owns(id) else mo.price(id)
+		b.disabled=mo.owns(id) or (id!=mo.NO_ADS and mo.PACKS[id]["items"].is_empty())
+		b.pressed.connect(mo.buy.bind(id))
+		_pack_row(v,"광고 제거" if id==mo.NO_ADS else mo.PACKS[id]["n"],b)
 	var rb:=Button.new()
-	rb.text="구매 복원"
-	rb.disabled=not mo.available()
-	rb.pressed.connect(func(): mo.restore(); _toast("구매 내역을 다시 불러왔어요"))
-	_pack_row(v,15,"",rb)
+	rb.accessibility_name="구매 복원"
+	Store.skin(rb,false)
+	var row:=HBoxContainer.new()
+	row.alignment=BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation",14)
+	row.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	rb.add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.add_child(Store.shop_pic(2,70,70))
+	var label:=Mol.lbl("구매 복원",40,Color.WHITE,"b")
+	label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	row.add_child(label)
+	rb.custom_minimum_size.y=98
+	rb.pressed.connect(mo.restore.bind(true))
+	v.add_child(rb)
 
 func _shop_refresh() -> void:
-	if shop_panel and is_instance_valid(shop_panel):
+	if is_instance_valid(shop_panel) and shop_panel==menus.sheet and not shop_panel.is_queued_for_deletion():
+		var sc:=shop_panel.find_child("CurrencyScroll",true,false) as ScrollContainer
+		var offset:=sc.scroll_vertical if sc else 0
 		_open_shop()
+		if offset: shop_panel.find_child("CurrencyScroll",true,false).set_deferred("scroll_vertical",offset)
 
 
 func open_stage_popup(cur: int, goal := "") -> void:

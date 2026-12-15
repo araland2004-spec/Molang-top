@@ -1,22 +1,9 @@
 extends Node
-## 광고·결제 (Monet): 게임 코드는 여기 함수만 불러요. 플러그인이 없는 곳(웹·PC)에선 테스트용 가짜로 동작해요.
-## Save._ready() 에서 만들어 Save.monet 으로 써요 (project.godot 은 안 건드리려고 autoload 대신).
-##
-## 쓰는 곳
-## · 보상형 광고: 스테이지 입장 +1 (하루 AD_STAGE_MAX 번) — game_screen 단계 목록
-## · 전면 광고: 판이 끝날 때 INTER_EVERY 판에 한 번 — game_screen._on_finished (집·꾸미기 화면에는 안 넣어요)
-## · 광고 제거(no_ads, 한 번 사면 끝): 전면 광고 없음 + 보상형 자리는 광고 없이 바로 보상
-## · 시즌 팩(비소모성): 지금은 없음 (PACKS 에 넣으면 상점에 떠요)
-##
-## 결제(광고 제거·시즌 팩)는 구현돼 있어요 — 플러그인만 넣으면 동작:
-## 1. GodotGooglePlayBilling 3.x 를 addons/GodotGooglePlayBilling 에 넣고, Android 내보내기에서 gradle 빌드 + 플러그인 켜기
-## 2. 플레이 콘솔 > 수익 창출 > 인앱 상품에 "no_ads" (일회성·비소모성) 등록, 가격 ₩4,900 → 가격은 콘솔 값이 상점에 그대로 떠요
-## 3. 내부 테스트 트랙에 올리고 라이선스 테스터 계정으로 결제 시험 (테스트 카드라 돈이 안 나가요)
-## 4. TEST 를 false 로 (웹 빌드에선 광고·구매 버튼이 숨어요)
-## · 구매는 받자마자 확인(acknowledge)해요 (3일 안에 안 하면 자동 환불) · 켤 때마다 구매 내역을 다시 받아 복원해요
-## 광고(AdMob)는 아직: _real_rewarded / _real_interstitial 를 AdMob 플러그인(Poing Studios)으로 채우기
-
-const TEST := true                  # 플러그인 전: 웹·PC에서도 가짜 광고·가짜 구매로 흐름을 시험해요
+## Google Play Billing 3.3.0. TEST affects ads only. Never simulate paid grants.
+const TEST := true
+const Billing = preload("res://addons/GodotGooglePlayBilling/BillingClient.gd")
+# Pack size and preview-only KRW prices. Live purchases require Play product details.
+const GEMS := {"gems_100":[100,"1,100원"], "gems_550":[550,"5,500원"], "gems_1200":[1200,"11,000원"]}
 const AD_STAGE_MAX := 3             # 하루에 광고로 늘릴 수 있는 스테이지 입장
 const INTER_EVERY := 3              # 전면 광고: 판 N번에 한 번
 const AD_UNIT := {"rewarded": "", "interstitial": ""}    # AdMob 광고 단위 id (등록 후 채우기)
@@ -24,7 +11,7 @@ const AD_UNIT := {"rewarded": "", "interstitial": ""}    # AdMob 광고 단위 i
 const NO_ADS := "no_ads"
 ## 시즌 팩: 상품 id → 이름·설명·묶인 아이템 id(꾸미기 아이템)·판매 중인지·표시 가격(실제 가격은 플레이 콘솔 값을 받아서 씀)
 const PACKS := {}     # 예전 겨울 시즌 팩(꾸미기 장식)은 꾸미기를 빼면서 없앴어요. 새 팩은 여기에 (예: 반짝이 몰랑이 스킨)
-const NO_ADS_PRICE := "₩4,900"     # 표시용 기본값. 실제 기기에선 플레이 콘솔에 등록한 가격(현지 통화)을 받아서 보여 줘요
+const NO_ADS_PRICE := "4,900원"     # 표시용 기본값. 실제 기기에선 플레이 콘솔에 등록한 가격(현지 통화)을 받아서 보여 줘요
 
 signal changed      # 구매·복원 뒤 (상점·목록 다시 그리기)
 signal notice(text: String)     # 결제 결과 안내 (대기 중·실패 등) → main 이 토스트로 보여 줘요
@@ -32,7 +19,8 @@ signal notice(text: String)     # 결제 결과 안내 (대기 중·실패 등) 
 var _overlay: CanvasLayer
 var _bc: Object             # 결제 클라이언트 (BillingClient.gd 래퍼 또는 플러그인 싱글턴)
 var _ready_bc := false
-var _prices := {}           # 상품 id → 플레이에서 받은 표시 가격 ("₩4,900")
+var _prices := {}           # 상품 id → 플레이에서 받은 표시 가격 ("4,900원")
+var _options:={}
 var _want_restore := false
 
 
@@ -52,19 +40,21 @@ func owns(pid: String) -> bool:
 
 ## 플러그인이 있는 진짜 기기인지 (안드로이드 + GodotGooglePlayBilling 플러그인)
 func real() -> bool:
-	return OS.has_feature("android") and (Engine.has_singleton(BILLING_SINGLETON) or ResourceLoader.exists(BILLING_WRAPPER))
+	return OS.has_feature("android") and Engine.has_singleton("GodotGooglePlayBilling")
 
 
 ## 상점에 보여 줄 가격: 플레이에서 받은 값이 있으면 그걸, 없으면 기본값
 func price(pid: String) -> String:
 	if _prices.has(pid):
 		return str(_prices[pid])
+	if GEMS.has(pid):
+		return "조회 중" if real() else GEMS[pid][1]
 	if pid == NO_ADS:
 		return NO_ADS_PRICE
 	return str(PACKS.get(pid, {}).get("price", ""))
 
 
-## 광고·구매 버튼을 보여 줄지 (진짜 기기거나 테스트 중일 때만)
+## 광고 버튼을 보여 줄지
 func available() -> bool:
 	return real() or TEST
 
@@ -76,7 +66,7 @@ func rewarded(on_done: Callable) -> void:
 	if has_no_ads():
 		on_done.call(true)
 		return
-	if real():
+	if not TEST and real():
 		_real_rewarded(on_done)
 	elif TEST:
 		_fake_ad("보상형 광고 (테스트)", func(): on_done.call(true))
@@ -89,7 +79,7 @@ func game_finished() -> void:
 	Save.d["ad_games"] = int(Save.d.get("ad_games", 0)) + 1
 	if has_no_ads() or int(Save.d["ad_games"]) % INTER_EVERY != 0:
 		return
-	if real():
+	if not TEST and real():
 		_real_interstitial()
 	elif TEST:
 		_fake_ad("전면 광고 (테스트)", func(): pass)
@@ -98,33 +88,51 @@ func game_finished() -> void:
 # ───────────────────────── 결제 ─────────────────────────
 
 func buy(pid: String) -> void:
-	if owns(pid):
+	if not real():
+		notice.emit("Google Play 앱에서만 구매할 수 있어요")
 		return
-	if real():
-		_real_buy(pid)
-	elif TEST:
-		_fake_ad("결제 창 (테스트) — %s" % title(pid), func(): _grant(pid))
+	if owns(pid) or not (GEMS.has(pid) or pid==NO_ADS or PACKS.has(pid)):
+		return
+	if not _ready_bc or not _prices.has(pid):
+		notice.emit("스토어 상품 정보를 확인할 수 없어요")
+		restore()
+		if _ready_bc: _query_products()
+		return
+	var result:Dictionary=_bc.purchase(pid,_options.get(pid,""))
+	if result.get("response_code",-1)!=0:
+		_purchase_fail(result.get("response_code",-1))
 
 
-## 구매 복원: 켤 때·상점에서. 폰을 바꾸거나 다시 깔아도 산 게 돌아오게 (진짜 기기에서만 의미 있음)
-func restore() -> void:
-	if real():
-		_real_restore()
+func restore(manual:=false) -> void:
+	if not real():
+		if manual: notice.emit("Google Play 앱에서 구매를 복원할 수 있어요")
+		return
+	_want_restore = _want_restore or manual
+	if not _bc:
+		_bc=Billing.new()
+		add_child(_bc)
+		_bc.connected.connect(_on_connected)
+		_bc.disconnected.connect(func(): _ready_bc=false; _prices.clear())
+		_bc.connect_error.connect(func(_code,_msg):
+			_ready_bc=false
+			_want_restore=false
+			notice.emit("스토어에 연결할 수 없어요"))
+		_bc.query_purchases_response.connect(_on_restore)
+		_bc.on_purchase_updated.connect(_on_purchases_updated)
+		_bc.query_product_details_response.connect(_on_details)
+		_bc.consume_purchase_response.connect(_on_finish)
+		_bc.acknowledge_purchase_response.connect(_on_finish)
+	if _ready_bc:
+		_bc.query_purchases(Billing.ProductType.INAPP)
+	elif _bc.get_connection_state()!=Billing.ConnectionState.CONNECTING:
+		_bc.start_connection()
 
 
-func title(pid: String) -> String:
-	if pid == NO_ADS:
-		return "광고 제거"
-	return str(PACKS.get(pid, {}).get("n", pid))
+func _notification(what:int):
+	if what==NOTIFICATION_APPLICATION_RESUMED and _bc:
+		restore()
 
 
-func _grant(pid: String) -> void:
-	iap()[pid] = true
-	Save.save()
-	changed.emit()
-
-
-# ───────────────────────── 진짜 플러그인 (출시 전 채우기) ─────────────────────────
 ## TODO: AdMob 플러그인 — 보상형 광고 불러와서 보여 주고, 보상 신호에서 on_done(true), 닫히거나 실패하면 on_done(false)
 func _real_rewarded(on_done: Callable) -> void:
 	on_done.call(false)
@@ -135,152 +143,89 @@ func _real_interstitial() -> void:
 	pass
 
 
-func _real_buy(pid: String) -> void:
-	if not _ensure_bc():
-		notice.emit("결제를 준비하지 못했어요. 잠시 뒤 다시 해 주세요")
-		return
-	if not _ready_bc:
-		notice.emit("스토어에 연결하는 중이에요. 잠시 뒤 다시 눌러 주세요")
-		_bc_call(["start_connection", "startConnection"], [])
-		return
-	if _bc.has_method("purchase"):
-		var r = _bc.callv("purchase", [pid, false]) if _arg_count("purchase") >= 2 else _bc.callv("purchase", [pid])
-		if r is Dictionary and int(r.get("response_code", r.get("status", 0))) != 0:
-			notice.emit("결제 창을 열지 못했어요")
+func _on_connected():
+	_ready_bc=true
+	_query_products()
+	_bc.query_purchases(Billing.ProductType.INAPP)
 
 
-func _real_restore() -> void:
-	if not _ensure_bc():
-		return
-	if _ready_bc:
-		_bc_call(["query_purchases", "queryPurchases"], ["inapp"])
-	else:
-		_want_restore = true
-
-
-## 구매가 들어오면: 확인(acknowledge)하고 지급. 3일 안에 확인 안 하면 자동 환불돼요.
-func _on_purchase(p: Dictionary) -> void:
-	var ids: Array = p.get("product_ids", p.get("products", []))
-	if ids.is_empty() and p.has("sku"):
-		ids = [p["sku"]]
-	var state := int(p.get("purchase_state", p.get("purchaseState", 1)))
-	if state == 2:          # PENDING: 편의점 결제 등 — 돈이 들어오면 다시 알려 줘요
-		notice.emit("결제가 확인되면 바로 지급돼요")
-		return
-	if state != 1:
-		return
-	var token := str(p.get("purchase_token", p.get("purchaseToken", "")))
-	if not bool(p.get("is_acknowledged", p.get("isAcknowledged", false))) and token != "":
-		_bc_call(["acknowledge_purchase", "acknowledgePurchase"], [token])
-	for id in ids:
-		if str(id) == NO_ADS or PACKS.has(str(id)):
-			if not owns(str(id)):
-				_grant(str(id))
-				notice.emit("%s 구매 완료! 고마워요" % title(str(id)))
-
-
-# 결제 클라이언트 준비: 애드온의 BillingClient.gd(플러그인 3.x, Godot 4.2+)가 있으면 그걸, 없으면 싱글턴을 바로 써요
-const BILLING_SINGLETON := "GodotGooglePlayBilling"
-const BILLING_WRAPPER := "res://addons/GodotGooglePlayBilling/BillingClient.gd"
-
-func _ensure_bc() -> bool:
-	if _bc:
-		return true
-	if not real():
-		return false
-	if ResourceLoader.exists(BILLING_WRAPPER):
-		_bc = load(BILLING_WRAPPER).new()
-		if _bc is Node:
-			add_child(_bc)
-	elif Engine.has_singleton(BILLING_SINGLETON):
-		_bc = Engine.get_singleton(BILLING_SINGLETON)
-	if not _bc:
-		return false
-	_sig(["connected"], _on_connected)
-	_sig(["disconnected"], func(): _ready_bc = false)
-	_sig(["connect_error"], func(_a = null, _b = null): _ready_bc = false)
-	_sig(["on_purchase_updated", "purchases_updated"], _on_purchases_updated)
-	_sig(["query_purchases_response"], _on_purchases_updated)
-	_sig(["query_product_details_response", "product_details_query_completed", "sku_details_query_completed"], _on_details)
-	_sig(["purchase_error"], func(code = 0, _msg = ""): _purchase_fail(int(code)))
-	_bc_call(["start_connection", "startConnection"], [])
-	return true
-
-
-func _on_connected() -> void:
-	_ready_bc = true
-	var ids: Array = [NO_ADS]
+func _query_products():
+	var ids:=[NO_ADS]
 	ids.append_array(PACKS.keys())
-	_bc_call(["query_product_details", "queryProductDetails", "querySkuDetails"], [ids, "inapp"])
-	_bc_call(["query_purchases", "queryPurchases"], ["inapp"])      # 켤 때마다 복원 (폰 바꿔도 돌아오게)
-	_want_restore = false
+	ids.append_array(GEMS.keys())
+	_bc.query_product_details(PackedStringArray(ids),Billing.ProductType.INAPP)
 
 
-## 구매·복원 응답: 3.x 는 {response_code, purchases:[...]}, 1.x 는 purchases 배열 그대로
-func _on_purchases_updated(r = null) -> void:
-	var list: Array = []
-	if r is Dictionary:
-		var code := int(r.get("response_code", r.get("status", 0)))
-		if code != 0:
-			_purchase_fail(code)
-			return
-		list = r.get("purchases", [])
-	elif r is Array:
-		list = r
-	for p in list:
-		if p is Dictionary:
-			_on_purchase(p)
-
-
-func _purchase_fail(code: int) -> void:
-	match code:
-		1: pass                                             # USER_CANCELED: 그냥 닫기
-		7: _bc_call(["query_purchases", "queryPurchases"], ["inapp"])     # ITEM_ALREADY_OWNED: 복원
-		_: notice.emit("결제에 실패했어요 (코드 %d)" % code)
-
-
-## 상품 정보: 플레이 콘솔 가격을 받아 상점에 그대로 보여 줘요
-func _on_details(r = null) -> void:
-	var list: Array = []
-	if r is Dictionary:
-		list = r.get("product_details", r.get("details", []))
-	elif r is Array:
-		list = r
-	for d in list:
-		if not (d is Dictionary):
-			continue
-		var id := str(d.get("product_id", d.get("sku", "")))
-		var pr := ""
-		var off = d.get("one_time_purchase_offer_details", null)
-		if off is Dictionary:
-			pr = str(off.get("formatted_price", ""))
-		if pr == "":
-			pr = str(d.get("price", ""))
-		if id != "" and pr != "":
-			_prices[id] = pr
+func _on_details(result:Dictionary):
+	if result.get("response_code",-1)!=0: return
+	_prices.clear()
+	for product in result.get("product_details",[]):
+		var offers=product.get("one_time_purchase_offer_details_list")
+		if not offers is Array or offers.size()!=1: continue
+		var price_text:=str(offers[0].get("formatted_price",""))
+		if price_text!="" and not offers[0].get("offer_id"):
+			_prices[product.product_id]=price_text
+			_options[product.product_id]=offers[0].get("purchase_option_id") if offers[0].get("purchase_option_id") else ""
 	changed.emit()
 
 
-func _sig(names: Array, cb: Callable) -> void:
-	for n in names:
-		if _bc.has_signal(n):
-			_bc.connect(n, cb)
+func _on_restore(result:Dictionary):
+	var manual:=_want_restore
+	_want_restore=false
+	_on_purchases_updated(result)
+	if manual and result.get("response_code",-1)==0 and result.get("purchases",[]).is_empty():
+		notice.emit("복원할 구매 내역이 없어요")
+
+
+func _on_purchases_updated(result:Dictionary):
+	var code:=int(result.get("response_code",-1))
+	if code!=0:
+		_purchase_fail(code)
+		return
+	for purchase in result.get("purchases",[]):
+		_on_purchase(purchase)
+
+
+func _on_purchase(p: Dictionary):
+	var state:=int(p.get("purchase_state",0))
+	if state==Billing.PurchaseState.PENDING:
+		notice.emit("결제가 확인되면 지급돼요")
+		return
+	var ids=p.get("product_ids",[])
+	var token:=str(p.get("purchase_token",""))
+	if state!=Billing.PurchaseState.PURCHASED or ids.size()!=1 or token.is_empty(): return
+	var pid:=str(ids[0])
+	var qty:=int(p.get("quantity",1))
+	if qty<1: return
+	var consumable:=GEMS.has(pid)
+	if not consumable and pid!=NO_ADS and not PACKS.has(pid): return
+	var key:="receipt_"+token.sha256_text() if consumable else pid
+	if not owns(key):
+		var balance:=Save.gem()
+		var count:=int(GEMS[pid][0])*qty if consumable else 0
+		if consumable: Save.d["gem"]=balance+count
+		iap()[key]=true
+		if not Save.commit_purchase():
+			iap().erase(key)
+			Save.d["gem"]=balance
+			notice.emit("저장 공간을 확인한 뒤 구매 복원을 눌러 주세요")
 			return
+		changed.emit()
+		notice.emit("보석 %d개를 받았어요"%count if consumable else "구매한 상품을 적용했어요")
+	if consumable:
+		_bc.consume_purchase(token)
+	elif not p.get("is_acknowledged",false):
+		_bc.acknowledge_purchase(token)
 
 
-func _bc_call(names: Array, args: Array):
-	for n in names:
-		if _bc and _bc.has_method(n):
-			return _bc.callv(n, args)
-	return null
+func _on_finish(result:Dictionary):
+	if result.get("response_code",-1)!=0:
+		notice.emit("스토어 확인이 지연돼요. 구매 복원으로 다시 시도해 주세요")
 
 
-func _arg_count(m: String) -> int:
-	if _bc is Object and _bc.get_script():
-		for d in _bc.get_method_list():
-			if d["name"] == m:
-				return (d["args"] as Array).size()
-	return 2
+func _purchase_fail(code:int):
+	if code==7: restore()
+	elif code!=1: notice.emit("결제를 확인할 수 없어요 (코드 %d)"%code)
 
 
 # ───────────────────────── 테스트용 가짜 화면 ─────────────────────────

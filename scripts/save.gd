@@ -119,6 +119,18 @@ func save() -> void:
 		f.store_string(JSON.stringify(d))
 
 
+# Persist the receipt and balance together before acknowledging the transaction.
+func commit_purchase() -> bool:
+	var temp:=PATH+".purchase"
+	var f := FileAccess.open(temp, FileAccess.WRITE)
+	if not f: return false
+	var ok:=f.store_string(JSON.stringify(d))
+	f.flush()
+	ok=ok and f.get_error()==OK
+	f.close()
+	return ok and DirAccess.rename_absolute(temp,PATH)==OK
+
+
 ## 진동 (웹 버전 navigator.vibrate 와 같은 길이, ms). 설정에서 끌 수 있어요.
 func buzz(ms: int) -> void:
 	if bool(d.get("vibe", true)):

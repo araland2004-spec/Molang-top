@@ -260,7 +260,7 @@ jobs:
           GODOT=~/godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64
           $GODOT --headless --import || true
           mkdir -p build/android
-          $GODOT --headless --export-debug "Android" build/android/molang.apk
+          $GODOT --headless --install-android-build-template --export-debug "Android" build/android/molang.apk
       - name: 최신 APK 올리기
         uses: softprops/action-gh-release@v2
         with:

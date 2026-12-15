@@ -22,6 +22,7 @@ static func plate(parent:Control, mint:=false, radius:=40.0) -> ColorRect:
 shader_type canvas_item;
 uniform vec2 dims;
 uniform float active;
+uniform float lavender = 0.0;
 uniform float radius;
 void fragment(){
 	vec2 h=dims*.5;
@@ -33,6 +34,7 @@ void fragment(){
 	vec3 purple=mix(vec3(.14,.12,.43),vec3(.39,.19,.75),.75*exp(-5.*y)+rim*.75);
 	vec3 mint=mix(vec3(.48,1.,.86),vec3(.0,.87,.65),smoothstep(.0,.85,y));
 	vec3 c=mix(purple,mint,active);
+	c=mix(c,mix(vec3(.87,.8,1.),vec3(.62,.43,.94),y),lavender);
 	c+=vec3(.28,.19,.34)*rim+vec3(.28)*exp(-18.*y);
 	c+=vec3(.42,.36,.48)*exp(-abs(d+2.)*.85);
 	c+=vec3(.60)*exp(-length((UV-vec2(.13,.04))*vec2(14.,36.)));
@@ -120,7 +122,7 @@ static func panel(height:int)->PanelContainer:
 	return p
 
 # Keep the price glyph and live amount together even on multiline chest buttons.
-static func price(b:Button, font_size:int, image_size:int):
+static func price(b:Button, font_size:int, image_size:int,prefix:=""):
 	var lines:=b.text.split("\n")
 	b.accessibility_name=b.text
 	var col:=VBoxContainer.new()
@@ -139,6 +141,11 @@ static func price(b:Button, font_size:int, image_size:int):
 	row.alignment=BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation",9)
 	col.add_child(row)
+	if prefix!="":
+		var qty:=Mol.lbl(prefix,font_size,Color("#032027"),"b")
+		qty.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		row.add_child(qty)
+		b.accessibility_name=prefix+" 젤리 "+b.accessibility_name
 	var ic:=picture(11,image_size,image_size*.76)
 	ic.texture=b.icon
 	row.add_child(ic)
@@ -163,3 +170,12 @@ static func lock_badge(p:PanelContainer):
 		layer.draw_style_box(box,Rect2(center-Vector2(19,7),Vector2(38,30)))
 		layer.draw_circle(center+Vector2(0,5),5,Color("#352979"),true,-1,true)
 		layer.draw_line(center+Vector2(0,5),center+Vector2(0,16),Color("#352979"),5,true))
+
+static func shop_pic(i:int,w:float,h:float)->TextureRect:
+	var tex:=AtlasTexture.new()
+	tex.atlas=preload("res://assets/ui/jelly26/shop2.png")
+	tex.region=Rect2((i%3)*418+5,floori(i/3.0)*418+5,408,408)
+	tex.filter_clip=true
+	var pic:=picture(0,w,h)
+	pic.texture=tex
+	return pic
