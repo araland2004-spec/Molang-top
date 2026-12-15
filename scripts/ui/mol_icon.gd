@@ -77,6 +77,14 @@ func _draw() -> void:
 			draw_colored_polygon(_star(c0 + Vector2(s * 0.32, -s * 0.3), s * 0.09), Color("#ffe27a"))
 		return
 	var lk := _look()
+	var m2 := mol2d_tex("b_" + who.substr(2)) if who.begins_with("b:") and not silhouette else null
+	if m2:      # 3D 털 색이 있는 상자 몰랑이 6종 (고양이·토끼·곰돌·줄무늬 고양이·무지개·산타 물범)
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		var k4 := minf(size.x, size.y) * 1.0
+		draw_texture_rect(m2, Rect2(size / 2 - Vector2(k4, k4) / 2, Vector2(k4, k4)), false)
+		if shiny:
+			draw_colored_polygon(_star(size / 2 + Vector2(k4 * 0.32, -k4 * 0.3), k4 * 0.09), Color("#ffe27a"))
+		return
 	if lk.has("img") and not silhouette:
 		# 그림이 있는 상자 몰랑이 (예: 오팔 몰랑 — 예전 숫자 도감 그림)
 		var tex := _hd_tex(str(lk["img"]))
@@ -224,6 +232,18 @@ static func _hd_tex(n: String) -> Texture2D:
 	return _hd[n]
 
 
+## [사용자 요청 2026-12-15] 3D 털 몰랑이를 정면에서 보고 다시 그린 2D 캐릭터 (assets/mollang2d, 만들기 tools/make_mol2d.py)
+## key = "t5"(숫자 몰랑이 32) 또는 "b_cat"(상자 몰랑이). 그림이 없거나 스위치 data/features.json `mol2d` 가 꺼지면 null → 예전 그림
+static var _m2d := {}
+static func mol2d_tex(key: String) -> Texture2D:
+	if not Save.feat("mol2d", true):
+		return null
+	if not _m2d.has(key):
+		var path := "res://assets/mollang2d/%s.png" % key
+		_m2d[key] = load(path) if ResourceLoader.exists(path) else null
+	return _m2d[key]
+
+
 ## c 를 가운데로 한 변 s 칸 안에 HD 숫자 몰랑이를 그려요. 128~1024 그림은 숫자가 그림에 들어 있어요.
 static func draw_hd(ci: CanvasItem, c: Vector2, s: float, t: int, fnt: Font, num := true) -> void:
 	if false and t >= 7 and t <= 10:      # (예전 128~1024 특별 그림 — 상자 몰랑이로 옮김)
@@ -233,7 +253,26 @@ static func draw_hd(ci: CanvasItem, c: Vector2, s: float, t: int, fnt: Font, num
 		ci.draw_texture_rect(tx, Rect2(c - Vector2(w, h) / 2, Vector2(w, h)), false)
 		return
 	var ny := s * 0.3
-	if HD_CHR.has(t):
+	var m2 := mol2d_tex("t%d" % t)
+	if m2:
+		var k3 := s * 1.1
+		if ci.texture_filter != CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS:
+			ci.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS      # 320px 그림을 작게 그려도 매끈하게
+		ci.draw_texture_rect(m2, Rect2(c - Vector2(k3, k3) / 2, Vector2(k3, k3)), false)
+		if num and fnt:      # 숫자는 얼굴을 가리지 않게 발밑 작은 알약에
+			var tx2 := GameCore.num_text(t)
+			var fs3 := int(s * (0.15 if tx2.length() <= 3 else 0.12))
+			var w3 := fnt.get_string_size(tx2, HORIZONTAL_ALIGNMENT_LEFT, -1, fs3).x
+			var pr := Rect2(c + Vector2(-w3 / 2 - fs3 * 0.45, s * 0.36), Vector2(w3 + fs3 * 0.9, fs3 * 1.25))
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color(1, 1, 1, 0.92)
+			sb.border_color = Color("#382430")
+			sb.set_border_width_all(maxi(1, int(fs3 * 0.08)))
+			sb.set_corner_radius_all(int(pr.size.y / 2))
+			ci.draw_style_box(sb, pr)
+			ci.draw_string(fnt, Vector2(pr.position.x + fs3 * 0.45, pr.position.y + fs3 * 0.98), tx2, HORIZONTAL_ALIGNMENT_LEFT, -1, fs3, Color("#382430"))
+		return
+	elif HD_CHR.has(t):
 		var k := s * 0.98
 		ci.draw_texture_rect(_hd_tex(str(HD_CHR[t])), Rect2(c - Vector2(k, k) / 2, Vector2(k, k)), false)
 	else:

@@ -726,7 +726,7 @@ class DexCell extends Control:
 			var bc := c + Vector2(0, rr * 0.06)
 			if shiny:
 				draw_circle(bc, sz * 0.48, Color(1, 0.86, 0.35, 0.4))
-			MolIcon.draw_hd(self, bc, sz, t, font)
+			MolIcon.draw_hd(self, bc, sz, t, font, MolIcon.mol2d_tex("t%d" % t) == null)      # 2D 캐릭터면 숫자는 칸 아래 이름 줄에만
 			if true:      # 피그마 04: 칸 오른쪽 위 하트 (예전 128~1024 특별 그림은 상자 몰랑이로 옮김)
 				var hs := size.x * 0.17
 				draw_texture_rect(MolIcon._hd_tex("ic_heart"), Rect2(Vector2(size.x - hs - 6, 2), Vector2(hs, hs)), false)
