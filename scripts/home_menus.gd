@@ -348,34 +348,32 @@ func notice(title: String, text: String, ok: String, cb: Callable) -> void:
 
 
 func ask_name(_title: String, def: String, cb: Callable) -> void:
-	var v := _sheet("내 이름", 636, false)
-	v.add_child(Mol.lbl("랭킹에 보여요", 22, Mol.TEXT, "m"))
+	var back:=func():
+		close_sheet()
+		cb.call(def)
+	var c:=Social.popup(self,back,680)
+	Social.pic(c,Social.tex(8),105,30,89,89)
+	Social.label(c,"이름 바꾸기",196,24,310,104,50)
+	var ring:=Panel.new()
+	ring.add_theme_stylebox_override("panel",Mol.sb(Color("#098877"),Color("#e8deff"),102,Vector2.ZERO,6))
+	Social.place(c,ring,218,135,204,204)
+	Social.pic(ring,DArt.texture(Save.avatar()),12,12,180,180)
+	Social.spark(c,170,196,18)
+	Social.spark(c,470,252,21)
 	var le := LineEdit.new()
 	le.text = def
 	le.max_length = 10
 	le.add_theme_font_override("font", Mol.font("b"))
-	le.add_theme_font_size_override("font_size", 30)
-	le.add_theme_color_override("font_color", Mol.CREAM_TEXT)
-	le.add_theme_color_override("caret_color", Mol.CREAM_TEXT)
-	for k in ["normal", "focus", "read_only"]:
-		le.add_theme_stylebox_override(k, Mol.sb(Mol.CREAM, Color(0, 0, 0, 0), 28, Vector2(28, 20), 0))
-	v.add_child(le)
-	var row:=HBoxContainer.new()
-	row.add_theme_constant_override("separation",14)
-	v.add_child(row)
-	var cancel:=Mol.btn("취소","sec",24)
-	var save:=Mol.btn("저장","glow",24)
-	for button in [cancel,save]:
-		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		row.add_child(button)
-	cancel.pressed.connect(func():
-		close_sheet()
-		cb.call(def))
-	var err := Mol.lbl("", 20, Color("#ff8a9a"), "b")
-	err.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	err.visible = false
-	v.add_child(err)
-	v.move_child(err, row.get_index())
+	le.alignment=HORIZONTAL_ALIGNMENT_CENTER
+	le.add_theme_font_size_override("font_size",44)
+	le.add_theme_color_override("font_color",Color.WHITE)
+	le.add_theme_color_override("caret_color",Social.MINT)
+	for k in ["normal","focus","read_only"]:
+		le.add_theme_stylebox_override(k,Mol.sb(Color("#382683"),Social.MINT if k=="focus" else Color("#deaaff"),44,Vector2(24,8),4))
+	Social.place(c,le,54,363,532,104)
+	var err:=Social.label(c,"랭킹에 보여요",28,469,584,50,25,Social.GOLD)
+	Social.button(c,"취소",46,531,264,104,back,false,42)
+	var save:=Social.button(c,"저장",330,531,264,104,Callable(),true,42)
 	save.pressed.connect(func():
 		var nm:=le.text.strip_edges()
 		if NameFilter.bad(nm):      # [사용자 요청 2026-12-09] 욕·비방 말 막기
@@ -1278,79 +1276,68 @@ func show_league_result() -> bool:
 # ───────────────────────── 음악 · 설정 ─────────────────────────
 
 func open_music() -> void:
-	var v := _sheet("음악", 636)
-	var open: int = Bgm.tracks_open()
-	var au: Button = _jbtn(("✓ " if Bgm.auto() else "") + "시간대에 맞춰 듣기", "gold" if Bgm.auto() else "cream", 24)
-	au.pressed.connect(func():
+	var c:=Social.popup(self,open_settings,902)
+	Social.spark(c,139,114,20)
+	Social.spark(c,488,62,15)
+	Social.pic(c,Social.glyph(4),202,12,236,195)
+	Social.pic(c,Social.glyph(3),129,36,57,57)
+	Social.pic(c,Social.glyph(3),457,123,50,50)
+	Social.label(c,"음악",100,199,440,73,56)
+	Social.button(c,"시간대에 맞춰 듣기",138,275,364,60,func():
 		Bgm.set_auto(not Bgm.auto())
-		open_music())
-	v.add_child(au)
-	# 피그마 45: 두 칸 알약 (켜짐 · 한 곡만 듣기) — 켜진 쪽이 민트
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 8)
-	for it in [["켜짐" if Bgm.is_on() else "꺼짐", Bgm.is_on(), func(): Bgm.toggle()], ["차례대로 듣기" if Bgm.seq() else "한 곡만 듣기", Bgm.seq(), func(): Bgm.set_seq(not Bgm.seq())]]:
-		var sb_: Button = Mol.btn(str(it[0]), "sec", 22)
-		var on: bool = it[1]
-		var st := Mol.sb(Color("#8FF5D8") if on else Color("#644ca6"), Color(0, 0, 0, 0), 22, Vector2(16, 12), 0)
-		for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
-			sb_.add_theme_stylebox_override(k, st)
-		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
-			sb_.add_theme_color_override(k, Mol.MINT_TEXT if on else Mol.CREAM)
-		sb_.add_theme_font_override("font", Mol.font("b"))
-		sb_.custom_minimum_size.y = 62
-		sb_.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var act: Callable = it[2]
-		sb_.pressed.connect(func():
-			act.call()
-			open_music())
-		top.add_child(sb_)
-	v.add_child(top)
+		open_music(),Bgm.auto(),28)
+	Social.button(c,"켜짐" if Bgm.is_on() else "꺼짐",43,275,90,60,func():
+		Bgm.toggle()
+		open_music(),Bgm.is_on(),23)
+	Social.button(c,"순차" if Bgm.seq() else "한 곡",507,275,90,60,func():
+		Bgm.set_seq(not Bgm.seq())
+		open_music(),Bgm.seq(),23)
 	for i in Bgm.NAMES.size():
-		var idx: int = i
-		var playing: bool = Bgm.is_on() and Bgm.cur == i
-		var b: Button = Mol.row_btn(("%d   %s" % [i + 1, Bgm.NAMES[i]]) if i < open else ("%d   잠김" % (i + 1)), "재생 중" if playing else "", playing, 64)
-		b.disabled = i >= open
-		if i >= open:
-			b.modulate.a = 0.55
-		b.pressed.connect(func():
+		var idx:int=i
+		var unlocked:bool=i<Bgm.tracks_open()
+		var playing:bool=Bgm.is_on() and Bgm.cur==i
+		var b:=Social.option(c,351+101*i,3,Bgm.NAMES[i] if unlocked else "잠김",func():
 			Bgm.set_track(idx)
 			open_music())
-		v.add_child(b)
-	var back: Button = _jbtn("설정으로", "cream", 24)
-	back.pressed.connect(open_settings)
-	v.add_child(back)
+		b.disabled=not unlocked
+		if not unlocked: b.modulate.a=.52
+		if playing:
+			Social.label(b,"재생 중",364,0,123,87,29,Social.MINT)
+	Social.button(c,"설정으로",60,773,520,105,open_settings,true,39,Social.glyph(0))
 
 
 func open_settings() -> void:
-	var v := _sheet("설정", 636)
-	v.add_child(Mol.lbl("깬 단계 %d/%d · 도감 %d/%d · 플레이 %d분" % [int(Save.d["prog"]), Save.data.get("stages", []).size(), Save.dex_count(), Save.DEX_TO - Save.DEX_FROM + 1, int(float(Save.d["play_sec"]) / 60)], 20, Mol.TEXT, "m"))
-	v.add_child(_rename_btn(open_settings))
-	v.add_child(Mol.toggle_row("효과음", not bool(Save.d.get("muted", false)), func():
-		Save.d["muted"] = not bool(Save.d.get("muted", false))
+	var c:=Social.popup(self,Callable(),976)
+	Social.pic(c,Social.glyph(0),195,22,97,97)
+	Social.spark(c,173,54,15)
+	Social.label(c,"설정",300,18,157,110,57)
+	var rename:=_rename_btn(open_settings)
+	rename.accessibility_name=rename.text
+	rename.text=""
+	Store.skin(rename,false)
+	Social.place(c,rename,32,139,576,87)
+	Social.pic(rename,Social.tex(8),30,9,69,69)
+	Social.label(rename,rename.accessibility_name,121,0,430,87,34).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	if rename.disabled: rename.modulate.a=.65
+	Social.sound_row(c,241,1,"효과음",not bool(Save.d.get("muted",false)),func():
+		Save.d["muted"]=not bool(Save.d.get("muted",false))
 		Save.save()
-		open_settings()))
-	v.add_child(_vol_row("효과음 크기", "vol_sfx", Snd.VOL_SFX_DEFAULT, func():
-		main.sfx_tone("ui_tap", 620, 760, 0.06, 0.08)))      # 바꾼 크기로 한 번 들려줘요
-	v.add_child(Mol.toggle_row("진동", bool(Save.d.get("vibe", true)), func():
-		Save.d["vibe"] = not bool(Save.d.get("vibe", true))
+		open_settings(),"vol_sfx",func(): main.sfx_tone("ui_tap",620,760,.06,.08))
+	Social.sound_row(c,410,2,"진동",bool(Save.d.get("vibe",true)),func():
+		Save.d["vibe"]=not bool(Save.d.get("vibe",true))
 		Save.save()
 		Save.buzz(20)
-		open_settings()))
-	v.add_child(Mol.toggle_row("배경 음악", Bgm.is_on(), func():
+		open_settings())
+	Social.sound_row(c,515,3,"배경 음악",Bgm.is_on(),func():
 		Bgm.toggle()
-		open_settings()))
-	v.add_child(_vol_row("배경 음악 크기", "vol_bgm", Snd.VOL_BGM_DEFAULT, func(): Bgm.apply_volume()))
-	v.add_child(Mol.toggle_row("도트 화면 (섬)", main.pixel_on(), func():
-		Save.d["pixel_art"] = not main.pixel_on()
+		open_settings(),"vol_bgm")
+	Social.option(c,684,4,"음악 선택",open_music)
+	Social.button(c,"처음부터 새로 하기",32,786,576,82,_ask_reset,false,32).modulate=Color("#ddd6f3")
+	Social.button(c,"도트 화면 "+("켜짐" if main.pixel_on() else "꺼짐"),34,884,190,57,func():
+		Save.d["pixel_art"]=not main.pixel_on()
 		Save.save()
 		main.apply_pixel_art()
-		open_settings()))
-	var mu: Button = _jbtn("음악 · %s" % (Bgm.NAMES[Bgm.cur] if Bgm.is_on() else "꺼짐"), "mint", 24)
-	mu.pressed.connect(open_music)
-	v.add_child(mu)
-	var rb: Button = _jbtn("처음부터 새로 하기", "cream", 24)
-	rb.pressed.connect(_ask_reset)
-	v.add_child(rb)
+		open_settings(),false,23)
 	# 빌드 번호 + 업데이트 날짜 (폰에서 지금 어느 버전인지 확인용)
 	var day: String = main.build_date_text()
 	var ver: Button = main._px_btn("몰랑팝 베타 · 빌드 " + preload("res://scripts/build_id.gd").ID + (("\n" + day + " 업데이트") if day != "" else ""), main.C_CREAM, 18)
@@ -1364,68 +1351,24 @@ func open_settings() -> void:
 		if dev_taps >= 7:
 			dev_taps = 0
 			open_dev())
-	v.add_child(ver)
-	_close_btn(v)
-
-
-## 볼륨 한 줄: 이름 · [−] 60% [+] (10%씩, 저장에 남김)
-func _vol_row(text: String, key: String, def: float, changed: Callable) -> Control:
-	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Mol.glass("toolbar",Vector2(20,6)))      # 피그마 44: 크림 줄
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", Mol.GAP_S)
-	p.add_child(h)
-	var name_l := Mol.lbl(text, 22, Color.WHITE, "b")
-	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	h.add_child(name_l)
-	var pct := Mol.lbl("", 22, Color.WHITE, "b")
-	pct.custom_minimum_size.x = 76
-	pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	pct.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var cur := func() -> int: return int(round(clampf(float(Save.d.get(key, def)), 0.0, 1.0) * 10.0))
-	var paint := func(): pct.text = "%d%%" % (cur.call() * 10)
-	paint.call()
-	for dv in [-1, 1]:
-		var b := Mol.btn("−" if dv < 0 else "+", "sec", 30)
-		b.custom_minimum_size = Vector2(Mol.H_TOUCH, 64)
-		b.flat = true
-		for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
-			b.add_theme_stylebox_override(k, StyleBoxEmpty.new())
-		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
-			b.add_theme_color_override(k, Color.WHITE)
-		b.set_meta("snd", "none")      # 바꾼 크기로 changed 에서 들려줘요
-		var step: int = dv
-		b.pressed.connect(func():
-			var n := clampi(cur.call() + step, 0, 10)
-			Save.d[key] = n / 10.0
-			Save.save()
-			paint.call()
-			changed.call())
-		if dv < 0:
-			h.add_child(b)
-			h.add_child(pct)
-		else:
-			h.add_child(b)
-	return p
+	ver.custom_minimum_size=Vector2.ZERO
+	Social.place(c,ver,232,885,370,60)
+	ver.tooltip_text="깬 단계 %d · 도감 %d · 플레이 %d분"%[int(Save.d["prog"]),Save.dex_count(),int(float(Save.d["play_sec"])/60)]
 
 
 func _ask_reset() -> void:
-	var v := _sheet("처음부터 새로 할까요?", 636, false)
-	var t1 := _wrap("깬 단계와 별, 젤리, 보석, 도감, 랭킹 기록이\n모두 지워지고 처음 안내부터 다시 시작해요.", 22, Mol.CREAM)
-	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(t1)
-	v.add_child(Mol.lbl("한 번 지우면 되돌릴 수 없어요.", 22, Mol.AMBER, "b"))
-	var no: Button = _jbtn("그만둘래요", "mint", 24)
-	no.pressed.connect(open_settings)
-	v.add_child(no)
-	var yes: Button = _jbtn("모두 지우고 새로", "cream", 24)
-	yes.modulate=Color("#ffb1c4")
+	var c:=Social.popup(self,Callable(),692,false)
+	Social.pic(c,Social.glyph(5),222,36,196,174)
+	Social.label(c,"처음부터 새로 할까요?",23,218,594,81,48)
+	Social.label(c,"모든 기록이 사라져요.",30,300,580,62,36,Social.GOLD)
+	Social.label(c,"단계·별·젤리·보석·도감·랭킹은 복구할 수 없어요.",20,362,600,42,24)
+	Social.button(c,"그만둘래요",58,426,524,109,open_settings,true,41)
+	var yes:=Social.button(c,"모두 지우고 새로",116,560,408,92,Callable(),false,36)
+	yes.get_child(0).material.set_shader_parameter("danger",1.0)
 	yes.pressed.connect(func():
 		close_sheet()
 		Save.reset_all()
 		main.get_tree().change_scene_to_file("res://scenes/main.tscn"))
-	v.add_child(yes)
 
 
 ## 숨은 개발자 메뉴 (버전 글씨 7번)

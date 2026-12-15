@@ -22,6 +22,7 @@ static func plate(parent:Control, mint:=false, radius:=40.0) -> ColorRect:
 shader_type canvas_item;
 uniform vec2 dims;
 uniform float active;
+uniform float danger = 0.0;
 uniform float lavender = 0.0;
 uniform float radius;
 void fragment(){
@@ -35,6 +36,7 @@ void fragment(){
 	vec3 mint=mix(vec3(.48,1.,.86),vec3(.0,.87,.65),smoothstep(.0,.85,y));
 	vec3 c=mix(purple,mint,active);
 	c=mix(c,mix(vec3(.87,.8,1.),vec3(.62,.43,.94),y),lavender);
+	c=mix(c,mix(vec3(1.,.37,.63),vec3(.76,.04,.30),y),danger);
 	c+=vec3(.28,.19,.34)*rim+vec3(.28)*exp(-18.*y);
 	c+=vec3(.42,.36,.48)*exp(-abs(d+2.)*.85);
 	c+=vec3(.60)*exp(-length((UV-vec2(.13,.04))*vec2(14.,36.)));

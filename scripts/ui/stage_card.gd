@@ -16,7 +16,7 @@ static func title(cur: int) -> Label:
 	t.add_theme_font_override("font", preload("res://assets/fonts/Jua-Regular.ttf"))
 	t.add_theme_color_override("font_outline_color", Color("#1F7A63"))
 	t.add_theme_constant_override("outline_size", 8)
-	t.custom_minimum_size.y = 76
+	t.custom_minimum_size.y = 96
 	var flag := Control.new()
 	flag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	flag.custom_minimum_size = Vector2(56, 56)
@@ -38,7 +38,7 @@ static func title(cur: int) -> Label:
 ## 유리 목표 카드: parts = [앞 글, 숫자, 뒤 글], tier > 0 이면 그 숫자 몰랑이 그림(아니면 rewards.png 칸 icon — 8 젤리 · 12 메달 · 3 두 젤리)
 static func goal_card(parts: Array, tier: int, icon := 8) -> PanelContainer:
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", MOL.glass("slot", Vector2(22, 14)))
+	preload("res://scripts/ui/social_art.gd").frame(pc,Vector2(22,22),41)
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 18)
@@ -149,6 +149,7 @@ static func item_tile(key: String, name: String, n: int, on_toggle: Callable) ->
 ## 「시작하기 ▶」 (삼각형은 코드로 그림 — 글꼴에 ▶ 가 없을 수 있어요)
 static func start_btn(width: float) -> Button:
 	var go := MOL.btn("시작하기     ", "glow", 36)
+	preload("res://scripts/ui/store_art.gd").skin(go,true)
 	go.custom_minimum_size = Vector2(width, 100)
 	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var tri := Control.new()

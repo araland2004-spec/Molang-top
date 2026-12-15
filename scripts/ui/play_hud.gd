@@ -1,4 +1,5 @@
 extends "res://scripts/ui/jelly.gd"
+const Pop=preload("res://scripts/ui/social_art.gd")
 var game
 var bonus:Label
 var mode:Label
@@ -173,46 +174,51 @@ func show_dialog(id:int,body:="",icon:="hammer"):
 	align.call()
 	modal.resized.connect(align)
 	if id==12:
-		var bg:=preload("res://scripts/ui/jelly.gd").new()
-		modal.add_child(bg)
-		settings(bg.canvas)
+		settings(p)
+		return
+	if id==0:
+		var paused:=Pop.panel(p,34,267,344,381,40)
+		art(paused,"pause",139,-26,66,62)
+		label(paused,"일시정지",12,37,320,53,35)
+		var daily:bool=game.core.mode=="daily"
+		var n:=0
+		for title in ["계속하기","다시 시작","설정","홈으로"]:
+			if daily and title=="다시 시작": continue
+			Pop.button(paused,title,43,94+n*(86 if daily else 68),258,58,choose.bind(0,title),n==0,27)
+			n+=1
+		return
+	if id==4:
+		var help:=Pop.panel(p,24,239,364,437,39)
+		label(help,"도움말",10,9,344,54,35)
+		for x in [32,96,225]:
+			var v:="4" if x==225 else "2"
+			art(help,"jelly_"+v,x,70,88 if x==225 else 70,78)
+			label(help,v,x,70,88 if x==225 else 70,78,36)
+		label(help,"→",175,77,49,62,36)
+		label(help,"같은 숫자를 합쳐요",12,151,340,40,25)
+		art(help,"jelly_2",58,205,81,68)
+		help.draw.connect(func():
+			for k in 14:
+				help.draw_arc(Vector2(278,242),33,k*TAU/14,(k+.57)*TAU/14,8,Color.WHITE,3,true)
+			var curve:=Curve2D.new()
+			curve.add_point(Vector2(121,251),Vector2.ZERO,Vector2(46,-51))
+			curve.add_point(Vector2(232,226),Vector2(-32,-14))
+			help.draw_polyline(curve.get_baked_points(),Pop.MINT,9,true)
+			help.draw_polyline(PackedVector2Array([Vector2(223,208),Vector2(234,226),Vector2(214,233)]),Pop.MINT,7,true))
+		Pop.pic(help,Pop.glyph(8),106,232,58,58)
+		label(help,"당겨서 던져요",10,285,344,38,25)
+		label(help,"대기줄에서도 합칠 수 있어요 · 양쪽 반원이 눌리면 끝!",8,321,348,26,14)
+		Pop.button(help,"확인",55,356,254,61,choose.bind(4,"확인"),true,29)
 		return
 	var d=Layout.DIALOGS[id]
-	var box:=panel(p,d[0],d[1])
+	var box:=Pop.panel(p,31,roundi((915-d[1])*.5),350,d[1],36)
+	label(box,d[0],10,9,330,48,29)
 	var tc:=Color.WHITE
-	if Save.feat("play_dlg06"):      # [자동 결정 2026-12-13 05시, 로드맵 F9] 피그마 06 편집본 「05.1~05.12」: 크림 카드 + 진보라 글
-		tc=INK
-		cream_sheet(box)
-	if id==4:
-		for x in [46,143,241]:
-			var v:="4" if x==241 else "2"
-			art(box,"jelly_"+v,x,61,66,66)
-			label(box,v,x,62,66,66,32)
-		label(box,"+",110,72,34,42,25,tc)
-		label(box,"→",207,72,34,42,25,tc)
-	elif id in [5,6]:
+	if id in [5,6]:
 		art(box,"crown" if id==6 else icon,105,53,141,117)
-	if id!=0:
-		label(box,body if body!="" else d[2][0],12,140 if id==4 else (171 if id in [5,6] else 49),326,130 if id==4 else 107,d[2][1],tc)
+	label(box,body if body!="" else d[2][0],12,171 if id in [5,6] else 56,326,101,d[2][1],tc)
 	for a in d[3]:
-		if id==0 and a[0]=="다시 시작" and game.core.mode=="daily": continue
-		var y:int=a[2]
-		if id==0 and game.core.mode=="daily": y={"계속하기":88,"설정":173,"홈으로":258}[a[0]]
-		action(box,a[0],a[5],a[1],y,a[3],a[4],choose.bind(id,a[0]),a[6])
-
-## 판 안 창 카드를 피그마 06 편집본 모양으로: 크림 바탕 · 흰 테두리 · 따뜻한 그림자 (스위치 `play_dlg06`)
-static func cream_sheet(box:Control):
-	var sheet:=box.get_child(0) as Panel
-	if sheet==null: return
-	var st:=StyleBoxFlat.new()
-	st.bg_color=Color("#fdf8f2")
-	st.border_color=Color("#ffffff")
-	st.set_border_width_all(3)
-	st.set_corner_radius_all(26)
-	st.shadow_color=Color("#140838",0.55)
-	st.shadow_size=14
-	st.shadow_offset=Vector2(0,6)
-	sheet.add_theme_stylebox_override("panel",st)
+		Pop.button(box,a[0],a[1],a[2],a[3],a[4],choose.bind(id,a[0]),a[5]!="violet",a[6])
 
 func choose(id:int,txt:String):
 	if dialog_id!=id: return
@@ -241,58 +247,18 @@ func choose(id:int,txt:String):
 	else: close()
 
 func settings(p:Control):
-	var box:=panel(p,"설정",650)
-	var tc:=Color.WHITE
-	var sub:=Color("#d6ceff")
-	if Save.feat("play_dlg06"):      # [자동 결정 2026-12-13 06시, 로드맵 F9] 피그마 06 편집본 「06 · 설정」: 크림 카드 + 진보라 글
-		tc=INK
-		sub=Color("#7a70b8")
-		cream_sheet(box)
-	round_button(box,"닫기","×",292,10,show_dialog.bind(0))
-	var states:=[Bgm.is_on(),not bool(Save.d.get("muted",false)),bool(Save.d.get("vibe",true))]
-	for i in 3:
-		var y:int=[72,200,332][i]
-		var name_:String=["배경 음악","효과음","진동"][i]
-		var nl:=label(box,name_,30,y-2,200,40,23,tc)
-		nl.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT      # 세 줄 글자 왼쪽 시작을 맞춰요 (예전엔 폭이 다른 칸 가운데 정렬이라 어긋났음 · 야간 QA 2026-12-12 남김)
-		var b:=hit(box,name_,248,y-6,70,46,toggle.bind(i))
-		art(b,"switch_on" if states[i] else "switch_off",4,6,62,34)
-		if i==2: continue
-		var s:=HSlider.new()
-		s.min_value=0
-		s.max_value=100
-		s.step=1
-		s.value=round(100*(Snd.vol_bgm() if i==0 else Snd.vol_sfx()))
-		var pct:=label(box,"%d%%" % s.value,257,y+44,70,46,21,tc)
-		art(box,"track",30,y+59,224,18)
-		var fill:=art(box,"progress",30,y+59,224,18)
-		var knob:=Panel.new()
-		var style:=StyleBoxFlat.new()
-		style.set_corner_radius_all(14)
-		style.bg_color=Color.WHITE
-		style.border_color=Color("#afa6ff")
-		style.set_border_width_all(1)
-		style.shadow_size=3
-		style.shadow_offset=Vector2(0,2)
-		knob.add_theme_stylebox_override("panel",style)
-		place(box,knob,16,y+54,28,28)
-		var paint:=func(v):
-			fill.visible=v>0
-			fill.size.x=28+448*v/100.0
-			knob.position.x=16+224*v/100.0
-		paint.call(s.value)
-		s.value_changed.connect(paint)
-		s.modulate.a=0
-		place(box,s,23,y+46,238,46)
-		s.mouse_filter=MOUSE_FILTER_STOP
-		s.value_changed.connect(func(v):
-			pct.text="%d%%" % v
-			Save.d["vol_bgm" if i==0 else "vol_sfx"]=v/100.0
-			if i==0: Bgm.apply_volume()
-			Save.save())
-	action(box,"게임 도움말","violet",33,405,284,54,func(): help_return=12; show_dialog(4))
-	label(box,"몰랑팝",20,503,310,56,34,tc)
-	label(box,"v"+str(ProjectSettings.get_setting("application/config/version")),20,560,310,36,18,sub)
+	var box:=Pop.panel(p,26,205,360,505,38)
+	Pop.pic(box,Pop.glyph(0),112,22,53,53)
+	label(box,"설정",168,18,86,60,32)
+	round_button(box,"닫기","×",298,8,show_dialog.bind(0))
+	var inner:=Control.new()
+	place(box,inner,0,88,640,580)
+	inner.scale=Vector2.ONE*.5625
+	Pop.sound_row(inner,0,1,"효과음",not bool(Save.d.get("muted",false)),toggle.bind(1),"vol_sfx")
+	Pop.sound_row(inner,177,2,"진동",bool(Save.d.get("vibe",true)),toggle.bind(2))
+	Pop.sound_row(inner,290,3,"배경 음악",Bgm.is_on(),toggle.bind(0),"vol_bgm")
+	Pop.button(box,"게임 도움말",23,354,314,56,func(): help_return=12; show_dialog(4),false,24)
+	Pop.button(box,"돌아가기",23,424,314,56,show_dialog.bind(0),true,24)
 
 func toggle(i:int):
 	if i==0: Bgm.toggle()

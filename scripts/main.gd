@@ -1361,40 +1361,23 @@ func open_daily_or_rank() -> void:
 
 ## 피그마 11 「오늘의 판」: 청록 판 + 분홍 챌린지 카드(몰랑이 · 규칙 이름 · 설명) + 금색 「도전하기 ▶」
 func open_daily_popup() -> void:
-	var v: VBoxContainer = menus._sheet("오늘의 판", 672)
-	var rule: Dictionary = Save.league.rule()
-	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", Mol.glass("slot",Vector2(30,34)))
-	v.add_child(card)
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 14)
-	card.add_child(h)
-	var pic := TextureRect.new()
-	pic.texture = load("res://assets/ui/hd/chr_peach.png")
-	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	pic.custom_minimum_size = Vector2(260, 230)
-	h.add_child(pic)
-	(func(): Mol.bob(pic, 5.0, 1.6)).call_deferred()
-	var c := VBoxContainer.new()
-	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	c.alignment = BoxContainer.ALIGNMENT_CENTER
-	c.add_theme_constant_override("separation", 16)
-	h.add_child(c)
-	var t1 := Mol.lbl(str(rule.get("n", "오늘의 판")), 40, Color.WHITE, "b")
-	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t1.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	c.add_child(t1)
-	var t2 := Mol.lbl(str(rule.get("d", "")), 24, Color.WHITE, "b")
-	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	c.add_child(t2)
-	var done: bool = Save.league.played_today()
-	if done:      # 하루 한 번: 오늘 이미 했으면 기록만 보여 주고 버튼은 잠가요
-		var rec := Mol.lbl("오늘 기록 %s" % GameCore.score_text(Save.league.today_score()), 28, Mol.AMBER, "b")
-		rec.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(rec)
-	var go := Mol.btn("내일 또 도전" if done else "도전하기", "sec" if done else "glow", 34)
+	var c:=PopArt.popup(menus)
+	var rule:Dictionary=Save.league.rule()
+	var done:bool=Save.league.played_today()
+	var head:=PopArt.panel(c,95,58,450,110,55)
+	PopArt.pic(head,PopArt.glyph(6),22,-22,127,127)
+	PopArt.label(head,"오늘의 판",156,0,263,110,55)
+	var body:=PopArt.panel(c,22,204,596,430,46)
+	PopArt.label(body,"오늘의 규칙",34,22,528,73,52)
+	var badge:=PopArt.panel(body,88,111,164,164,82)
+	PopArt.pic(badge,PopArt.glyph(7),18,18,128,128)
+	var pill:=PopArt.panel(body,268,143,237,102,51,true)
+	PopArt.label(pill,str(rule.get("n","오늘의 판")),10,0,217,102,48,PopArt.INK)
+	PopArt.label(body,str(rule.get("d","")),18,274,560,54,29)
+	var foot:=PopArt.panel(body,48,330,500,78,32)
+	PopArt.pic(foot,PopArt.glyph(6),50,4,70,70)
+	PopArt.label(foot,"오늘 기록 "+GameCore.score_text(Save.league.today_score()) if done else "하루 한 번",122,0,350,78,39,PopArt.GOLD if done else Color.WHITE)
+	var go:=PopArt.button(c,"내일 또 도전" if done else "도전하기",68,673,504,119,Callable(),not done,51)
 	go.set_meta("wide", true)
 	go.set_meta("coach", "daily_go")      # 처음 안내 화살표 (first_coach.gd)
 	go.custom_minimum_size.y = 116
@@ -1404,7 +1387,6 @@ func open_daily_popup() -> void:
 			return
 		menus.close_sheet()
 		_go_game("daily"))
-	v.add_child(go)
 
 
 # ───────────────────────── 매 프레임 ─────────────────────────
@@ -1768,6 +1750,7 @@ func dock_play() -> bool:
 	return Save.feat("dock_play", true) and Save.feat("home_v2", true)
 
 
+const PopArt=preload("res://scripts/ui/social_art.gd")
 const Store = preload("res://scripts/ui/store_art.gd")
 
 ## 페이지 영역: 위 프로필·재화 줄 아래부터 아래 탭 바로 위까지 (ui_root 기준)
@@ -2557,6 +2540,26 @@ func _shop_cur(v: VBoxContainer) -> void:
 
 
 func _shop_confirm(title:String, detail:String, image:Texture2D, action:String, accept:Callable) -> void:
+	if action=="교환" and detail.contains(" → "):
+		var c:=PopArt.popup(menus,Callable(),578,false)
+		var amounts:=detail.split(" → ",false,1)
+		PopArt.label(c,title,34,21,572,94,56)
+		PopArt.pic(c,Mol.art("cur_gem"),73,141,174,151)
+		PopArt.pic(c,Mol.reward(8),388,137,177,159)
+		PopArt.spark(c,69,165,15)
+		PopArt.spark(c,558,158,18)
+		PopArt.label(c,"→",256,153,126,124,70)
+		for i in 2:
+			var pill:=PopArt.panel(c,48+i*301,304,243,75,37)
+			PopArt.label(pill,amounts[i],7,0,229,75,35)
+		PopArt.button(c,"취소",56,420,252,111,_open_shop,false,48)
+		var confirm:=PopArt.button(c,"교환",329,420,256,111,Callable(),true,48)
+		confirm.pressed.connect(func():
+			if confirm.disabled: return
+			confirm.disabled=true
+			accept.call()
+			_open_shop())
+		return
 	var panel:VBoxContainer=menus._sheet(title,636,false)
 	var icon:=Mol.hero(0,154)
 	icon.texture=image
@@ -3266,8 +3269,9 @@ func open_stage_popup(cur: int, goal := "") -> void:
 	p.mouse_filter = Control.MOUSE_FILTER_STOP
 	dim.add_child(p)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 16)
+	v.add_theme_constant_override("separation", 22)
 	p.add_child(v)
+	if c13: PopArt.frame(p,Vector2(36,46),60)
 	# 피그마 26 · 27: 가운데 제목 + 오른쪽 위 X · 금색 목표 · 아이템은 줄 목록(고른 줄은 민트)
 	var t: Label
 	if c13:

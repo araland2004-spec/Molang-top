@@ -75,8 +75,8 @@ static func spark(p:Control,x:int,y:int,r:=15):
 		for j in 8: pts.append(Vector2(r if j%2==0 else r*.36,0).rotated(j*PI/4)*Vector2(.82,1))
 		a.draw_colored_polygon(pts,GOLD))
 
-static func card(parent:Control,exit:Callable)->Control:
-	var c:=panel(parent,20,32,640,848,65)
+static func card(parent:Control,exit:Callable,height:=848)->Control:
+	var c:=panel(parent,20,32,640,height,65)
 	if exit.is_valid():
 		var x:=button(c,"",564,-13,82,82,exit,false)
 		x.accessibility_name="닫기"
@@ -98,7 +98,7 @@ static func page(menus,tab:String,exit:=Callable())->Control:
 	stage.resized.connect(func(): wrap.position.x=(stage.size.x-680)*.5)
 	return card(wrap,exit if exit.is_valid() else menus.close_sheet)
 
-static func popup(menus,leave:=Callable())->Control:
+static func popup(menus,leave:=Callable(),height:=848,closable:=true)->Control:
 	menus.close_sheet()
 	var dim:=ColorRect.new()
 	dim.color=Color("#070629ab")
@@ -109,14 +109,14 @@ static func popup(menus,leave:=Callable())->Control:
 	menus.sheet=dim
 	menus.main.hud_blocks.append(dim)
 	var wrap:=Control.new()
-	place(dim,wrap,0,0,680,890)
+	place(dim,wrap,0,0,680,height+42)
 	var fit:=func():
-		var zoom:=minf(1.13,minf((dim.size.x-4000)/680.0,dim.size.y/940.0))
+		var zoom:=minf(1.13,minf((dim.size.x-4000)/680.0,dim.size.y/(height+92.0)))
 		wrap.scale=Vector2.ONE*zoom
-		wrap.position=(dim.size-wrap.size*zoom)*.5+Vector2(0,dim.size.y*.032)
+		wrap.position=(dim.size-wrap.size*zoom)*.5+Vector2(0,minf(dim.size.y*.032,(dim.size.y-wrap.size.y*zoom)*.35))
 	dim.resized.connect(fit)
 	fit.call()
-	var c:=card(wrap,leave if leave.is_valid() else menus.close_sheet)
+	var c:=card(wrap,(leave if leave.is_valid() else menus.close_sheet) if closable else Callable(),height)
 	c.pivot_offset=c.size*.5
 	c.scale=Vector2.ONE*.94
 	c.create_tween().tween_property(c,"scale",Vector2.ONE,.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -149,3 +149,65 @@ static func popup_list(menus,title:String,back:Callable)->VBoxContainer:
 	place(c,v,30,114,580,700)
 	menus._pass_later.call_deferred()
 	return v
+
+const TOOLS=preload("res://assets/ui/jelly26/popup_icons.png")
+const REGIONS=[
+	Rect2(55,50,332,349),Rect2(433,49,365,351),Rect2(851,48,364,353),
+	Rect2(42,464,322,327),Rect2(405,446,411,361),Rect2(840,462,373,338),
+	Rect2(36,851,366,367),Rect2(450,848,355,370),Rect2(866,867,350,354)]
+
+static func glyph(i:int)->AtlasTexture:
+	var t:=AtlasTexture.new()
+	t.atlas=TOOLS
+	t.region=REGIONS[i]
+	t.filter_clip=true
+	return t
+
+static func option(c:Control,y:int,ic:int,title:String,cb:Callable)->Button:
+	var b:=button(c,"",32,y,576,87,cb,false)
+	b.accessibility_name=title
+	pic(b,glyph(ic) if ic>=0 else tex(8),30,9,69,69)
+	label(b,title,120,0,390,87,35).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	b.draw.connect(func():
+		b.draw_polyline(PackedVector2Array([Vector2(514,28),Vector2(530,44),Vector2(514,60)]),Color.WHITE,6,true))
+	return b
+
+static func sound_row(c:Control,y:int,ic:int,title:String,on:bool,toggle:Callable,key:="",changed:=Callable()):
+	var a:=panel(c,32,y,576,90 if key=="" else 154,42)
+	pic(a,glyph(ic),28,8,70,70)
+	label(a,title,121,0,300,85,36).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	var b:=button(a,"",438,13,112,60,toggle,on)
+	b.accessibility_name=title+(" 켜짐" if on else " 꺼짐")
+	var knob:=Panel.new()
+	knob.add_theme_stylebox_override("panel",Mol.sb(Color.WHITE,Color("#e3dfff"),26,Vector2.ZERO,2))
+	place(b,knob,57 if on else 5,5,50,50)
+	if key=="": return
+	var s:=HSlider.new()
+	s.accessibility_name=title+" 크기"
+	s.max_value=100
+	s.value=round(100*(Snd.vol_bgm() if key=="vol_bgm" else Snd.vol_sfx()))
+	for state in ["slider","grabber_area","grabber_area_highlight"]:
+		s.add_theme_stylebox_override(state,Mol.sb(Color("#564293" if state=="slider" else "#26f5bf"),Color("#ad94ef" if state=="slider" else "#baffec"),12,Vector2(8,11),2))
+	place(a,s,45,80,476,62)
+	s.mouse_filter=Control.MOUSE_FILTER_STOP
+	s.value_changed.connect(func(v):
+		Save.d[key]=v/100.0
+		if key=="vol_bgm": Bgm.apply_volume()
+		Save.save())
+	s.drag_ended.connect(func(moved):
+		if moved and changed.is_valid(): changed.call())
+
+static func frame(container:PanelContainer,pad:Vector2,radius:float):
+	var empty:=StyleBoxEmpty.new()
+	for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]:
+		empty.set_content_margin(side,pad.x if side in [SIDE_LEFT,SIDE_RIGHT] else pad.y)
+	container.add_theme_stylebox_override("panel",empty)
+	var layer:=Control.new()
+	layer.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	container.add_child(layer)
+	layer.show_behind_parent=true
+	var surface:=S.plate(layer,false,radius)
+	surface.offset_left=-pad.x
+	surface.offset_top=-pad.y
+	surface.offset_right=pad.x
+	surface.offset_bottom=pad.y

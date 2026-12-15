@@ -5,6 +5,8 @@ class_name ResultCard
 ## game_screen.gd 는 노드만 만들어 두고, 모양·줄 채우기는 여기서 해요.
 
 
+const PopArt=preload("res://scripts/ui/social_art.gd")
+
 static func on() -> bool:
 	return Save.feat("result_card15")
 
@@ -12,10 +14,10 @@ static func on() -> bool:
 ## _build_ui 끝에서 한 번: 버튼을 나란히 놓고, 기록 줄 상자를 큰 숫자 자리에 끼워요
 static func build(gs) -> void:
 	var cp: PanelContainer = gs.card.get_child(0)
-	cp.add_theme_stylebox_override("panel", Mol.jelly_sheet(Vector2(40, 40)))
+	PopArt.frame(cp,Vector2(40,40),60)
 	var cv: VBoxContainer = cp.get_child(0)
 	cv.add_theme_constant_override("separation", 16)
-	gs.card_hero.custom_minimum_size = Vector2(190, 190)
+	gs.card_hero.custom_minimum_size = Vector2(220, 195)
 	Mol.bob(gs.card_hero, 6.0, 1.8)
 	# 제목: 큰 깃발
 	gs.card_title.add_theme_font_size_override("font_size", 44)
@@ -37,6 +39,8 @@ static func build(gs) -> void:
 	cv.add_child(row)
 	cv.move_child(row, gs.card_main.get_index())
 	var home := Mol.btn("홈으로", "sec", 30)
+	PopArt.S.skin(home,false)
+	PopArt.S.skin(gs.card_main,true)
 	home.name = "ResultHome"
 	home.custom_minimum_size = Vector2(196, 100)
 	home.pressed.connect(gs.go_home)
@@ -100,10 +104,7 @@ static func links_fix(gs) -> void:
 static func _row(r: Dictionary) -> Control:
 	var big := bool(r.get("big", false))
 	var p := PanelContainer.new()
-	var sb := Mol.sb(Color("#3b2f86", 0.92), Color("#b6aaff", 0.45), 30, Vector2(26, 14 if not big else 20), 2)
-	sb.border_width_top = 3
-	sb.border_color = Color("#cfc4ff", 0.6)
-	p.add_theme_stylebox_override("panel", sb)
+	PopArt.frame(p,Vector2(26,14 if not big else 20),40)
 	p.custom_minimum_size = Vector2(548, 96 if not big else 128)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var h := HBoxContainer.new()
