@@ -460,7 +460,7 @@ func start_daily() -> void:
 	_close_overlays()
 	_paint_info()
 	hint_lbl.visible = false
-	_toast("오늘의 판 · %s — %s" % [Save.league.rule()["n"], Save.league.rule()["d"]])
+	_toast("오늘의 판 · %s\n%s" % [Save.league.rule()["n"], Save.league.rule()["d"]])
 
 
 ## 판에서 숫자를 만들 때마다: 도감 기록 (처음 만든 숫자면 젤리 보상)
@@ -576,6 +576,13 @@ func _show_mission(i: int) -> void:
 func _toast(text: String) -> void:
 	toast_lbl.text = text
 	toast_lbl.visible = true
+	# 긴 글(「오늘의 판 · 규칙 — 설명」)이 화면 밖으로 나가지 않게: 한 줄로 안 들어가면 화면 폭 안에서 줄바꿈
+	toast_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	toast_lbl.custom_minimum_size.x = 0
+	var max_w := size.x - 48
+	if toast_lbl.get_minimum_size().x > max_w:
+		toast_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		toast_lbl.custom_minimum_size.x = max_w
 	toast_lbl.reset_size()
 	# 처음 안내 글이 떠 있으면 그 위쪽(대기줄 아래)에, 아니면 판 가운데쯤
 	var ty := 0.22 if hint_lbl.visible else 0.55
