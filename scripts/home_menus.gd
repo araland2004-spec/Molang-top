@@ -280,7 +280,7 @@ func _sheet(title: String, width := 636, closable := true) -> VBoxContainer:
 
 
 func _wrap(text: String, size := 20, col: Color = Mol.TEXT_SUB, width := 560) -> Label:
-	var l: Label = main._label(text, size, col, false)
+	var l: Label = main._label(Mol.keep(text), size, col, false)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size.x = minf(width, ui.get_viewport_rect().size.x - 110)
 	return l
@@ -528,10 +528,10 @@ func say(lines: Array, done: Callable, go := "") -> void:
 		if is_instance_valid(row) and not state["end"]:
 			row.visible = true
 	var show_line := func():
-		tl.text = str(lines[state["i"]])
+		tl.text = Mol.keep(str(lines[state["i"]]))
 		tl.visible_ratio = 0.0
 		var tw := tl.create_tween()
-		tw.tween_property(tl, "visible_ratio", 1.0, tl.text.length() * 0.035)
+		tw.tween_property(tl, "visible_ratio", 1.0, str(lines[state["i"]]).length() * 0.035)
 		tw.finished.connect(reveal)
 		state["tw"] = tw
 		main.sfx_tone("ui_tap", 620 + state["i"] * 40, 760 + state["i"] * 40, 0.06, 0.05)
@@ -577,7 +577,7 @@ func say(lines: Array, done: Callable, go := "") -> void:
 			if state["tw"]:
 				(state["tw"] as Tween).kill()
 			state["i"] = lines.size() - 1
-			tl.text = str(lines[state["i"]])
+			tl.text = Mol.keep(str(lines[state["i"]]))
 			tl.visible_ratio = 1.0
 			reveal.call())
 	ov.gui_input.connect(func(e: InputEvent):
@@ -692,13 +692,19 @@ func open_quests() -> void:
 		var q:Dictionary=Save.QUESTS[idx-done+j]
 		var row:=Social.panel(c,24,121+j*110,592,99,32,true)
 		Social.pic(row,Social.tex(7),16,12,75,75)
-		Social.label(row,q.t,102,0,329,99,32,Social.INK).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+		# 「… 채우기 (128 만들기)」처럼 긴 이름은 한 줄에 줄이면 17 까지 작아져서 두 줄로 (가이드: 18 이상) [자동 결정 2026-12-16 05시]
+		var cut:int=str(q.t).find(" (")
+		if cut>0:
+			Social.label(row,str(q.t).substr(0,cut),102,8,329,50,29,Social.INK).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+			Social.label(row,str(q.t).substr(cut+2).trim_suffix(")"),102,52,329,36,23,Color("#0b5a56")).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+		else:
+			Social.label(row,q.t,102,0,329,99,32,Social.INK).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 		Social.pic(row,main.gem_icon(),437,12,74,75)
 		Social.label(row,str(q.gem),513,0,67,99,36,Social.INK)
 	var y:=121+done*110
 	var area:=Social.panel(c,22,y,596,706-y,45)
 	var h:=int(area.size.y)
-	Social.shine(area,8,15,580,h-45)
+	Social.shine(area,8,70,580,h-100)      # 제목(위 10~74) 글자를 반짝이가 가리지 않게 아래로
 	Social.pic(area,Social.tex(1),44,72+maxi(0,(h-474)/2),508,mini(h-164,310))
 	if idx<Save.QUESTS.size():
 		var q:Dictionary=Save.quest_cur()

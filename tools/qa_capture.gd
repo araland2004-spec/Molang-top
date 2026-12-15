@@ -53,7 +53,7 @@ func _go() -> void:
 		Save.dex()["6"]["lv"] = 1
 	if Save.dex().has("3"):
 		Save.dex()["3"]["lv"] = 2
-	Save.d["farm_t"] = Time.get_unix_time_from_system() - 3600 * 3
+	Save.d["farm_t"] = Time.get_unix_time_from_system() - 1500      # 30분 넘게 비우면 「다녀왔어요」 창이 홈·스테이지 창을 가려요
 	var qbak = Save.d.get("quest", 0)
 	Save.d["quest"] = 99      # 홈 캡처: 퀘스트 말풍선이 가리지 않게
 	var s = load("res://scenes/main.tscn").instantiate()

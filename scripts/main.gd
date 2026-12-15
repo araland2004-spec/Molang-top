@@ -1793,7 +1793,7 @@ func toast(text: String) -> void:
 
 
 func _toast(text: String) -> void:
-	toast_label.text = text
+	toast_label.text = Mol.keep(text)
 	toast_t = 2.4
 
 

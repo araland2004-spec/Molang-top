@@ -492,6 +492,23 @@ static func secondary(day := false, radius := 28) -> StyleBoxFlat:
 	return cream_btn(radius)
 
 
+## 한글 낱말이 줄 끝에서 쪼개지지 않게(「돌덩/이가」) 한글 글자 사이에 안 보이는 이음 글자(U+2060)를 넣어요. 띄어쓰기에서만 줄이 바뀌어요.
+## 보여 주기만 하는 글에 써요(글자를 비교하는 곳엔 쓰지 않기). 스위치 `kr_wrap` (끄면 예전) [자동 결정 2026-12-16 05시]
+static func keep(t: String) -> String:
+	if not Save.feat("kr_wrap"):
+		return t
+	var out := ""
+	for i in t.length():
+		out += t[i]
+		if i + 1 < t.length() and _kr(t.unicode_at(i)) and (_kr(t.unicode_at(i + 1)) or t[i + 1] in ".,!?)」"):
+			out += "\u2060"
+	return out
+
+
+static func _kr(c: int) -> bool:
+	return c >= 0xAC00 and c <= 0xD7A3
+
+
 # ── 글자·버튼
 static func lbl(text: String, size: int, col := TEXT, f := "r") -> Label:
 	var l := Label.new()

@@ -507,6 +507,8 @@ func start_stage(i: int) -> void:
 	else:
 		hint_lbl.visible = false
 	var g = st.get("guide")
+	if g == "low" and not Save.feat("stage_sensor_rule", true):
+		g = null      # 반원이 안 내려오는 설정이면 안내도 없음
 	if g and not Save.d["guides"].has(g):
 		show_guide(g, func(): _show_mission(i))
 	else:
@@ -574,7 +576,7 @@ func _show_mission(i: int) -> void:
 
 
 func _toast(text: String) -> void:
-	toast_lbl.text = text
+	toast_lbl.text = Mol.keep(text)
 	toast_lbl.visible = true
 	# 긴 글(「오늘의 판 · 규칙 — 설명」)이 화면 밖으로 나가지 않게: 한 줄로 안 들어가면 화면 폭 안에서 줄바꿈
 	toast_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -957,7 +959,7 @@ func _show_card(title: String, big: String, note: String, reward: String, main: 
 	card_hero.texture=Mol.reward(14 if title in ["클리어!","모든 단계를 깼어요!","스테이지 완료!"] else 13)
 	card_title.text = title
 	card_big.text = big
-	card_note.text = note
+	card_note.text = Mol.keep(note)
 	card_stars.visible = card_stars.text != ""
 	for c in card_chips.get_children():
 		c.queue_free()
@@ -965,7 +967,7 @@ func _show_card(title: String, big: String, note: String, reward: String, main: 
 		var chip := PanelContainer.new()      # 피그마 31: 민트 보상 줄
 		chip.add_theme_stylebox_override("panel", Mol.sb(Color("#8FF5D8"), Color(0, 0, 0, 0), 22, Vector2(24, 14), 0))
 		chip.custom_minimum_size.x = 516
-		var cl := Mol.lbl(reward, 24, Mol.MINT_TEXT, "b")
+		var cl := Mol.lbl(Mol.keep(reward), 24, Mol.MINT_TEXT, "b")
 		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		cl.custom_minimum_size.x = 468      # 줄바꿈 글은 폭을 정해 줘야 높이가 제대로 나와요
@@ -1063,6 +1065,11 @@ func show_guide(k: String, done: Callable) -> void:
 		return
 	for c in guide.get_children():
 		c.queue_free()
+	mission.visible = false      # 앞 단계 목표 카드가 안내 창 뒤에 비치지 않게
+	if GuideCard.on():
+		GuideCard.build(self, g, k, _guide_ok.bind(k, done))
+		guide.visible = true
+		return
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", Mol.popup(Vector2(44, 44)))
 	p.custom_minimum_size = Vector2(636, 0)
@@ -1099,15 +1106,20 @@ func show_guide(k: String, done: Callable) -> void:
 	var ok := Mol.btn("해 볼게요!", "glow", 30)
 	ok.custom_minimum_size = Vector2(516, 96)
 	ok.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	ok.pressed.connect(func():
-		var arr: Array = Save.d["guides"]
-		if not arr.has(k):
-			arr.append(k)
-		Save.save()
-		guide.visible = false
-		done.call())
+	ok.pressed.connect(_guide_ok.bind(k, done))
 	v.add_child(ok)
 	guide.visible = true
+
+
+func _guide_ok(k: String, done: Callable) -> void:
+	if not guide.visible:
+		return      # 두 번 들어온 터치
+	var arr: Array = Save.d["guides"]
+	if not arr.has(k):
+		arr.append(k)
+	Save.save()
+	guide.visible = false
+	done.call()
 
 
 ## 성능 측정용 (주소 끝 #bench): 막 던지며 1200프레임 물리만 돌리고 결과를 window.__bench 에
