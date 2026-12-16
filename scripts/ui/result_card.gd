@@ -44,7 +44,7 @@ static func build(gs) -> void:
 	PopArt.S.skin(gs.card_main,true)
 	home.name = "ResultHome"
 	home.custom_minimum_size = Vector2(196, 100)
-	home.pressed.connect(gs.go_home)
+	home.pressed.connect(func(): gs.card_run() if gs.card_swap else gs.go_home())
 	row.add_child(home)
 	gs.card_home2 = home
 	gs.card_main.reparent(row)
@@ -85,12 +85,48 @@ static func paint(gs, clear: bool, rows: Array) -> void:
 		box.add_child(_row(r))
 	var meet := MeetRow.make(gs.run_made) if Save.Grow.on() else null      # 이 판에서 찬 「데려오기」 바
 	if meet: box.add_child(meet)
+	var bring := _bring(gs.run_made)
 	gs.run_made = {}
 	box.visible = not rows.is_empty() or meet != null
 	gs.card_note.visible = gs.card_note.text.strip_edges() != ""
 	# 주 버튼이 이미 「홈으로」(오늘의 판)면 옆 홈 버튼은 숨겨요
 	gs.card_home2.visible = gs.card_main.text != "홈으로"
 	gs.card_main.custom_minimum_size.x = 336 if gs.card_home2.visible else 548
+	_paint_bring(gs, bring)
+
+
+## 바가 다 찬 친구가 있나 (스위치 bring_go, 로드맵 F10) [자동 결정 2026-12-17 04시]
+## 0 없음 · 1 예전부터 기다리는 친구만 · 2 이 판에서 막 찼거나 아직 첫 친구도 안 데려옴
+static func _bring(made: Dictionary) -> int:
+	if not Save.Grow.on() or not Save.feat("bring_go") or Save.Grow.bring_ready() == 0:
+		return 0
+	if Save.mol_awake_count() == 0:
+		return 2
+	for t in made:
+		if Save.mol_lv(t) == 0 and Save.mol_block(t) == "" and int(Save.dex()[str(t)].get("n", 0)) - int(made[t]) < Save.mol_need(t, 0):
+			return 2
+	return 1
+
+
+## 2 = 큰 민트 버튼이 「친구 데려오기」(홈으로 가서 데려오기 카드), 하던 일(다음 단계·다시 하기)은 옆 보라 버튼으로
+## 1 = 자리는 그대로 두고 「홈으로」에 빨간 점만. 처음 온 날 첫 친구 바가 1~2분이면 차는데 「다음 단계」만 눌러 5단계 뒤에야 데려오던 것
+static func _paint_bring(gs, bring: int) -> void:
+	var home: Button = gs.card_home2
+	var dot := home.get_node_or_null("ActDot")
+	if dot:
+		home.remove_child(dot)
+		dot.queue_free()
+	gs.card_swap = bring == 2 and home.visible
+	home.text = gs.card_main.text if gs.card_swap else "홈으로"
+	home.custom_minimum_size.x = 240 if gs.card_swap else 196
+	home.add_theme_font_size_override("font_size", 27 if gs.card_swap else 32)
+	if bring == 2:
+		gs.card_main.text = "친구 데려오기"
+		if gs.card_swap: gs.card_main.custom_minimum_size.x = 292
+	elif bring == 1:
+		preload("res://scripts/ui/act_mark.gd").dot(home)
+		dot = home.get_node_or_null("ActDot")
+		if dot: dot.z_index = 0      # 「최고 기록!」 창 위로 점이 비치지 않게
 
 
 ## 링크 줄 「다시 하기 · 단계 목록」 점은 둘 다 보일 때만

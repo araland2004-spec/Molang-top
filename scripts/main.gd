@@ -161,7 +161,7 @@ func _greet() -> void:
 		return
 	var came: int = Save.Grow.bring_ready()      # 바가 다 찬 아이가 있으면 바로 데려오기 카드
 	if came > 0 and menus.MolCard.on():
-		menus.MolCard.open(self, came, menus.close_sheet)
+		menus.MolCard.open(self, came, menus.close_sheet, Save.feat("bring_go"))
 		return
 	if preload("res://scripts/ui/offline_popup.gd").try_show(self, menus):     # 오프라인 보상 창 (F2-2, 스위치 offline_popup)
 		return

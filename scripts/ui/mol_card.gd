@@ -15,13 +15,15 @@ static func on() -> bool:
 	return Save.feat("lvup_one", true)
 
 
-static func open(main: Node, t: int, back := Callable()) -> void:
+## greet = 홈에 왔을 때 저절로 뜬 데려오기 카드: 데려온 뒤 버튼이 「다음 친구 데려오기」/「섬에서 만나기」로 (스위치 bring_go)
+static func open(main: Node, t: int, back := Callable(), greet := false) -> void:
 	var menus = main.menus
 	if not back.is_valid(): back = func(): menus.open_dex("num")
 	var c: Control = A.popup(menus, back, 985)
 	var card := Card.new()
 	card.main = main
 	card.t = t
+	card.greet = greet
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	A.place(c, card, 0, 0, 640, 985)
 
@@ -42,6 +44,7 @@ class Card extends Control:
 	var repeated := false         # 이번에 누르는 동안 꾹 누르기로 올렸나 (뗄 때 한 번 더 안 올라가게)
 	var opened := 0
 	var awoke := false
+	var greet := false            # 홈에서 저절로 뜬 카드
 	var meter_v := -1.0
 
 	func _ready() -> void:
@@ -93,6 +96,9 @@ class Card extends Control:
 	func _step(holding: bool) -> bool:
 		if Time.get_ticks_msec() - opened < 300 or main.menus.sheet == null or not main.menus.sheet.is_ancestor_of(self):
 			return false      # 열자마자 두 번 들어온 터치 · 닫히는 중
+		if greet and awoke:
+			if not holding: _leave()
+			return false
 		var lv := Save.mol_lv(t)
 		var why: String = Save.mol_block(t)
 		if why != "":
@@ -121,7 +127,17 @@ class Card extends Control:
 		if awoke and Save.Grow.on(): main.spawn_molangs()      # 홈에 한 마리
 		_celebrate()
 		_paint()
+		if greet: opened = Time.get_ticks_msec() + 400      # 데려온 순간을 볼 틈 — 두 번 누르기가 바로 다음으로 넘기지 않게 (섬을 다시 짓는 시간은 빼고)
 		return true
+
+	## 데려온 뒤: 기다리는 친구가 더 있으면 그 아이 카드로, 없으면 홈으로 (태어나는 장면이 이어져요)
+	func _leave() -> void:
+		Snd.sfx("ui_tab")
+		var nx: int = Save.Grow.bring_ready()
+		if nx > 0:
+			main.menus.MolCard.open(main, nx, main.menus.close_sheet, true)
+		else:
+			main.menus.close_sheet()
 
 	func _celebrate() -> void:
 		fx_t = FX_TIME
@@ -224,6 +240,15 @@ class Card extends Control:
 		A.place(btn, btn_l, 0, 0, 550, 100)
 		var txt := "%s  ·  %s" % ["각성하기" if lv == 0 else "레벨 업", main._comma(Save.mol_cost(t, lv))]
 		if Save.Grow.on(): txt = "데려오기" if lv == 0 else "레벨 업"
+		var foot2 := ""
+		if greet and awoke:
+			var more := 0
+			for k in range(Save.DEX_FROM, Save.DEX_TO + 1):
+				if Save.mol_lv(k) == 0 and Save.mol_block(k) == "": more += 1
+			btn.disabled = false
+			btn.modulate.a = 1.0
+			txt = "다음 친구 데려오기" if more > 0 else "섬에서 만나기"
+			foot2 = "%d마리가 더 기다려요" % more if more > 0 else "털뭉치로 와서 이제부터 자라요"
 		btn.accessibility_name = txt
 		var w := Mol.font("b").get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x + 12
 		var x0 := (550 - w - 58) * 0.5
@@ -234,4 +259,5 @@ class Card extends Control:
 			A.label(btn_l, txt, x0 + 58, 0, w, 100, 40, A.INK)
 		var foot := why if why != "" else ("홈에 데려와서 키워요" if lv == 0 and Save.Grow.on() else "꾹 누르면 계속 올라가요")
 		if top: foot = "다 키웠어요!"
-		A.label(body, foot, 35, 922 if not top else 830, 570, 40, 24 if not top else 34, Color("#d8ccff") if why == "" else A.GOLD)
+		if foot2 != "": foot = foot2
+		A.label(body, foot, 35, 922 if not top else 830, 570, 40, 24 if not top else 34, Color("#d8ccff") if why == "" or foot2 != "" else A.GOLD)
