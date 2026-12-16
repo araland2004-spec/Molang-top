@@ -1257,6 +1257,8 @@ func spawn_molangs() -> void:
 			if bool(bm.get("sea", false)) and list.size() < 6:
 				list.append(["b:" + str(bm["id"]), false, 0])
 	if list.size() > 30:
+		var glow_on := func(it): return not it[1] and Save.Grow.ready(str(it[0]).substr(2) if str(it[0]).begins_with("b:") else int(str(it[0]).substr(2)))
+		list = list.filter(func(it): return not glow_on.call(it)) + list.filter(glow_on)      # 반짝이는 아이는 빠지지 않게 (못 누르면 못 자라요)
 		list = list.slice(list.size() - 30)       # 너무 많으면 큰 숫자·상자 몰랑이 쪽으로 (가벼움)
 	for it in list:
 		var m := HomeMolang.new()
@@ -2121,6 +2123,14 @@ func _clear_yaw(p: Vector3, pt: float, dist: float, from := INF) -> float:
 			var q := p + Vector3(0, 0.45, 0) + dir * (0.5 + k * 0.4)
 			if 0.5 + k * 0.4 < dist and ground_y(q.x, q.z) > q.y:
 				hit += 1.0
+		# 바로 앞 블록이 발밑·볼을 가리지 않게: 몸 아래쪽과 양옆도 봐요 (가까운 2칸 안만 — 더 앞은 카메라가 잘라 내요) [2026-12-17 03시]
+		var sd := Vector3(dir.z, 0, -dir.x).normalized() * 0.42
+		for g in [Vector3(0, 0.12, 0), sd + Vector3(0, 0.3, 0), -sd + Vector3(0, 0.3, 0)]:
+			for k in 6:
+				var q: Vector3 = p + g + dir * (0.45 + k * 0.3)
+				if ground_y(q.x, q.z) > q.y:
+					hit += 1.0
+					break
 		# 나무·기둥·바위: 섬이 한 덩이 모양이라 삼각형에 직접 쏘아 봐요. 가까운 것(카메라가 잘라 내지 못하는 2칸 안)은 더 크게 쳐요
 		var tri := _stage_tri()
 		if tri:
