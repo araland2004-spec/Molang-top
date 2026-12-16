@@ -226,26 +226,29 @@ static func _d1_fix(n: Node, made: Dictionary = {}) -> void:
 		if str(mi.name).begins_with("SC_tube_liquid") and mi.mesh:
 			# 배양관 액체: 모델은 숨기고 같은 자리에 고닷 액상(원기둥 + shaders/tube_liquid.gdshader)을 넣어요 [사용자 요청 2026-12-16]
 			var bb := mi.mesh.get_aabb()
+			var fill_h := bb.size.y * float(D1_LOOK.get("water_fill", 1.6))      # 물 높이: 모델에 있던 것보다 높게 채워요
 			var cyl := CylinderMesh.new()
 			cyl.top_radius = minf(bb.size.x, bb.size.z) * 0.5
 			cyl.bottom_radius = cyl.top_radius
-			cyl.height = bb.size.y
-			cyl.radial_segments = 20
-			cyl.rings = 3
+			cyl.height = fill_h
+			cyl.radial_segments = 24
+			cyl.rings = 4
 			var lq := MeshInstance3D.new()
 			lq.name = "D1_Liquid"
 			lq.mesh = cyl
-			lq.position = bb.get_center()
+			lq.position = Vector3(bb.get_center().x, bb.position.y + fill_h * 0.5, bb.get_center().z)
 			var lm := ShaderMaterial.new()
 			lm.shader = load("res://shaders/tube_liquid.gdshader")
-			lm.set_shader_parameter("half_h", bb.size.y * 0.5)
-			var lc: Color = D1_LOOK["liquid"]      # 색은 승인 시안 값 그대로
-			lm.set_shader_parameter("top_color", lc)
-			lm.set_shader_parameter("deep_color", lc.darkened(0.28))
-			lm.set_shader_parameter("glow_color", D1_LOOK["liquid_glow"])
-			lm.set_shader_parameter("glow", float(D1_LOOK["liquid_energy"]))
-			lm.set_shader_parameter("alpha", lc.a)
+			lm.render_priority = -1      # 유리보다 먼저 그려서 유리 안에 비쳐 보이게
+			lm.set_shader_parameter("half_h", fill_h * 0.5)
+			lm.set_shader_parameter("radius", cyl.top_radius)
 			lm.set_shader_parameter("phase", float(hash(str(mi.name)) % 100) * 0.07)
+			var lc: Color = D1_LOOK["liquid"]      # 색은 승인 시안 값에서 (옆은 맑게 비치도록 진하기만 따로)
+			lm.set_shader_parameter("top_color", lc.lightened(0.15))
+			lm.set_shader_parameter("deep_color", lc.darkened(0.12))
+			lm.set_shader_parameter("glow_color", D1_LOOK["liquid_glow"])
+			lm.set_shader_parameter("glow", float(D1_LOOK["liquid_energy"]) * 1.4)
+			lm.set_shader_parameter("alpha", float(D1_LOOK.get("water_alpha", 0.5)))
 			lq.material_override = lm
 			lq.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.add_child(lq)
