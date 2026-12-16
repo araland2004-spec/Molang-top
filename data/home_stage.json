@@ -1,5 +1,5 @@
 {
- "_note": "새 홈 맵(중층 연구소) 섬이 커지는 단계 — 아직 게임에 연결 안 함(아트 내보낸 뒤 연결). 칸 = [i, j] (i 0~15 왼→오, j 0~13 앞→뒤, 블렌더 D1_Ground 기준 x = 23 + (i − 7.5) × 0.46 · y = (j − 6.5) × 0.46). need = 그 단계가 열리는 몰랑이 수(main.gd _mol_list_count) [미정 · 임시값]. grow = 그 단계에서 ground_moss.gdshader 의 grow 값. 마스크 assets/home/home_moss_mask.png: R 이끼(밝을수록 먼저) · G 땅이 생기는 순서(밝을수록 먼저) · B 단계/5, 한 변 7.36 유닛(칸당 16px, 위아래 16px 여백)",
+ "_note": "새 홈 맵(중층 연구소) 섬이 커지는 단계 — 아직 게임에 연결 안 함(아트 내보낸 뒤 연결). 칸 = [i, j] (i 0~15 왼→오, j 0~13 앞→뒤, 블렌더 D1_Ground 기준 x = 23 + (i − 7.5) × 0.46 · y = (j − 6.5) × 0.46). need = 그 단계가 열리는 몰랑이 수(main.gd _mol_list_count) [미정 · 임시값]. grow = 그 단계에서 ground_moss.gdshader 의 grow 값. 마스크 assets/home/home_moss_mask.png: R 이끼(밝을수록 먼저) · G 땅이 생기는 순서(밝을수록 먼저) · B 단계/5, 한 변 7.36 유닛(칸당 16px, 위아래 16px 여백) · decor_full_at = 꾸밈(이끼 방석·돌·버섯·작은 산호·뿌리)이 전부 나타나는 몰랑이 수 [미정 임시값] — 지금은 땅은 처음부터 다 있고 꾸밈만 늘어나요(스위치 d1_decor_grow), 땅 단계(stages)는 스위치 d1_stage_grow 를 켤 때만",
  "mask_size": 7.36,
  "cell": 0.46,
  "stages": [
@@ -798,5 +798,6 @@
     ]
    ]
   }
- ]
+ ],
+ "decor_full_at": 12
 }

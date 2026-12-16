@@ -108,6 +108,13 @@ static func _d1_level(p: Vector2) -> float:
 static var d1_stage := 5           # 지금 단계 1~5 (main.gd 가 몰랑이 수로 정해요)
 static var d1_stage_on := true     # false = 단계 없이 섬 전체 (스위치 d1_stage_grow)
 static var _d1_stage_map := {}     # Vector2i(게임 칸) → 단계
+## [사용자 요청 2026-12-16 밤] 땅은 처음부터 다 있고, 몰랑이가 나타날 때마다 섬이 꾸며져요:
+## 연구소·계단·큰 나무 같은 구조물은 그대로, 이끼 방석·돌·버섯·작은 산호·뿌리가 연구소 앞에서부터 하나씩 나타나요.
+const D1_DECOR := ["D1_Lip", "Edge_Moss", "River_Stone", "SC_mushroom", "Citrus_Cluster", "SC_coral_shrub", "RootCascade", "RootFan", "Pipe_Moss", "SC_sponge_rock"]
+const D1_DECOR_FROM := Vector2(-1.5, 4.0)      # 여기(연구소 앞)에서 가까운 것부터 나타나요
+static var d1_decor_on := true      # false = 꾸밈도 처음부터 전부 (스위치 d1_decor_grow)
+static var d1_decor_frac := 1.0     # 꾸밈이 나타난 정도 0~1 (main.gd 가 몰랑이 수로 정해요)
+static var d1_decor_min := 4        # 첫 몰랑이 때부터 보이는 개수
 ## 자리로 정하기 어려운 구조물은 이름으로 단계를 정해요 (이름 앞부분 → 단계)
 const D1_STAGE_BY_NAME := {"SC_broken_shell": 1, "SC_tube": 1, "Culture_Brace": 1, "SC_sponge_rock": 1, "Return_Pipe": 1,
 	"HS_Spiral": 2, "Lab_Return": 2, "Lab_Back_Steps": 2, "Pipe_Moss": 2,
@@ -197,6 +204,33 @@ static func _d1_grid(root: Node3D, model: Node) -> void:
 ## 모델 안의 묶음(빈 마디)은 건너뛰고, 실제 덩어리마다 — 이름표(D1_STAGE_BY_NAME)가 있으면 그 단계, 없으면 서 있는 칸의 단계.
 static func _d1_assign_stage(model: Node3D) -> void:
 	_d1_assign_walk(model, model.transform)
+	var list := d1_decor_nodes(model, false)      # 가까운 순으로 번호 매기기
+	list.sort_custom(func(a, b): return float(a.get_meta("d1_decor_d")) < float(b.get_meta("d1_decor_d")))
+	for i in list.size():
+		list[i].set_meta("d1_decor_i", i)
+
+
+## 꾸밈 마디들 (sorted = 번호 순)
+static func d1_decor_nodes(root: Node, sorted := true) -> Array:
+	var out: Array = []
+	var st := [root]
+	while not st.is_empty():
+		var n: Node = st.pop_back()
+		if n.has_meta("d1_decor_d"):
+			out.append(n)
+			continue
+		for c in n.get_children():
+			st.append(c)
+	if sorted:
+		out.sort_custom(func(a, b): return int(a.get_meta("d1_decor_i", 0)) < int(b.get_meta("d1_decor_i", 0)))
+	return out
+
+
+## 지금 보여야 하는 꾸밈 개수
+static func d1_decor_count(total: int) -> int:
+	if not d1_decor_on:
+		return total
+	return clampi(maxi(d1_decor_min, int(ceil(float(total) * d1_decor_frac))), 0, total)
 
 
 static func _d1_assign_walk(n: Node, t: Transform3D) -> void:
@@ -215,9 +249,19 @@ static func _d1_assign_walk(n: Node, t: Transform3D) -> void:
 			var pos := ct * (c as MeshInstance3D).mesh.get_aabb().get_center()
 			var cell := Vector2i(roundi(pos.x), roundi(pos.z))
 			s = _d1_stage_of(cell) if _d1_stages().has(cell) else _d1_stage_near(Vector2(pos.x, pos.z))
+		var decor := false
+		for k2 in D1_DECOR:
+			if nm.begins_with(k2):
+				decor = true
+		if decor:
+			var dp := ct.origin
+			if c is MeshInstance3D and (c as MeshInstance3D).mesh:
+				dp = ct * (c as MeshInstance3D).mesh.get_aabb().get_center()
+			c.set_meta("d1_decor_d", Vector2(dp.x, dp.z).distance_to(D1_DECOR_FROM))
+			c.set_meta("d1_scale", (c as Node3D).scale)
 		if s > 0:
 			c.set_meta("d1_stage", s)
-		else:
+		elif not decor:
 			_d1_assign_walk(c, ct)
 
 
@@ -233,11 +277,19 @@ static func d1_apply_stage(root: Node) -> void:
 			for i in range(1, stg + 1):
 				vis += int(cnt[i])
 			(n as MultiMeshInstance3D).multimesh.visible_instance_count = vis
+		elif n.has_meta("d1_decor_d"):
+			continue
 		elif n.has_meta("d1_stage"):
 			(n as Node3D).visible = int(n.get_meta("d1_stage")) <= stg
 			continue
 		for c in n.get_children():
 			st.append(c)
+	var dl := d1_decor_nodes(root)
+	var show_n := d1_decor_count(dl.size())
+	for i in dl.size():
+		var dn := dl[i] as Node3D
+		dn.visible = i < show_n and (not dn.has_meta("d1_stage") or int(dn.get_meta("d1_stage")) <= stg)
+		dn.scale = dn.get_meta("d1_scale", dn.scale)
 
 
 ## 몰랑이가 밟는 높이: 땅뿐 아니라 계단·이끼 방석·파이프·바위 위도 타고 다녀요 [사용자 요청 2026-12-16]

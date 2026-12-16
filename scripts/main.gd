@@ -503,6 +503,40 @@ const SHOW := preload("res://scripts/isle_showcase.gd")      # 디자인 보기 
 
 
 var d1_stage_test := 0      # 시험용: 1~5 로 두면 몰랑이 수와 상관없이 그 단계로 보여요
+var d1_decor_test := 0      # 시험용: 몰랑이 수를 이 값으로 치고 꾸밈을 보여요 (0 = 진짜 수)
+
+
+## 새 홈 맵 꾸밈이 나타난 정도 0~1: 몰랑이 1마리 = 0, data/home_stage.json decor_full_at 마리에서 전부
+func _d1_decor_frac() -> float:
+	_d1_grow()
+	var n := d1_decor_test if d1_decor_test > 0 else _mol_list_count()
+	return clampf(float(n - 1) / maxf(1.0, float(_d1_decor_full - 1)), 0.0, 1.0)
+
+
+## 새로 나타난 꾸밈은 땅에서 쏙 올라와요 (이미 본 개수는 저장의 d1_decor_seen)
+func _d1_decor_pop() -> void:
+	if isle != "" or _show_kind("") != "home_d1" or decor_root == null or decor_root.get_child_count() == 0:
+		return
+	var list: Array = SHOW.d1_decor_nodes(decor_root)
+	var now: int = SHOW.d1_decor_count(list.size())
+	if not Save.d.has("d1_decor_seen"):
+		Save.d["d1_decor_seen"] = now
+		Save.save()
+		return
+	var seen := int(Save.d["d1_decor_seen"])
+	if now <= seen:
+		return
+	Save.d["d1_decor_seen"] = now
+	Save.save()
+	for i in range(seen, now):
+		var dn := list[i] as Node3D
+		var base: Vector3 = dn.get_meta("d1_scale", dn.scale)
+		dn.scale = base * 0.01
+		var tw := create_tween()
+		tw.tween_interval(1.2 + 0.12 * float(i - seen))
+		tw.tween_property(dn, "scale", base, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	sfx_tone.call_deferred("decor_pop", 700, 1050, 0.2, 0.05)
+
 
 
 ## 새 홈 맵 땅 단계 1~5: 몰랑이 수가 data/home_stage.json 의 need 를 넘을 때마다 한 단계
@@ -518,10 +552,13 @@ func _d1_stage() -> int:
 
 ## 새 홈 맵 바닥 이끼가 퍼진 정도: 몰랑이 수가 data/home_stage.json 의 need 를 넘을 때마다 그 단계의 grow
 static var _d1_stages: Array = []
+static var _d1_decor_full := 12
 func _d1_grow() -> float:
 	if _d1_stages.is_empty():
 		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/home_stage.json"))
 		_d1_stages = (d as Dictionary).get("stages", []) if d is Dictionary else []
+		if d is Dictionary:
+			_d1_decor_full = int((d as Dictionary).get("decor_full_at", 12))
 	var n := _mol_list_count()
 	var g := 0.2
 	for st in _d1_stages:
@@ -537,7 +574,9 @@ func _show_kind(id: String) -> String:
 		if Save.feat("main_stage_d1", true):      # 새 홈 맵 · 중층 연구소 (사용자 요청 2026-12-16 · isle_showcase.gd home_d1)
 			SHOW.d1_plates = Save.feat("home_d1_plates", true)
 			SHOW.d1_grow = clampf(_d1_grow() + 0.1, 0.0, 1.0)      # 블렌더 Growth 값으로 (지금 블렌더 화면이 0.5 = 2단계)
-			SHOW.d1_stage_on = Save.feat("d1_stage_grow", true)
+			SHOW.d1_stage_on = Save.feat("d1_stage_grow", false)
+			SHOW.d1_decor_on = Save.feat("d1_decor_grow", true)
+			SHOW.d1_decor_frac = _d1_decor_frac()
 			SHOW.d1_stage = d1_stage_test if d1_stage_test > 0 else _d1_stage()
 			return "home_d1"
 		if Save.feat("main_stage_land", true):      # 블록 스테이지 섬 (사용자 요청 2026-12-10 · isle_showcase.gd stage_land)
@@ -557,7 +596,7 @@ var _show_built := ""      # 지금 지어 둔 모양 (같으면 다시 안 지�
 ## 모양 섬의 칸·높이를 맞추고 섬을 지어요 (칸은 몰랑이가 다니는 자리)
 func _show_land() -> void:
 	var kind := _show_kind(isle)
-	var built_key := kind + (":%d" % SHOW.d1_stage if kind == "home_d1" else "")      # 새 홈 맵은 단계가 바뀌면 다시
+	var built_key := kind + (":%d:%.3f" % [SHOW.d1_stage, SHOW.d1_decor_frac] if kind == "home_d1" else "")      # 새 홈 맵은 단계가 바뀌면 다시
 	if _show_built == built_key and not land_cells.is_empty():
 		return
 	_show_built = built_key
@@ -1235,6 +1274,7 @@ func spawn_molangs() -> void:
 	if empty_hint:
 		empty_hint.visible = Save.dex_count() + Save.boxmol_count() <= (0 if Save.Grow.on() else 1) and not focusing
 	_d1_birth_check()
+	_d1_decor_pop()
 
 
 ## ───────── 새 홈 맵: 새 몰랑이가 부서진 구조체에서 튀어나와요 [사용자 요청 2026-12-16 · 스위치 d1_birth] ─────────
