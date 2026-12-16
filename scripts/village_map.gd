@@ -32,6 +32,8 @@ static func color_for(item_name: String) -> Color:
 		return Color(0.56, 0.76, 0.45)
 	if item_name.contains("Grass_Lime"):
 		return Color(0.72, 0.84, 0.52)
+	if item_name.contains("Grass_Teal"):
+		return Color(0.47, 0.74, 0.67)   # 젖은 이끼 흙 — 예전엔 맨흙과 같은 색이라 지도에서 찾을 수 없었어요 (2026-12-17)
 	if item_name.contains("Dirt_Layered"):
 		return Color(0.78, 0.7, 0.52)
 	if item_name.begins_with("Stairs_"):
@@ -134,9 +136,19 @@ func _draw() -> void:
 			draw_status_icon(self, _world_px(n.global_position, g, to_px), cs * 0.8, "home")
 	# 나
 	if _player:
-		var pc := _world_px(_player.global_position, g, to_px)
+		var pc := _world_px(player_map_pos(), g, to_px)
 		draw_circle(pc, cs * 0.45, Color(1, 1, 1))
 		draw_circle(pc, cs * 0.34, Color(0.85, 0.3, 0.3))
+
+
+## 지도에 '나' 를 그릴 자리. 집 안(레벨에서 멀리 떨어진 방)이면 내 집 문 앞 —
+## 예전엔 지도 밖에 그려져서, 아침마다 집 안에서 지도를 열면 '나' 가 안 보였어요 (2026-12-17)
+func player_map_pos() -> Vector3:
+	var main := get_tree().get_first_node_in_group("main") if is_inside_tree() else null
+	var door := _level.get_node_or_null("Doors/Door_home") as Node3D
+	if main and bool(main.get("indoors")) and door:
+		return door.global_position + door.global_transform.basis.z * 0.9
+	return _player.global_position
 
 
 func _world_px(world: Vector3, g: GridMap, to_px: Callable) -> Vector2:

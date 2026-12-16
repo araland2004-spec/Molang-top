@@ -1823,6 +1823,8 @@ func _setup_input() -> void:
 	# 카메라: LB/RB 45도 돌리기, 오른쪽 스틱 위아래 줌 (마우스 휠·Q/E 와 같은 일)
 	_add_button("cam_left", JOY_BUTTON_LEFT_SHOULDER)
 	_add_button("cam_right", JOY_BUTTON_RIGHT_SHOULDER)
+	# 달리기: RT 를 누르고 있는 동안 — 예전엔 Shift 뿐이라 게임패드로는 달릴 수 없었어요 [제안 2026-12-17]
+	_add_axis("sprint", JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	_add_axis("zoom_in", JOY_AXIS_RIGHT_Y, -1.0)
 	_add_axis("zoom_out", JOY_AXIS_RIGHT_Y, 1.0)
 	_add_button("ui_accept", JOY_BUTTON_A)

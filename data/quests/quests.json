@@ -17,7 +17,7 @@
           "key": "elder",
           "count": 1,
           "text": "마을 한가운데 어르신 만나기",
-          "hint": "집에서 서쪽, 마을 광장에 어르신이 있어요. 다가가서 {interact}."
+          "hint": "집에서 서쪽, 마을 광장에 어르신이 있어요. 다가가서 {interact}. (달리기: {run})"
         }
       ],
       "on_complete": [

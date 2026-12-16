@@ -315,10 +315,16 @@ func refresh_inventory() -> void:
 	var keys := _state.owned_keys()
 	var vp := get_viewport().get_visible_rect().size
 	var narrow := vp.x < vp.y
-	for i in SLOTS:
+	# 손에 든 것이 8칸 밖이면(가진 것이 많을 때) 맨 오른쪽에 한 칸 더 — 예전엔 R·십자키로 9번째부터 고르면
+	# 무엇을 들었는지 화면 어디에도 안 보였어요 (2026-12-17). 숫자 1~8 이 가리키는 칸은 그대로예요
+	var held := keys.find(_state.selected)
+	var slot_ids: Array = range(SLOTS)
+	if held >= SLOTS:
+		slot_ids.append(held)
+	for i: int in slot_ids:
 		var slot := Button.new()
 		slot.focus_mode = Control.FOCUS_NONE
-		slot.custom_minimum_size = Vector2(48, 50) if narrow else Vector2(66, 58)
+		slot.custom_minimum_size = Vector2(42 if held >= SLOTS else 48, 50) if narrow else Vector2(66, 58)
 		slot.clip_text = true
 		slot.add_theme_font_size_override("font_size", 12)
 		if i < keys.size():
@@ -346,7 +352,7 @@ func refresh_inventory() -> void:
 			slot.text = ""
 			slot.disabled = true
 			slot.add_theme_stylebox_override("disabled", _slot(Color(1, 1, 1), false, false, 0.18))
-		if not _touch:
+		if not _touch and i < SLOTS:
 			var num := Label.new()
 			num.text = str(i + 1)
 			num.add_theme_font_size_override("font_size", 10)
@@ -366,7 +372,7 @@ func item_info(key: StringName) -> Dictionary:
 		var iid := k.trim_prefix(GameState.ITEM_PREFIX)
 		var cc: Array = _state.item_def(iid).get("color", [0.7, 0.7, 0.7])
 		var nm := _state.item_name(iid)
-		return {"name": nm, "short": nm.split(" (")[0].split(" ")[-1], "tint": Color(cc[0], cc[1], cc[2]), "soil": true}
+		return {"name": nm, "short": _last_word(nm.split(" (")[0]), "tint": Color(cc[0], cc[1], cc[2]), "soil": true}
 	if k.begins_with(GameState.TOOL_PREFIX):
 		var tn: String = GameState.TOOL_NAMES.get(k.trim_prefix(GameState.TOOL_PREFIX), k)
 		return {"name": tn, "short": tn, "tint": Color(0.62, 0.55, 0.48), "soil": true, "tool": true}
@@ -377,6 +383,13 @@ func item_info(key: StringName) -> Dictionary:
 	var d := _state.get_def(key)
 	var nm2 := d.display_name.split(" (")[0] if d else k
 	return {"name": d.display_name if d else k, "short": nm2.replace("기본 꽃 ", "꽃 "), "tint": d.tint if d else Color.WHITE, "soil": false}
+
+
+## 핫바 칸에 넣을 짧은 이름: 마지막 낱말 ('이끼 비료' → '비료'). 한 글자면 앞 낱말까지 —
+## 예전엔 '벌레 쫓는 물' 이 '물' 로만 보여 물뿌리개의 물과 헷갈렸어요 (2026-12-17)
+static func _last_word(nm: String) -> String:
+	var w := nm.split(" ")
+	return w[-2] + " " + w[-1] if w.size() > 1 and w[-1].length() < 2 else w[-1]
 
 
 func _slot(tint: Color, selected: bool, square: bool, alpha := -1.0) -> StyleBoxFlat:

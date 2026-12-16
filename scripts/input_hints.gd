@@ -12,10 +12,10 @@ static var pad_device := 0
 ## 바뀌면 +1 (HUD 가 보고 글을 다시 그려요)
 static var version := 0
 
-const KEYBOARD := {"interact": "Space", "notebook": "Tab", "pause": "Esc", "next_item": "R", "cancel": "Esc", "accept": "Enter"}
+const KEYBOARD := {"interact": "Space", "notebook": "Tab", "pause": "Esc", "next_item": "R", "run": "Shift", "cancel": "Esc", "accept": "Enter"}
 ## 폰(터치) 테스트용
-const TOUCH := {"interact": "오른쪽 아래 동그란 버튼", "notebook": "수첩 버튼", "pause": "—", "next_item": "핫바", "cancel": "닫기", "accept": "누르기"}
-const GAMEPAD := {"interact": "A", "notebook": "View", "pause": "Menu", "next_item": "십자키 →", "cancel": "B", "accept": "A"}
+const TOUCH := {"interact": "오른쪽 아래 동그란 버튼", "notebook": "수첩 버튼", "pause": "—", "next_item": "핫바", "run": "조이스틱 끝까지", "cancel": "닫기", "accept": "누르기"}
+const GAMEPAD := {"interact": "A", "notebook": "View", "pause": "Menu", "next_item": "십자키 →", "run": "RT", "cancel": "B", "accept": "A"}
 
 
 static func note(event: InputEvent) -> void:

@@ -20,7 +20,9 @@ var _hud: Hud
 var _tab := 0
 var _tab_buttons: Array[Button] = []
 var _content: Control
+const BAG_FILTERS := [["all", "전체"], ["seed", "종자"], ["soil", "흙"], ["flower", "꽃"], ["item", "재료"]]
 var _bag_filter := "all"
+var _trigger_down := {JOY_AXIS_TRIGGER_LEFT: false, JOY_AXIS_TRIGGER_RIGHT: false}   # 가방 종류 바꾸기용 LT·RT 가 눌려 있는지
 var _bag_detail_key: StringName = &""
 ## 가방 목록 스크롤 위치 — 고를 때마다 탭을 다시 그려도 제자리에 두려고 기억해요 (2026-12-15)
 var _bag_scroll := 0
@@ -146,6 +148,8 @@ func open_book(tab := -1) -> void:
 	visible = true
 	_pause(true)
 	_cal_season = -1
+	# 달리던(RT) 채로 열어도 가방 종류가 저절로 넘어가지 않게
+	_trigger_down = {JOY_AXIS_TRIGGER_LEFT: false, JOY_AXIS_TRIGGER_RIGHT: Input.is_action_pressed("sprint")}
 	_show_tab(_tab if tab < 0 else tab)
 	opened.emit(_tab)
 
@@ -189,10 +193,26 @@ func _input(event: InputEvent) -> void:
 			close_book()
 
 
-## 가방 탭 키보드·게임패드 조작: 방향키/십자키 고르기 · Enter/A 손에 들기 · Z·C / X·Y 핫바 앞·뒤로. 처리했으면 true
+## 가방 탭 키보드·게임패드 조작: 방향키/십자키 고르기 · Enter/A 손에 들기 · Z·C / X·Y 핫바 앞·뒤로 ·
+## 숫자 1~5 / LT·RT 종류(전체·종자·흙·꽃·재료) 바꾸기. 처리했으면 true
 func _bag_input(event: InputEvent) -> bool:
 	var step := 0
 	var act := ""
+	if event is InputEventJoypadMotion:
+		var ax := (event as InputEventJoypadMotion).axis
+		if not _trigger_down.has(ax):
+			return false
+		# 방아쇠는 누른 깊이가 이어서 들어와요 → 깊이 누르는 순간에 한 번만
+		var down: bool = (event as InputEventJoypadMotion).axis_value > (0.3 if _trigger_down[ax] else 0.5)
+		if down and not _trigger_down[ax]:
+			_step_bag_filter(1 if ax == JOY_AXIS_TRIGGER_RIGHT else -1)
+		_trigger_down[ax] = down
+		return true
+	if event is InputEventKey and event.pressed and not event.echo:
+		var fi := (event as InputEventKey).physical_keycode - KEY_1
+		if fi >= 0 and fi < BAG_FILTERS.size():
+			_set_bag_filter(fi)
+			return true
 	if event is InputEventKey and event.pressed:
 		match (event as InputEventKey).physical_keycode:
 			KEY_LEFT:
@@ -242,6 +262,19 @@ func _bag_input(event: InputEvent) -> bool:
 			_move_detail(-1 if act == "earlier" else 1)
 			return true
 	return false
+
+
+func _set_bag_filter(i: int) -> void:
+	_bag_filter = BAG_FILTERS[i][0]
+	_show_tab(1)
+
+
+func _step_bag_filter(dir: int) -> void:
+	var cur := 0
+	for i in BAG_FILTERS.size():
+		if BAG_FILTERS[i][0] == _bag_filter:
+			cur = i
+	_set_bag_filter((cur + dir + BAG_FILTERS.size()) % BAG_FILTERS.size())
 
 
 ## 할 일·마을·달력·도감 탭: 위/아래(방향키·십자키·W/S)로 스크롤, 달력은 좌/우로 계절 넘기기. 처리했으면 true
@@ -511,15 +544,20 @@ func _bag_items() -> Array:
 	if _bag_filter in ["all", "seed", "soil"]:
 		for key in _state.owned_keys():
 			var is_soil := String(key).begins_with(GameState.SOIL_PREFIX)
-			var is_tool := String(key).begins_with(GameState.TOOL_PREFIX)
-			if _bag_filter == "all" or (not is_tool and (_bag_filter == "soil") == is_soil):
+			# 종자 칸엔 종자만 — 예전엔 비료·잡초 막이 같은 쓰는 것도 섞여 나왔어요 (2026-12-17)
+			if _bag_filter == "all" or (_bag_filter == "soil" and is_soil) or (_bag_filter == "seed" and _state.seed_defs.has(key)):
 				out.append(key)
 	if _bag_filter in ["all", "item"]:
 		var iids: Array = _state.sorted_item_ids(_state.items.keys())
 		for iid in iids:
 			var kind := String(_state.item_def(String(iid)).get("kind", ""))
-			if int(_state.items[iid]) > 0 and (kind != "usable" or _bag_filter == "item"):
+			if int(_state.items[iid]) <= 0:
+				continue
+			if kind != "usable":
 				out.append(StringName("mat:" + String(iid)))
+			elif _bag_filter == "item":
+				# 쓰는 것은 '전체' 와 같은 키로 — 예전엔 재료 칸에서 고르면 '손에 들기' 가 없었어요 (2026-12-17)
+				out.append(StringName(GameState.ITEM_PREFIX + String(iid)))
 	if _bag_filter in ["all", "flower"]:
 		var ids: Array = _state.flowers.keys()
 		ids.sort_custom(GameState.name_less)
@@ -549,7 +587,7 @@ func _build_bag() -> void:
 	var filters := HBoxContainer.new()
 	filters.add_theme_constant_override("separation", 4)
 	left.add_child(filters)
-	for f in [["all", "전체"], ["seed", "종자"], ["soil", "흙"], ["flower", "꽃"], ["item", "재료"]]:
+	for f in BAG_FILTERS:
 		var b := Button.new()
 		b.text = f[1]
 		b.focus_mode = Control.FOCUS_NONE
@@ -681,7 +719,7 @@ func _build_bag() -> void:
 		mv.add_child(sl)
 		mv.add_child(b_next)
 	if not DisplayServer.is_touchscreen_available():
-		var bag_hint := func(): return "십자키 고르기 · A 손에 들기 · X/Y 핫바 앞·뒤로" if InputHints.pad else "방향키 고르기 · Enter 손에 들기 · Z/C 핫바 앞·뒤로"
+		var bag_hint := func(): return "LT/RT 종류 · 십자키 고르기 · A 손에 들기 · X/Y 핫바 앞·뒤로" if InputHints.pad else "1~5 종류 · 방향키 고르기 · Enter 손에 들기 · Z/C 핫바 앞·뒤로"
 		var hint := _label(bag_hint.call(), 12, INK_SOFT)
 		_key_labels.append([hint, bag_hint])
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
