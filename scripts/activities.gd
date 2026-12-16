@@ -100,8 +100,9 @@ func _collect_cells() -> void:
 			if c is Node3D:
 				var p2: Vector3 = (c as Node3D).global_position
 				blocked[Vector2i(floori(p2.x), floori(p2.z))] = true
+	var farm := get_tree().get_first_node_in_group("farm_zone") as FarmZone
 	for k in level.walkable_heights:
-		if blocked.has(k):
+		if blocked.has(k) or (farm and farm.full_rect().has_point(k)):   # 내 밭(넓힐 자리까지)엔 아무것도 안 생겨요
 			continue
 		var top := level.ground.get_cell_item(Vector3i(k.x, level.top_y(k.x, k.y), k.y))
 		var nm := level.ground.mesh_library.get_item_name(top) if top >= 0 else ""

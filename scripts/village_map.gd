@@ -10,7 +10,7 @@ const LEGEND := [
 	["harvest", "수확할 수 있어요"],
 	["wilting", "곧 시들어요"],
 	["growing", "자라는 중"],
-	["empty", "빈 화단"],
+	["empty", "빈 밭"],
 ]
 
 var _level: Level
@@ -95,7 +95,13 @@ func _draw() -> void:
 		if _level._is_blocking(nm2):
 			var p: Vector2 = to_px.call(c.x + 0.5, c.z + 0.5)
 			draw_status_icon(self, p, cs * 0.42, "block")
-	# 화단
+	# 내 밭: 지금 열린 구역(진한 테두리)과 끝까지 넓혔을 때(옅은 테두리)
+	var farm := get_tree().get_first_node_in_group("farm_zone") as FarmZone
+	if farm:
+		for fr in [[farm.full_rect(), Color(0.45, 0.32, 0.2, 0.35)], [farm.open_rect(), Color(0.45, 0.32, 0.2)]]:
+			var fc: Rect2i = fr[0]
+			draw_rect(Rect2(to_px.call(fc.position.x, fc.position.y), Vector2(fc.size) * cs), fr[1], false, 2.0)
+	# 밭
 	for plot in get_tree().get_nodes_in_group("flower_plot"):
 		var gp: Vector3 = plot.global_position
 		var cell := g.local_to_map(g.to_local(gp + Vector3(0, -0.5, 0)))

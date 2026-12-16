@@ -39,7 +39,7 @@ var item_defs := {}
 ## 플레이어가 정한 핫바(가방 줄) 순서 — 고르기용 키 목록. 여기 없는 것은 기본 순서(도구 → 종자 → 흙)로 뒤에 붙어요.
 ## 다 써서 없어진 것도 자리를 기억해서, 다시 얻으면 같은 칸으로 돌아와요.
 var hotbar_order: Array = []
-## 올해 기록 (연말 결산용, 해가 바뀌면 비워요): 심은 수·수확 수·올해 피운 꽃 종류·새로 피운 꽃·태어난 생명체·꽃을 피운 지정 화단(plots)
+## 올해 기록 (연말 결산용, 해가 바뀌면 비워요): 심은 수·수확 수·올해 피운 꽃 종류·새로 피운 꽃·태어난 생명체·꽃을 피운 내 밭 칸(plots)
 var year_log := {}
 var recipes: Array = []   # data/recipes.json
 var seed_defs := {}    # id -> SeedData
@@ -49,6 +49,8 @@ var rules: CareRules
 ## 월드(생태계) 성장 단계 — 규칙은 data/rules/eco_stages.tres, 지금 단계 번호(0 = 황무지)는 저장돼요. 내려가지 않아요
 var eco_rules: EcoRules
 var eco_stage := 0
+## 내 밭을 몇 번 넓혔는지 (FarmZone, data/farm/home_farm.tres 의 단계 번호)
+var farm_stage := 0
 ## 열린 생명체 물길 id -> true (scripts/creature_crossing.gd)
 var crossings := {}
 ## 마을 사람 호감도·들은 이야기 (scripts/friendship.gd)
@@ -316,7 +318,7 @@ func log_year(kind: String, id: StringName = &"") -> void:
 	year_log[kind] = arr
 
 
-## 올해 개화도(%): 지정 화단 total 칸 중 올해 꽃을 피운 칸 — 플로레의 '마을 화단을 얼마나 채웠나' 에 해당
+## 올해 개화도(%): 내 밭의 열린 total 칸 중 올해 꽃을 피운 칸 — 플로레의 '마을 화단을 얼마나 채웠나' 에 해당
 func year_bloom_percent(total: int) -> int:
 	if total <= 0:
 		return 0
@@ -427,7 +429,9 @@ func craft(r: Dictionary) -> bool:
 		else:
 			_take_flowers(StringName(k), int(needs[k]))
 	take_any_flowers(int(needs.get("any", 0)))
-	if r.has("item"):
+	if r.has("soil"):
+		add_soil(StringName(String(r["soil"])), int(r.get("makes", 1)))
+	elif r.has("item"):
 		add_item(String(r["item"]), int(r.get("makes", 1)))
 	else:
 		var pid := String(r.get("id", ""))
@@ -574,6 +578,7 @@ func to_dict() -> Dictionary:
 		"hotbar_order": hotbar_order.map(func(k): return String(k)),
 		"year_log": year_log.duplicate(true),
 		"eco_stage": eco_stage,
+		"farm_stage": farm_stage,
 		"crossings": crossings.keys().map(func(k): return String(k)),
 		"friends": friends.duplicate(true),
 		"builds": builds.duplicate(true),
@@ -616,6 +621,7 @@ func from_dict(d: Dictionary) -> void:
 		if year_log.has(nk):
 			year_log[nk] = int(year_log[nk])
 	eco_stage = int(d.get("eco_stage", 0))
+	farm_stage = int(d.get("farm_stage", 0))   # 예전 저장엔 없음 → 처음 크기
 	friends = (d.get("friends", {}) as Dictionary).duplicate(true)
 	for fid in friends:
 		var fr: Dictionary = friends[fid]

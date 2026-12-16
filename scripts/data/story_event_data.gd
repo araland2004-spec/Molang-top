@@ -45,11 +45,11 @@ extends Resource
 ## 아래 조건을 모두 채워야 일어나요 (0·빈칸 = 상관없음). trigger 가 wake 면 조건을 채운 다음 날 아침에 일어나요.
 ## 이 꽃을 한 번이라도 피워 본 뒤에만 (종자 id: basic_a · basic_b · basic_c · special_a …)
 @export var requires_bloomed_seed: StringName = &""
-## 이 흙의 지정 화단에서 (earth · water · light · fire, 비우면 지정 화단 전부)
+## 이 흙의 밭에서 (earth · water · light · fire, 비우면 내 밭 전부)
 @export var bed_soil: StringName = &""
 ## … 올해 꽃을 피운 칸이 이만큼 이상일 때 (0 = 상관없음)
 @export_range(0, 99) var bed_bloom_count := 0
-## 올해 개화도(지정 화단 중 꽃 피운 칸 %)가 이만큼 이상일 때 (0 = 상관없음)
+## 올해 개화도(내 밭 칸 중 꽃 피운 칸 %)가 이만큼 이상일 때 (0 = 상관없음)
 @export_range(0, 100) var requires_bloom_percent := 0
 
 @export_group("글")

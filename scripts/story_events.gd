@@ -177,19 +177,15 @@ func bed_condition_ok(ev: StoryEventData) -> bool:
 	if ev.bed_bloom_count > 0:
 		var n := 0
 		for p in plots:
-			var soil: StringName = p.get("habitat_soil")
-			if soil == &"" or (ev.bed_soil != &"" and soil != ev.bed_soil):
+			if ev.bed_soil != &"" and p.call("soil_id") != ev.bed_soil:
 				continue
 			if bloomed_names.has(String(p.name)):
 				n += 1
 		if n < ev.bed_bloom_count:
 			return false
 	if ev.requires_bloom_percent > 0:
-		var total := 0
-		for p in plots:
-			if p.get("habitat_soil") != &"":
-				total += 1
-		if state.year_bloom_percent(total) < ev.requires_bloom_percent:
+		var farm := get_tree().get_first_node_in_group("farm_zone") as FarmZone
+		if farm == null or state.year_bloom_percent(farm.open_count()) < ev.requires_bloom_percent:
 			return false
 	return true
 

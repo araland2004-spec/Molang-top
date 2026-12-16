@@ -53,6 +53,7 @@ var _walk_acc := 0.0
 var _last_pos := Vector3.ZERO
 var _taken_seeds: Array = []
 var ground_tools: GroundTools
+var farm: FarmZone   # 집 옆 내 밭 — 심을 수 있는 구역 (2026-12-16 사용자 결정)
 var interior: HomeInterior
 var panel: ListPanel
 var npc_lines := {}
@@ -65,6 +66,7 @@ var _night_blooms: Array = []   # [꽃 이름, 새 꽃 기록이면 등급 이�
 var _night_news: Array = []     # 생명체 탄생·터전 단계 글
 ## 아침 자동 저장 때 아직 못 본 아침 이야기 {"summary": 새해 돌아보기 글, "event": 아침 이야기 id} — 저장돼요
 var _morning := {}
+var _plots_moved := false   # 이어하기에서 예전 화단을 정리했는지 (알림용)
 var activities: Activities
 var weather: Weather
 var friendship: Friendship
@@ -141,6 +143,8 @@ func _ready() -> void:
 	add_child(friendship)
 	friendship.setup(state, npc_lines)
 	_spawn_player()
+	farm = get_tree().get_first_node_in_group("farm_zone") as FarmZone
+	farm.setup(state)
 	ground_tools = GroundTools.new()
 	ground_tools.name = "GroundTools"
 	add_child(ground_tools)
@@ -305,6 +309,8 @@ func _continue_game() -> void:
 	if _loaded_from_backup:
 		# 최근 저장이 깨져서 한 번 전 저장(보통 하루 전 아침)으로 이어함 [제안 문장]
 		hud.toast("최근 저장을 못 읽어 한 번 전 저장(%s)으로 이어해요" % clock.date_text(), 5.0)
+	elif _plots_moved:
+		hud.toast("이제 꽃은 집 옆 내 밭에서 키워요 — 다른 곳에 심은 종자와 흙은 가방에 돌려놨어요", 7.0)
 	else:
 		hud.toast("이어서 — %s %s" % [clock.date_text(), clock.time_text()], 3.5)
 	# 자동 저장은 막 깬 순간이라 그 아침의 이야기는 아직 '안 본 것' 으로 저장돼 있어요 → 이어하면 다시 보여 줘요.
@@ -390,7 +396,7 @@ func _on_plot_stage(plot: Node, stage: int) -> void:
 	# 흙 × 물 조합 기록 (같은 종자라도 다른 꽃) [제안 2026-12-09]
 	var vgrade := int(plot.get("bloom_grade"))
 	var new_variant := state.record_variant(sd.id, plot.call("soil_id"), plot.get("bloom_water"), vgrade)
-	if plot.get("habitat_soil") != &"":
+	if farm.is_open(_cell_of(plot)):
 		state.log_year("plots", StringName(plot.name))   # 올해 개화도 (연말 결산)
 	# 꽃이 피면 주변 땅에 색이 돌아요 (수확하면 더 번져요) — 2026-12-06 사용자 결정
 	var ups := verdance.add_harvest(plot.global_position, BLOOM_GREEN_AMOUNT)
@@ -525,7 +531,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				state.select(keys[i])
 
 
-## 가장 가까운 상호작용 대상(화단·종자) 고르기
+func _cell_of(n: Node3D) -> Vector2i:
+	return Vector2i(floori(n.global_position.x), floori(n.global_position.z))
+
+
+## 가장 가까운 상호작용 대상(밭·종자) 고르기
 func _update_focus() -> void:
 	if player == null:
 		return
@@ -533,6 +543,8 @@ func _update_focus() -> void:
 	var best_score := INF
 	var p := player.global_position
 	var fwd := player.facing()
+	# 밭이 다닥다닥 붙어 있어도 바라보는 칸이 먼저 (2026-12-16 — 예전엔 옆 칸에 심거나 흙을 깔기도 했어요)
+	var aim = ground_tools.target_cell() if ground_tools and not indoors else null
 	for n in get_tree().get_nodes_in_group("interactable"):
 		var node := n as Node3D
 		if node == null or not node.is_inside_tree():
@@ -549,6 +561,8 @@ func _update_focus() -> void:
 			score -= 0.3
 		if node is FlowerPlot and (node as FlowerPlot).stage == FlowerPlot.Stage.BLOOM:
 			score -= 0.25
+		if node is FlowerPlot and aim != null and _cell_of(node) == aim:
+			score -= 0.7
 		if score < best_score:
 			best_score = score
 			best = node
@@ -557,7 +571,7 @@ func _update_focus() -> void:
 	_ground_pv = {}
 	if ground_tools and not indoors:
 		var pv := ground_tools.preview()
-		if not pv.is_empty() and (best == null or (best is FlowerPlot and pv.get("ok", false) and not bool(best.call("can_interact", state)))):
+		if not pv.is_empty() and (best == null or (best is FlowerPlot and _cell_of(best) != pv["cell"] and (pv.get("ok", false) or not bool(best.call("can_interact", state))))):
 			_ground_pv = pv
 			_focus = null
 			best = null
@@ -621,6 +635,9 @@ func _on_interact() -> void:
 	if _focus is RequestBoard:
 		_open_panel(activities.board_builder)
 		return
+	if _focus is FarmSign:
+		_open_farm_panel()
+		return
 	if _focus is BuildSite:
 		_open_build_panel(_focus as BuildSite)
 		return
@@ -682,6 +699,9 @@ func _on_interact() -> void:
 		player.play_action(act_kind, tpos)
 		_action_fx(event, tpos, _count_all(state.seeds) - seeds_before, _count_all(state.flowers) - flowers_before,
 			state.item_count(FlowerPlot.PRIME_ITEM) - prime_before, msg)
+		if event == "soil_changed":   # 빈 밭에 흙을 바꿔 깐 것도 '흙 깔기' 로 쳐요 (퀘스트 '초록 흙 옮기기')
+			var ns: SoilData = target.get("soil")
+			quests.report("placed", {"soil": String(ns.id), "green": ns.plantable})
 		if event == "planted":
 			data["soil_match"] = bool(target.call("soil_matches"))
 		if event in ["planted", "harvested"]:
@@ -1200,6 +1220,35 @@ func _shop_upgrade_rows(rows: Array) -> void:
 					quests.report("shop_upgraded", {"upgrade": String(up.id)})})
 
 
+# ---------------- 내 밭 넓히기 (2026-12-16 사용자 결정, 값은 [제안]) ----------------
+
+func _open_farm_panel() -> void:
+	_open_panel(func():
+		var rows := []
+		rows.append({"text": "지금 내 밭 %d칸" % farm.open_count(),
+			"sub": "올해 꽃 피운 칸 %d%% (목표 %d%%)" % [state.year_bloom_percent(farm.open_count()), clock.rules.year_goal_bloom_percent]})
+		var st := farm.next_stage()
+		if st:
+			var cost := PackedStringArray(["코인 %d/%d" % [state.coins, st.coins]])
+			var ids := st.materials.keys()
+			ids.sort()
+			for id in ids:
+				cost.append("%s %d/%d" % [state.item_name(String(id)), state.item_count(String(id)), int(st.materials[id])])
+			var why := farm.block_reason()
+			rows.append({"text": "%d칸으로 넓히기" % st.cell_count(),
+				"sub": "%s — %s" % [", ".join(cost), why if why != "" else "바로 넓어져요. 올해 목표 칸도 같이 늘어요"],
+				"button": "넓히기", "enabled": why == "",
+				"do": func():
+					if farm.expand():
+						panel.close()
+						Sfx.play("quest")
+						hud.toast("밭이 %d칸으로 넓어졌어요 — 괭이로 갈아요" % farm.open_count(), 4.0)
+						quests.report("farm_expanded", {})})
+		else:
+			rows.append({"text": "밭을 끝까지 넓혔어요", "sub": "이제 어떤 흙을 깔지 골라 봐요"})
+		return {"title": "내 밭", "sub": "꽃은 울타리 안에서만 심을 수 있어요", "rows": rows})
+
+
 # ---------------- 마을 짓기 의뢰 (코인 쓰임 첫 조각) [제안 2026-12-10] ----------------
 
 ## 짓기 터에서: 무엇을 짓는지 · 드는 코인·재료 · 의뢰하기
@@ -1290,7 +1339,7 @@ func _use_station(st: Station) -> void:
 						var d := state.get_def(StringName(k))
 						parts.append("%s %d/%d" % [d.display_name.split(" (")[0] if d else k, int(state.flowers.get(StringName(k), 0)), int(needs[k])])
 				var rr: Dictionary = r
-				var price_txt := ("가방에 %d개" % int(r.get("makes", 1))) if r.has("item") else ("%d 코인" % int(r.get("price", 0)))
+				var price_txt := ("가방에 %d개" % int(r.get("makes", 1))) if r.has("item") or r.has("soil") else ("%d 코인" % int(r.get("price", 0)))
 				rows.append({"text": "%s  (%s)" % [r.get("name", ""), price_txt],
 					"sub": "%s — %s" % [", ".join(parts), r.get("desc", "")],
 					"button": "만들기", "enabled": state.can_craft(r),
@@ -1392,8 +1441,8 @@ func _action_fx(event: String, pos: Vector3, seeds_gain: int, flowers_gain: int,
 			if ups > 0:
 				Sfx.play("bloom", 0.8)
 				# 수확 알림(어떤 꽃·몇 등급) 뒤에 이어 붙여요 — 예전엔 이 알림이 수확 알림을 덮어 무엇을 거뒀는지 안 보였어요
-				var green := "화단 주변 땅이 조금 푸르러졌어요 — 푸른 땅에선 꽃이 더 잘 자라요"
-				hud.toast("%s · 화단 둘레 땅이 조금 푸르러졌어요" % msg if msg != "" else green, 4.0)
+				var green := "밭 둘레 땅이 조금 푸르러졌어요 — 푸른 땅에선 꽃이 더 잘 자라요"
+				hud.toast("%s · 밭 둘레 땅이 조금 푸르러졌어요" % msg if msg != "" else green, 4.0)
 				quests.report("greened", {"count": ups})
 				_check_eco_stage()
 		"soil_gathered":
@@ -1455,9 +1504,6 @@ func _wake_up() -> void:
 		var wr := String(p.call("settle_after_sleep"))
 		if wr != "":
 			withered.append(wr.split("|"))
-	# 지난해 개화도는 지난해에 있던 화단으로만 세요 — 예전엔 새해 첫 아침에 완성된 화단까지 들어가서,
-	# 목표를 채운 해(6칸 중 5칸, 83%)가 '8칸 중 5칸, 63%' 로 못 채운 것이 됐어요 (2026-12-16)
-	var last_year_plots := habitat_plot_count()
 	# 마을 짓기 의뢰가 다 찼으면 아침에 완성 [제안 2026-12-10] — 잠든 시간이 지난 뒤라 새 화단은 깨끗한 채로
 	var built_msgs := _finish_builds()
 	built_msgs.append_array(shop_stock.on_new_day(state, StoryEvents.abs_day(clock)))   # 가게 늘리기 [제안 2026-12-10]
@@ -1490,7 +1536,7 @@ func _wake_up() -> void:
 		msg = "%s — %s이 왔어요" % [clock.date_text(), clock.season_name()]
 	var news: Array = [msg]
 	if weather.is_raining():
-		news.append("비가 와요 — 오늘은 바깥 화단에 물을 안 줘도 돼요")
+		news.append("비가 와요 — 오늘은 밭에 물을 안 줘도 돼요")
 	var bloom_text := _night_bloom_text()
 	if bloom_text != "":
 		news.append(bloom_text)
@@ -1498,7 +1544,7 @@ func _wake_up() -> void:
 	if withered.size() == 1:
 		news.append("밤사이 %s %s 시들었어요" % [Josa.i(String(withered[0][0])), String(withered[0][1])])
 	elif withered.size() > 1:
-		news.append("밤사이 화단 %d칸의 꽃이 시들었어요" % withered.size())
+		news.append("밤사이 밭 %d칸의 꽃이 시들었어요" % withered.size())
 	if grown > 0:
 		news.append("밤사이 집 둘레 푸른 땅이 %d칸 넓어졌어요" % grown)
 	for bm in built_msgs:
@@ -1516,8 +1562,8 @@ func _wake_up() -> void:
 	var morning := events.pick_wake(clock, quests)
 	var summary: Array = []
 	if new_year:
-		var pct := state.year_bloom_percent(last_year_plots)
-		summary = _year_summary(clock.year - 1, state.take_year_log(), pct, last_year_plots)
+		var pct := state.year_bloom_percent(farm.open_count())
+		summary = _year_summary(clock.year - 1, state.take_year_log(), pct)
 	# 자동 저장에 '아직 못 본 아침 글' 을 같이 넣어요 — 예전엔 새해 아침에 껐다 이어하면 돌아보기가 영영 안 나왔어요
 	_morning = {"summary": summary, "event": String(morning.id) if morning else ""}
 	if not save_game():
@@ -1527,26 +1573,17 @@ func _wake_up() -> void:
 
 
 ## 연말 결산 글 [제안 임시 문장·항목] — 지난 한 해 기록으로 몇 줄
-## 지정 화단(서식지가 정해진 화단) 칸 수
-func habitat_plot_count() -> int:
-	var n := 0
-	for p in get_tree().get_nodes_in_group("flower_plot"):
-		if p.get("habitat_soil") != &"":
-			n += 1
-	return n
-
-
 ## 기준은 꽃밭의 플로레: 마지막 날 '화단을 80% 이상 꽃으로 채웠는가' 하나로 판정 (못 채워도 끝나지 않고 다음 해에 다시)
-func _year_summary(year: int, ylog: Dictionary, bloom_percent: int, plot_total: int) -> Array:
+func _year_summary(year: int, ylog: Dictionary, bloom_percent: int) -> Array:
 	var lines: Array = ["%d년차가 지나고 새해 아침이에요. 지난 한 해를 돌아봐요." % year]
 	var goal := clock.rules.year_goal_bloom_percent
 	var done := (ylog.get("plots", []) as Array).size()
 	# 새해 아침에 보여 주는 글이라 '올해' 라고 하면 막 시작한 해로 읽혀요 → 'n년차 개화도' (2026-12-12)
-	lines.append("%d년차 개화도 %d%% — 지정 화단 %d칸 중 %d칸에 꽃을 피웠어요. (목표 %d%%)" % [year, bloom_percent, plot_total, done, goal])
+	lines.append("%d년차 개화도 %d%% — 내 밭 %d칸 중 %d칸에 꽃을 피웠어요. (목표 %d%%)" % [year, bloom_percent, farm.open_count(), done, goal])
 	if bloom_percent >= goal:
 		lines.append("터전이 꽃으로 가득한 한 해였어요. 이 땅에 생명이 자리를 잡아 가요.")
 	else:
-		lines.append("아직 빈 화단이 많았어요. 괜찮아요 — 놓친 것은 올해 다시 해 볼 수 있어요.")
+		lines.append("아직 빈 칸이 많았어요. 괜찮아요 — 놓친 것은 올해 다시 해 볼 수 있어요.")
 	lines.append("꽃을 심은 횟수 %d번 · 거둔 횟수 %d번." % [int(ylog.get("planted", 0)), int(ylog.get("harvested", 0))])
 	var names: Array = []
 	for id in ylog.get("bloomed", []):
@@ -1620,12 +1657,14 @@ func load_game() -> bool:
 	for site in get_tree().get_nodes_in_group("build_site"):
 		if (site as BuildSite).restore(state):
 			_setup_built_plots(site as BuildSite)
+	farm.refresh()
 	ground_tools.from_dict(data.get("ground", {}))
 	activities.from_dict(data.get("activities", {}))
 	var plots: Dictionary = data.get("plots", {})
 	for p in get_tree().get_nodes_in_group("flower_plot"):
 		if plots.has(String(p.name)):
 			p.call("from_dict", plots[String(p.name)])
+	_refund_old_plots(plots)
 	verdance.from_dict(data.get("verdance", {}))
 	if pollution:
 		pollution.from_dict(data.get("pollution", {}))   # 예전 저장엔 없음 → 처음 오염
@@ -1651,6 +1690,39 @@ func load_game() -> bool:
 	_apply_daylight()
 	hud.refresh_inventory()
 	return true
+
+
+## 2026-12-16 전 저장: 마을 곳곳의 화단·내 밭 밖의 밭이 없어졌어요 → 심은 종자와 깔아 둔 흙, 광장 화단 지은 값을 돌려줘요
+func _refund_old_plots(plots: Dictionary) -> void:
+	var live := {}
+	for p in get_tree().get_nodes_in_group("flower_plot"):
+		live[String(p.name)] = true
+	var gone := false
+	for nm in plots:
+		if live.has(nm):
+			continue
+		gone = true
+		var d: Dictionary = plots[nm]
+		var seed_id := StringName(String(d.get("seed", "")))
+		if state.get_def(seed_id):
+			state.add_seeds(seed_id, 1)
+		var parts := String(nm).trim_prefix("Plot_").split("_")
+		var sd := state.get_soil(StringName(String(d.get("soil", "barren"))))
+		if sd == null or sd.element == &"none":
+			continue
+		# 땅 자체가 그 흙이면(초록 땅을 간 밭) 그 자리에 남아 있으니 삽으로 퍼 가면 돼요
+		var left := parts.size() == 2 and parts[0].is_valid_int() and ground_tools._top_name(Vector2i(int(parts[0]), int(parts[1]))).begins_with(sd.match_prefix if sd.match_prefix != "" else sd.ground_item)
+		if not left:
+			state.add_soil(sd.id, 1)
+	state.year_log["plots"] = (state.year_log.get("plots", []) as Array).filter(func(n): return live.has(String(n)))
+	var bed := load("res://data/builds/plaza_bed.tres") as BuildProjectData
+	if state.builds.has("plaza_bed") and level.get_node_or_null("BuildSites/Site_plaza_bed") == null:
+		gone = true
+		state.builds.erase("plaza_bed")
+		state.coins += bed.coins
+		for id in bed.materials:
+			state.add_item(String(id), int(bed.materials[id]))
+	_plots_moved = gone
 
 
 ## 시간에 따라 빛·하늘·안개 바꾸기

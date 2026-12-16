@@ -708,7 +708,7 @@ func _info(key: StringName) -> Dictionary:
 		var iid := ks.trim_prefix("mat:").trim_prefix(GameState.ITEM_PREFIX)
 		var def := _state.item_def(iid)
 		var cc: Array = def.get("color", [0.7, 0.7, 0.7])
-		var kt: String = {"material": "재료", "fish": "물고기", "ore": "광석", "relic": "옛 물건", "usable": "화단에 쓰는 것"}.get(String(def.get("kind", "")), "재료")
+		var kt: String = {"material": "재료", "fish": "물고기", "ore": "광석", "relic": "옛 물건", "usable": "밭에 쓰는 것"}.get(String(def.get("kind", "")), "재료")
 		var nm0 := _state.item_name(iid)
 		return {"kind": "item", "kind_text": kt, "name": nm0, "short": nm0.split(" (")[0], "count": _state.item_count(iid),
 			"tint": Color(cc[0], cc[1], cc[2]), "lines": [String(def.get("desc", "")), "상점에 팔면 %d 코인" % int(def.get("price", 0))]}
@@ -750,7 +750,7 @@ func _info(key: StringName) -> Dictionary:
 					likes.append(s2.display_name.split(" (")[0])
 			if not likes.is_empty():
 				lines2.append("이 흙을 좋아하는 꽃: " + ", ".join(likes))
-			lines2.append("쓰는 법: 손에 들고 빈 화단에서 상호작용하면 흙을 바꿔 깔아요.")
+			lines2.append("쓰는 법: 손에 들고 빈 밭에서 상호작용하면 흙을 바꿔 깔아요.")
 		return {"kind": "soil", "kind_text": "흙", "name": nm2, "short": nm2.split(" (")[0], "count": _state.count_of(key),
 			"tint": sd.tint if sd else Color.GRAY, "lines": lines2}
 	var d2 := _state.get_def(key)
@@ -827,11 +827,9 @@ func _build_village() -> void:
 		var dl := _label(er.stages[_state.eco_stage].description, 12, INK_SOFT)
 		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		side.add_child(dl)
-	var hab := 0
-	for hp in get_tree().get_nodes_in_group("flower_plot"):
-		if hp.get("habitat_soil") != &"":
-			hab += 1
-	side.add_child(_label("올해 개화도 %d%% (목표 %d%%)" % [_state.year_bloom_percent(hab), _clock.rules.year_goal_bloom_percent], 13, INK))
+	var farm := get_tree().get_first_node_in_group("farm_zone") as FarmZone
+	var hab := farm.open_count() if farm else 0
+	side.add_child(_label("올해 개화도 %d%% (목표 %d%%) — 내 밭 %d칸 중" % [_state.year_bloom_percent(hab), _clock.rules.year_goal_bloom_percent, hab], 13, INK))
 	var pol := get_tree().get_first_node_in_group("pollution")
 	if pol and pol.call("is_on"):
 		side.add_child(_label("둘레 공기 맑음 %d%% · 물 맑음 %d%%" % [pol.call("clean_percent", false), pol.call("clean_percent", true)], 13, INK))
@@ -847,8 +845,8 @@ func _build_village() -> void:
 	side.add_child(_label(" ", 6))
 	# 지도의 화단 칸은 그 흙 색으로 칠해요 (범례 네모는 상태 표시만) — 2026-12-13 안내 추가
 	var bed_head := HBoxContainer.new()
-	bed_head.add_child(_label("화단 %d칸" % get_tree().get_nodes_in_group("flower_plot").size(), 15))
-	bed_head.add_child(_label("  칸 색 = 그 화단의 흙", 12, INK_SOFT))
+	bed_head.add_child(_label("갈아 둔 밭 %d칸" % get_tree().get_nodes_in_group("flower_plot").size(), 15))
+	bed_head.add_child(_label("  칸 색 = 그 밭의 흙", 12, INK_SOFT))
 	side.add_child(bed_head)
 	for entry in VillageMap.LEGEND:
 		var n := int(counts.get(entry[0], 0))
@@ -1296,7 +1294,7 @@ func _build_dex() -> void:
 			var bloomed := _state.bloomed.has(id)
 			var hint := ""
 			if id == &"special_a":
-				hint = "\n관찰 단서: 마을 서쪽 물가의 지정 화단에서, 그 물가의 물로 키우면 새로운 생명이 관찰될지도 모른다."
+				hint = "\n관찰 단서: 서쪽 물가의 젖은 이끼 흙을 내 밭에 깔고, 그 물가의 물로 키우면 새로운 생명이 관찰될지도 모른다."
 			var vars := PackedStringArray()
 			for v in _state.variants_of(id):
 				var so := _state.get_soil(v["soil"])

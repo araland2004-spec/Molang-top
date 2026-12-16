@@ -1,5 +1,5 @@
 {
-  "_설명": "꽃·재료로 만드는 것 [제안 임시값]. needs: 꽃 종류 id / any(아무 꽃) / m:재료 id. 결과: id 는 판매대에서 파는 음식·음료(products), item 이 있으면 그 아이템을 가방에. price 는 판매대 한 개 값.",
+  "_설명": "꽃·재료로 만드는 것 [제안 임시값]. needs: 꽃 종류 id / any(아무 꽃) / m:재료 id. 결과: id 는 판매대에서 파는 음식·음료(products), item 이 있으면 그 아이템을, soil 이 있으면 그 흙(data/soils)을 가방에. price 는 판매대 한 개 값.",
   "recipes": [
     {
       "id": "petal_tea",
@@ -57,13 +57,37 @@
     {
       "id": "make_fertilizer",
       "name": "이끼 비료",
-      "desc": "이끼 둘, 조약돌 하나. 화단 성장 1.5배(사흘).",
+      "desc": "이끼 둘, 조약돌 하나. 밭 성장 1.5배(사흘).",
       "needs": {
         "m:moss": 2,
         "m:pebble": 1
       },
       "makes": 2,
       "item": "fertilizer",
+      "price": 0
+    },
+    {
+      "id": "make_wet_soil",
+      "name": "젖은 이끼 흙",
+      "desc": "이끼를 눌러 물기를 머금게 한 청록 흙. 밭에 깔아요.",
+      "needs": {
+        "m:moss": 3,
+        "m:fiber": 1
+      },
+      "makes": 1,
+      "soil": "water",
+      "price": 0
+    },
+    {
+      "id": "make_ash_soil",
+      "name": "따뜻한 재 흙",
+      "desc": "석탄 재와 조약돌을 섞은 검은 흙. 밭에 깔아요.",
+      "needs": {
+        "m:coal": 2,
+        "m:pebble": 2
+      },
+      "makes": 1,
+      "soil": "fire",
       "price": 0
     },
     {

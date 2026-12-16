@@ -49,6 +49,10 @@ static func eul(word: String) -> String:
 	return attach(word, "을", "를")
 
 
+static func eun(word: String) -> String:
+	return attach(word, "은", "는")
+
+
 static func i(word: String) -> String:
 	return attach(word, "이", "가")
 

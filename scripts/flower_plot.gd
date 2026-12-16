@@ -389,7 +389,7 @@ func growth_multiplier() -> float:
 		m *= float(v.call("growth_bonus", global_position))
 	# 계절 (꽃마다 제철이 달라요, [미정] 임시값)
 	m *= season_factor()
-	return m
+	return minf(m, r.max_growth_multiplier)
 
 
 ## 지금 계절 번호 (0 봄 ~ 3 겨울, 시계가 없으면 -1)
@@ -620,24 +620,34 @@ func _apply_item(mi: MeshInstance3D, id: int, mul: float) -> void:
 func _build_frame() -> void:
 	if has_node("Frame"):
 		return
-	var frame := Node3D.new()
+	var frame := MeshInstance3D.new()
 	frame.name = "Frame"
+	frame.mesh = _frame_mesh()
 	add_child(frame)
+
+
+static var _frame_cache: ArrayMesh
+
+## 네 변을 한 덩이로 (밭이 35칸까지 늘어나도 그리기 횟수가 안 불어나게, 모든 밭이 같이 써요)
+static func _frame_mesh() -> ArrayMesh:
+	if _frame_cache:
+		return _frame_cache
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.72, 0.69, 0.64)
 	mat.roughness = 0.95
 	var t := 0.08
 	var hgt := 0.09
+	var off := 0.5 - t * 0.5
+	var st := SurfaceTool.new()
 	for i in 4:
 		var box := BoxMesh.new()
 		var horiz := i < 2
 		box.size = Vector3(1.0 if horiz else t, hgt, t if horiz else 1.0 - 2 * t)
-		var mi := MeshInstance3D.new()
-		mi.mesh = box
-		mi.material_override = mat
-		var off := 0.5 - t * 0.5
-		mi.position = Vector3(0, hgt * 0.5, -off if i == 0 else off) if horiz else Vector3(-off if i == 2 else off, hgt * 0.5, 0)
-		frame.add_child(mi)
+		var at := Vector3(0, hgt * 0.5, -off if i == 0 else off) if horiz else Vector3(-off if i == 2 else off, hgt * 0.5, 0)
+		st.append_from(box, 0, Transform3D(Basis.IDENTITY, at))
+	_frame_cache = st.commit()
+	_frame_cache.surface_set_material(0, mat)
+	return _frame_cache
 
 
 # ---- 흙 바꾸기 (블록이 톡 올라왔다가 또잉) ----
@@ -798,7 +808,7 @@ func interact_label(state: GameState) -> String:
 		_:
 			var sid := state.selected_seed_id()
 			if sid == &"":
-				return "빈 화단 (%s) — 종자가 필요해요" % soil_nm
+				return "빈 밭 (%s) — 종자가 필요해요" % soil_nm
 			var d := state.get_def(sid)
 			if d and not in_plant_season(d):
 				return "%s — 지금 계절엔 심을 수 없어요 (%s에 심어요)" % [_short(d.display_name), season_names_text(d.plant_seasons)]
@@ -883,8 +893,13 @@ func interact(state: GameState) -> String:
 				return "%s 수확! 꽃 +%d · 종자 +%d" % [nm, d2.flowers_on_harvest, d2.seeds_on_harvest]
 		"soil":
 			var ns := state.get_soil(state.selected_soil_id())
+			var old := soil
 			if can_change_soil(ns) and state.take_soil(ns.id) and change_soil(ns):
-				return "%s 깔았어요" % Josa.eul(_short(ns.display_name))
+				var msg := "%s 깔았어요" % Josa.eul(_short(ns.display_name))
+				if old and old.element != &"none":   # 맨흙 말고는 가방으로 돌아와요 (2026-12-16 사용자 요청)
+					state.add_soil(old.id, 1)
+					msg += " · %s 가방으로" % Josa.eun(_short(old.display_name))
+				return msg
 		"plant":
 			var id := state.selected_seed_id()
 			var d := state.get_def(id)

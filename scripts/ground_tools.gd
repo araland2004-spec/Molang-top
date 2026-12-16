@@ -2,8 +2,8 @@ class_name GroundTools
 extends Node3D
 ## 도구로 땅 다루기 (기획 2026-12-06)
 ##  · 삽: 초록 땅(키울 수 있는 땅) 블록을 퍼서 가방에 담아요. 퍼낸 자리는 맨흙이 돼요.
-##  · 흙 들고: 바닥에 깔아요 (블록이 톡 올라왔다가 또잉). 초록 흙을 깔면 그곳도 키울 수 있는 땅.
-##  · 괭이: 초록 땅을 갈아 밭(FlowerPlot)으로 만들어요. 심기는 밭에서.
+##  · 흙 들고: 바닥에 깔아요 (블록이 톡 올라왔다가 또잉). 원래 있던 것이 초록 흙이면 그 흙은 가방으로 돌아와요.
+##  · 괭이: 집 옆 '내 밭'(FarmZone)의 열린 구역 안에서만 갈아 밭(FlowerPlot)으로 만들어요. 심기는 밭에서.
 ## 바뀐 칸(edits)과 밭 자리(tilled)는 저장돼요.
 
 signal plot_created(plot: Node)
@@ -14,6 +14,7 @@ const DUG_ITEM := "Block_Dirt_Solid_01"   # 퍼낸 자리
 var level: Level
 var state: GameState
 var player: Player
+var farm: FarmZone
 var edits := {}      # Vector2i -> 블록 이름
 var tilled := {}     # Vector2i -> 밭 노드
 var _hl: Node3D
@@ -24,12 +25,7 @@ func setup(lv: Level, st: GameState, pl: Player) -> void:
 	level = lv
 	state = st
 	player = pl
-	# 지정 화단도 점유 칸으로 등록해 삽/괭이로 덮어쓰지 않도록 한다.
-	for node in get_tree().get_nodes_in_group("flower_plot"):
-		var plot := node as FlowerPlot
-		if plot and plot.habitat_soil != &"":
-			var p := plot.global_position
-			tilled[Vector2i(floori(p.x), floori(p.z))] = plot
+	farm = get_tree().get_first_node_in_group("farm_zone") as FarmZone
 	_hl = _make_highlight()
 	add_child(_hl)
 	_hl.visible = false
@@ -88,19 +84,21 @@ func preview() -> Dictionary:
 		return {}
 	var k: Vector2i = t
 	var nm := _top_name(k)
-	var green := state.is_plantable_item(nm)
+	var here := _takeable(k)
 	match tool:
 		"shovel":
 			if _occupied(k):
-				return {"text": "화단이나 시설이 있는 칸은 퍼낼 수 없어요", "ok": false, "cell": k}
-			if not green:
+				return {"text": "밭이나 시설이 있는 칸은 퍼낼 수 없어요", "ok": false, "cell": k}
+			if here == null:
 				return {"text": "삽: 초록 흙만 퍼 담을 수 있어요", "ok": false, "cell": k}
-			return {"text": "퍼 담기: %s" % _soil_name(state.soil_for_item(nm)), "ok": true, "do": "dig", "cell": k}
+			return {"text": "퍼 담기: %s" % _soil_name(here), "ok": true, "do": "dig", "cell": k}
 		"hoe":
 			if tilled.has(k):
 				return {"text": "이미 갈아 둔 밭이에요", "ok": false, "cell": k}
-			if not green:
-				return {"text": "괭이: 초록 땅만 갈 수 있어요", "ok": false, "cell": k}
+			if farm == null or not farm.full_rect().has_point(k):
+				return {"text": "괭이: 집 옆 내 밭에서만 갈 수 있어요", "ok": false, "cell": k}
+			if not farm.is_open(k):
+				return {"text": "아직 안 넓힌 밭이에요 — 내 밭 팻말에서 넓혀요", "ok": false, "cell": k}
 			if _occupied(k):
 				return {}
 			return {"text": "갈기 — 밭 만들기", "ok": true, "do": "till", "cell": k}
@@ -112,8 +110,17 @@ func preview() -> Dictionary:
 			return {}
 		if sd.ground_item == nm:
 			return {"text": "이미 %s" % Josa.ieyo(_soil_name(sd)), "ok": false, "cell": k}
-		return {"text": "깔기: %s" % _soil_name(sd), "ok": true, "do": "place", "cell": k}
+		var txt := "바꿔 깔기: %s → %s" % [_soil_name(here), _soil_name(sd)] if here else "깔기: %s" % _soil_name(sd)
+		return {"text": txt, "ok": true, "do": "place", "cell": k}
 	return {}
+
+
+## 이 칸에서 가방에 담을 수 있는 흙 (없으면 null): 초록 흙, 또는 내가 깔아 둔 흙(재 흙처럼 초록이 아닌 것)
+func _takeable(k: Vector2i) -> SoilData:
+	var nm := _top_name(k)
+	if state.is_plantable_item(nm) or (nm != DUG_ITEM and edits.get(k, "") == nm):
+		return state.soil_for_item(nm)
+	return null
 
 
 func _soil_name(sd: SoilData) -> String:
@@ -141,17 +148,22 @@ func act(pv: Dictionary) -> Dictionary:
 	var k: Vector2i = pv["cell"]
 	match String(pv.get("do", "")):
 		"dig":
-			var sd := state.soil_for_item(_top_name(k))
+			var sd := _takeable(k)
 			state.add_soil(sd.id, 1)
 			_swap(k, DUG_ITEM)
 			return {"msg": "%s 퍼 담았어요" % Josa.eul(_soil_name(sd)), "event": "dug",
 				"data": {"soil": String(sd.id), "green": sd.plantable}}
 		"place":
 			var sd2 := state.get_soil(state.selected_soil_id())
+			var old := _takeable(k)
 			if not state.take_soil(sd2.id):
 				return {"msg": ""}
 			_swap(k, sd2.ground_item)
-			var tip := " — 괭이로 갈면 밭이 돼요" if sd2.plantable else ""
+			var tip := ""
+			if old:
+				# 원래 있던 흙은 가방으로 — 예전엔 그냥 사라졌어요 (2026-12-16 사용자 요청)
+				state.add_soil(old.id, 1)
+				tip = " · %s 가방으로" % Josa.eun(_soil_name(old))
 			return {"msg": "%s 깔았어요%s" % [Josa.eul(_soil_name(sd2)), tip], "event": "placed",
 				"data": {"soil": String(sd2.id), "green": sd2.plantable}}
 		"till":
@@ -244,7 +256,8 @@ func to_dict() -> Dictionary:
 	return {"edits": e, "tilled": t}
 
 
-## 밭 노드들을 다시 만들어요 (밭 상태는 main 이 plots 로 따로 불러와요)
+## 밭 노드들을 다시 만들어요 (밭 상태는 main 이 plots 로 따로 불러와요).
+## 내 밭 구역 밖의 밭(2026-12-16 전 저장)은 만들지 않아요 — 종자·흙은 main 이 돌려줘요
 func from_dict(d: Dictionary) -> void:
 	var e: Dictionary = d.get("edits", {})
 	for key in e:
@@ -255,5 +268,5 @@ func from_dict(d: Dictionary) -> void:
 				_swap(cell, String(e[key]), false)
 	for pair in d.get("tilled", []):
 		var k := Vector2i(int(pair[0]), int(pair[1]))
-		if not tilled.has(k) and level.walkable_heights.has(k):
+		if not tilled.has(k) and level.walkable_heights.has(k) and farm and farm.is_open(k):
 			create_plot(k)

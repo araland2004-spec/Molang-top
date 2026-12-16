@@ -14,7 +14,7 @@ min_green_cells = 0
 [sub_resource type="Resource" id="Stage_1"]
 script = ExtResource("1_stage")
 stage_name = "발아"
-description = "처음 꽃이 피고 처음 공생 생명체가 태어났어요. 화단 둘레에 색이 돌기 시작해요."
+description = "처음 꽃이 피고 처음 공생 생명체가 태어났어요. 밭 둘레에 색이 돌기 시작해요."
 min_bloom_kinds = 1
 min_creatures = 1
 min_green_cells = 0

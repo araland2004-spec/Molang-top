@@ -13,7 +13,7 @@ const RADIUS := 3.8            # 푸르름이 번지는 반경(칸)
 const LEVELS := [0.25, 0.55, 0.9]   # 단계 문턱
 ## 0 원래 땅 → 1 연두 싹 → 2 초록 풀 → 3 초록 풀 + 들꽃
 const LEVEL_ITEMS := ["", "Block_Grass_Lime_Wavy_01", "Block_Grass_Green_Wavy_01", "Block_Grass_Green_Wavy_01"]
-const MAX_BONUS := 0.6         # 가장 푸른 칸: 성장 +60%
+const MAX_BONUS := 0.3         # 가장 푸른 칸: 성장 +30%
 ## 이 이름으로 시작하는 땅만 바뀌어요 (옛 벽돌 구조물은 그대로)
 const CONVERTIBLE := ["Block_Sand", "Block_Dirt", "Block_Grass", "Block_Stone_Light"]
 ## 푸르러진 칸에 가끔 돋아나는 풀·꽃 (단계별)
@@ -143,6 +143,8 @@ func _apply_cell(c: Vector2i, lv: int, animate: bool, delay := 0.0) -> void:
 	if not _original.has(c):
 		_original[c] = ground.get_cell_item(cell)
 	var id: int = _original[c]
+	if ground.mesh_library.get_item_name(id).begins_with("Block_Grass_Teal"):
+		return   # 젖은 이끼 흙은 몇 칸 없어서 연두 풀로 덮지 않아요 (퍼 갈 수 있게)
 	if lv > 0:
 		var nid := ground.mesh_library.find_item_by_name(LEVEL_ITEMS[lv])
 		if nid >= 0:

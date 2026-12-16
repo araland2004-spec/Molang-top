@@ -38,4 +38,4 @@ script = ExtResource("2_sched")
 entries = Array[ExtResource("1_entry")]([SubResource("Entry_0"), SubResource("Entry_1"), SubResource("Entry_2"), SubResource("Entry_3"), SubResource("Entry_4")])
 start_name = "집 근처 길가"
 requires_quest = ""
-metadata/_note = "[제안] 임시 일과 — 이웃: 아침엔 집 앞 → 동쪽 화단 → 점심엔 길가 → 오후엔 광장 동쪽 → 저녁엔 집 앞. 시각·자리는 사용자가 정해요."
+metadata/_note = "[제안] 임시 일과 — 이웃: 아침엔 집 앞 → 내 밭 곁 → 점심엔 길가 → 오후엔 광장 동쪽 → 저녁엔 집 앞. 시각·자리는 사용자가 정해요."
