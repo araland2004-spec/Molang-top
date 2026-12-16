@@ -1,0 +1,28 @@
+{
+ "note": "섬 살리기 (스위치 features.json revive · scripts/revive.gd · scripts/ui/revive_panel.gd) [사용자 결정 2026-12-17]. 배양관에 젤리를 부어 단계가 오르면 이끼·버섯 불·덩굴이 자라고 보상을 줘요. steps 한 줄 = 한 단계: cost 젤리 · look 화면에서 바뀌는 것(글) · item 열리는 무한 모드 아이템 · lift 무한 모드에서 닿으면 끝나는 원이 올라가는 만큼(판 높이 450 중). taps = 한 단계를 몇 번에 나눠 붓나",
+ "taps": 5,
+ "mush": [3, 8, 14], "mush_note": "버섯 불이 켜지고 밝아지는 단계",
+ "vines": {"VineLeaves": 4, "SC_tube_vine": 6, "VineRopeCard": 10, "Pipe_Moss": 12}, "vines_note": "모델 마디 이름 앞부분 → 나타나는 단계",
+ "steps": [
+  {"cost": 40, "look": "이끼가 깨어나요", "lift": 6},
+  {"cost": 60, "look": "이끼가 조금 더 퍼져요", "item": "shake"},
+  {"cost": 90, "look": "버섯에 불이 켜져요", "lift": 6},
+  {"cost": 120, "look": "덩굴잎이 돋아요", "lift": 6},
+  {"cost": 160, "look": "이끼 방석이 생겨요", "item": "hammer"},
+  {"cost": 220, "look": "배양관에 덩굴이 감겨요", "lift": 6},
+  {"cost": 300, "look": "이끼가 계단까지 퍼져요", "lift": 6},
+  {"cost": 400, "look": "버섯 불이 더 밝아져요", "lift": 6},
+  {"cost": 500, "look": "돌 사이로 새싹이 나요", "item": "tilt"},
+  {"cost": 650, "look": "큰 덩굴이 걸려요", "lift": 6},
+  {"cost": 800, "look": "뿌리가 아래로 뻗어요", "lift": 6},
+  {"cost": 1000, "look": "이끼가 파이프를 덮어요", "lift": 6},
+  {"cost": 1200, "look": "작은 산호가 자라요", "item": "undo"},
+  {"cost": 1500, "look": "버섯 불이 환해져요", "lift": 6},
+  {"cost": 1800, "look": "이끼가 두툼해져요", "lift": 6},
+  {"cost": 2100, "look": "뿌리가 폭포처럼 내려와요", "lift": 6},
+  {"cost": 2500, "look": "산호 숲이 우거져요", "item": "x2"},
+  {"cost": 3000, "look": "이끼가 섬 끝까지 퍼져요", "lift": 6},
+  {"cost": 3600, "look": "섬이 거의 다 살아났어요", "lift": 6},
+  {"cost": 4300, "look": "섬이 완전히 살아났어요", "lift": 6}
+ ]
+}

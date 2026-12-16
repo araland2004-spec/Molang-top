@@ -114,6 +114,7 @@ var sensor_y := SENSOR_Y
 ## [사용자 요청 2026-12-15 「위로 잘 올라가게 · 판이 너무 작아」] 대기줄·반원을 판 안에서 아래로 row_off 만큼 내려 대기줄 위에 빈자리를 둬요
 ## (physics.json sobo_board.row_off, 그 판을 쓰는 모드만 — 다른 판은 0 이라 예전 자리)
 var row_off := 0.0
+var sensor_lift := 0.0     # 섬 살리기로 양쪽 원이 올라간 만큼 (무한 모드만 · scripts/revive.gd lift, 오늘의 판·스테이지는 0)
 var sensor_off := 0.0      # 양쪽 반원만 더 아래로 (physics.json sobo_board.sensor_off) — 판을 세로로 키워도 반원 아래 놀이 칸 깊이(판 길이)는 그대로 두려고
 var row_y := ROW_Y
 var shelf_top := SHELF_TOP
@@ -2313,6 +2314,8 @@ func new_game() -> void:
 			var add := minf(float(sr.get("max", 120)), float(sr.get("add", 40)) + (stage_idx + 1 - int(sr.get("from", 10))) * float(sr.get("step", 2.5)))
 			# 반원 자리를 따로 정한 단계(sensorY)는 그 자리와 규칙 자리 중 더 낮은 쪽 [2026-12-16 「눌리는 반원이 아래 있는 느낌으로」]
 			sensor_y = maxf(sensor_y, minf(SENSOR_Y + row_off + sensor_off + add, H - float(sr.get("floor_room", 150))))
+	if mode == "endless" and board_sobo and sensor_lift > 0.0:
+		sensor_y = maxf(shelf_bot + MEM_B + 8.0, sensor_y - sensor_lift)      # 원이 윗줄 숫자와 겹치지 않는 데까지만
 	hammer_left = item_start("hammer"); hammer_armed = false
 	undo_left = item_start("undo"); undo_snap = null
 	x2_left = item_start("x2"); x2_armed = false

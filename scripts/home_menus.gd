@@ -705,15 +705,15 @@ func quest_greet() -> bool:
 ## ask = true: 퀘스트를 받은 뒤 이어지는 안내 — 판에 바로 들어가지 않고 「하러 가기 / 나중에」로 물어요 (창의 「하러 가기」는 바로)
 func quest_intro(i: int, ask := false) -> void:
 	if i >= Save.QUESTS.size():
-		say(["지금 준비된 퀘스트는 여기까지예요!", "오늘의 판과 주간 리그에서 순위를 올려 봐요."], func(): pass)
+		say(["지금 준비된 퀘스트는 여기까지예요!", "오늘의 판에서 순위를 올려 봐요." if Save.league.daily_only() else "오늘의 판과 주간 리그에서 순위를 올려 봐요."], func(): pass)
 		return
 	var q: Dictionary = Save.QUESTS[i]
 	match str(q["kind"]):
 		"prog":
-			say(["퀘스트: %s!" % q["t"], "스테이지는 판마다 목표가 있는 퍼즐이에요.", "깨면 젤리와 무한 모드에서 쓸 아이템을 받아요."], func(): main._go_game("stage:%d" % mini(int(Save.d["prog"]), 196)), "스테이지 하러 가기" if ask else "")
+			say(["퀘스트: %s!" % q["t"], "스테이지는 판마다 목표가 있는 퍼즐이에요.", "깨면 젤리를 받아요. 젤리는 섬을 살리는 데 써요!" if Save.Revive.on() else "깨면 젤리와 무한 모드에서 쓸 아이템을 받아요."], func(): main._go_game("stage:%d" % mini(int(Save.d["prog"]), 196)), "스테이지 하러 가기" if ask else "")
 		"endless":
 			say(["이번엔 무한 모드예요!", "양쪽 반원이 다 눌리기 전까지 계속 점수를 쌓아요.",
-				"무한 모드 이번 주 최고 점수로 「주간 리그」 순위가 정해져요."], func(): main._go_game("endless"), "무한 모드 하러 가기" if ask else "")
+				"섬을 살릴수록 원이 조금씩 올라가서 더 오래 할 수 있어요." if Save.Revive.on() else "무한 모드 이번 주 최고 점수로 「주간 리그」 순위가 정해져요."], func(): main._go_game("endless"), "무한 모드 하러 가기" if ask else "")
 		"daily":
 			say(["오늘의 판은 하루에 딱 한 번!", "모두 같은 순서로 몰랑이가 나와서, 실력으로 겨뤄요.", "날마다 규칙이 바뀌어요. 랭킹에서 오늘 순위를 볼 수 있어요."], func(): main.open_daily_or_rank(), "오늘의 판 하러 가기" if ask else "")
 		"dex":
@@ -723,6 +723,8 @@ func quest_intro(i: int, ask := false) -> void:
 			say(["상점에서 몰랑이 상자를 열어 봐요!", "상자에서는 숫자 몰랑이와 다른 특별한 몰랑이가 나와요."], func():
 				main.shop_tab = "rec"
 				main._open_shop())
+		"revive":
+			main.open_revive()
 		"awake", "lvsum":
 			say(["도감에서 몰랑이를 눌러 봐요!", "많이 만들면 데려오고, 더 만들면 레벨을 올릴 수 있어요." if Save.Grow.on() else "많이 만든 몰랑이는 각성하고, 젤리로 레벨을 올릴 수 있어요."], func(): open_dex())
 		"farm":
@@ -737,7 +739,7 @@ func quest_intro(i: int, ask := false) -> void:
 func _after_claim(q: Dictionary) -> void:
 	var lines: Array = ["%s %d개를 받았어요!" % [Save.rw_name(), int(q.get("got", 0))]]
 	if q["id"] == "stage5" and Save.gem_off():
-		lines.append("젤리는 몰랑이 상자를 여는 데 써요." if Save.box_on() else "젤리는 모아 두면 나중에 열릴 몰랑이 상자에 써요.")
+		lines.append("젤리는 섬을 살리고 몰랑이 상자를 여는 데 써요." if Save.Revive.on() and Save.box_on() else "젤리는 몰랑이 상자를 여는 데 써요." if Save.box_on() else "젤리는 모아 두면 나중에 열릴 몰랑이 상자에 써요.")
 	elif q["id"] == "stage5":
 		if Save.stage_cap_on():
 			lines.append_array(["보석은 스테이지 입장 횟수를 늘리는 데 써요.",
@@ -1087,8 +1089,10 @@ func open_rank(tab := "") -> void:
 	if tab != "":
 		rank_tab = tab
 	var L = Save.league
+	if L.daily_only():      # 랭킹은 오늘의 판만 → 탭 없이 한 화면
+		rank_tab = "daily"
 	var v := _page("rank")
-	v.add_child(DArt.tabs([["week","주간 리그"],["friends","친구"],["daily","오늘의 판"]],rank_tab,open_rank,true))
+	if not L.daily_only(): v.add_child(DArt.tabs([["week","주간 리그"],["friends","친구"],["daily","오늘의 판"]],rank_tab,open_rank,true))
 	var panel:=Store.panel(770)
 	if rank_tab=="daily": panel.get_child(0).hide()
 	v.add_child(panel)
@@ -1110,7 +1114,10 @@ func open_rank(tab := "") -> void:
 		if sheet == null or not is_instance_valid(v) or not sheet.is_ancestor_of(v):
 			return
 		_daily_view(v)
-	if not L.online() and rank_tab!="friends":
+	if L.daily_only():
+		v.add_child(DArt.caption("모두 같은 판 · 섬이나 몰랑이 효과 없이 실력으로만",24,Mol.MINT))
+		if not L.online(): v.add_child(DArt.caption("지금은 이 기기의 연습 상대와 겨뤄요",18,Color("#d9d2ff")))
+	elif not L.online() and rank_tab!="friends":
 		v.add_child(DArt.caption("연습 리그  ·  이 기기의 연습 상대와 겨뤄요",18,Color("#d9d2ff")))
 
 
@@ -1378,6 +1385,8 @@ func show_shiny_news() -> bool:
 ## 지난주 리그 결과 (새 주 첫 방문 때 한 번)
 func show_league_result() -> bool:
 	var L = Save.league
+	if L.daily_only():
+		return false
 	var s: Dictionary = L.st()
 	if not (s.get("result") is Dictionary):
 		return false
@@ -1835,12 +1844,14 @@ const TITLES := preload("res://scripts/titles.gd")
 ## 타이틀 고르기: 받은 것은 눌러서 달고(민트 = 지금 단 것), 아직 못 받은 것은 흐리게 + 받는 조건
 func open_titles() -> void:
 	var v := Social.popup_list(self,"타이틀",open_profile)
-	v.add_child(_wrap("리그 1등·승급, 친구, 점수, 도감 같은 걸 해내면 받아요 · 하나를 골라 달면 이름 아래에 보여요", 20))
+	v.add_child(_wrap(("친구, 점수, 도감, 오늘의 판" if Save.league.daily_only() else "리그 1등·승급, 친구, 점수, 도감") + " 같은 걸 해내면 받아요 · 하나를 골라 달면 이름 아래에 보여요", 20))
 	var list := _scroll(v, 488, 0.6)
 	var cur := str(Save.d.get("title", ""))
 	for t in TITLES.list():
 		var id := str(t.get("id", ""))
 		var got := TITLES.has(Save, id)
+		if not got and Save.league.daily_only() and (str(t.get("kind", "")).begins_with("league_") or str(t.get("kind", "")) == "tier"):
+			continue      # 주간 리그가 쉬는 동안 못 받는 타이틀은 안 보여요
 		var row: Button = _jbtn("", "mint" if id == cur else "cream", 22)
 		row.custom_minimum_size.y = 92
 		row.text = ("✓ " if id == cur else "") + str(t.get("name", "")) + "\n" + str(t.get("desc", "")) if got else "잠김 · " + str(t.get("name", "")) + "\n" + str(t.get("desc", ""))

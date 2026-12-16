@@ -84,6 +84,11 @@ func _ready() -> void:
 	if iu.has("stage"):
 		core.item_at = iu["stage"]
 		core.endless_at = iu["endless"]
+	if Save.Revive.on():      # 아이템은 섬 살리기로 열려요
+		core.endless_at = {}
+		for k in ITEM_NAMES:
+			core.endless_at[k] = 0 if Save.endless_open(k) else 9999
+	core.sensor_lift = Save.Revive.lift()
 	core.best = int(Save.d["best"])
 	core.prog = int(Save.d["prog"])
 	Save.check_shiny_unlock()
@@ -933,7 +938,7 @@ func _game_over(reason: String) -> void:
 		card_idle = IdleLink.text(j)
 		if ResultCard.on():
 			card_rowdata = [{"ic": "chart", "k": "점수", "v": GameCore.score_text(core.score)}, {"ic": "medal", "k": "최고 기록", "v": GameCore.score_text(core.best)}]
-			_show_card("게임 종료", GameCore.score_text(core.score), "%s · 가장 큰 숫자 %s%s" % [reason, GameCore.num_text(maxi(core.max_tier, core.big_start)) + ("\n%s 몰랑이와 시작한 판 · 랭킹엔 안 올라요" % GameCore.num_text(core.big_start) if core.big_start > 0 else ""), ("\n몰랑이 보너스 +%s" % GameCore.score_text(mb)) if mb > 0 else ""], reward, "다시 하기", false)
+			_show_card("게임 종료", GameCore.score_text(core.score), "%s · 가장 큰 숫자 %s%s" % [reason, GameCore.num_text(maxi(core.max_tier, core.big_start)) + ("\n%s 몰랑이와 시작한 판 · 최고 기록엔 안 올라요" % GameCore.num_text(core.big_start) if core.big_start > 0 else ""), ("\n몰랑이 보너스 +%s" % GameCore.score_text(mb)) if mb > 0 else ""], reward, "다시 하기", false)
 		else:
 			_show_card(reason, GameCore.score_text(core.score), "최고 기록 %s · 가장 큰 숫자 %s%s" % [GameCore.score_text(core.best), GameCore.num_text(core.max_tier), ("\n몰랑이 보너스 +%s" % GameCore.score_text(mb)) if mb > 0 else ""], reward, "다시 하기", false)
 		card_act = "retry"
@@ -963,7 +968,7 @@ func _stage_clear() -> void:
 		stars0 = 3 if core.throws_left >= throws0 * 0.3 else (2 if core.throws_left >= throws0 * 0.12 else 1)
 	var gift := _stage_items(i, first, stars0)
 	var extra := ""
-	if first:
+	if first and not Save.Revive.on():
 		var n := i + 1
 		for k in core.endless_at:
 			if int(core.endless_at[k]) == n:

@@ -114,6 +114,12 @@ const D1_DECOR := ["D1_Lip", "Edge_Moss", "River_Stone", "SC_mushroom", "Citrus_
 const D1_DECOR_FROM := Vector2(-1.5, 4.0)      # 여기(연구소 앞)에서 가까운 것부터 나타나요
 static var d1_decor_on := true      # false = 꾸밈도 처음부터 전부 (스위치 d1_decor_grow)
 static var d1_decor_frac := 1.0     # 꾸밈이 나타난 정도 0~1 (main.gd 가 몰랑이 수로 정해요)
+static var d1_step := 999           # 섬 살리기 단계 (scripts/revive.gd · 999 = 안 씀, 덩굴이 처음부터)
+static var d1_vines := {}           # 덩굴 {마디 이름 앞부분: 나타나는 단계}
+static var d1_fill := 1.0           # 배양관 물 높이 0~1
+static var d1_mush := 1.0           # 버섯 불 0~1
+static var d1_merge := true         # 같은 재질 덩어리 합쳐 그리기 (스위치 home_merge)
+const D1_FAR_LAYER := 1 << 10      # 먼 바위만 비추는 층: main.gd 의 그림자 없는 해(sun_far)가 비춰요
 static var d1_decor_min := 4        # 첫 몰랑이 때부터 보이는 개수
 ## 자리로 정하기 어려운 구조물은 이름으로 단계를 정해요 (이름 앞부분 → 단계)
 const D1_STAGE_BY_NAME := {"SC_broken_shell": 1, "SC_tube": 1, "Culture_Brace": 1, "SC_sponge_rock": 1, "Return_Pipe": 1,
@@ -253,6 +259,8 @@ static func _d1_assign_walk(n: Node, t: Transform3D) -> void:
 		for k2 in D1_DECOR:
 			if nm.begins_with(k2):
 				decor = true
+		if _d1_vine_at(nm) > 0:
+			decor = false      # 덩굴은 섬 살리기 단계로 나타나요 (d1_apply_vines)
 		if decor:
 			var dp := ct.origin
 			if c is MeshInstance3D and (c as MeshInstance3D).mesh:
@@ -290,6 +298,162 @@ static func d1_apply_stage(root: Node) -> void:
 		var dn := dl[i] as Node3D
 		dn.visible = i < show_n and (not dn.has_meta("d1_stage") or int(dn.get_meta("d1_stage")) <= stg)
 		dn.scale = dn.get_meta("d1_scale", dn.scale)
+	for v in d1_vine_nodes(root):
+		(v as Node3D).visible = int(v.get_meta("d1_vine")) <= d1_step
+	d1_set_mush(root, d1_mush)
+	d1_set_liquid(root, d1_fill)
+	d1_batch_decor(root)
+
+
+static func _d1_vine_at(nm: String) -> int:
+	for k in d1_vines:
+		if nm.begins_with(str(k)):
+			return int(d1_vines[k])
+	return 0
+
+
+static func _d1_mark_vines(n: Node) -> void:
+	var at := _d1_vine_at(str(n.name))
+	if at > 0 and n is Node3D:
+		n.set_meta("d1_vine", at)
+		n.set_meta("d1_scale", (n as Node3D).scale)
+	for c in n.get_children():
+		_d1_mark_vines(c)
+
+
+static func d1_vine_nodes(root: Node) -> Array:
+	var out: Array = []
+	var st := [root]
+	while not st.is_empty():
+		var n: Node = st.pop_back()
+		if n.has_meta("d1_vine"):
+			out.append(n)
+		for c in n.get_children():
+			st.append(c)
+	return out
+
+
+## 버섯 불 세기 0~1 (합친 덩어리도 같은 재질이라 같이 밝아져요)
+static func d1_set_mush(root: Node, v: float) -> void:
+	for m in root.get_meta("d1_mush_mats", []):
+		(m as BaseMaterial3D).emission_energy_multiplier = float(D1_LOOK["mushroom_energy"]) * (0.06 + 0.94 * v if v < 1.0 else 1.0)
+
+
+## 배양관 물 높이: 지금 단계에 부은 만큼 차올라요 (0~1)
+static func d1_set_liquid(root: Node, v: float) -> void:
+	var st := [root]
+	while not st.is_empty():
+		var n: Node = st.pop_back()
+		if n is MeshInstance3D and str(n.name).begins_with("D1_Liquid"):
+			var l := n as MeshInstance3D
+			if not l.has_meta("y0"):
+				l.set_meta("y0", l.position.y - (l.mesh as CylinderMesh).height * 0.5)
+			var k := lerpf(0.5, 1.0, clampf(v, 0.0, 1.0))
+			l.scale.y = k
+			l.position.y = float(l.get_meta("y0")) + (l.mesh as CylinderMesh).height * 0.5 * k
+		for c in n.get_children():
+			st.append(c)
+
+
+# ───────── 같은 재질끼리 합쳐 그리기 (스위치 home_merge) [사용자 요청 2026-12-17 최적화] ─────────
+## 그리기 횟수를 줄여요. 단계로 나타나는 것(꾸밈·덩굴·땅 단계)과 투명한 유리·물·배경 그림은 빼고, 먼 바위는 따로 한 묶음.
+static func _d1_merge(root: Node3D, model: Node3D) -> void:
+	if not d1_merge or d1_stage_on:
+		return
+	var near := {}
+	var far := {}
+	var gone: Array = []
+	var st := [[model, model.transform, false]]
+	while not st.is_empty():
+		var q: Array = st.pop_back()
+		var n: Node = q[0]
+		if n.has_meta("d1_decor_d") or n.has_meta("d1_vine") or n.has_meta("d1_ground") or D1_PLATES.has(str(n.name)):
+			continue
+		var is_far: bool = q[2] or (str(n.name).begins_with("Reef_") and not str(n.name).begins_with("Reef_D1"))
+		for c in n.get_children():
+			if c is Node3D:
+				st.append([c, q[1] * (c as Node3D).transform, is_far])
+		if not (n is MeshInstance3D) or (n as MeshInstance3D).mesh == null or not (n as MeshInstance3D).visible:
+			continue
+		var mi := n as MeshInstance3D
+		var ok := mi.material_override == null and mi.mesh is ArrayMesh
+		for i in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(i)
+			if not (m is BaseMaterial3D) or (m as BaseMaterial3D).transparency in [BaseMaterial3D.TRANSPARENCY_ALPHA, BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS]:
+				ok = false
+		if not ok:
+			if is_far:
+				mi.layers = D1_FAR_LAYER
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			continue
+		var by := far if is_far else near
+		for i in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(i)
+			if not by.has(m):
+				by[m] = []
+			by[m].append([mi.mesh, i, q[1]])
+		gone.append(mi)
+	_d1_join(root, near, "D1_Merged", false)
+	_d1_join(root, far, "Reef_Merged", true)      # 이름이 Reef_ 라 d1_backdrop 이 같이 숨겨요
+	for mi in gone:
+		(mi as MeshInstance3D).mesh = null
+
+
+static func _d1_join(root: Node3D, by: Dictionary, nm: String, is_far: bool) -> Node3D:
+	var box := Node3D.new()
+	box.name = nm
+	root.add_child(box)
+	for m in by:
+		var tool := SurfaceTool.new()
+		for e in by[m]:
+			tool.append_from(e[0], e[1], e[2])
+		var o := MeshInstance3D.new()
+		o.mesh = tool.commit()
+		o.material_override = m
+		if is_far:
+			o.layers = D1_FAR_LAYER
+			o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		box.add_child(o)
+	return box
+
+
+## 지금 보이는 꾸밈을 재질마다 한 덩어리로 (upto 번째 앞까지만 — 막 나타나는 것은 연출이 끝난 뒤에 다시 불러요)
+static func d1_batch_decor(root: Node, upto := 9999) -> void:
+	if not d1_merge or not (root is Node3D):
+		return
+	var old := root.get_node_or_null("D1_DecorBatch")
+	if old:
+		root.remove_child(old)
+		old.free()
+	var list := d1_decor_nodes(root)
+	var show_n := mini(d1_decor_count(list.size()), upto)
+	var by := {}
+	for i in list.size():
+		var dn := list[i] as Node3D
+		if i >= show_n:
+			continue
+		dn.visible = false
+		var t := dn.transform
+		t.basis = Basis(dn.quaternion).scaled_local(dn.get_meta("d1_scale", dn.scale))
+		var p := dn.get_parent()
+		while p != root and p is Node3D:
+			t = (p as Node3D).transform * t
+			p = p.get_parent()
+		var st := [[dn, t]]
+		while not st.is_empty():
+			var q: Array = st.pop_back()
+			for c in (q[0] as Node).get_children():
+				if c is Node3D:
+					st.append([c, q[1] * (c as Node3D).transform])
+			var mi := q[0] as MeshInstance3D
+			if mi == null or mi.mesh == null:
+				continue
+			for k in mi.mesh.get_surface_count():
+				var m := mi.get_active_material(k)
+				if not by.has(m):
+					by[m] = []
+				by[m].append([mi.mesh, k, q[1]])
+	_d1_join(root as Node3D, by, "D1_DecorBatch", false)
 
 
 ## 몰랑이가 밟는 높이: 땅뿐 아니라 계단·이끼 방석·파이프·바위 위도 타고 다녀요 [사용자 요청 2026-12-16]
@@ -404,8 +568,15 @@ static func _d1_build() -> Node3D:
 		n.rotation.y = PI * 0.5
 		n.position = Vector3(-0.5, 1.0, 23.0 / 0.46 + 0.5)      # 블렌더에서 땅 가운데가 x 23 · 맨 아래 단 윗면이 높이 0 (90° 돌린 뒤 자리)
 		root.add_child(n)
-		_d1_fix(n, {})
+		var made := {}
+		_d1_fix(n, made)
+		var mm: Array = []
+		for src in made:
+			if str((src as Material).resource_name).begins_with("HP_mushroom_glow"):
+				mm.append(made[src])
+		root.set_meta("d1_mush_mats", mm)
 		_d1_grid(root, n)
+		_d1_mark_vines(n)
 		_d1_assign_stage(n)
 		if d1_plates:
 			# 하늘 그림 뒤를 받치는 안개 색 판: 좌우로 10° 돌려도 그림 가장자리 밖으로 밤하늘이 안 보이게
@@ -424,6 +595,8 @@ static func _d1_build() -> Node3D:
 			root.add_child(q)
 	if Save.feat("home_d1_wide", true):
 		_d1_wide(root)
+	if root.get_child_count() > 0:
+		_d1_merge(root, root.get_child(0) as Node3D)
 	d1_apply_stage(root)
 	blocked["home_d1"] = _d1_blocked() if not _d1_hmap()["h"].is_empty() else []
 	return root

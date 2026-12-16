@@ -33,6 +33,7 @@ var land_root: Node3D
 var mol_root: Node3D
 var molangs: Array = []
 var sun: DirectionalLight3D
+var sun_far: DirectionalLight3D
 var fill: DirectionalLight3D
 var rim: DirectionalLight3D
 var env: Environment
@@ -204,6 +205,11 @@ func _build_world() -> void:
 	sun.shadow_normal_bias = 1.2
 	sun.directional_shadow_max_distance = 30.0
 	add_child(sun)
+	sun_far = DirectionalLight3D.new()      # 새 홈 맵 뒤쪽 먼 바위만 비추는, 그림자 없는 같은 해 (먼 바위는 그림자 계산을 안 해요)
+	sun_far.light_cull_mask = SHOW.D1_FAR_LAYER
+	sun_far.visible = false
+	add_child(sun_far)
+	sun.light_cull_mask &= ~SHOW.D1_FAR_LAYER
 	fill = DirectionalLight3D.new()
 	fill.light_color = Color(0.62, 0.84, 0.9)
 	fill.light_energy = 0.25
@@ -508,13 +514,97 @@ var d1_decor_test := 0      # 시험용: 몰랑이 수를 이 값으로 치고 �
 
 ## 새 홈 맵 꾸밈이 나타난 정도 0~1: 몰랑이 1마리 = 0, data/home_stage.json decor_full_at 마리에서 전부
 func _d1_decor_frac() -> float:
+	if Save.Revive.on() and d1_decor_test == 0:
+		return Save.Revive.frac()
 	_d1_grow()
 	var n := d1_decor_test if d1_decor_test > 0 else _mol_list_count()
 	return clampf(float(n - 1) / maxf(1.0, float(_d1_decor_full - 1)), 0.0, 1.0)
 
 
+## ───────── 섬 살리기 (scripts/revive.gd · 창 scripts/ui/revive_panel.gd) [사용자 결정 2026-12-17] ─────────
+func open_revive() -> void:
+	if not Save.Revive.on() or isle_busy or focusing:
+		return
+	if menus.sheet or page_tab != "":
+		menus.close_sheet()
+	if isle != "":
+		var ids := ISLES.unlocked(Save)
+		await switch_isle("", signi(ids.find("") - ids.find(isle)))
+		await get_tree().create_timer(0.6).timeout
+	if isle == "" and _home_clear():
+		preload("res://scripts/ui/revive_panel.gd").open(self)
+
+
+func _d1_root() -> Node3D:
+	if isle != "" or decor_root == null or _show_kind("") != "home_d1":
+		return null
+	for c in decor_root.get_children():
+		if str(c.name).begins_with("Showcase_home_d1") and not c.is_queued_for_deletion():
+			return c
+	return null
+
+
+## 배양관 가운데 자리(화면). 젤리 방울이 날아가는 곳
+func revive_spot() -> Vector2:
+	var r := _d1_root()
+	if r:
+		var l := r.find_children("D1_Liquid*", "MeshInstance3D", true, false)
+		if not l.is_empty():
+			var p: Vector3 = (l[0] as Node3D).global_position
+			if not cam.is_position_behind(p):
+				return cam.unproject_position(p)
+	return get_viewport().get_visible_rect().size * Vector2(0.2, 0.5)
+
+
+## 배양관을 눌렀나 (홈에서 관을 톡 누르면 젤리 붓기 창)
+func _on_tube(pos: Vector2) -> bool:
+	var r := _d1_root()
+	if r == null or not Save.Revive.on() or not _home_clear():
+		return false
+	for l in r.find_children("D1_Liquid*", "MeshInstance3D", true, false):
+		var p: Vector3 = (l as Node3D).global_position
+		if not cam.is_position_behind(p) and cam.unproject_position(p).distance_to(pos) < 62.0:
+			return true
+	return false
+
+
+## 부은 만큼 물이 차오름
+func revive_fill(v: float) -> void:
+	var r := _d1_root()
+	if r:
+		SHOW.d1_set_liquid(r, v)
+
+
+## 단계가 오른 뒤: 섬을 다시 짓지 않고 그 자리에서 이끼가 퍼지고 · 버섯이 밝아지고 · 덩굴이 자라요
+func revive_show() -> void:
+	var r := _d1_root()
+	var g0: float = SHOW.d1_grow
+	var m0: float = SHOW.d1_mush
+	var had := {}
+	if r:
+		for v in SHOW.d1_vine_nodes(r):
+			had[v] = int(v.get_meta("d1_vine")) <= SHOW.d1_step
+	_show_kind("")      # 새 단계 값으로
+	_show_built = "home_d1:%d:%.3f" % [SHOW.d1_stage, SHOW.d1_decor_frac]
+	if r == null:
+		return
+	SHOW.d1_apply_stage(r)
+	_d1_decor_pop(0.15)
+	SHOW.d1_set_mush(r, m0)
+	var tw := create_tween().set_parallel(true)
+	tw.tween_method(func(v: float):
+		if is_instance_valid(r): SHOW.d1_set_grow(r, v), g0, SHOW.d1_grow, 1.6).set_trans(Tween.TRANS_SINE)
+	tw.tween_method(func(v: float):
+		if is_instance_valid(r): SHOW.d1_set_mush(r, v), m0, SHOW.d1_mush, 1.2).set_delay(0.3)
+	for v in had:
+		if not had[v] and (v as Node3D).visible:
+			var base: Vector3 = v.get_meta("d1_scale", v.scale)
+			(v as Node3D).scale = base * 0.02
+			tw.tween_property(v, "scale", base, 1.3).set_delay(0.3).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+
+
 ## 새로 나타난 꾸밈은 땅에서 쏙 올라와요 (이미 본 개수는 저장의 d1_decor_seen)
-func _d1_decor_pop() -> void:
+func _d1_decor_pop(wait := 1.2) -> void:
 	if isle != "" or _show_kind("") != "home_d1" or decor_root == null or decor_root.get_child_count() == 0:
 		return
 	var list: Array = SHOW.d1_decor_nodes(decor_root)
@@ -528,12 +618,20 @@ func _d1_decor_pop() -> void:
 		return
 	Save.d["d1_decor_seen"] = now
 	Save.save()
+	var r := _d1_root()
+	if r:
+		SHOW.d1_batch_decor(r, seen)      # 새로 나타나는 것만 따로 두고, 다 올라온 뒤 다시 합쳐요
+		var done := create_tween()
+		done.tween_interval(wait + 0.12 * float(now - seen) + 0.6)
+		done.tween_callback(func():
+			if is_instance_valid(r): SHOW.d1_batch_decor(r))
 	for i in range(seen, now):
 		var dn := list[i] as Node3D
 		var base: Vector3 = dn.get_meta("d1_scale", dn.scale)
+		dn.visible = true
 		dn.scale = base * 0.01
 		var tw := create_tween()
-		tw.tween_interval(1.2 + 0.12 * float(i - seen))
+		tw.tween_interval(wait + 0.12 * float(i - seen))
 		tw.tween_property(dn, "scale", base, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	sfx_tone.call_deferred("decor_pop", 700, 1050, 0.2, 0.05)
 
@@ -575,6 +673,13 @@ func _show_kind(id: String) -> String:
 			SHOW.d1_plates = Save.feat("home_d1_plates", true)
 			SHOW.d1_grow = clampf(_d1_grow() + 0.1, 0.0, 1.0)      # 블렌더 Growth 값으로 (지금 블렌더 화면이 0.5 = 2단계)
 			SHOW.d1_stage_on = Save.feat("d1_stage_grow", false)
+			if Save.Revive.on():      # 섬 살리기 단계로 이끼·버섯 불·덩굴
+				SHOW.d1_grow = lerpf(0.0, 1.0, Save.Revive.frac())
+				SHOW.d1_mush = Save.Revive.mush()
+				SHOW.d1_step = Save.Revive.step()
+				SHOW.d1_fill = Save.Revive.level()
+				SHOW.d1_vines = Save.Revive.vines()
+			SHOW.d1_merge = Save.feat("home_merge", true)
 			SHOW.d1_decor_on = Save.feat("d1_decor_grow", true)
 			SHOW.d1_decor_frac = _d1_decor_frac()
 			SHOW.d1_stage = d1_stage_test if d1_stage_test > 0 else _d1_stage()
@@ -1631,6 +1736,11 @@ func _update_mood() -> void:
 		env.ambient_light_energy *= float(mood.get("amb", 1.0))
 		sun.light_color *= tint
 		env.ambient_light_color *= tint
+	sun_far.visible = Save.feat("home_merge", true) and (_show_kind(isle) == "home_d1")
+	if sun_far.visible:
+		sun_far.light_energy = sun.light_energy
+		sun_far.light_color = sun.light_color
+		sun_far.rotation = sun.rotation
 
 
 var sky_pic: TextureRect
@@ -2392,6 +2502,11 @@ func _on_tap(pos: Vector2) -> void:
 		if d < best_d:
 			best_d = d
 			best = m
+	if best == null or (not best.can_reveal() and best_d > 40.0):
+		if _on_tube(pos):
+			Snd.sfx("ui_open")
+			open_revive()
+			return
 	if best == null:
 		return
 	if best.can_reveal():
@@ -2645,7 +2760,7 @@ func _paint_hud() -> void:
 	else:
 		jelly_btn.text = _cur_text(jn)
 	Save.jelly_seen = jn
-	dex_label.text = "몰랑이 %d/%d · %s 리그" % [Save.dex_count(), Save.DEX_TO - Save.DEX_FROM + 1, Save.league.tier_name()]
+	dex_label.text = "몰랑이 %d/%d · %s" % [Save.dex_count(), Save.DEX_TO - Save.DEX_FROM + 1, Save.league.badge()]
 	var L = Save.league
 	daily_title.text = "오늘의 판 · " + str(L.rule()["n"])
 	if L.played_today():
@@ -3860,10 +3975,10 @@ func _pop_grid(title: String, tone: String, n: int, cols: int, label: String, pr
 
 ## 피그마 39 아이템 줄: 「흔들기 · 가방 2개 ——— 젤리 150」 (누르면 1개 삼)
 func _shop_row(it: Dictionary, prog: int, with_bag: bool) -> Control:
-	var open: bool = prog >= Save.shop_open_at(it)
+	var open: bool = Save.shop_open(it)
 	var k := str(it["k"])
 	var name_s := str(it["n"]) + (" · 가방 %d개" % Save.bag_count(k) if (with_bag and open) else "")
-	var b := Mol.row_btn(name_s, ("젤리 %s" % _comma(int(it["p"]))) if open else "%d단계에 열림" % Save.shop_open_at(it), false, 76)
+	var b := Mol.row_btn(name_s, ("젤리 %s" % _comma(int(it["p"]))) if open else Save.shop_lock_text(it), false, 76)
 	b.set_meta("snd", "none")      # 사면 ui_buy 를 따로 울려요
 	var rst := Mol.tex9("kit:cp_item", 32, 32, 32, 40, Vector2(24, 12))      # Candy Pop: 흰 카드 줄
 	for rk in ["normal", "hover", "focus", "disabled", "pressed", "hover_pressed"]:
@@ -4004,7 +4119,7 @@ func _shop_banner() -> Control:
 
 ## 아이템 타일 (크림 카드: 큰 그림 · 이름 · 가방 · 가격 알약)
 func _shop_tile(it: Dictionary, prog: int) -> Control:
-	var open: bool = prog >= Save.shop_open_at(it)
+	var open: bool = Save.shop_open(it)
 	var k:=str(it["k"])
 	var p:=Store.panel(322)
 	var c:=VBoxContainer.new()
@@ -4072,7 +4187,7 @@ func _shop_tile(it: Dictionary, prog: int) -> Control:
 			_shop_confirm("구매 확인",detail,image,"구매",purchase))
 		c.add_child(b)
 	else:
-		var lk:=Mol.lbl("%d단계에 열림"%Save.shop_open_at(it),23,Color("#d5caff"),"b")
+		var lk:=Mol.lbl(Save.shop_lock_text(it),23,Color("#d5caff"),"b")
 		lk.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		c.add_child(lk)
 		Store.lock_badge(p)

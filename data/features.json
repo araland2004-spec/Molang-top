@@ -259,5 +259,11 @@
   "say_clean": true,
   "say_clean_note": "true = 말풍선이 떠 있는 동안 아래 탭을 숨김(피그마 01 「16 · 첫 안내」, scripts/home_menus.gd _dock_for_say) · false = 탭이 말풍선 뒤로 조금 보임(예전) [자동 결정 2026-12-17 05시]",
   "boot_land": true,
-  "boot_land_note": "true = 가로 화면 로딩에서 로고를 몰랑이 왼쪽 하늘에(scripts/boot.gd _logo_place) · false = 가운데(몰랑이 이마를 덮음) [자동 결정 2026-12-17 05시]"
+  "boot_land_note": "true = 가로 화면 로딩에서 로고를 몰랑이 왼쪽 하늘에(scripts/boot.gd _logo_place) · false = 가운데(몰랑이 이마를 덮음) [자동 결정 2026-12-17 05시]",
+  "revive": true,
+  "revive_note": "true = 섬 살리기: 홈 배양관에 젤리를 부으면 이끼가 퍼지고 버섯에 불이 켜지고 덩굴이 자라요. 단계마다 보상(무한 모드 아이템 해금 · 닿으면 끝나는 원이 조금씩 올라감 — data/revive.json), 홈에 「다음 아이템까지」 큰 칸. 스테이지는 그대로 있지만 아이템은 안 열어요(예전에 연 것은 그대로) · false = 예전처럼 스테이지로 아이템, 홈 꾸밈은 몰랑이 수로 [사용자 결정 2026-12-17]",
+  "rank_daily_only": true,
+  "rank_daily_only_note": "true = 랭킹은 오늘의 판(하루 한 판)만: 모두 같은 순서, 섬·몰랑이·스킨 효과 없이 실력으로. 주간 리그 탭·승급·리그 이름은 안 보임(기록은 남음) · false = 예전처럼 무한 모드 주간 리그 [사용자 결정 2026-12-17]",
+  "home_merge": true,
+  "home_merge_note": "true = 새 홈 맵의 같은 재질 덩어리를 합쳐 그리고(그리기 횟수 약 1/4), 먼 바위는 그림자 없는 해로 비춰요 · false = 모델 그대로 [사용자 요청 2026-12-17]"
 }

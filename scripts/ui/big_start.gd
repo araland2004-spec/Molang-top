@@ -53,7 +53,7 @@ static func open(main: Node, pick := 0) -> void:
 	A.label(pill, "→", 246, 0, 54, 92, 44, A.MINT)
 	A.label(pill, GC.num_text(t + 1), 300, 0, 168, 92, 48, A.MINT)
 	A.label(c, "하나를 놓고 시작해요 · 큰 숫자일수록 어려워요", 34, 536, 572, 44, 27)
-	A.label(c, "이 판 점수는 최고 기록과 랭킹에 안 올라요", 34, 582, 572, 40, 25, Color("#d8ccff"))
+	A.label(c, "이 판 점수는 최고 기록에 안 올라요", 34, 582, 572, 40, 25, Color("#d8ccff"))
 	var run: Dictionary = Save.d.get("run", {})
 	if run.get("blobs", []).size() > 0 and not run.get("over", false):
 		A.label(c, "하던 무한 모드 판은 사라져요", 34, 626, 572, 42, 27, Color("#ff9db0"))

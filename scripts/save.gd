@@ -28,6 +28,7 @@ var DEFAULTS := {}
 
 
 const Skins := preload("res://scripts/skins.gd")      # 몰랑이 스킨 · 플레이 화면
+const Revive := preload("res://scripts/revive.gd")      # 배양관에 젤리를 부어 섬 살리기
 const Grow := preload("res://scripts/grow.gd")      # 만들면 바가 차고 → 데려오면 자란다
 var monet: Node      # 광고·결제
 var league: Node     # 오늘의 판 · 주간 리그 랭킹
@@ -53,6 +54,7 @@ func _ready() -> void:
 	_load_seasons()
 	_migrate_gem()
 	Grow.migrate()
+	Revive.migrate()
 	league = preload("res://scripts/league.gd").new()
 	add_child(league)
 	# 판 물리 C++ 확장 상태 한 줄 (웹 확인 스크립트 tools/web_smoke.js 가 이 줄을 찾아요)
@@ -113,6 +115,7 @@ func reset_all() -> void:
 		d["iap"] = iap
 	d["meet_v"] = 1      # 새로 시작한 저장은 「예전 저장」이 아니에요 (다음에 켤 때 몰랑이가 저절로 오지 않게)
 	d["stage_rev"] = int(data.get("stageRev", {}).get("rev", 1))
+	Revive.migrate()
 	jelly_seen = -1
 	next_mode = ""
 	home_view = {}
@@ -241,6 +244,8 @@ var QUESTS := [
 	{"id": "lv20", "t": "몰랑이 레벨 합계 20 만들기", "kind": "lvsum", "need": 20, "gem": 100},
 	{"id": "farm1", "t": "몰랑이 농장에서 젤리 받기 5번", "kind": "farm", "need": 5, "gem": 60},
 	{"id": "lv50", "t": "몰랑이 레벨 합계 50 만들기", "kind": "lvsum", "need": 50, "gem": 150},
+	{"id": "rv9", "t": "섬 살리기 9단계까지", "kind": "revive", "need": 9, "gem": 60},
+	{"id": "rv20", "t": "섬을 끝까지 살리기", "kind": "revive", "need": 20, "gem": 200},
 ]
 
 
@@ -300,7 +305,7 @@ func bump(kind: String, n := 1) -> void:
 ## 지금 할 수 없는 퀘스트는 건너뛰어요: 상자가 꺼져 있으면 상자 열기 · 도감 10칸/13칸(상자 몫이 있던 것), 데려오기 방식이면 「1마리」(도감 3칸에 이미 들어 있음)
 func quest_off(i: int) -> bool:
 	var id := str(QUESTS[i]["id"])
-	return (not box_on() and id in ["box1", "dex10", "dex13"]) or (Grow.on() and id == "awake1")
+	return (not box_on() and id in ["box1", "dex10", "dex13"]) or (Grow.on() and id == "awake1" and not Revive.on()) or (not Revive.on() and id in ["rv9", "rv20"])
 
 
 ## i 에서 dir 쪽으로 다음 퀘스트 번호 (없으면 -1 또는 QUESTS.size())
@@ -314,6 +319,8 @@ func quest_step(i: int, dir: int) -> int:
 ## 스위치에 맞게 퀘스트 글·칸 수 고치기
 func _fit_quests() -> void:
 	for q in QUESTS:
+		if Grow.on() and Revive.on() and q["id"] == "awake1":      # 데려오기 방식에선 비어 있던 자리 → 첫 아이템이 열리는 섬 2단계
+			q["t"] = "섬 살리기 2단계까지"; q["kind"] = "revive"; q["need"] = 2
 		if Grow.on() and q["id"] == "awake5":
 			q["t"] = "몰랑이 5마리 데려오기"
 		if q["kind"] == "dex" and not box_on():
@@ -336,6 +343,8 @@ func quest_val(q: Dictionary) -> int:
 		return 0
 	if q["kind"] == "prog":
 		return int(d["prog"])
+	if q["kind"] == "revive":
+		return Revive.step()
 	if q["kind"] == "dex":      # [사용자 요청 2026-12-16] 숫자 몰랑이 + 상자 몰랑이 종류 수 (같은 상자 몰랑이가 또 나오면 안 늘어요)
 		return dex_count() + boxmol_count()
 	if q["kind"] == "awake":
@@ -590,8 +599,21 @@ func shop_open_at(it: Dictionary) -> int:
 	return int(it.get("at", 1)) - 1
 
 
+## 상점에서 이 아이템이 열렸나 · 잠겼을 때 글
+func shop_open(it: Dictionary) -> bool:
+	return Revive.item_open(str(it["k"])) if Revive.on() and Revive.item_step(str(it["k"])) > 0 else int(d["prog"]) >= shop_open_at(it)
+
+
+func shop_lock_text(it: Dictionary) -> String:
+	if Revive.on() and Revive.item_step(str(it["k"])) > 0:
+		return "섬 %d단계에 열림" % Revive.item_step(str(it["k"]))
+	return "%d단계에 열림" % shop_open_at(it)
+
+
 ## 무한 모드에서 하루 한 번 무료로 쓰는 아이템이 열렸는지 (단계를 깨면 열림). 안 열렸어도 가방에 있으면 쓸 수 있어요.
 func endless_open(k: String) -> bool:
+	if Revive.on():
+		return Revive.item_open(k)      # 섬 살리기로 열어요 (예전에 스테이지로 연 것은 그대로)
 	var e: Dictionary = data.get("itemUnlock", {}).get("endless", {})
 	return int(d["prog"]) >= int(e.get(k, 9999))
 

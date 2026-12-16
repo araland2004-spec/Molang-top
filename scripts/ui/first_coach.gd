@@ -18,6 +18,7 @@ const KEYS := {
 	"box": ["box", "shop"],
 	"awake": ["dex"],
 	"farm": ["farm"],
+	"revive": ["pour", "revive"],
 }
 const TEXT := {
 	"play": "여기서 게임 시작!",
@@ -30,6 +31,8 @@ const TEXT := {
 	"box": "상자 1개 열어 봐요",
 	"dex": "도감에서 데려오기",
 	"farm": "모인 젤리 받기!",
+	"revive": "젤리로 섬 살리기",
+	"pour": "눌러서 젤리 붓기!",
 }
 const QUEST_LAST := 6      # 퀘스트 0~5(스테이지 5 · 무한 1 · 상자 1 · 오늘의 판 1 · 도감 6 · 각성 1)까지만 [자동 결정]
 const FARM_LAST := 12      # 「젤리 받기」 안내는 퀘스트 12번 전까지(그 뒤엔 다 아는 걸로)

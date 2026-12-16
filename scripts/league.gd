@@ -53,6 +53,25 @@ func online() -> bool:
 	return SUPA_URL != "" and SUPA_KEY != ""
 
 
+## 랭킹은 오늘의 판(하루 한 판)만 [사용자 결정 2026-12-17] — 주간 리그는 쉬어요(기록은 남음)
+static func daily_only() -> bool:
+	return Save.feat("rank_daily_only", false)
+
+
+## 홈 프로필 줄에 쓰는 짧은 글: 리그 이름 대신 오늘의 판
+func badge() -> String:
+	if not daily_only():
+		return tier_name() + " 리그"
+	if not played_today():
+		return "오늘의 판 도전 전"
+	if daily_board.is_empty() and not online():
+		_bot_daily()
+	for i in daily_board.size():
+		if daily_board[i]["me"]:
+			return "오늘 %d등" % (i + 1)
+	return "오늘의 판 완료"
+
+
 func st() -> Dictionary:
 	if not (Save.d.get("league") is Dictionary):
 		Save.d["league"] = {"week": week_key(), "tier": 0, "best": 0}
@@ -112,6 +131,8 @@ func zones(size: int) -> Vector2i:
 
 ## 새 주가 됐으면 지난주를 정산: 순위로 승급·강등 + 보석. 결과는 st()["result"] 에 (홈에서 한 번 보여 줌)
 func ensure_week() -> void:
+	if daily_only():
+		return
 	var s := st()
 	var wk := week_key()
 	if str(s.get("week", "")) == wk:
@@ -167,6 +188,8 @@ func ensure_week() -> void:
 
 ## 무한 모드 판이 끝날 때: 이번 주 최고면 올려요
 func submit_week(score: int) -> void:
+	if daily_only():
+		return
 	ensure_week()
 	var s := st()
 	if score <= int(s.get("best", 0)):
@@ -302,6 +325,7 @@ func note_daily(score: int) -> void:
 ## 판이 끝나면: 점수 기록 + 보상(젤리 · 7일 연속마다 보석 30). 받은 것 설명을 돌려줘요
 func finish_daily(score: int) -> String:
 	var d := dst()
+	daily_board = []      # 내 점수가 들어간 목록으로 다시
 	d["score"] = maxi(int(d.get("score", 0)), score)
 	d["best"] = maxi(int(d.get("best", 0)), score)
 	var j := Save.econ_i("daily", "base", 30) + Save.endless_jelly(score)      # data/economy.json daily
@@ -322,25 +346,30 @@ func refresh_daily() -> void:
 	if online():
 		await _fetch_daily()
 	else:
-		var r := RandomNumberGenerator.new()
-		r.seed = hash(Save.kst_day() + "daily")
-		var base := maxf(25000.0, float(Save.d.get("best", 0)) * 0.5)
-		var hr := clampf((_kst() % 86400) / 86400.0, 0.05, 1.0)
-		daily_board = []
-		var names := BOT_NAMES.duplicate()
-		for i in names.size():
-			var j := r.randi() % names.size()
-			var tmp = names[i]
-			names[i] = names[j]
-			names[j] = tmp
-		for i in 19:
-			if r.randf() > hr * 1.3:
-				continue        # 아직 안 한 사람
-			daily_board.append({"name": names[i], "score": roundi(r.randf_range(0.2, 1.8) * base / 10.0) * 10, "me": false, "bot": true})
-		if played_today():
-			daily_board.append({"name": nick(), "score": today_score(), "me": true, "bot": false})
-		daily_board.sort_custom(func(a, b): return int(a["score"]) > int(b["score"]))
+		_bot_daily()
 	updated.emit()
+
+
+## 연습 상대 목록 (서버가 없을 때)
+func _bot_daily() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(Save.kst_day() + "daily")
+	var base := maxf(25000.0, float(dst().get("best", 0)) * 0.8 if daily_only() else float(Save.d.get("best", 0)) * 0.5)      # 오늘의 판은 오늘의 판 최고 기록에 맞춰요
+	var hr := clampf((_kst() % 86400) / 86400.0, 0.05, 1.0)
+	daily_board = []
+	var names := BOT_NAMES.duplicate()
+	for i in names.size():
+		var j := r.randi() % names.size()
+		var tmp = names[i]
+		names[i] = names[j]
+		names[j] = tmp
+	for i in 19:
+		if r.randf() > hr * 1.3:
+			continue        # 아직 안 한 사람
+		daily_board.append({"name": names[i], "score": roundi(r.randf_range(0.2, 1.8) * base / 10.0) * 10, "me": false, "bot": true})
+	if played_today():
+		daily_board.append({"name": nick(), "score": today_score(), "me": true, "bot": false})
+	daily_board.sort_custom(func(a, b): return int(a["score"]) > int(b["score"]))
 
 
 # ───────────────────────── 서버 (Supabase REST) ─────────────────────────

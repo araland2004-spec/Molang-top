@@ -9,6 +9,7 @@ extends Control
 const UI = preload("res://scripts/ui/jelly.gd")
 const GameCore = preload("res://scripts/game_core.gd")
 const GrowChip = preload("res://scripts/ui/grow_chip.gd")
+const ReviveCard := preload("res://scripts/ui/revive_card.gd")
 ## 아이콘: 홈 그림(home_atlas.png)에서 오려 배경을 투명하게 한 것 — tools/make_home_icons.py 가 만든 home_icons.png (칸 160×160, 순서대로)
 const ATLAS = preload("res://assets/ui/jelly26/home_icons.png")
 const IC_JELLY := Rect2(0, 0, 160, 160)
@@ -250,6 +251,7 @@ var tr_center := false
 var tr_max_w := 0.0      # >0: 미션 줄을 이 폭 안 한 줄로 (글자 줄여서)
 var tr_mid_y := 0.0      # >0: 미션 줄 세로 가운데
 var farm_line: PanelContainer
+var revive_card: Button      # 「다음 아이템까지」 큰 칸 (scripts/ui/revive_card.gd, 스위치 revive)
 var grow_chip: Button      # 「쑥 자란 친구」 알림 줄 (scripts/ui/grow_chip.gd, 스위치 grow_chip)
 var farm_amt: Label
 var farm_y := 0.0
@@ -352,6 +354,15 @@ func _layout3() -> void:
 	tr_right = off.x + st.position.x + 832.0 * st.scale.x
 	tr_top = b.x + 4 * s
 	tr_center = true      # 프로필·퀘스트 아래 가운데
+	revive_card = null
+	if ReviveCard.on() and not Save.Revive.done():      # 큰 목표 칸이 위, 퀘스트 줄은 그 아래로 [사용자 결정 2026-12-17]
+		var rx: float = maxf(col_x + 18.0 * s, off.x + st.position.x + 20.0 * st.scale.x)
+		var rr: float = col_x + col_w - 18.0 * s
+		if home.ads and is_instance_valid(home.ads.reward):
+			rr = home.ads.reward.get_global_rect().position.x - global_position.x - 12.0 * s
+		revive_card = ReviveCard.attach(self, main, rx, tr_top, minf(rr - rx, 560.0 * s), s)
+		main.hud_blocks.append(revive_card)
+		tr_top += ReviveCard.height(s) + 10.0 * s
 	tracker = PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.06, 0.04, 0.23, 0.74)
@@ -675,6 +686,8 @@ func _quest_text() -> String:
 
 
 func _refresh3() -> void:
+	if is_instance_valid(revive_card):
+		revive_card.refresh()
 	if not is_instance_valid(tr_label):
 		return
 	if not _anim:
