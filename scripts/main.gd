@@ -115,6 +115,7 @@ func _ready() -> void:
 		var vc := preload("res://scripts/voxel_clouds.gd").new()
 		add_child(vc)
 		vc.setup(self)
+		_vclouds = vc
 	_build_hud()
 	_apply_theme.call_deferred()
 	synth = Synth.new()
@@ -556,6 +557,8 @@ func _show_land() -> void:
 ## 그 섬의 기본 카메라 거리
 func _zoom_for_isle(id: String) -> float:
 	var k := _show_kind(id)
+	if k == "home_d1":
+		return clampf(D1_DIST / _dist_k(), ZOOM_MIN, ZOOM_MAX)
 	if k != "":
 		var kk := _peek_conf("view_zoom", 0.88) if isle_peek_on() else 1.0
 		return clampf(27.0 * (SHOW.radius(k) + 0.8) / 3.6 * kk * (CAM_CLOSE if id == "" and k != "home_d1" else 1.0) * float(ISLES.info(id).get("zoom", 1.0)), ZOOM_MIN, ZOOM_MAX)      # zoom = data/islands.json 섬마다 거리 배수(작을수록 크게)
@@ -1312,7 +1315,34 @@ func _build_sky() -> void:
 
 # ───────────────────────── 카메라 ─────────────────────────
 
+## 새 홈 맵(home_d1)은 블렌더 카메라(D1 • Portrait)와 같은 자리에서 봐요 [사용자 요청 2026-12-16]:
+## 높이 각도는 고정, 좌우로는 ±10° 까지만, 확대·축소만 자유. 다른 섬으로 가면 예전 시점으로 돌아와요.
+const D1_YAW := 1.5638            # 블렌더 카메라가 보는 방향
+const D1_PITCH := -0.2363         # 아래로 13.5°
+const D1_PIVOT := Vector3(0.53, 7.0, 1.37)
+const D1_DIST := 21.5
+const D1_YAW_FREE := 0.1745       # 10°
+var _d1_view := false
+var _vclouds: Node3D      # 블록 구름 — 새 홈 맵에서는 뒤 배경 그림 앞에 떠 보여서 숨겨요
+
+
+func _d1_view_on() -> bool:
+	return isle == "" and Save.feat("main_stage_d1", true)
+
+
 func _update_camera() -> void:
+	if _d1_view_on():
+		if not focusing:      # 몰랑이를 가까이 볼 때(focusing)는 그 연출이 시점을 정해요
+			if not _d1_view:
+				yaw = D1_YAW
+			pivot = D1_PIVOT
+			pitch = D1_PITCH
+			yaw = clampf(yaw, D1_YAW - D1_YAW_FREE, D1_YAW + D1_YAW_FREE)
+		_d1_view = true
+	elif _d1_view:
+		_d1_view = false
+		pivot = Vector3(0.0, FLOOR_TOP, 0.0)
+		pitch = deg_to_rad(-30.0)
 	var dir := Vector3(0, 0, 1).rotated(Vector3.RIGHT, pitch).rotated(Vector3.UP, yaw)
 	var look := pivot + Vector3(0, -0.4, 0)
 	var dist := zoom * _dist_k()
@@ -1323,6 +1353,10 @@ func _update_camera() -> void:
 	if island_home and island_home.v2:
 		# 홈 v2: 섬을 섬 영역 가운데에 (화면 가운데에서 얼마나 아래인지만큼 시선을 내려요)
 		cam.v_offset = -island_home.v2.view_shift() * 2.0 * dist * tan(deg_to_rad(cam.fov) * 0.5)
+	if _vclouds:
+		_vclouds.visible = not _d1_view
+	if _d1_view and not focusing:
+		cam.v_offset = 0.0      # 블렌더 화면 그대로 (섬이 화면 아래쪽, 뒤 배경이 위쪽)
 	fill.rotation_degrees = Vector3(-18, rad_to_deg(yaw) + 20.0, 0)
 	_place_isles()
 
@@ -1479,7 +1513,8 @@ func _process(delta: float) -> void:
 	# 가만히 두면 섬이 천천히 돌아요
 	idle_t += delta
 	if idle_t > 6.0 and touches.is_empty():
-		yaw += delta * 0.06
+		if not _d1_view:      # 새 홈 맵은 시점 고정 (혼자 돌지 않아요)
+			yaw += delta * 0.06
 		_update_camera()
 	hud_t -= delta
 	if hud_t <= 0 and jelly_btn:
@@ -1624,7 +1659,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		touches[e.index] = e.position
 		tap_travel += e.relative.length()
 		if touches.size() == 1 and tap_travel >= 14.0:
-			yaw -= e.relative.x * 0.006
+			yaw -= e.relative.x * (0.002 if _d1_view else 0.006)
 			pitch = clampf(pitch - e.relative.y * 0.003, deg_to_rad(-60.0), deg_to_rad(-18.0))
 			_update_camera()
 		elif touches.size() >= 2:

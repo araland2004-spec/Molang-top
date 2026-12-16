@@ -91,6 +91,20 @@ static func _d1_build() -> Node3D:
 		n.position = Vector3(-0.5, 1.0, 23.0 / 0.46 + 0.5)      # 블렌더에서 땅 가운데가 x 23 · 맨 아래 단 윗면이 높이 0 (90° 돌린 뒤 자리)
 		root.add_child(n)
 		_d1_fix(n)
+		if d1_plates:
+			# 하늘 그림 뒤를 받치는 안개 색 판: 좌우로 10° 돌려도 그림 가장자리 밖으로 밤하늘이 안 보이게
+			var q := MeshInstance3D.new()
+			var qm := QuadMesh.new()
+			qm.size = Vector2(520, 360)
+			q.mesh = qm
+			var bm := StandardMaterial3D.new()
+			bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			bm.albedo_color = Color(0.80, 0.885, 0.935)
+			q.material_override = bm
+			q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			q.rotation.y = PI * 0.5
+			q.position = Vector3(-112, 20, 0)
+			root.add_child(q)
 	var bl: Array = []
 	for q in D1_BLOCKED:
 		bl.append([Vector2((q[0] as Vector2).y, -(q[0] as Vector2).x), float(q[1])])
