@@ -1,0 +1,14 @@
+{
+  "_note": "홈 화면 위·아래 안개 띠 (scripts/fog_band.gd · 스위치 isle_fog_band). 크기는 화면 높이에 대한 비율, 시간은 초.",
+  "top_size": 0.16,
+  "bottom_size": 0.10,
+  "top_alpha": 0.85,
+  "bottom_alpha": 0.70,
+  "wobble": 0.018,
+  "drift": 0.035,
+  "pulse_in": 0.22,
+  "pulse_hold": 0.05,
+  "pulse_out": 0.42,
+  "tint_from_sky": 0.75,
+  "fog_tint": "#eef5f8"
+}

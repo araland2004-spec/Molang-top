@@ -496,6 +496,8 @@ func _land_noise() -> FastNoiseLite:
 
 # ───────────────────────── 분화 섬 (스위치 isles, 규칙 scripts/isles.gd) ─────────────────────────
 const ISLES := preload("res://scripts/isles.gd")
+const FOG_BAND := preload("res://scripts/fog_band.gd")      # 화면 위·아래 안개 띠 (스위치 isle_fog_band)
+var fog_band: FOG_BAND
 const SHOW := preload("res://scripts/isle_showcase.gd")      # 디자인 보기 섬 (스위치 isle_showcase, 사용자 요청 2026-12-09)
 
 
@@ -605,6 +607,8 @@ func switch_isle(id: String, dir: int, fresh := false) -> void:
 	if isle_busy or id == isle or not ISLES.unlocked(Save).has(id):
 		return
 	isle_busy = true
+	if fog_band:      # 섬을 바꿀 때 안개가 화면을 덮었다가 걷혀요 (세로 넘기기는 조금 길게)
+		fog_band.pulse(1.25 if ISLES.vertical(Save) else 1.0)
 	if not fresh and _peek.has(dir) and str(_peek[dir]["id"]) == id:
 		# 옆 섬 엿보기가 있으면: 섬들이 한 줄로 밀려서 엿보던 섬이 가운데로 (사용자 요청 2026-12-09)
 		var z1 := _zoom_for_isle(id)
@@ -1265,6 +1269,9 @@ func _build_sky() -> void:
 	var front := CanvasLayer.new()
 	front.layer = 1
 	add_child(front)
+	if Save.feat("isle_fog_band", true):      # 위·아래 안개 띠 (사용자 요청 2026-12-16 · scripts/fog_band.gd)
+		fog_band = FOG_BAND.new()
+		front.add_child(fog_band)
 	snow = CPUParticles2D.new()
 	snow.amount = 50
 	snow.lifetime = 14.0
@@ -3902,6 +3909,8 @@ func _update_sky(now: float) -> void:
 	var nk: float = s["night"] * 0.7
 	sky_grad.set_color(0, (s["top"] as Color).lerp(Color("#0b1c22"), nk))
 	sky_grad.set_color(1, (s["bot"] as Color).lerp(Color("#123036"), nk))
+	if fog_band:
+		fog_band.set_sky(sky_grad.get_color(0), sky_grad.get_color(1))
 	var vs := get_viewport().get_visible_rect().size
 	var night: float = s["night"]
 	if sky_pic:
