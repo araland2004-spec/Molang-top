@@ -502,6 +502,20 @@ var fog_band: FOG_BAND
 const SHOW := preload("res://scripts/isle_showcase.gd")      # 디자인 보기 섬 (스위치 isle_showcase, 사용자 요청 2026-12-09)
 
 
+var d1_stage_test := 0      # 시험용: 1~5 로 두면 몰랑이 수와 상관없이 그 단계로 보여요
+
+
+## 새 홈 맵 땅 단계 1~5: 몰랑이 수가 data/home_stage.json 의 need 를 넘을 때마다 한 단계
+func _d1_stage() -> int:
+	_d1_grow()
+	var n := _mol_list_count()
+	var st := 1
+	for i in _d1_stages.size():
+		if n >= int(_d1_stages[i].get("need", 1)):
+			st = i + 1
+	return st
+
+
 ## 새 홈 맵 바닥 이끼가 퍼진 정도: 몰랑이 수가 data/home_stage.json 의 need 를 넘을 때마다 그 단계의 grow
 static var _d1_stages: Array = []
 func _d1_grow() -> float:
@@ -523,6 +537,8 @@ func _show_kind(id: String) -> String:
 		if Save.feat("main_stage_d1", true):      # 새 홈 맵 · 중층 연구소 (사용자 요청 2026-12-16 · isle_showcase.gd home_d1)
 			SHOW.d1_plates = Save.feat("home_d1_plates", true)
 			SHOW.d1_grow = clampf(_d1_grow() + 0.1, 0.0, 1.0)      # 블렌더 Growth 값으로 (지금 블렌더 화면이 0.5 = 2단계)
+			SHOW.d1_stage_on = Save.feat("d1_stage_grow", true)
+			SHOW.d1_stage = d1_stage_test if d1_stage_test > 0 else _d1_stage()
 			return "home_d1"
 		if Save.feat("main_stage_land", true):      # 블록 스테이지 섬 (사용자 요청 2026-12-10 · isle_showcase.gd stage_land)
 			return "stage_land"
@@ -541,9 +557,10 @@ var _show_built := ""      # 지금 지어 둔 모양 (같으면 다시 안 지�
 ## 모양 섬의 칸·높이를 맞추고 섬을 지어요 (칸은 몰랑이가 다니는 자리)
 func _show_land() -> void:
 	var kind := _show_kind(isle)
-	if _show_built == kind and not land_cells.is_empty():
+	var built_key := kind + (":%d" % SHOW.d1_stage if kind == "home_d1" else "")      # 새 홈 맵은 단계가 바뀌면 다시
+	if _show_built == built_key and not land_cells.is_empty():
 		return
-	_show_built = kind
+	_show_built = built_key
 	land_cells = SHOW.cells(kind)
 	land_set.clear()
 	land_top.clear()

@@ -82,6 +82,16 @@ static var d1_grow := 1.0         # 바닥 이끼가 퍼진 정도 0~1 (main.gd 
 
 ## 게임 카메라는 섬을 +x 쪽에서 봐요. 블렌더의 앞(−y)이 그쪽을 보게 모델을 90° 돌려 놓아서, 게임 칸 (x, z) = 블렌더 칸 (−z, x)
 static func _d1_base(p: Vector2) -> float:
+	var bs := _d1_level(p)
+	if bs == -INF:
+		return -INF
+	if d1_stage_on and _d1_stage_of(Vector2i(roundi(p.x), roundi(p.y))) > d1_stage:
+		return -INF      # 아직 안 생긴 땅
+	return bs
+
+
+## 단계와 상관없이 그 칸의 땅 높이 (없으면 -INF)
+static func _d1_level(p: Vector2) -> float:
 	var a := -roundi(p.y) + 8
 	var b := roundi(p.x) + 7
 	if a < 0 or b < 0 or a >= 16 or b >= 14:
@@ -90,6 +100,144 @@ static func _d1_base(p: Vector2) -> float:
 	if ch == ".":
 		return -INF
 	return 1.0 + float(int(ch))
+
+
+# ───────── 5단계로 늘어나는 땅 [사용자 요청 2026-12-16] ─────────
+## 바닥은 합친 모델 대신 블록을 낱개(MultiMesh 한 덩어리)로 깔고, 단계가 오를 때마다 칸과 그 위 구조물이 나타나요.
+## 어느 칸이 몇 단계인지는 data/home_stage.json (칸 [i, j] → 게임 칸 (6 − j, 8 − i)).
+static var d1_stage := 5           # 지금 단계 1~5 (main.gd 가 몰랑이 수로 정해요)
+static var d1_stage_on := true     # false = 단계 없이 섬 전체 (스위치 d1_stage_grow)
+static var _d1_stage_map := {}     # Vector2i(게임 칸) → 단계
+## 자리로 정하기 어려운 구조물은 이름으로 단계를 정해요 (이름 앞부분 → 단계)
+const D1_STAGE_BY_NAME := {"SC_broken_shell": 1, "SC_tube": 1, "Culture_Brace": 1, "SC_sponge_rock": 1, "Return_Pipe": 1,
+	"HS_Spiral": 2, "Lab_Return": 2, "Lab_Back_Steps": 2, "Pipe_Moss": 2,
+	"Reef_D1_Trunk": 3, "Tree_": 3, "RootFan": 3, "VineRopeCard": 3, "VineLeaves": 3,
+	"SC_machine": 4, "Upper_Steps": 4}
+
+
+static func _d1_stages() -> Dictionary:
+	if _d1_stage_map.is_empty():
+		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/home_stage.json"))
+		if d is Dictionary:
+			var st: Array = (d as Dictionary).get("stages", [])
+			for si in st.size():
+				for c in st[si].get("cells", []):
+					_d1_stage_map[Vector2i(6 - int(c[1]), 8 - int(c[0]))] = si + 1
+		if _d1_stage_map.is_empty():
+			_d1_stage_map[Vector2i(999, 999)] = 1
+	return _d1_stage_map
+
+
+static func _d1_stage_of(c: Vector2i) -> int:
+	return int(_d1_stages().get(c, 1))
+
+
+## 땅이 아닌 자리(섬 가장자리 밖으로 걸친 이끼·뿌리)는 가장 가까운 땅 칸의 단계
+static func _d1_stage_near(p: Vector2) -> int:
+	var best := 5
+	var bd := 1e9
+	for c in _d1_stages():
+		var dd := Vector2(c).distance_squared_to(p)
+		if dd < bd:
+			bd = dd
+			best = int(_d1_stage_map[c])
+	return best
+
+
+## 낱개 블록 바닥을 깔아요 (단계 순으로 줄 세워서, 보이는 개수만 바꾸면 땅이 늘어요)
+static func _d1_grid(root: Node3D, model: Node) -> void:
+	var gm: ShaderMaterial = null
+	var st := [model]
+	while not st.is_empty():
+		var n: Node = st.pop_back()
+		if n is MeshInstance3D:
+			for i in (n as MeshInstance3D).get_surface_override_material_count():
+				var sm := (n as MeshInstance3D).get_surface_override_material(i) as ShaderMaterial
+				if sm and sm.get_shader_parameter("moss_field") != null:
+					gm = sm
+					(n as MeshInstance3D).visible = false      # 합친 바닥 모델은 숨겨요
+					n.set_meta("d1_ground", true)
+		for c in n.get_children():
+			st.append(c)
+	if gm == null:
+		return
+	var items: Array = []      # [단계, x, y가운데, z]
+	for c in _d1_stages():
+		var lv := _d1_level(Vector2(c.x, c.y))
+		if lv == -INF:
+			continue
+		for k in range(-1, int(lv)):
+			items.append([int(_d1_stage_map[c]), c.x, float(k) + 0.5, c.y])
+	items.sort_custom(func(a, b): return a[0] < b[0])
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	var box := BoxMesh.new()
+	box.size = Vector3.ONE
+	mm.mesh = box
+	mm.instance_count = items.size()
+	var counts := [0, 0, 0, 0, 0, 0]
+	for i in items.size():
+		var it: Array = items[i]
+		mm.set_instance_transform(i, Transform3D(Basis(), Vector3(it[1], it[2], it[3])))
+		mm.set_instance_custom_data(i, Color(it[1], it[2], it[3], float(it[0])))
+		counts[int(it[0])] += 1
+	var mat := gm.duplicate() as ShaderMaterial
+	mat.set_shader_parameter("grid_mode", true)
+	mat.set_shader_parameter("cell", 1.0)
+	var mi := MultiMeshInstance3D.new()
+	mi.name = "D1_GridBlocks"
+	mi.multimesh = mm
+	mi.material_override = mat
+	mi.set_meta("d1_counts", counts)
+	root.add_child(mi)
+
+
+## 구조물마다 몇 단계에 나타날지 적어 둬요 (모델을 처음 지을 때 한 번).
+## 모델 안의 묶음(빈 마디)은 건너뛰고, 실제 덩어리마다 — 이름표(D1_STAGE_BY_NAME)가 있으면 그 단계, 없으면 서 있는 칸의 단계.
+static func _d1_assign_stage(model: Node3D) -> void:
+	_d1_assign_walk(model, model.transform)
+
+
+static func _d1_assign_walk(n: Node, t: Transform3D) -> void:
+	for c in n.get_children():
+		if not (c is Node3D):
+			continue
+		var nm := str(c.name)
+		if c.has_meta("d1_ground") or nm == "D1_GridBlocks" or (nm.begins_with("Reef_") and not nm.begins_with("Reef_D1")):
+			continue
+		var ct := t * (c as Node3D).transform
+		var s := 0
+		for k in D1_STAGE_BY_NAME:
+			if nm.begins_with(k):
+				s = int(D1_STAGE_BY_NAME[k])
+		if s == 0 and c is MeshInstance3D and (c as MeshInstance3D).mesh:
+			var pos := ct * (c as MeshInstance3D).mesh.get_aabb().get_center()
+			var cell := Vector2i(roundi(pos.x), roundi(pos.z))
+			s = _d1_stage_of(cell) if _d1_stages().has(cell) else _d1_stage_near(Vector2(pos.x, pos.z))
+		if s > 0:
+			c.set_meta("d1_stage", s)
+		else:
+			_d1_assign_walk(c, ct)
+
+
+## 지금 단계에 맞게 땅 칸 수와 구조물을 보이거나 숨겨요
+static func d1_apply_stage(root: Node) -> void:
+	var stg := d1_stage if d1_stage_on else 5
+	var st := [root]
+	while not st.is_empty():
+		var n: Node = st.pop_back()
+		if n is MultiMeshInstance3D and n.has_meta("d1_counts"):
+			var cnt: Array = n.get_meta("d1_counts")
+			var vis := 0
+			for i in range(1, stg + 1):
+				vis += int(cnt[i])
+			(n as MultiMeshInstance3D).multimesh.visible_instance_count = vis
+		elif n.has_meta("d1_stage"):
+			(n as Node3D).visible = int(n.get_meta("d1_stage")) <= stg
+			continue
+		for c in n.get_children():
+			st.append(c)
 
 
 ## 몰랑이가 밟는 높이: 땅뿐 아니라 계단·이끼 방석·파이프·바위 위도 타고 다녀요 [사용자 요청 2026-12-16]
@@ -185,6 +333,7 @@ static func _d1_build() -> Node3D:
 			o.visible = true
 			d1_backdrop(o, true)
 			d1_set_grow(o, d1_grow)
+			d1_apply_stage(o)
 			blocked["home_d1"] = _d1_blocked()
 			return o
 	var root := Node3D.new()
@@ -197,6 +346,8 @@ static func _d1_build() -> Node3D:
 		n.position = Vector3(-0.5, 1.0, 23.0 / 0.46 + 0.5)      # 블렌더에서 땅 가운데가 x 23 · 맨 아래 단 윗면이 높이 0 (90° 돌린 뒤 자리)
 		root.add_child(n)
 		_d1_fix(n, {})
+		_d1_grid(root, n)
+		_d1_assign_stage(n)
 		if d1_plates:
 			# 하늘 그림 뒤를 받치는 안개 색 판: 좌우로 10° 돌려도 그림 가장자리 밖으로 밤하늘이 안 보이게
 			var q := MeshInstance3D.new()
@@ -212,6 +363,7 @@ static func _d1_build() -> Node3D:
 			q.position = Vector3(-112, 20, 0)
 			q.name = "D1_BackPanel"
 			root.add_child(q)
+	d1_apply_stage(root)
 	blocked["home_d1"] = _d1_blocked() if not _d1_hmap()["h"].is_empty() else []
 	return root
 
@@ -351,6 +503,8 @@ static func d1_set_grow(n: Node, g: float) -> void:
 			var sm := (n as MeshInstance3D).get_surface_override_material(i) as ShaderMaterial
 			if sm and sm.get_shader_parameter("moss_field") != null:
 				sm.set_shader_parameter("growth", g)
+	if n is MultiMeshInstance3D and (n as MultiMeshInstance3D).material_override is ShaderMaterial:
+		((n as MultiMeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("growth", g)
 	for c in n.get_children():
 		d1_set_grow(c, g)
 

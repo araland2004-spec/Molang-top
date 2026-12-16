@@ -144,6 +144,8 @@
   "grow_tip_text_note": "true = 자랄 준비가 된 몰랑이 머리 위에 「톡!」 글자 · false = 글자 없이 반짝이 가루만 [사용자 요청 2026-12-16]",
   "cam_limited": true,
   "cam_limited_note": "true = 모든 섬의 시점을 홈처럼 한정(높이 각도 고정 · 좌우 ±10° · 확대·축소만 · 혼자 돌지 않음) · false = 홈 말고는 예전처럼 자유롭게 돌려 봄 [사용자 요청 2026-12-16]",
+  "d1_stage_grow": true,
+  "d1_stage_grow_note": "true = 새 홈 맵 땅이 몰랑이 수에 따라 5단계로 늘어나요(칸·필요 수 data/home_stage.json · 바닥은 낱개 블록 격자 · 구조물도 단계에 맞춰 나타남) · false = 처음부터 섬 전체 [사용자 요청 2026-12-16]",
   "d1_birth": true,
   "d1_birth_note": "true = 새 홈 맵에서 처음 보는 몰랑이는 부서진 구조체 틈이 빛나면서 튀어나오고, 어떤 아이인지 창으로 알려 줘요(이미 나온 아이는 저장의 born 에 기록) · false = 예전처럼 그냥 섬에 있음 [사용자 요청 2026-12-16]",
   "home_d1_plates": true,

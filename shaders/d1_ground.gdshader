@@ -14,16 +14,26 @@ uniform float side_deep : hint_range(0.0, 1.0) = 0.0;             // 아래로 �
 uniform float cell = 0.46;                                         // 블록 한 칸 (모델 자기 좌표)
 uniform float line_dark : hint_range(0.0, 0.5) = 0.05;            // 타일 사이 줄눈
 
+uniform bool grid_mode = false;       // 블록을 낱개로 깔 때(MultiMesh): 칸 자리는 INSTANCE_CUSTOM.xyz (섬 기준 블록 가운데), cell 은 1.0
+
 varying float ny;
 varying vec3 lp;
+varying vec2 muv;
 
 void vertex() {
 	ny = NORMAL.y;
 	lp = VERTEX;
+	muv = UV;
+	if (grid_mode) {
+		vec3 g = INSTANCE_CUSTOM.xyz + VERTEX;      // 섬 기준 자리 (게임 칸 단위)
+		lp = vec3(g.x + 0.5, g.y - 1.0, g.z + 0.5);  // 칸 경계·층 경계가 정수에 오게
+		// 합친 바닥 모델의 UV 와 같은 자리: 이끼 마스크는 섬 가운데 8칸(블렌더 단위) 정사각
+		muv = vec2(0.5 - 0.0575 * (g.z - 0.5), 0.5 + 0.0575 * (g.x + 0.5));
+	}
 }
 
 void fragment() {
-	float m = texture(moss_field, UV).r + growth * 0.44;
+	float m = texture(moss_field, muv).r + growth * 0.44;
 	float k = smoothstep(0.68, 0.76, m) * smoothstep(0.2, 0.84, ny);
 	vec3 tile = tile_color;
 	// 줄눈: 칸 경계에서 살짝 어둡게 (윗면만)
