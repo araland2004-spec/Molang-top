@@ -65,7 +65,12 @@ const D1_ROWS := ["....2330........", "...22330000222..", "..2222200002221.", ".
 const D1_BLOCKED := [[Vector2(-4.8, -4.1), 2.9], [Vector2(-5.4, -0.4), 1.1], [Vector2(-3.5, -0.6), 0.95], [Vector2(4.9, 1.0), 1.3], [Vector2(3.9, -5.5), 1.0], [Vector2(-6.9, 0.5), 1.0], [Vector2(-5.5, 1.1), 0.7], [Vector2(3.2, 5.0), 0.6], [Vector2(6.4, -0.7), 0.9], [Vector2(2.7, -2.4), 0.5], [Vector2(-1.2, -1.4), 1.3], [Vector2(-4.9, 3.7), 1.2]]
 const D1_PLATES := ["Reef_01_Sky", "Reef_02_Forest", "Reef_03_Ruins", "Reef_04_Trees"]      # 뒤 배경 그림 4장
 ## 색 맞추기 값 (블렌더 화면과 나란히 놓고 맞춘 것 — 여기만 고치면 돼요)
-const D1_LOOK := {"tile": Color(0.93, 0.78, 0.76), "moss": Color(0.60, 0.69, 0.33), "moss_dark": Color(0.53, 0.64, 0.28), "tree_moss": 0.06, "plate_gain": 1.0, "haze": 0.115, "back": Color(0.91, 0.92, 0.90),
+## [승인 시안 2026-12-16] tile·moss·side·line·bark·liquid·cushion·mushroom 은 사용자가 승인한 Godot 홈 D1 시안 값 (색은 sRGB, side 만 linear 곱)
+const D1_LOOK := {"tile": Color(0.975, 0.958, 0.922), "moss": Color(0.68, 0.73, 0.405), "moss_dark": Color(0.53, 0.64, 0.28), "tree_moss": 0.06, "plate_gain": 1.0, "haze": 0.115, "back": Color(0.91, 0.92, 0.90),
+	"side": Vector3(0.89, 0.90, 0.94), "side_deep": 0.0, "line": 0.05,
+	"bark": Color(0.955, 0.931, 0.906), "bark_normal": 0.45, "bark_rough": 0.88,
+	"liquid": Color(0.51, 0.84, 0.40, 0.94), "liquid_glow": Color(0.36, 0.67, 0.23), "liquid_energy": 0.36,
+	"cushion": Color(0.66, 0.705, 0.36), "mushroom_glow": Color(1.0, 0.96, 0.66), "mushroom_energy": 0.96,
 	"sun": 1.0, "sun_color": Color(1.0, 0.97, 0.95), "sun_rot": Vector3(-78, 100, 0), "amb": 0.5, "amb_color": Color(0.84, 0.82, 1.0), "fill": 0.1, "fill_color": Color(0.85, 0.9, 1.0), "rim": 0.0, "exposure": 1.0, "glow": 0.05,
 	"fog_top": Color(0.93, 0.90, 0.92), "fog_bottom": Color(0.90, 0.86, 0.90)}
 ## 배경 그림 재질 값 [감마, 채도, 색 곱, 밝기] — 블렌더 Plate_* 재질에서 읽은 그대로
@@ -97,7 +102,7 @@ static func _d1_build() -> Node3D:
 		n.rotation.y = PI * 0.5
 		n.position = Vector3(-0.5, 1.0, 23.0 / 0.46 + 0.5)      # 블렌더에서 땅 가운데가 x 23 · 맨 아래 단 윗면이 높이 0 (90° 돌린 뒤 자리)
 		root.add_child(n)
-		_d1_fix(n)
+		_d1_fix(n, {})
 		if d1_plates:
 			# 하늘 그림 뒤를 받치는 안개 색 판: 좌우로 10° 돌려도 그림 가장자리 밖으로 밤하늘이 안 보이게
 			var q := MeshInstance3D.new()
@@ -121,7 +126,8 @@ static func _d1_build() -> Node3D:
 
 
 ## 내보내기에 안 실리는 재질(블렌더에서 수식으로 만든 것)을 고닷 재질로 바꿔요
-static func _d1_fix(n: Node) -> void:
+## made = 이번에 지으면서 만든 복사 재질 (원본 재질 → 복사본). 같은 재질을 쓰는 여러 덩어리가 복사본 하나를 같이 써요
+static func _d1_fix(n: Node, made: Dictionary = {}) -> void:
 	if n is MeshInstance3D:
 		var mi := n as MeshInstance3D
 		if D1_PLATES.has(str(mi.name)) and not d1_plates:
@@ -131,31 +137,34 @@ static func _d1_fix(n: Node) -> void:
 			if m == null:
 				continue
 			var nm := m.resource_name
+			if made.has(m):
+				mi.set_surface_override_material(i, made[m])
+				continue
 			if nm.begins_with("D1 • Ground Growth"):
-				var sm := ShaderMaterial.new()      # 바닥: 블렌더 재질 그대로 (분홍 타일 + UV 이끼 마스크)
+				var sm := ShaderMaterial.new()      # 바닥: 블렌더 재질 구조 그대로 (아이보리 타일 + UV 이끼 마스크)
 				sm.shader = load("res://shaders/d1_ground.gdshader")
 				sm.set_shader_parameter("moss_field", m.albedo_texture)
 				sm.set_shader_parameter("tile_color", D1_LOOK["tile"])
 				sm.set_shader_parameter("moss_color", D1_LOOK["moss"])
 				sm.set_shader_parameter("growth", d1_grow)
+				sm.set_shader_parameter("side_tint", D1_LOOK["side"])
+				sm.set_shader_parameter("side_deep", D1_LOOK["side_deep"])
+				sm.set_shader_parameter("line_dark", D1_LOOK["line"])
 				mi.set_surface_override_material(i, sm)
 			elif nm.begins_with("D1 • Bark Speckle"):
-				var tm := ShaderMaterial.new()      # 큰 나무: 텍스처 + 재질에서 만든 이끼 얼룩 (블렌더는 노이즈 2.45 · 문턱 0.60~0.66)
-				tm.shader = load("res://shaders/trunk_moss.gdshader")
-				tm.set_shader_parameter("use_albedo_tex", true)
-				tm.set_shader_parameter("albedo_tex", m.albedo_texture)
-				tm.set_shader_parameter("normal_tex", m.normal_texture)
-				tm.set_shader_parameter("normal_strength", 1.0)
-				tm.set_shader_parameter("local_space", true)
-				tm.set_shader_parameter("patch_scale", 3.2)
-				tm.set_shader_parameter("stretch_y", 1.0)
-				tm.set_shader_parameter("coverage", D1_LOOK["tree_moss"])
-				tm.set_shader_parameter("moss_color", D1_LOOK["moss"])
-				tm.set_shader_parameter("moss_dark", D1_LOOK["moss_dark"])
-				tm.set_shader_parameter("fade_top_start", 900.0)
-				tm.set_shader_parameter("fade_top_end", 1000.0)
-				tm.set_shader_parameter("fade_bottom_start", -900.0)
-				tm.set_shader_parameter("fade_bottom_end", -1000.0)
+				# 큰 나무 [승인 시안 2026-12-16]: 이끼 얼룩 없이 껍질 단색과 노멀만 유지 · 노멀은 약하게 · 발광 없음
+				# (다른 섬과 같이 쓰는 trunk_moss 셰이더는 안 써요)
+				var tm := m.duplicate() as BaseMaterial3D      # 모델 재질(캐시된 공유 리소스)은 그대로 두고 복사본만 고쳐요
+				tm.albedo_texture = null
+				tm.vertex_color_use_as_albedo = false
+				tm.albedo_color = D1_LOOK["bark"]
+				tm.normal_enabled = m.normal_texture != null
+				tm.normal_scale = D1_LOOK["bark_normal"]
+				tm.roughness = D1_LOOK["bark_rough"]
+				tm.roughness_texture = null
+				tm.metallic = 0.0
+				tm.emission_enabled = false
+				made[m] = tm
 				mi.set_surface_override_material(i, tm)
 			elif nm.begins_with("Plate_"):
 				var pm := ShaderMaterial.new()      # 배경 그림: 블렌더의 감마·채도·색 곱·밝기 그대로, 빛은 안 받음
@@ -169,16 +178,36 @@ static func _d1_fix(n: Node) -> void:
 				mi.set_surface_override_material(i, pm)
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			else:
-				if nm.begins_with("Reef_") and m.emission_enabled:
-					m.emission_energy_multiplier *= float(D1_LOOK["haze"])      # 블렌더에서 안개 느낌으로 11.5% 섞은 빛
-				elif m.emission_enabled and m.emission_energy_multiplier > 1.0:
-					m.emission_energy_multiplier = 0.35
+				# 모델 재질은 load() 캐시에 남는 공유 리소스라, 고칠 땐 복사본을 이 섬에만 덮어써요
+				# (예전엔 원본을 고쳐서 섬을 다시 지을 때마다 안개 빛 곱이 쌓였어요)
+				var dm := m.duplicate() as BaseMaterial3D
+				if nm.begins_with("Reef_") and dm.emission_enabled:
+					dm.emission_energy_multiplier *= float(D1_LOOK["haze"])      # 블렌더에서 안개 느낌으로 11.5% 섞은 빛
+				elif nm.begins_with("Culture_liquid"):
+					# 배양관 물 [승인 시안]: 맑은 연두 + 은은한 빛
+					var lc: Color = D1_LOOK["liquid"]
+					dm.albedo_color = lc
+					if lc.a < 1.0 and dm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
+						dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+					dm.emission_enabled = true
+					dm.emission = D1_LOOK["liquid_glow"]
+					dm.emission_energy_multiplier = D1_LOOK["liquid_energy"]
+				elif nm.begins_with("HP_mushroom_glow"):
+					dm.emission_enabled = true      # 버섯 빛 [승인 시안]
+					dm.emission = D1_LOOK["mushroom_glow"]
+					dm.emission_energy_multiplier = D1_LOOK["mushroom_energy"]
+				elif dm.emission_enabled and dm.emission_energy_multiplier > 1.0:
+					dm.emission_energy_multiplier = 0.35
+				if nm.begins_with("D1 • Cushion"):
+					dm.albedo_color = D1_LOOK["cushion"]      # 이끼 방석 [승인 시안]
 				if nm.begins_with("HP_coral_shrub"):
-					m.vertex_color_use_as_albedo = true
-				if m.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and not nm.begins_with("Reef_"):
-					m.cull_mode = BaseMaterial3D.CULL_BACK
+					dm.vertex_color_use_as_albedo = true
+				if dm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and not nm.begins_with("Reef_"):
+					dm.cull_mode = BaseMaterial3D.CULL_BACK
+				made[m] = dm
+				mi.set_surface_override_material(i, dm)
 	for c in n.get_children():
-		_d1_fix(c)
+		_d1_fix(c, made)
 
 
 ## 중경·원경(배경 그림 4장 · 뒤쪽 바위 선반과 물 · 안개 색 판)을 보이거나 숨겨요.
