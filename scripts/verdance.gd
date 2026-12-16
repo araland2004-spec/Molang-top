@@ -32,6 +32,7 @@ var _blocked := {}     # 화단·흙 더미 등이 올라간 칸 (블록은 안 
 var decor: GridMap
 var skip_cells := {}   # 삽·흙으로 바꾼 칸 (GroundTools.edits) — 덮어쓰지 않아요
 var _sprouted := {}    # Vector2i -> true (우리가 심은 풀)
+var _changing := {}    # Vector2i -> [땅 블록 칸, 돌고 있는 연출 수] (색이 바뀌는 중인 칸)
 
 
 func _ready() -> void:
@@ -136,10 +137,24 @@ func _is_land(c: Vector2i) -> bool:
 	return false
 
 
+## 땅 색이 바뀌는 중인 칸인가 — 그동안(1초 안쪽)은 갈거나 파거나 깔지 않아요 (ground_tools.gd).
+## 예전엔 꽃을 거둔 직후 옆 칸에 흙을 깔면 뒤늦게 끝난 연출이 그 흙을 풀로 덮어 흙이 사라졌어요 (2026-12-17)
+func is_changing(c: Vector2i) -> bool:
+	return _changing.has(c)
+
+
+## 지금 푸르름 값에 맞는 블록 번호
+func _item_for(c: Vector2i) -> int:
+	var lv := level_of(float(values.get(c, 0.0)))
+	var nid := ground.mesh_library.find_item_by_name(LEVEL_ITEMS[lv]) if lv > 0 else -1
+	return nid if nid >= 0 else int(_original[c])
+
+
 func _apply_cell(c: Vector2i, lv: int, animate: bool, delay := 0.0) -> void:
 	if _blocked.has(c) or skip_cells.has(c) or _has_plot(c):
 		return
-	var cell := _top(c)
+	# 연출 중엔 그 칸이 잠깐 비어 있어서, 맨 위 칸을 다시 찾으면 아래층이 잡혀요 → 처음 찾은 칸을 그대로
+	var cell: Vector3i = _changing[c][0] if _changing.has(c) else _top(c)
 	if not _original.has(c):
 		_original[c] = ground.get_cell_item(cell)
 	var id: int = _original[c]
@@ -153,6 +168,7 @@ func _apply_cell(c: Vector2i, lv: int, animate: bool, delay := 0.0) -> void:
 		ground.set_cell_item(cell, id, ground.get_cell_item_orientation(cell))
 		_sprout(c, lv)
 		return
+	_changing[c] = [cell, int(_changing[c][1]) + 1 if _changing.has(c) else 1]
 	# 블록이 살짝 올라왔다가 바뀌며 내려앉아요 (흙 바꾸기와 같은 느낌, 더 부드럽게)
 	var world := ground.to_global(ground.map_to_local(cell))
 	var mi := MeshInstance3D.new()
@@ -173,7 +189,11 @@ func _apply_cell(c: Vector2i, lv: int, animate: bool, delay := 0.0) -> void:
 	tw.tween_property(holder, "position:y", world.y + 0.25, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tw.tween_property(holder, "position:y", world.y, 0.28).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(func():
-		ground.set_cell_item(cell, id)
+		# 꽃 여러 송이가 같은 칸을 잇달아 물들이면 먼저 시작한 연출이 나중에 끝나기도 해요 → 늘 지금 값의 색으로 (2026-12-17)
+		ground.set_cell_item(cell, _item_for(c))
+		_changing[c][1] -= 1
+		if _changing[c][1] <= 0:
+			_changing.erase(c)
 		holder.queue_free()
 		_sprout(c, lv))
 

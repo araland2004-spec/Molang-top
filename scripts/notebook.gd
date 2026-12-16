@@ -641,7 +641,8 @@ func _build_bag() -> void:
 		var l := _label(line, 14)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		dv.add_child(l)
-	if info2["kind"] != "flower":
+	# 꽃·재료는 손에 못 들어요 — 예전엔 재료에도 눌러도 아무 일 없는 「손에 들기」와 '핫바 밖 (0번째)' 가 보였어요 (2026-12-17)
+	if _state.owned_keys().has(_bag_detail_key):
 		var hold := Button.new()
 		hold.focus_mode = Control.FOCUS_NONE
 		var holding: bool = _bag_detail_key == _state.selected
@@ -702,21 +703,43 @@ func _elem_name(el: StringName) -> String:
 	return "특성 없음"
 
 
+## 재료 자세히: 설명 · 얻는 곳 · 만들 수 있는 것 · 파는 값 (2026-12-17 — 예전엔 설명과 값뿐)
+func _item_lines(iid: String, def: Dictionary) -> Array:
+	var out: Array = [String(def.get("desc", ""))]
+	if def.has("from"):
+		out.append("얻는 곳: " + String(def["from"]))
+	var used := _used_in_text(["m:" + iid])
+	if used != "":
+		out.append(used)
+	var price := int(def.get("price", 0))
+	out.append("상점에 팔면 %d 코인" % price if price > 0 else "상점에서는 사지 않아요")
+	return out
+
+
+## 조리법 재료 이름(needs 의 키) 가운데 하나라도 쓰는 것들 ("" = 없음)
+func _used_in_text(needs: Array) -> String:
+	var names := PackedStringArray()
+	for r in _state.recipes:
+		if needs.any(func(n): return (r.get("needs", {}) as Dictionary).has(n)):
+			names.append(String(r.get("name", "")).split(" (")[0])
+	return "조리대에서 만드는 것: " + ", ".join(names) if not names.is_empty() else ""
+
+
 func _info(key: StringName) -> Dictionary:
 	var ks := String(key)
 	if ks.begins_with("mat:") or ks.begins_with(GameState.ITEM_PREFIX):
 		var iid := ks.trim_prefix("mat:").trim_prefix(GameState.ITEM_PREFIX)
 		var def := _state.item_def(iid)
 		var cc: Array = def.get("color", [0.7, 0.7, 0.7])
-		var kt: String = {"material": "재료", "fish": "물고기", "ore": "광석", "relic": "옛 물건", "usable": "밭에 쓰는 것"}.get(String(def.get("kind", "")), "재료")
+		var kt: String = {"material": "재료", "fish": "물고기", "ore": "광석", "relic": "옛 물건", "usable": "쓰는 것"}.get(String(def.get("kind", "")), "재료")
 		var nm0 := _state.item_name(iid)
 		return {"kind": "item", "kind_text": kt, "name": nm0, "short": nm0.split(" (")[0], "count": _state.item_count(iid),
-			"tint": Color(cc[0], cc[1], cc[2]), "lines": [String(def.get("desc", "")), "상점에 팔면 %d 코인" % int(def.get("price", 0))]}
+			"tint": Color(cc[0], cc[1], cc[2]), "lines": _item_lines(iid, def)}
 	if String(key).begins_with(GameState.TOOL_PREFIX):
 		var tid := String(key).trim_prefix(GameState.TOOL_PREFIX)
 		var tn: String = GameState.TOOL_NAMES.get(tid, tid)
 		var use: String = {"shovel": "초록 흙을 퍼서 가방에 담아요. 퍼 담은 흙은 원하는 곳에 깔 수 있어요.",
-			"hoe": "초록 땅을 갈아 밭으로 만들어요. 밭에 종자를 심어요.",
+			"hoe": "집 앞 내 밭(울타리 안)의 땅을 갈아요. 갈아 둔 칸에 종자를 심어요.",
 			"pickaxe": "회색 돌 언덕의 광석 바위와 큰 잔해를 깨요.",
 			"rod": "물가를 보고 던져요. 찌 위에 「!」 가 뜨면 바로 당겨요."}.get(tid, "")
 		return {"kind": "tool", "kind_text": "도구", "name": tn, "short": tn, "count": 1,
@@ -728,7 +751,7 @@ func _info(key: StringName) -> Dictionary:
 		var nm := d.display_name if d else String(id)
 		return {"kind": "flower", "kind_text": "수확한 꽃", "name": nm + "의 꽃", "short": nm.split(" (")[0].replace("기본 꽃 ", "꽃 "),
 			"count": int(_state.flowers.get(id, 0)), "tint": (d.tint if d else Color.WHITE).lightened(0.15),
-			"lines": ["쓰임새는 아직 정해지지 않았어요. [미정] (교환·생명체 탄생 등)"]}
+			"lines": [_used_in_text([k.trim_prefix("flower:"), "any"]), "마을 의뢰·주문에 건네거나 선물할 수도 있어요."]}
 	if k.begins_with(GameState.SOIL_PREFIX):
 		var sid := StringName(k.trim_prefix(GameState.SOIL_PREFIX))
 		var sd := _state.get_soil(sid)

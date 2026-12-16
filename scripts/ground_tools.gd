@@ -48,6 +48,9 @@ func target_cell() -> Variant:
 	var h: int = level.walkable_heights[k]
 	if absf(h - player.global_position.y) > 0.45:
 		return null
+	var v := get_tree().get_first_node_in_group("verdance") as Verdance
+	if v and v.is_changing(k):   # 푸르러지는 중 — 끝난 뒤에 (2026-12-17)
+		return null
 	if _top_name(k).begins_with("Stairs_"):
 		return null
 	return k

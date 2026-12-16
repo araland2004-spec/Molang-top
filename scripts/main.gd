@@ -1284,6 +1284,11 @@ func _open_farm_panel() -> void:
 						hud.toast("밭이 %d칸으로 넓어졌어요 — 괭이로 갈아요%s" % [farm.open_count(),
 							"" if hud.is_touch() else " · %s 누른 채 걸으면 이어서 해요" % Josa.eul(InputHints.key("interact"))], 5.0)
 						quests.report("farm_expanded", {})})
+			# 모자란 재료는 어디서 얻는지 — 섬유·석탄은 아무 데서나 안 나와서 무엇을 해야 할지 몰랐어요 [제안 2026-12-17]
+			for id in ids:
+				var from := String(state.item_def(String(id)).get("from", ""))
+				if from != "" and state.item_count(String(id)) < int(st.materials[id]):
+					rows.append({"text": "%s 얻는 곳" % state.item_name(String(id)), "sub": from})
 		else:
 			rows.append({"text": "밭을 끝까지 넓혔어요", "sub": "이제 어떤 흙을 깔지 골라 봐요"})
 		return {"title": "내 밭", "sub": "꽃은 울타리 안에서만 심을 수 있어요", "rows": rows})
