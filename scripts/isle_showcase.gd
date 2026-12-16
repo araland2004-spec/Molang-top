@@ -55,6 +55,102 @@ static func _stage_build() -> Node3D:
 	return root
 
 
+# ───────────────────────── 새 홈 맵 "home_d1" (사용자 요청 2026-12-16 — 중층 연구소) ─────────────────────────
+## 블렌더 D1_Moss.blend 의 「D1 • White Reef」 화면에 보이는 것만 통째로 내보낸 모델 (assets/home_d1/home_d1.glb).
+## 땅 16 × 14 칸. 줄 = 뒤 → 앞(z −7 … 6), 글자 = 왼 → 오(x −8 … 7), 숫자 = 층(0 이 맨 아래 단) · "." = 땅 없음. 블록 한 칸 = 1.
+const D1_GLB := "res://assets/home_d1/home_d1.glb"
+const D1_ROWS := ["....2330........", "...22330000222..", "..2222200002221.", ".02222200001222.", ".02222000001211.", "0022220000011111", "0000000000001111", "0000000000001111", "0000000000000000", ".000000000000000", ".00000000000000.", ".00000000000000.", "..000000000000..", "....00000000...."]
+## (아래 자리는 블렌더 칸 기준 — 지을 때 게임 칸으로 돌려요)
+## 연구소·배양관·큰 나무·잠든 기계·바위·산호·계단·파이프 자리 (몰랑이가 피해 다녀요): [(x, z), 반지름]
+const D1_BLOCKED := [[Vector2(-4.8, -4.1), 2.9], [Vector2(-5.4, -0.4), 1.1], [Vector2(-3.5, -0.6), 0.95], [Vector2(4.9, 1.0), 1.3], [Vector2(3.9, -5.5), 1.0], [Vector2(-6.9, 0.5), 1.0], [Vector2(-5.5, 1.1), 0.7], [Vector2(3.2, 5.0), 0.6], [Vector2(6.4, -0.7), 0.9], [Vector2(2.7, -2.4), 0.5], [Vector2(-1.2, -1.4), 1.3], [Vector2(-4.9, 3.7), 1.2]]
+const D1_PLATES := ["Reef_01_Sky", "Reef_02_Forest", "Reef_03_Ruins", "Reef_04_Trees"]      # 뒤 배경 그림 4장
+static var d1_plates := true      # false = 배경 그림 4장을 안 보여 줘요 (main.gd 가 스위치 home_d1_plates 로 정해요)
+static var d1_grow := 1.0         # 바닥 이끼가 퍼진 정도 0~1 (main.gd 가 몰랑이 수로 정해요 · data/home_stage.json)
+
+
+## 게임 카메라는 섬을 +x 쪽에서 봐요. 블렌더의 앞(−y)이 그쪽을 보게 모델을 90° 돌려 놓아서, 게임 칸 (x, z) = 블렌더 칸 (−z, x)
+static func _d1_h(p: Vector2) -> float:
+	var a := -roundi(p.y) + 8
+	var b := roundi(p.x) + 7
+	if a < 0 or b < 0 or a >= 16 or b >= 14:
+		return -INF
+	var ch := str(D1_ROWS[b])[a]
+	if ch == ".":
+		return -INF
+	return 1.0 + float(int(ch))
+
+
+static func _d1_build() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Showcase_home_d1"
+	var ps := load(D1_GLB) as PackedScene
+	if ps:
+		var n := ps.instantiate() as Node3D
+		n.scale = Vector3.ONE / 0.46
+		n.rotation.y = PI * 0.5
+		n.position = Vector3(-0.5, 1.0, 23.0 / 0.46 + 0.5)      # 블렌더에서 땅 가운데가 x 23 · 맨 아래 단 윗면이 높이 0 (90° 돌린 뒤 자리)
+		root.add_child(n)
+		_d1_fix(n)
+	var bl: Array = []
+	for q in D1_BLOCKED:
+		bl.append([Vector2((q[0] as Vector2).y, -(q[0] as Vector2).x), float(q[1])])
+	blocked["home_d1"] = bl
+	return root
+
+
+## 내보내기에 안 실리는 재질(블렌더에서 수식으로 만든 것)을 고닷 재질로 바꿔요
+static func _d1_fix(n: Node) -> void:
+	if n is MeshInstance3D:
+		var mi := n as MeshInstance3D
+		if D1_PLATES.has(str(mi.name)) and not d1_plates:
+			mi.visible = false
+		for i in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(i) as BaseMaterial3D
+			if m == null:
+				continue
+			var nm := m.resource_name
+			if nm.begins_with("D1 • Ground Growth"):
+				var sm := ShaderMaterial.new()      # 바닥: 흰 블록 + 마스크로 퍼지는 이끼
+				sm.shader = load("res://shaders/ground_moss.gdshader")
+				sm.set_shader_parameter("use_albedo_tex", false)
+				sm.set_shader_parameter("local_space", true)
+				sm.set_shader_parameter("tint", Color(0.80, 0.78, 0.755))      # 블렌더의 상아색(0.955·0.935·0.905)은 게임 햇빛에서 하얗게 날아가서 낮춰요
+				sm.set_shader_parameter("moss_mask", load("res://assets/home/home_moss_mask.png"))
+				sm.set_shader_parameter("mask_size", 7.36)
+				sm.set_shader_parameter("wobble_scale", 5.6)
+				sm.set_shader_parameter("grow", d1_grow)
+				mi.set_surface_override_material(i, sm)
+			elif nm.begins_with("Plate_"):
+				var pm := StandardMaterial3D.new()      # 배경 그림: 빛을 안 받는 그림 한 장
+				pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				pm.albedo_texture = m.emission_texture
+				pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				pm.cull_mode = BaseMaterial3D.CULL_DISABLED
+				pm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+				mi.set_surface_override_material(i, pm)
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			else:
+				if m.emission_enabled and m.emission_energy_multiplier > 1.0:
+					m.emission_energy_multiplier = 0.35      # 블렌더에서 빛 대신 넣은 밝기 — 고닷 조명이랑 겹치면 하얗게 떠요
+				if nm.begins_with("HP_coral_shrub"):
+					m.vertex_color_use_as_albedo = true
+				if m.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and not nm.begins_with("Reef_"):
+					m.cull_mode = BaseMaterial3D.CULL_BACK
+	for c in n.get_children():
+		_d1_fix(c)
+
+
+## 이미 지어진 섬의 바닥 이끼 퍼진 정도를 바꿔요
+static func d1_set_grow(n: Node, g: float) -> void:
+	if n is MeshInstance3D:
+		for i in (n as MeshInstance3D).get_surface_override_material_count():
+			var sm := (n as MeshInstance3D).get_surface_override_material(i) as ShaderMaterial
+			if sm and sm.get_shader_parameter("moss_mask") != null:
+				sm.set_shader_parameter("grow", g)
+	for c in n.get_children():
+		d1_set_grow(c, g)
+
+
 # ───────────────────────── 물 큐브 섬 "water_cube" (사용자 요청 2026-12-10 — 「물속」 섬) ─────────────────────────
 const WCUBE := preload("res://scripts/water_cube.gd")
 
@@ -83,6 +179,8 @@ static func layout(kind: String) -> Dictionary:
 static func height(kind: String, p: Vector2, m := 0.3) -> float:
 	if kind == "stage_land":
 		return _stage_h(p)
+	if kind == "home_d1":
+		return _d1_h(p)
 	if kind == "water_cube":
 		return _wc_h(p)
 	return _top_at(layout(kind)["tiers"], p, m)
@@ -92,6 +190,8 @@ static func height(kind: String, p: Vector2, m := 0.3) -> float:
 static func radius(kind: String) -> float:
 	if kind == "stage_land":
 		return 7.4
+	if kind == "home_d1":
+		return 8.4
 	if kind == "water_cube":
 		return 9.0      # 큐브(가로 8 · 높이 6)가 화면에 다 들어오게 넉넉히
 	var r := 0.0
@@ -116,6 +216,8 @@ static func cells(kind: String) -> Array[Vector2i]:
 static func build(kind: String) -> Node3D:
 	if kind == "stage_land":
 		return _stage_build()
+	if kind == "home_d1":
+		return _d1_build()
 	if kind == "water_cube":
 		return _wc_build()
 	var root := Node3D.new()

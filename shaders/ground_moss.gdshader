@@ -6,6 +6,8 @@ render_mode cull_back;
 
 uniform sampler2D albedo_tex : source_color, filter_nearest;   // 블록 텍스처(block_lite_*_atlas)
 uniform vec3 tint : source_color = vec3(1.0);
+uniform bool use_albedo_tex = true;        // 끄면 tint 색만 (텍스처 없는 바닥)
+uniform bool local_space = false;          // 켜면 월드 대신 모델 자기 좌표로 마스크를 읽어요 (섬이 옆으로 밀려도 이끼가 안 미끄러짐)
 
 group_uniforms moss;
 uniform sampler2D moss_mask : filter_linear, repeat_disable;   // 흰 곳 = 이끼 (assets/home/home_moss_mask.png)
@@ -37,12 +39,12 @@ float vnoise(vec2 p) {
 }
 
 void vertex() {
-	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	wpos = local_space ? VERTEX : (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wnrm = local_space ? NORMAL : normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
 void fragment() {
-	vec3 base = texture(albedo_tex, UV).rgb * tint;
+	vec3 base = use_albedo_tex ? texture(albedo_tex, UV).rgb * tint : tint;
 	vec2 muv = (wpos.xz - mask_center) / mask_size + 0.5;
 	float m = texture(moss_mask, muv).r;
 	float n = vnoise(wpos.xz * wobble_scale) * 0.65 + vnoise(wpos.xz * wobble_scale * 2.7) * 0.35;

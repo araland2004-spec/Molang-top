@@ -501,10 +501,28 @@ var fog_band: FOG_BAND
 const SHOW := preload("res://scripts/isle_showcase.gd")      # 디자인 보기 섬 (스위치 isle_showcase, 사용자 요청 2026-12-09)
 
 
+## 새 홈 맵 바닥 이끼가 퍼진 정도: 몰랑이 수가 data/home_stage.json 의 need 를 넘을 때마다 그 단계의 grow
+static var _d1_stages: Array = []
+func _d1_grow() -> float:
+	if _d1_stages.is_empty():
+		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/home_stage.json"))
+		_d1_stages = (d as Dictionary).get("stages", []) if d is Dictionary else []
+	var n := _mol_list_count()
+	var g := 0.2
+	for st in _d1_stages:
+		if n >= int(st.get("need", 1)):
+			g = float(st.get("grow", g))
+	return g
+
+
 ## 그 섬을 isle_showcase.gd 모양으로 짓나 → 모양 이름 ("" = 예전 칸 블록 섬).
 ## 처음 섬은 스위치 main_show_coral 이면 넓은 흰 산호 이끼섬 (사용자 요청 2026-12-09: 몰랑이네 섬 대신)
 func _show_kind(id: String) -> String:
 	if id == "":
+		if Save.feat("main_stage_d1", true):      # 새 홈 맵 · 중층 연구소 (사용자 요청 2026-12-16 · isle_showcase.gd home_d1)
+			SHOW.d1_plates = Save.feat("home_d1_plates", true)
+			SHOW.d1_grow = _d1_grow()
+			return "home_d1"
 		if Save.feat("main_stage_land", true):      # 블록 스테이지 섬 (사용자 요청 2026-12-10 · isle_showcase.gd stage_land)
 			return "stage_land"
 		return "coral_main" if Save.feat("main_show_coral", true) else ""
@@ -540,7 +558,7 @@ func _zoom_for_isle(id: String) -> float:
 	var k := _show_kind(id)
 	if k != "":
 		var kk := _peek_conf("view_zoom", 0.88) if isle_peek_on() else 1.0
-		return clampf(27.0 * (SHOW.radius(k) + 0.8) / 3.6 * kk * (CAM_CLOSE if id == "" else 1.0) * float(ISLES.info(id).get("zoom", 1.0)), ZOOM_MIN, ZOOM_MAX)      # zoom = data/islands.json 섬마다 거리 배수(작을수록 크게)
+		return clampf(27.0 * (SHOW.radius(k) + 0.8) / 3.6 * kk * (CAM_CLOSE if id == "" and k != "home_d1" else 1.0) * float(ISLES.info(id).get("zoom", 1.0)), ZOOM_MIN, ZOOM_MAX)      # zoom = data/islands.json 섬마다 거리 배수(작을수록 크게)
 	return _zoom_for_cells(_isle_cells_for(id).size())
 
 
