@@ -59,7 +59,7 @@ static func try_show(main: Node, menus: Node) -> bool:
 		return false
 	shown = true
 	var n: int = Save.farm_pending()
-	var cap_h: float = Save.FARM_CAP_H
+	var cap_h: float = Save.farm_cap_h()
 	var away := away_sec()
 	var full := away >= cap_h * 3600.0
 	if Save.feat("offline_v2",true):

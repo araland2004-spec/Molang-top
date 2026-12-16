@@ -209,7 +209,7 @@ func _process(dt: float) -> void:
 	_t += dt
 	# 가득 차면 통통 (받을 게 있으면 살짝 숨쉬기)
 	var rate := Save.farm_rate()
-	var full := rate > 0 and Save.farm_pending() >= int(rate * Save.FARM_CAP_H)
+	var full := rate > 0 and Save.farm_pending() >= int(rate * Save.farm_cap_h())
 	var some := rate > 0 and Save.farm_pending() > 0
 	var k := 1.0
 	if full:

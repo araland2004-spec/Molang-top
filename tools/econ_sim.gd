@@ -61,7 +61,7 @@ var t_h := 0.0        # 설치 뒤 지난 시간
 var play_min := 0.0   # 실제로 판을 한 분
 var farm_t := 0.0     # 섬 젤리 마지막으로 받은 시각(시간)
 var earn := {"stage": 0, "endless": 0, "bonus": 0, "daily": 0, "dex": 0, "farm": 0, "box_dup": 0, "free": 0, "mission": 0, "gem_ex": 0}
-var spent := {"lvup": 0, "box": 0}
+var spent := {"lvup": 0, "box": 0, "research": 0}
 var boxes := 0
 var day_earn := {}    # 날 → {합, 섬}
 var marks := [1.0 / 6.0, 0.5, 1.0, 24.0, 72.0, 168.0, 720.0, 2160.0]
@@ -286,6 +286,7 @@ func _initialize() -> void:
 		tot, earn["endless"], earn["bonus"], earn["stage"], earn["daily"], earn["dex"], earn["farm"], earn["box_dup"], earn["free"], earn["mission"], spent["lvup"], boxes, spent["box"], int(S.d["jelly"]), play_min])
 	if gems:
 		print("GEM|들어온 보석 %d (출석 %d · 미션 %d · 7일 연속 %d)|2배에 씀 %d|교환에 씀 %d · 젤리 %d|남은 보석 %d" % [gem_in["attend"] + gem_in["mission"] + gem_in["streak"], gem_in["attend"], gem_in["mission"], gem_in["streak"], gem_spent, gem_ex_spent, earn["gem_ex"], gem_bal])
+	print("RESEARCH_SUM|쓴 젤리 %d|%s" % [spent["research"], JSON.stringify(S.d.get("research", {}))])
 	print("FINAL|%d일|잔액 %d|각성 %d|레벨 합 %d|섬 시간당 %d|상자 %d개|보석 2배에 쓴 보석 %d|누적 섬 비중 %d%%" % [days, int(S.d["jelly"]), S.mol_awake_count(), lvs, S.farm_rate(), boxes, gem_spent, roundi(100.0 * earn["farm"] / maxf(1.0, tot - earn["box_dup"]))])
 	S.free()
 	quit()
@@ -375,7 +376,7 @@ func _check_play_marks() -> void:
 ## 섬(농장) 젤리 받기: 시간당 × 지난 시간(상한 farm_cap_h)
 func _collect(day: int, arrive := false) -> void:
 	var away := t_h - farm_t
-	var h := clampf(away, 0.0, S.FARM_CAP_H)
+	var h := clampf(away, 0.0, S.farm_cap_h())
 	farm_t = t_h
 	var n := int(S.farm_rate() * h)
 	# 보석 2배 (게임: 30분 넘게 비우고 돌아왔을 때 하루 1번, 보석 = 10 + n/100, 최대 40)
@@ -422,6 +423,23 @@ func _spend() -> void:
 			if why == "":
 				var c: int = S.mol_cost(t, lv)
 				if c < bc: bc = c; best = t
+		# 연구(F5, 12-16): 몰랑이 레벨 업보다 싸면 먼저 사요. 실험 JSON "features": {"research": false} 면 안 삼
+		var rid := ""
+		for r in S.research_list():
+			var why: String = S.research_block(str(r["id"]))
+			if why == "젤리가 모자라요":
+				other_block = false
+			elif why == "" and S.research_cost(str(r["id"])) < bc:
+				bc = S.research_cost(str(r["id"])); rid = str(r["id"])
+		if rid != "":
+			_collect_at_rate()
+			S.d["jelly"] = int(S.d["jelly"]) - bc
+			spent["research"] += bc
+			if not S.d.has("research"): S.d["research"] = {}
+			S.d["research"][rid] = S.research_lv(rid) + 1
+			if S.research_lv(rid) in [1, int(S.research_row(rid)["max"])]:
+				print("RESEARCH|%s %d단계|%.1f일|플레이 %.0f분" % [rid, S.research_lv(rid), t_h / 24.0, play_min])
+			continue
 		if best >= 0:
 			_collect_at_rate()
 			var e: Dictionary = S.dex()[str(best)]
@@ -440,7 +458,7 @@ func _spend() -> void:
 
 ## 레벨이 바뀌기 전에 섬 젤리 정산 (게임의 farm_collect_silent 와 같음)
 func _collect_at_rate() -> void:
-	var h := clampf(t_h - farm_t, 0.0, S.FARM_CAP_H)
+	var h := clampf(t_h - farm_t, 0.0, S.farm_cap_h())
 	farm_t = t_h
 	var n := int(S.farm_rate() * h)
 	if n > 0:

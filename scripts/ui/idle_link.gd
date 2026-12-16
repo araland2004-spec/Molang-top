@@ -18,7 +18,7 @@ static func text(jelly: int) -> String:
 	if mins < 1:
 		return "섬 수입 1분치도 안 돼요"
 	var s := "섬 수입 약 %s치" % dur(mins)
-	if mins > int(Save.FARM_CAP_H * 60.0):
+	if mins > int(Save.farm_cap_h() * 60.0):
 		s += " · 섬이 한 번에 모으는 양보다 많아요"
 	return s
 

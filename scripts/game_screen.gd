@@ -430,9 +430,19 @@ func _mol_items() -> void:
 			core.daily_left[k] = int(core.daily_left.get(k, 0)) + 1
 			mol_extra[k] = 1
 			got.append(ITEM_NAMES[k])
+	var msg := []
 	if got.size() > 0:
+		msg.append("몰랑이 덕분에 %s +1!" % ", ".join(got))
+	# 연구 「출발 선물」: 열린 아이템 중 하나 +1 (확률은 economy.json research, 무한 모드 새 판만)
+	var opened: Array = ITEM_NAMES.keys().filter(func(k): return Save.endless_open(k))
+	if not opened.is_empty() and randf() * 100.0 < Save.research_val("item"):
+		var k: String = opened[randi() % opened.size()]
+		core.daily_left[k] = int(core.daily_left.get(k, 0)) + 1
+		mol_extra[k] = int(mol_extra.get(k, 0)) + 1
+		msg.append("출발 선물 · %s +1!" % ITEM_NAMES[k])
+	if msg.size() > 0:
 		core.refresh_items()
-		_toast("몰랑이 덕분에 %s +1!" % ", ".join(got))
+		_toast("\n".join(msg))
 
 
 ## 고비를 넘어 반짝이가 열림: 바로 이 판부터 나와요

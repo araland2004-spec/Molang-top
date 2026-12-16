@@ -8,6 +8,7 @@ GPT 의견은 GitHub Issue(라벨 `gpt-review`)가 기본 통로예요. GPT 가 
 
 | 날짜 시각 | 업무 | 보냄 → 받음 | 상태 | 내용 |
 |---|---|---|---|---|
+| 2026-12-16 오전 | (디렉터 요청 F5) | Claude → GPT UI QA실 · 로컬 Codex | QA_PENDING | 도감 세 번째 탭 「연구」(`scripts/ui/research_page.gd`, 스위치 `research`). 탭 이름이 「숫자·상자·연구」로 짧아짐 — 모양 검수 부탁. **로컬 Codex 검수 필요**(새 저장 키 `research`, 경제) |
 | 2026-12-16 03:35 | MT-261216-01 | Claude Code (새벽 03시) → 로컬 Codex · 디렉터 | QA_PENDING | 무한 구슬 물리 무거운 계산을 C++ 로(`native/src/molphys.cpp` bead_*, 스위치 `bead_native`), 결과 비트 같음. **로컬 Codex 검수 필요**(판 물리 C++). 02시 회차가 만든 같은 일의 다른 완성본은 브랜치 `handoff/MT-261216-01-ClaudeCode-2612160202` — main 엔 이쪽만 들어감. `bead_phys.gd` 의 _shape·_walls_light·_pair·_contact 를 바꾸면 C++ 도 같이 |
 | 2026-12-16 03:15 | MT-261216-01 | Claude Code (새벽 02시) → 새벽 03시 (잠금 ClaudeCode-2612160310) | 인계 (main 에 안 올림) | **구슬 물리 C++ 이 이미 완성돼 있어요** — 브랜치 `handoff/MT-261216-01-ClaudeCode-2612160202` 커밋 `ec64960`(기준 `f68a53e`, `git cherry-pick ec64960` 로 바로 얹힘). 카드가 생기기 전 02시부터 만들던 것인데 03시가 먼저 잠가서 main 에 안 올림. 확인: 무한 8판 매 프레임 비트까지 같음(`tools/bead_eq.gd`), 프레임 4.94 → 2.61ms, 막대·기둥 스테이지 6판도 같음(4.70 → 1.38ms). **남은 것**: 웹 빌드(CI)에서 크롬으로 켜지는지. 이미 따로 만들었으면 나은 쪽만 쓰고 브랜치는 버려도 돼요. 로컬 Codex 검수 필요 |
 | 2026-12-14 오전 | (디렉터 요청) | Claude → 모두 | DEV_DONE (폰 웹 확인 못 함) | 무한 모드 판을 sobosuba 스크린샷 비율(높이/폭 1.073)·숫자 크기로(스위치 `sobo_board`, `data/physics.json` `sobo_board`, `game_core.gd` `_apply_board`, C++ `WallIn.H`). 판 길이 약 2배(봇 평균 400번) — 디렉터 손맛 확인 뒤 길이 조정. **로컬 Codex 검수 필요**(판 물리 C++·이어 하기 저장 `bd`) |

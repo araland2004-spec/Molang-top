@@ -989,7 +989,7 @@ func farm_pending() -> int:
 		return 0
 	var now := Time.get_unix_time_from_system()
 	var t0 := float(d.get("farm_t", now))
-	var h := clampf((now - t0) / 3600.0, 0.0, FARM_CAP_H)
+	var h := clampf((now - t0) / 3600.0, 0.0, farm_cap_h())
 	return int(rate * h)
 
 
@@ -1011,6 +1011,83 @@ func farm_collect_silent() -> void:
 	d["farm_t"] = Time.get_unix_time_from_system()
 	if n > 0:
 		d["jelly"] = int(d["jelly"]) + n
+
+
+# ───────────────────────── 연구 (젤리로 사는 영구 강화) ─────────────────────────
+## 로드맵 F5 [사용자 결정 2026-12-16]. 수치 data/economy.json `research`, 스위치 `research`, 화면 scripts/ui/research_page.gd
+## 저장 키 `research` {id: 단계} — 없으면 모두 0단계. 스위치를 끄면 효과도 꺼지고 단계는 남아요.
+
+func research_on() -> bool:
+	return feat("research", false)
+
+
+func research_list() -> Array:
+	var r = economy.get("research", {})
+	return r.get("list", []) if r is Dictionary else []
+
+
+func research_row(id: String) -> Dictionary:
+	for r in research_list():
+		if str(r.get("id", "")) == id:
+			return r
+	return {}
+
+
+func research_lv(id: String) -> int:
+	var s = d.get("research", {})
+	return clampi(int(s.get(id, 0)), 0, int(research_row(id).get("max", 0))) if s is Dictionary else 0
+
+
+func research_need_awake() -> int:
+	return econ_i("research", "unlock_awake", 5)
+
+
+func research_open() -> bool:
+	return mol_awake_count() >= research_need_awake()
+
+
+func research_cost(id: String) -> int:
+	var r := research_row(id)
+	return int(round(float(r.get("cost", 1000)) * pow(float(r.get("grow", 2.0)), research_lv(id)) / 10.0)) * 10
+
+
+## 지금 단계(또는 lv 단계)의 효과 값. 스위치가 꺼져 있으면 0
+func research_val(id: String, lv := -1) -> float:
+	if not research_on():
+		return 0.0
+	return float(research_row(id).get("step", 0.0)) * (research_lv(id) if lv < 0 else lv)
+
+
+## "" 이면 살 수 있음, 아니면 못 사는 까닭
+func research_block(id: String) -> String:
+	if not research_on() or research_row(id).is_empty():
+		return "아직 없는 연구예요"
+	if not research_open():
+		return "몰랑이 %d마리를 각성하면 열려요" % research_need_awake()
+	if research_lv(id) >= int(research_row(id).get("max", 0)):
+		return "다 올렸어요"
+	if int(d["jelly"]) < research_cost(id):
+		return "젤리가 모자라요"
+	return ""
+
+
+func research_buy(id: String) -> bool:
+	if research_block(id) != "":
+		return false
+	var cost := research_cost(id)
+	farm_collect_silent()      # 모으는 시간이 늘기 전까지 번 것은 예전 상한으로 정산 (비운 시간에 거슬러 더 주지 않게)
+	d["jelly"] = int(d["jelly"]) - cost
+	if not (d.get("research") is Dictionary):
+		d["research"] = {}
+	d["research"][id] = research_lv(id) + 1
+	save()
+	jelly_changed.emit()
+	return true
+
+
+## 섬이 젤리를 모아 두는 시간: growth.json farm_cap_h + 연구
+func farm_cap_h() -> float:
+	return FARM_CAP_H + research_val("cap")
 
 
 # ───────────────────────── 판 스킨 (보석으로 사요) ─────────────────────────

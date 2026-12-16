@@ -101,7 +101,7 @@ func refresh() -> void:
 	if not Save.d.has("farm_t"):
 		Save.d["farm_t"] = Time.get_unix_time_from_system()
 	var p: int = Save.farm_pending()
-	var cap_h: float = Save.FARM_CAP_H
+	var cap_h: float = Save.farm_cap_h()
 	var cap := int(rate * cap_h)
 	var now := Time.get_unix_time_from_system()
 	var el := clampf(now - float(Save.d.get("farm_t", now)), 0.0, cap_h * 3600.0)

@@ -195,5 +195,7 @@
   "guide_card2": true,
   "guide_card2_note": "true = 판 안내 창(새 장애물·돌덩이·무한 모드 처음)을 젤리 유리 모양 + 그 판을 줄여 그린 그림으로(scripts/ui/guide_card.gd, 기준 피그마 06 「05.5 · 도움말」) · false = 예전 글 + 크림 줄 창 [자동 결정 2026-12-16 05시]",
   "kr_wrap": true,
-  "kr_wrap_note": "true = 안내 창·말풍선·알림·결과 카드에서 한글 낱말이 줄 끝에서 쪼개지지 않고 띄어쓰기에서만 줄바꿈(Mol.keep) · false = 예전(「돌덩/이가」처럼 쪼개짐) [자동 결정 2026-12-16 05시]"
+  "kr_wrap_note": "true = 안내 창·말풍선·알림·결과 카드에서 한글 낱말이 줄 끝에서 쪼개지지 않고 띄어쓰기에서만 줄바꿈(Mol.keep) · false = 예전(「돌덩/이가」처럼 쪼개짐) [자동 결정 2026-12-16 05시]",
+  "research": true,
+  "research_note": "true = 도감 페이지 세 번째 탭 「연구」(scripts/ui/research_page.gd) — 젤리로 섬 모으는 시간 · 무한 모드 시작 아이템 확률을 영구히 올려요. 수치는 economy.json research · false = 탭이 없고 산 강화도 안 먹힘(저장은 남아 다시 켜면 그대로) [사용자 결정 2026-12-16]"
 }

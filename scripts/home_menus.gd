@@ -791,7 +791,12 @@ func open_dex(tab := "") -> void:
 	if tab!="": dex_tab=tab
 	var v:=_collection_page()
 	var box:=dex_tab=="box"
-	v.add_child(DArt.tabs([["num","숫자 몰랑이"],["box","상자 몰랑이"]],dex_tab,open_dex))
+	var res_on:=Save.research_on()
+	if dex_tab=="res" and not res_on: dex_tab="num"
+	v.add_child(DArt.tabs([["num","숫자"],["box","상자"],["res","연구"]] if res_on else [["num","숫자 몰랑이"],["box","상자 몰랑이"]],dex_tab,open_dex))
+	if dex_tab=="res":      # 연구 (젤리로 사는 영구 강화, 스위치 research)
+		preload("res://scripts/ui/research_page.gd").build(self,v)
+		return
 	var count:=DArt.button("모은 몰랑이   %d/%d"%[Save.boxmol_count(),Save.BOX_MOLS.size()] if box else "수집률   %d/%d"%[Save.dex_count(),Save.DEX_TO-Save.DEX_FROM+1],false,65,29)
 	count.icon=Store.icon(12 if box else 1)
 	count.icon_alignment=HORIZONTAL_ALIGNMENT_LEFT
