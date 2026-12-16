@@ -18,7 +18,11 @@
 //    → 같은 열쇠로 'hello'(resume) 하면 같은 자리로 돌아옴('start' resume + 스냅샷), 다른 사람에겐 'back'. 사람이 다 끊겨도 기다리는 동안은 방·판 유지
 //    끊긴 걸 서버가 아직 모를 때(폰 와이파이 전환 등) 같은 열쇠가 오면 옛 연결을 닫고 새 연결로 바꿈
 //  - (4단계 보간) 클라가 스냅샷의 판 시각 s.t 로 다른 사람 위치를 보간하고 지연을 스스로 맞춤 (서버가 따로 하는 일 없음)
-// 아직 안 하는 일 (README 로드맵 하위 항목): 방 목록·배포(5단계)
+//  - (5단계 첫 조각) 방 목록·빠른 매칭: 방 이름 없이 온 사람은 'list' → 둘러보기(c.browse), 공개 방 목록 'rooms' 를 바뀔 때마다(1초 간격) 받음
+//    'hello' 에 quick(빠른 시작: 기다리는 공개 방 중 사람 많은 곳, 없으면 새 방) / create(새 공개 방) / pick(목록에서 고른 방, 없어졌으면 'gone')
+//    ?room=이름 으로 만든 방은 초대 방이라 목록에 안 나옴. 'leave' 로 방을 나오면 다시 둘러보기
+//  - 응답 없는 연결 정리: 10초마다 WebSocket ping, 30초 동안 아무것도 안 오면 닫음 (목록에 유령 방이 안 남게)
+// 아직 안 하는 일 (README 로드맵 하위 항목): 배포(5단계)
 'use strict';
 const http = require('http');
 const fs = require('fs');
@@ -30,17 +34,20 @@ const { loadRules } = require('./rules-loader');
 const PORT = +process.env.PORT || 8787;
 const MAX = 16;
 const SIM_HZ = 30, SIM_DT = 1 / SIM_HZ, SS_HZ = 15;
+const MAX_ROOMS = +process.env.MAX_ROOMS || 40; // 방마다 규칙 판을 돌리니 한없이 만들지 않게
+const DEAD_SEC = 30; // 이만큼 아무 응답이 없으면 끊긴 연결로 봄
 const GHOST_SEC = 60; // 4단계 재접속: 끊긴 사람 자리를 이만큼 기억 (그동안은 봇이 조종)
 const RULES = loadRules(); // index.html 을 고치면 서버를 다시 켜야 반영돼요
 const ACTS = new Set(['chal', 'heal', 'bite', 'dash', 'special', 'cmd_attack', 'cmd_dodge', 'cmd_special', 'item_heal', 'item_snack', 'item_shell', 'item_orb', 'skip']);
 const ROOT = path.join(__dirname, '..');
 
 const rooms = new Map(); // name → room
+const conns = new Set(); // 붙어 있는 모든 연결 (방에 없는 둘러보기 포함)
 let nextCid = 1;
 
-function room(name) {
+function room(name, pub = false) {
   let r = rooms.get(name);
-  if (!r) { r = { name, clients: [], host: null, state: 'lobby', seed: 0, round: 0, fast: false, sim: null, result: null, ghosts: new Map() }; rooms.set(name, r); }
+  if (!r) { r = { name, pub, clients: [], host: null, state: 'lobby', seed: 0, round: 0, fast: false, sim: null, result: null, ghosts: new Map() }; rooms.set(name, r); }
   return r;
 }
 const send = (c, m) => c.conn.send(JSON.stringify(m));
@@ -50,6 +57,34 @@ function lobbyMsg(r) {
     players: r.clients.map(c => ({ id: c.id, name: c.name, slot: c.slot })) };
 }
 function cleanName(s) { s = String(s || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 8); return s || '손님'; }
+
+const cleanRoom = s => String(s || 'main').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 20) || 'main';
+
+// ---- 5단계: 공개 방 목록 · 빠른 매칭
+const ROOM_WORDS = ['딸기', '포도', '자두', '귤', '복숭아', '참외', '수박', '앵두', '살구', '감자', '고구마', '호박', '완두', '버섯', '도토리', '밤톨'];
+function newRoomName() {
+  const free = ROOM_WORDS.filter(w => !rooms.has(w + '방'));
+  if (free.length) return free[Math.floor(Math.random() * free.length)] + '방';
+  for (let n = 2; ; n++) for (const w of ROOM_WORDS) if (!rooms.has(`${w}방 ${n}`)) return `${w}방 ${n}`;
+}
+const ROOM_ORDER = { lobby: 0, end: 1, play: 2 };
+// 들어가기 좋은 순서: 기다리는 방 → 판 끝난 방 → 진행 중(관전), 같은 상태면 사람 많은 방부터
+function openRooms() { return [...rooms.values()].filter(r => r.pub && r.clients.length).sort((a, b) => ROOM_ORDER[a.state] - ROOM_ORDER[b.state] || b.clients.length - a.clients.length); }
+function quickRoom() { return openRooms().find(r => r.state !== 'play' && r.clients.length < MAX) || null; } // 진행 중인 방은 안 고름 (관전으로 기다리느니 새 방에서 바로 시작)
+function roomsMsg() {
+  const l = openRooms();
+  return JSON.stringify({ t: 'rooms', online: [...conns].filter(c => c.browse || c.room).length, total: l.length, max: MAX,
+    rooms: l.slice(0, 20).map(r => ({ name: r.name, n: r.clients.length, state: r.state, host: r.host ? r.host.name : '', alive: r.state === 'play' && r.sim ? r.sim.G.players.filter(p => p.alive).length : undefined })) });
+}
+function browse(c) { c.browse = true; c.listSent = roomsMsg(); c.conn.send(c.listSent); }
+setInterval(() => {
+  let s = null;
+  for (const c of conns) if (c.browse) { s = s || roomsMsg(); if (c.listSent !== s) { c.listSent = s; c.conn.send(s); } }
+}, 1000);
+setInterval(() => { const now = Date.now(); for (const c of conns) { if (now - c.conn.seen > DEAD_SEC * 1000) c.conn.close(); else c.conn.ping(); } }, 10000);
+// 판이 도는 중에 방장이 판을 새로 시작하거나 접어도 되는지 — 아직 뛰는 다른 사람이 있으면 안 됨
+// (전엔 먼저 탈락한 방장이 「다시 하기」를 누르면 모두의 판이 끊기고 새 판이 됐음)
+function othersPlaying(r, c) { return r.state === 'play' && !!r.sim && r.clients.some(k => k !== c && k.inRound && r.sim.G.players[k.slot].alive); }
 
 function startRound(r, o = {}) {
   r.state = 'play'; r.round++;
@@ -133,14 +168,25 @@ function onMessage(c, raw) {
   const r = c.room;
   if (m.t === 'hello') {
     if (r) return;
-    const rm = room(String(m.room || 'main').slice(0, 20));
+    // 5단계: 방 이름 없이(둘러보기) 새로고침한 사람 → 열쇠가 맞으면 그 자리로, 아니면 방을 만들지 않고 방 목록으로
+    if (m.fallback === 'browse') {
+      const old = rooms.get(cleanRoom(m.room));
+      if (old && typeof m.resume === 'string' && resume(old, c, m.resume, !!m.auto)) return;
+      send(c, { t: 'resume', ok: false }); browse(c); return;
+    }
+    let name = cleanRoom(m.room), pub = false;
+    if (m.quick) { const q = quickRoom(); pub = true; name = q ? q.name : newRoomName(); }
+    else if (m.create) { pub = true; name = newRoomName(); }
+    else if (m.pick) { const q = rooms.get(name); if (!q || !q.pub || !q.clients.length) { send(c, { t: 'gone' }); browse(c); return; } }
+    if (!rooms.has(name) && rooms.size >= MAX_ROOMS) { send(c, { t: 'busy' }); if (c.browse) browse(c); else c.conn.close(); return; }
+    const rm = room(name, pub);
     // 4단계 재접속: 열쇠가 맞으면 같은 자리로. 못 돌아오면 fallback(새로 연 페이지)은 보통 입장, 아니면(혼자 이어 하던 판) 실패만 알리고 닫음
     if (typeof m.resume === 'string' && m.resume) {
       if (resume(rm, c, m.resume, !!m.auto)) return;
       if (!m.fallback) { send(c, { t: 'resume', ok: false }); c.conn.close(); if (!rm.clients.length && !rm.ghosts.size) rooms.delete(rm.name); return; }
     }
-    if (rm.clients.length >= MAX) { send(c, { t: 'full' }); c.conn.close(); return; }
-    c.name = cleanName(m.name); c.room = rm; c.slot = -1; c.inRound = false; c.auto = !!m.auto; c.key = newKey();
+    if (rm.clients.length >= MAX) { send(c, { t: 'full' }); if (c.browse) browse(c); else c.conn.close(); return; }
+    c.browse = false; c.name = cleanName(m.name); c.room = rm; c.slot = -1; c.inRound = false; c.auto = !!m.auto; c.key = newKey();
     rm.clients.push(c); if (!rm.host) rm.host = c;
     send(c, { t: 'welcome', id: c.id, room: rm.name, key: c.key });
     bcast(rm, lobbyMsg(rm));
@@ -148,9 +194,11 @@ function onMessage(c, raw) {
     else if (rm.state === 'end' && rm.result) send(c, { t: 'result', ...rm.result });
     return;
   }
-  if (!r) return;
-  if (m.t === 'start') { if (r.host === c) startRound(r, { fast: !!m.fast, seed: typeof m.seed === 'number' ? m.seed : 0 }); return; }
-  if (m.t === 'lobby') { if (r.host === c) { r.state = 'lobby'; r.sim = null; r.ghosts.clear(); for (const k of r.clients) { k.inRound = false; k.slot = -1; k.spec = false; } bcast(r, lobbyMsg(r)); } return; }
+  if (m.t === 'ping') { send(c, { t: 'pong', c: m.c }); return; }
+  if (!r) { if (m.t === 'list') browse(c); return; }
+  if (m.t === 'leave') { leaveRoom(c, false); browse(c); return; }
+  if (m.t === 'start') { if (r.host === c && !othersPlaying(r, c)) startRound(r, { fast: !!m.fast, seed: typeof m.seed === 'number' ? m.seed : 0 }); return; }
+  if (m.t === 'lobby') { if (r.host === c && !othersPlaying(r, c)) { r.state = 'lobby'; r.sim = null; r.ghosts.clear(); for (const k of r.clients) { k.inRound = false; k.slot = -1; k.spec = false; } bcast(r, lobbyMsg(r)); } return; }
   if (m.t === 'in') {
     // 사람 입력: 이동 벡터(월드 방향, 길이 1 이하) + 이번에 누른 것들. 판정은 서버 sim 이 함
     if (!c.inRound || !r.sim) return;
@@ -162,19 +210,21 @@ function onMessage(c, raw) {
     if (Array.isArray(m.a)) for (const a of m.a.slice(0, 8)) if (ACTS.has(a)) r.sim.act(c.slot, a);
     return;
   }
-  if (m.t === 'ping') { send(c, { t: 'pong', c: m.c }); return; }
 }
 
-function onClose(c) {
+function onClose(c) { conns.delete(c); c.browse = false; leaveRoom(c, true); }
+// 방에서 빠짐. ghost: 연결이 끊긴 것(돌아올 수 있음) / 스스로 나간 것('leave')은 자리를 기억하지 않음
+function leaveRoom(c, ghost) {
   const r = c.room; if (!r || c.replaced) return; // replaced: 같은 열쇠로 새 연결이 이미 자리를 가져감
   r.clients = r.clients.filter(k => k !== c);
   if (r.host === c) r.host = r.clients[0] || null;
   if (c.inRound) {
     botTakeover(r, c);
     // 4단계 재접속: 판 도중이면 자리를 잠깐 기억 → 같은 열쇠로 돌아오면 그 자리로
-    if (r.state === 'play' && r.sim && c.key) r.ghosts.set(c.key, { id: c.id, name: c.name, slot: c.slot, round: r.round, until: Date.now() + GHOST_SEC * 1000 });
+    if (ghost && r.state === 'play' && r.sim && c.key) r.ghosts.set(c.key, { id: c.id, name: c.name, slot: c.slot, round: r.round, until: Date.now() + GHOST_SEC * 1000 });
     if (r.clients.length) bcast(r, { t: 'left', slot: c.slot, id: c.id });
   }
+  if (!ghost) Object.assign(c, { room: null, slot: -1, inRound: false, spec: false, key: null, seq: 0, tickSeq: 0, seqTicks: 0 });
   if (!r.clients.length) { if (!r.ghosts.size) rooms.delete(r.name); return; } // 끊긴 사람이 돌아오길 기다리는 동안은 판(봇)이 계속 돌아감
   bcast(r, lobbyMsg(r));
 }
@@ -191,7 +241,7 @@ function resume(r, c, key, auto) {
   }
   if (!g || g.round !== r.round) return false;
   r.ghosts.delete(key);
-  Object.assign(c, { id: g.id, name: g.name, room: r, slot: g.slot, inRound: true, spec: false, auto, key, seq: 0, tickSeq: 0, seqTicks: 0 });
+  Object.assign(c, { browse: false, id: g.id, name: g.name, room: r, slot: g.slot, inRound: true, spec: false, auto, key, seq: 0, tickSeq: 0, seqTicks: 0 });
   r.clients.push(c); if (!r.host) r.host = c;
   const p = r.sim.G.players[g.slot];
   p.human = true; p.ai = auto; p.goal = null; p.input.x = p.input.z = 0; p.input.acts.length = 0; // 봇이 조종하던 자리를 다시 사람 입력으로
@@ -219,7 +269,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 const server = http.createServer((req, res) => {
   let p = decodeURIComponent((req.url || '/').split('?')[0]);
   if (p === '/') p = '/index.html';
-  if (p === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, rooms: [...rooms.values()].map(r => ({ name: r.name, n: r.clients.length, ghosts: r.ghosts.size, state: r.state, sim: r.sim ? { st: r.sim.G.state, t: Math.round(r.sim.G.t), phase: r.sim.G.phase, alive: r.sim.G.players.filter(p => p.alive).length, battles: r.sim.G.battles.length, ev: r.evN, result: r.result || null } : null })) })); return; }
+  if (p === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, rooms: [...rooms.values()].map(r => ({ name: r.name, n: r.clients.length, pub: !!r.pub, ghosts: r.ghosts.size, state: r.state, sim: r.sim ? { st: r.sim.G.state, t: Math.round(r.sim.G.t), phase: r.sim.G.phase, alive: r.sim.G.players.filter(p => p.alive).length, battles: r.sim.G.battles.length, ev: r.evN, result: r.result || null } : null })) })); return; }
   const f = path.join(ROOT, path.normalize(p));
   if (!f.startsWith(ROOT) || f.includes(path.sep + 'server' + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { res.writeHead(404); res.end('not found'); return; }
   res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache' });
@@ -227,7 +277,8 @@ const server = http.createServer((req, res) => {
 });
 server.on('upgrade', (req, socket) => {
   const conn = accept(req, socket); if (!conn) return;
-  const c = { id: nextCid++, conn, room: null, name: '', slot: -1, inRound: false, spec: false };
+  const c = { id: nextCid++, conn, room: null, name: '', slot: -1, inRound: false, spec: false, browse: false };
+  conns.add(c);
   conn.onmessage = raw => onMessage(c, raw);
   conn.onclose = () => onClose(c);
 });

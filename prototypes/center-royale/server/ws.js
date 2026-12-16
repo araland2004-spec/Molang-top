@@ -18,7 +18,7 @@ function encode(op, payload) {
 
 class Conn {
   constructor(socket) {
-    this.socket = socket; this.buf = Buffer.alloc(0); this.open = true;
+    this.socket = socket; this.buf = Buffer.alloc(0); this.open = true; this.seen = Date.now();
     this.onmessage = null; this.onclose = null;
     socket.setNoDelay(true);
     socket.on('data', d => this._data(d));
@@ -26,9 +26,11 @@ class Conn {
     socket.on('error', () => this._closed());
   }
   send(str) { if (!this.open) return; try { this.socket.write(encode(1, Buffer.from(str))); } catch (e) { this._closed(); } }
+  ping() { if (!this.open) return; try { this.socket.write(encode(9, Buffer.alloc(0))); } catch (e) { this._closed(); } } // 브라우저가 알아서 pong 을 돌려줌 → seen 갱신
   close() { if (!this.open) return; try { this.socket.write(encode(8, Buffer.alloc(0))); this.socket.end(); } catch (e) { /* 무시 */ } this._closed(); }
   _closed() { if (!this.open) return; this.open = false; try { this.socket.destroy(); } catch (e) { /* 무시 */ } if (this.onclose) this.onclose(); }
   _data(d) {
+    this.seen = Date.now();
     this.buf = Buffer.concat([this.buf, d]);
     for (;;) {
       const b = this.buf; if (b.length < 2) return;

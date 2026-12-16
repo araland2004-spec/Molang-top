@@ -891,12 +891,13 @@ function buildWorld(world) {
   const sand = new THREE.Mesh(new THREE.CylinderGeometry(ISL + 16, ISL + 24, 1.2, 96), M.sand); sand.position.y = -0.62; sand.receiveShadow = true; islandGroup.add(sand);
   const ground = new THREE.Mesh(new THREE.CircleGeometry(ISL + 4, 96), M.grass); ground.rotation.x = -Math.PI / 2; ground.position.y = 0; ground.receiveShadow = true; islandGroup.add(ground);
   // 집
+  const houseG = [];
   for (const hs of world.houses) {
     const g = new THREE.Group(), w = hs.w, dpt = hs.d, h = hs.h;
     const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, dpt), M.wall); body.position.y = h / 2; body.castShadow = body.receiveShadow = true; g.add(body);
     const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, dpt) * 0.78, 2.4, 4), M.roof); roof.position.y = h + 1.2; roof.rotation.y = Math.PI / 4; roof.castShadow = true; g.add(roof);
     const door = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2, 0.1), M.trunk); door.position.set(0, 1, dpt / 2 + 0.05); g.add(door);
-    g.position.set(hs.x, 0, hs.z); g.rotation.y = hs.rot; islandGroup.add(g);
+    g.position.set(hs.x, 0, hs.z); g.rotation.y = hs.rot; islandGroup.add(g); houseG.push({ x: hs.x, z: hs.z, r: Math.max(w, dpt) * 0.75, h: h + 2.4, g, k: 1 });
   }
   // 나무 (인스턴스)
   const trees = world.trees;
@@ -908,12 +909,16 @@ function buildWorld(world) {
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), R(0, TAU)); sc.set(t.s, t.s * R(0.9, 1.2), t.s); pos.set(t.x, 0, t.z); m4.compose(pos, q, sc);
     trunkI.setMatrixAt(i, m4); leafI.setMatrixAt(i, m4); col.setHSL(R(0.24, 0.33), R(0.35, 0.55), R(0.28, 0.4)); leafI.setColorAt(i, col);
   });
+  // 배틀 화면을 가리는 나무·바위·집을 잠깐 숨기려고 (hideBlockers) 원래 자리를 기억
+  V.props = trees.map((t, i) => ({ x: t.x, z: t.z, r: 2 * t.s, h: 6.4 * t.s, ms: [trunkI, leafI], i, m: null, k: 1 }));
   trunkI.castShadow = leafI.castShadow = true; leafI.receiveShadow = true; islandGroup.add(trunkI, leafI);
   // 바위
   const rocks = world.rocks;
   const rockI = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), M.rock, rocks.length);
   rocks.forEach((r, i) => { q.setFromEuler(new THREE.Euler(R(0, 1), R(0, TAU), R(0, 1))); sc.set(r.s, r.s * R(0.55, 0.9), r.s * R(0.8, 1.2)); pos.set(r.x, r.s * 0.25, r.z); m4.compose(pos, q, sc); rockI.setMatrixAt(i, m4); });
+  rocks.forEach((r, i) => V.props.push({ x: r.x, z: r.z, r: r.s * 1.2, h: r.s * 1.2, ms: [rockI], i, m: null, k: 1 }));
   rockI.castShadow = rockI.receiveShadow = true; islandGroup.add(rockI);
+  V.props.push(...houseG);
   // 풀숲 (장식, 충돌 없음)
   const bushG = new THREE.IcosahedronGeometry(0.7, 0); const bushI = new THREE.InstancedMesh(bushG, M.leaf, 220);
   for (let i = 0; i < 220; i++) { const a = R(0, TAU), d = Math.sqrt(R(0, 1)) * (ISL - 6); q.identity(); sc.set(R(0.6, 1.4), R(0.5, 0.9), R(0.6, 1.4)); pos.set(Math.cos(a) * d, 0.25, Math.sin(a) * d); m4.compose(pos, q, sc); bushI.setMatrixAt(i, m4); col.setHSL(R(0.22, 0.3), 0.5, R(0.3, 0.42)); bushI.setColorAt(i, col); }
@@ -1029,7 +1034,7 @@ function newGame(state = 'play', net = null) {
   const seed = net ? net.seed : SEED ? SEED + (state === 'play' ? V.round++ : 0) : 0;
   G = sim.newGame({ seed, state, fast: net ? !!net.fast : FAST, people: [net ? net.mySlot : 0], auto: AUTO }); // 온라인은 방장의 ?fast 를 따름
   clearMeshes();
-  Object.assign(V, { meId: net ? net.mySlot : 0, myBattle: null, toasts: [], feed: [], spectate: 0, snapCam: true, lastTick: 99, net, netActs: [], netInT: 0, netIn: '', netSeq: 0, netSX: 0, netSZ: 0, netHist: [], predQ: [], predCd: { bite: 0, dash: 0 }, predBite: null, predEcho: [] });
+  Object.assign(V, { meId: net ? net.mySlot : 0, myBattle: null, toasts: [], feed: [], spectate: 0, snapCam: true, lastTick: 99, net, netActs: [], netInT: 0, netIn: '', netSeq: 0, netSX: 0, netSZ: 0, netHist: [], predQ: [], predCd: { bite: 0, dash: 0 }, predBite: null, predEcho: [], propsB: null, propsHid: false });
   V.me = net && net.spec ? makeSpectator() : G.players.find(p => p.id === V.meId); // 2-4: 판 도중 들어온 사람은 관전자(판에 자리 없음)
   if (net) netAssignSlots(net);
   buildWorld(G.world);
@@ -1043,7 +1048,8 @@ function makeSpectator() { return { id: -1, spectator: true, name: '관전', ali
 function startGame() {
   // 온라인: 방장이면 서버에 시작 요청 (모두 같은 시드로 시작), 아니면 기다림. 연결 안 됐으면 혼자(봇과)
   // 방장의 ?seed 도 같이 보냄 (같은 판 재현·테스트용)
-  if (NET.url && NET.status === 'room') { if (netIsHost()) netSend({ t: 'start', fast: FAST, seed: SEED ? SEED + V.round++ : 0 }); else toast('방장이 시작하면 같이 들어가요', '#1c7ed6', 1.6); return; }
+  if (NET.status === 'browse' && G && G.state === 'title') { netJoin({ quick: true }); return; } // 5단계: 방 목록에서 Enter = 빠른 시작
+  if (NET.url && NET.status === 'room') { if (netIsHost() && netOthersPlaying()) toast('다른 사람이 아직 뛰고 있어요', '#1c7ed6', 1.6); else if (netIsHost()) netSend({ t: 'start', fast: FAST, seed: SEED ? SEED + V.round++ : 0 }); else toast('방장이 시작하면 같이 들어가요', '#1c7ed6', 1.6); return; }
   newGame('play');
 }
 // 키보드·조이스틱 → 규칙 입력 (한 프레임에 한 번)
@@ -1087,19 +1093,25 @@ function viewTick(dt) {
 // 판정(정원·탈락·붕괴·배틀)은 모두 서버 판. 클라는 입력('in')만 보내고 스냅샷('ss')·이벤트('ev')로 그림
 // 서버가 없거나 연결이 끊기면(또는 서버 판이 멈추면) 그 순간의 판 그대로 혼자(봇과) 플레이
 const NET_URL = Q.get('server') || (Q.has('online') && /^https?:$/.test(location.protocol) ? (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host : null);
-const NET = { url: NET_URL, ws: null, status: NET_URL ? 'connecting' : 'off', id: 0, lobby: null, ping: 0, pingT: 0, room: (Q.get('room') || 'main').slice(0, 20), name: (Q.get('name') || '손님' + (1 + Math.floor(Math.random() * 99))).slice(0, 8) };
+const NET = { url: NET_URL, ws: null, status: NET_URL ? 'connecting' : 'off', id: 0, lobby: null, ping: 0, pingT: 0, rooms: null, joining: 0, room: Q.get('room') ? Q.get('room').slice(0, 20) : null, name: (Q.get('name') || '손님' + (1 + Math.floor(Math.random() * 99))).slice(0, 8) };
 function netSend(m) { if (NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify(m)); }
+// 5단계: 방 목록·빠른 매칭 — 주소에 ?room 이 없으면 방에 바로 안 들어가고 둘러보기('browse'). ?room=이름 은 예전처럼 바로 그 방(초대 방, 목록에 안 나옴)
+// o: { quick } 빠른 시작 · { create } 새 공개 방 · { pick, room } 목록에서 고른 방
+function netJoin(o) { if (NET.status !== 'browse' || performance.now() < NET.joining) return; NET.joining = performance.now() + 3000; initAudio(); netSend({ t: 'hello', name: NET.name, auto: AUTO, ...o }); }
+function netLeave() { if (NET.status !== 'room') return; netSend({ t: 'leave' }); NET.status = 'browse'; NET.lobby = null; NET.key = null; NET.room = null; NET.joining = 0; netSaveResume(0); newGame('title'); }
+// 내가 방장이고 탈락했을 때: 아직 뛰는 다른 사람이 있으면 판을 새로 시작하지 않음 (서버도 막음)
+const netOthersPlaying = () => !!(V.net && G.state === 'play' && G.players.some(p => p.remote && p.alive));
 const netIsHost = () => !!(NET.lobby && NET.lobby.host === NET.id);
 // 4단계 재접속: 서버가 준 열쇠(key)를 이 탭(sessionStorage)에 기억 → 끊기거나 새로고침해도 같은 자리로 돌아감
 const RESUME_KEY = 'center_royale_resume', RESUME_SEC = 55; // 서버는 60초 기억 (조금 일찍 포기)
 function netSaveResume(round) { try { if (round) sessionStorage.setItem(RESUME_KEY, JSON.stringify({ key: NET.key, room: NET.room, round, at: Date.now() })); else sessionStorage.removeItem(RESUME_KEY); } catch (e) {} }
-function netLoadResume() { try { const r = JSON.parse(sessionStorage.getItem(RESUME_KEY) || 'null'); return r && r.key && r.room === NET.room && Date.now() - r.at < RESUME_SEC * 1000 ? r : null; } catch (e) { return null; } }
+function netLoadResume() { try { const r = JSON.parse(sessionStorage.getItem(RESUME_KEY) || 'null'); return r && r.key && (!NET.room || r.room === NET.room) && Date.now() - r.at < RESUME_SEC * 1000 ? r : null; } catch (e) { return null; } }
 function netConnect(resume = null) {
   if (!NET.url) return;
   let ws; try { ws = new WebSocket(NET.url); } catch (e) { NET.status = 'fail'; netRetryNext(); return; }
   NET.ws = ws; NET.status = 'connecting';
   // resume: { key, fallback } — fallback 이면(새로 연 페이지) 못 돌아와도 보통 입장, 아니면(끊긴 뒤 혼자 이어 하는 중) 실패만 받음
-  ws.onopen = () => { NET.status = 'open'; netSend({ t: 'hello', name: NET.name, room: NET.room, auto: AUTO, ...(resume ? { resume: resume.key, fallback: !!resume.fallback } : {}) }); };
+  ws.onopen = () => { NET.status = 'open'; NET.joining = 0; if (!resume && !NET.room) { NET.status = 'browse'; if (AUTO && G.state === 'title') netJoin({ quick: true }); else netSend({ t: 'list' }); return; } netSend({ t: 'hello', name: NET.name, room: resume ? resume.room || NET.room : NET.room, auto: AUTO, ...(resume ? { resume: resume.key, fallback: resume.fallback } : {}) }); };
   ws.onerror = () => { if (NET.status === 'connecting') NET.status = 'fail'; };
   ws.onclose = () => {
     if (NET.ws !== ws) return; // 이미 놓은 연결
@@ -1135,9 +1147,12 @@ function netRetryTick() {
   if (performance.now() >= R.at) netConnect({ key: R.key, fallback: false });
 }
 function netOnMessage(m) {
-  if (m.t === 'welcome') { NET.id = m.id; NET.status = 'room'; if (m.key) NET.key = m.key; }
-  else if (m.t === 'resume') { if (!m.ok) netRetryStop('내 자리가 없어요 · 봇과 계속'); } // 자리가 없어짐(판 끝·시간 지남·서버 재시작)
-  else if (m.t === 'full') { NET.status = 'full'; }
+  if (NET.status === 'browse' && !['welcome', 'rooms', 'gone', 'full', 'busy', 'pong'].includes(m.t)) return; // 방금 나온 방에서 늦게 온 것
+  if (m.t === 'rooms') { NET.rooms = m; if (NET.status === 'open') NET.status = 'browse'; return; }
+  if (NET.status === 'browse' && (m.t === 'gone' || m.t === 'full' || m.t === 'busy')) { NET.joining = 0; if (G.state === 'title') toast({ gone: '방금 없어진 방이에요', full: '방이 가득 찼어요', busy: '서버에 방이 꽉 찼어요' }[m.t], '#e03131', 2.4); return; }
+  if (m.t === 'welcome') { NET.id = m.id; NET.status = 'room'; NET.joining = 0; NET.room = m.room; if (m.key) NET.key = m.key; }
+  else if (m.t === 'resume') { if (!m.ok && !NET.retry) netSaveResume(0); else if (!m.ok) netRetryStop('내 자리가 없어요 · 봇과 계속'); } // 자리가 없어짐(판 끝·시간 지남·서버 재시작)
+  else if (m.t === 'full' || m.t === 'busy') { NET.status = 'full'; }
   else if (m.t === 'lobby') {
     NET.lobby = m;
     if (m.state === 'lobby' && G && V.net && G.state !== 'title') newGame('title'); // 방장이 대기실로 돌아감
@@ -1490,6 +1505,44 @@ function makeArena(b, mine) {
 // ---------------------------------------------------------------- 3D 반영 · 카메라
 const _v = new THREE.Vector3();
 function toScreen(x, y, z) { _v.set(x, y, z).project(camera); return { x: (_v.x * 0.5 + 0.5) * W, y: (-_v.y * 0.5 + 0.5) * H, vis: _v.z > -1 && _v.z < 1 }; }
+// 내 배틀 중: 배틀장 안에 있거나 카메라와 펫·트레이너 사이를 가로막는 나무·바위·집을 작게 줄여 숨김 (배틀 끝나면 되돌림)
+// 화면에서만 — 충돌·규칙은 그대로. 한 번 숨긴 건 그 배틀이 끝날 때까지 숨겨서 깜빡이지 않게
+const _pm = new THREE.Matrix4(), _ps = new THREE.Matrix4();
+function hideBlockers(dt) {
+  const b = V.me && V.me.alive && G.state === 'play' ? V.myBattle : null;
+  if (!b && !V.propsHid) return;
+  if (b !== V.propsB) { V.propsB = b; for (const o of V.props) o.hide = false; }
+  if (b) {
+    const c = camera.position, R0 = AR / BU, pts = [];
+    for (const t of b.teams) { pts.push(bW(b, t.pet.x, t.pet.y)); if (t.trainer) pts.push(bW(b, t.tpos.x, t.tpos.y)); }
+    for (const o of V.props) {
+      if (o.hide || Math.hypot(o.x - b.origin.x, o.z - b.origin.z) > 45) continue;
+      if (Math.hypot(o.x - b.origin.x, o.z - b.origin.z) < R0 + o.r * 0.5) { o.hide = true; continue; }
+      for (const p of pts) {
+        const dx = p.x - c.x, dz = p.z - c.z, k = ((o.x - c.x) * dx + (o.z - c.z) * dz) / (dx * dx + dz * dz || 1);
+        if (k < -0.1 || k > 1) continue;
+        // 시선이 그 물체 위로 지나가면 안 가림 (카메라는 높고 펫은 낮음)
+        if (Math.hypot(c.x + dx * k - o.x, c.z + dz * k - o.z) < o.r + 0.9 && lerp(c.y, 0.4, k) < o.h + 0.6) { o.hide = true; break; }
+      }
+    }
+  }
+  let hid = false; const dirty = new Set();
+  for (const o of V.props) {
+    const to = b && o.hide ? 0 : 1;
+    if (o.k !== to) {
+      o.k = to ? Math.min(1, o.k + dt * 5) : Math.max(0, o.k - dt * 5);
+      if (o.g) { o.g.visible = o.k > 0; o.g.scale.setScalar(Math.max(0.001, o.k)); }
+      else {
+        if (!o.m) o.m = o.ms.map(im => { const m = new THREE.Matrix4(); im.getMatrixAt(o.i, m); return m; });
+        _ps.makeScale(o.k, o.k, o.k);
+        o.ms.forEach((im, j) => { im.setMatrixAt(o.i, _pm.multiplyMatrices(o.m[j], _ps)); dirty.add(im); });
+      }
+    }
+    if (o.k < 1) hid = true;
+  }
+  for (const im of dirty) im.instanceMatrix.needsUpdate = true;
+  V.propsHid = hid || !!b;
+}
 function syncScene(dt) {
   const t = G.t;
   for (const p of G.players) {
@@ -1601,6 +1654,7 @@ function syncScene(dt) {
   if (V.myBattle && me.alive && V.myBattle.ctrl) { const c = V.myBattle.ctrl; if (c.land) camera.setViewOffset(W, H, c.w * 0.5, 0, W, H); else camera.setViewOffset(W, H, 0, c.h * 0.42, W, H); }
   else if (camera.view && camera.view.enabled) camera.clearViewOffset();
   camera.lookAt(tx, 1.1, tz);
+  hideBlockers(dt);
   sun.position.set(tx + 35, 60, tz + 22); sun.target.position.set(tx, 0, tz); sun.target.updateMatrixWorld();
 }
 // ---------------------------------------------------------------- HUD 도구
@@ -1778,7 +1832,9 @@ function drawDeadHUD() {
   const bw = (pw - 36 * U) / 2;
   button('spec', px + 12 * U, py + 72 * U, bw, 60 * U, '다른 사람 보기', () => { V.spectate++; }, { color: '#e7f5ff', size: 15 * U });
   const wait = NET.status === 'room' && !netIsHost();
-  button('again', px + 24 * U + bw, py + 72 * U, bw, 60 * U, wait ? '방장 대기' : '다시 하기', () => startGame(), { color: '#ff8fab', textCol: '#fff', size: 17 * U, disabled: wait });
+  // 온라인에서 새 판을 못 여는 사람(방장 아님 · 아직 뛰는 사람이 있는 방장)은 기다리거나 나가기
+  if (wait || netOthersPlaying()) button('leave3', px + 24 * U + bw, py + 72 * U, bw, 60 * U, '방 나가기', () => netLeave(), { color: '#ffffff', textCol: '#1c7ed6', size: 16 * U });
+  else button('again', px + 24 * U + bw, py + 72 * U, bw, 60 * U, '다시 하기', () => startGame(), { color: '#ff8fab', textCol: '#fff', size: 17 * U });
 }
 
 // ---------------------------------------------------------------- HUD: 배틀
@@ -1931,6 +1987,7 @@ function drawBattleControls(b, my) {
 // ---------------------------------------------------------------- HUD: 타이틀 · 결과
 function drawTitle() {
   ctx.fillStyle = 'rgba(20,40,70,0.25)'; ctx.fillRect(0, 0, W, H);
+  if (NET.status === 'browse') { drawBrowse(); return; }
   const netH = NET.url ? 58 * U : 0;
   const pw = Math.min(W - 24 * U, 430 * U), ph = 470 * U + netH, px = (W - pw) / 2, py = Math.max(12 * U, (H - ph) / 2);
   panel(px, py, pw, ph, 26 * U);
@@ -1952,13 +2009,41 @@ function drawTitle() {
   button('start', px + 30 * U, py + ph - 96 * U, pw - 60 * U, 56 * U, label, () => startGame(), { color: online && !host ? '#d0ebff' : '#ff8fab', textCol: online && !host ? '#1c7ed6' : '#fff', size: (online ? 17 : 22) * U, disabled: online && !host });
   txt('PC: WASD 이동 · 마우스 끌기/Q·E 시점 · F 도전 · H 회복 · 배틀 J/K/L · Z/X/C · 1~4', W / 2, py + ph - 26 * U, 10 * U, '#9a8a80', 'center', 700);
 }
+// 5단계: 방 목록 (둘러보기)
+function drawBrowse() {
+  const pw = Math.min(W - 24 * U, 430 * U), ph = Math.min(H - 24 * U, 528 * U), px = (W - pw) / 2, py = (H - ph) / 2, x = px + 18 * U, w = pw - 36 * U;
+  const L = NET.rooms, list = L ? L.rooms : [], busy = performance.now() < NET.joining;
+  panel(px, py, pw, ph, 26 * U);
+  txtO('누가 펫이야?', W / 2, py + 38 * U, 30 * U, '#d6336c', '#fff');
+  txt(L ? `온라인 · 지금 ${L.online}명 접속 중` : '방 목록 불러오는 중…', W / 2, py + 68 * U, 13 * U, '#1c7ed6', 'center', 900);
+  button('quick', px + 30 * U, py + 84 * U, pw - 60 * U, 56 * U, busy ? '들어가는 중…' : '빠른 시작', () => netJoin({ quick: true }), { color: '#ff8fab', textCol: '#fff', size: 22 * U, disabled: busy });
+  txt('기다리는 방이 있으면 거기로, 없으면 새 방을 만들어요', W / 2, py + 154 * U, 11 * U, '#8a7060', 'center', 700);
+  const ly = py + 170 * U, lh = ph - 170 * U - 76 * U, rowH = 44 * U, top = 26 * U;
+  ctx.fillStyle = '#e7f5ff'; rr(x, ly, w, lh, 12 * U); ctx.fill();
+  txt(`방 목록${L ? ` · ${L.total}개` : ''}`, x + 12 * U, ly + 15 * U, 12 * U, '#1c7ed6', 'left', 900);
+  const cap = Math.max(1, Math.floor((lh - top - 4 * U) / rowH)), fit = list.length > cap ? Math.max(1, Math.floor((lh - top - 18 * U) / rowH)) : cap; // 다 안 들어가면 「+N개 더」 자리를 남김
+  if (!list.length) { txt('아직 열린 방이 없어요', x + w / 2, ly + lh / 2, 14 * U, '#3a2e2a', 'center', 900); txt('「빠른 시작」을 누르면 첫 방이 생겨요', x + w / 2, ly + lh / 2 + 20 * U, 11 * U, '#8a7060', 'center', 700); }
+  list.slice(0, fit).forEach((r, i) => {
+    const y = ly + top + i * rowH, play = r.state === 'play', full = r.n >= L.max;
+    ctx.fillStyle = '#ffffff'; rr(x + 8 * U, y, w - 16 * U, rowH - 6 * U, 10 * U); ctx.fill();
+    txt(`${r.name} · 사람 ${r.n}/${L.max}`, x + 18 * U, y + 13 * U, 13 * U, '#3a2e2a', 'left', 900);
+    txt(play ? `판 진행 중 · 생존 ${r.alive}` : r.state === 'end' ? '판 끝 · 곧 다음 판' : `★${r.host} · 기다리는 중`, x + 18 * U, y + 28 * U, 10 * U, play ? '#e8590c' : '#2b8a3e', 'left', 800);
+    button('join' + i, x + w - 82 * U, y + 3 * U, 66 * U, 29 * U, full ? '가득' : play ? '관전' : '입장', () => netJoin({ pick: true, room: r.name }), { color: play ? '#fff3bf' : '#74c0fc', textCol: play ? '#6b4d00' : '#fff', size: 13 * U, r: 9 * U, disabled: busy || full });
+  });
+  if (L && L.total > Math.min(fit, list.length)) txt(`+${L.total - Math.min(fit, list.length)}개 더`, x + w / 2, ly + lh - 9 * U, 10 * U, '#8a7060', 'center', 700);
+  const bw = (pw - 72 * U) / 2, by = py + ph - 66 * U;
+  button('solo', px + 30 * U, by, bw, 46 * U, '혼자 (봇과)', () => newGame('play'), { color: '#fff8ec', size: 15 * U, disabled: busy });
+  button('create', px + 42 * U + bw, by, bw, 46 * U, '새 방 만들기', () => netJoin({ create: true }), { color: '#e7f5ff', textCol: '#1c7ed6', size: 15 * U, disabled: busy });
+  for (const t of V.toasts.slice(-1)) txtO(t.t, W / 2, py + 160 * U, 15 * U, t.col, '#fff');
+}
 function drawLobby(x, y, w, h) {
   ctx.fillStyle = '#e7f5ff'; rr(x, y, w, h, 12 * U); ctx.fill();
-  const st = { connecting: '서버에 연결 중…', open: '서버에 연결 중…', fail: '서버에 연결하지 못했어요 · 혼자 할 수 있어요', full: '방이 가득 찼어요 (16명) · 혼자 할 수 있어요', closed: '서버 연결이 끊겼어요 · 혼자 할 수 있어요' }[NET.status];
-  if (NET.status !== 'room' || !NET.lobby) { txt(st || '온라인', x + w / 2, y + h / 2, 12 * U, NET.status === 'connecting' || NET.status === 'open' ? '#1c7ed6' : '#e03131', 'center', 900); return; }
+  const st = { connecting: '서버에 연결 중…', open: '서버에 연결 중…' }[NET.status];
+  if (NET.status !== 'room' || !NET.lobby) { const re = NET.status === 'closed' || NET.status === 'fail' || NET.status === 'full'; if (re) button('reconn', x + w - 82 * U, y + h / 2 - 15 * U, 74 * U, 28 * U, '다시 연결', () => netConnect(), { color: '#74c0fc', textCol: '#fff', size: 12 * U, r: 9 * U }); if (re) { ctx.save(); txt({ fail: '서버에 연결하지 못했어요', full: '방이 가득 찼어요', closed: '서버 연결이 끊겼어요' }[NET.status], x + 12 * U, y + h / 2 - 8 * U, 12 * U, '#e03131', 'left', 900); txt('혼자 할 수 있어요', x + 12 * U, y + h / 2 + 9 * U, 11 * U, '#8a7060', 'left', 700); ctx.restore(); return; } txt(st || '온라인', x + w / 2, y + h / 2, 12 * U, NET.status === 'connecting' || NET.status === 'open' ? '#1c7ed6' : '#e03131', 'center', 900); return; }
   const L = NET.lobby;
-  txt(`온라인 방 「${L.room}」 · 사람 ${L.players.length}/${L.max}` + (L.state === 'play' ? ' · 판 진행 중 (관전 → 다음 판부터)' : L.state === 'end' ? ' · 판 끝 (방장이 곧 다음 판)' : ''), x + 10 * U, y + 14 * U, 12 * U, '#1c7ed6', 'left', 900);
-  ctx.save(); ctx.beginPath(); ctx.rect(x + 6 * U, y, w - 12 * U, h); ctx.clip();
+  button('leave', x + w - 70 * U, y + h / 2 - 15 * U, 62 * U, 28 * U, '나가기', () => netLeave(), { color: '#ffffff', textCol: '#1c7ed6', size: 12 * U, r: 9 * U });
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w - 76 * U, h); ctx.clip();
+  txt(`방 「${L.room}」 · 사람 ${L.players.length}/${L.max}` + (L.state === 'play' ? ' · 판 진행 중' : L.state === 'end' ? ' · 판 끝 (곧 다음 판)' : ''), x + 10 * U, y + 14 * U, 12 * U, '#1c7ed6', 'left', 900);
   const names = L.players.map(p => (p.id === L.host ? '★' : '') + p.name + (p.id === NET.id ? '(나)' : '')).join(' · ');
   txt(names, x + 10 * U, y + 34 * U, 11 * U, '#3a2e2a', 'left', 800);
   ctx.restore();
@@ -1989,6 +2074,11 @@ function drawEnd() {
     const bw = (pw - 72 * U) / 2;
     button('lobby2', px + 30 * U, py + ph - 68 * U, bw, 52 * U, '대기실로', () => netSend({ t: 'lobby' }), { color: '#e7f5ff', textCol: '#1c7ed6', size: 16 * U, disabled: G.endT < 0.8 });
     button('again2', px + 42 * U + bw, py + ph - 68 * U, bw, 52 * U, '한 판 더', () => startGame(), { color: '#ff8fab', textCol: '#fff', size: 18 * U, disabled: G.endT < 0.8 });
+  } else if (wait || NET.status === 'browse') {
+    // 방장이 아닌 사람: 방장이 안 누르면 갇혀 있었음 → 나가기. 방 목록에서 혼자 하던 사람: 방 목록으로 돌아가기
+    const bw = (pw - 72 * U) / 2;
+    button('leave2', px + 30 * U, py + ph - 68 * U, bw, 52 * U, wait ? '방 나가기' : '방 목록', () => { if (wait) netLeave(); else newGame('title'); }, { color: '#e7f5ff', textCol: '#1c7ed6', size: 16 * U, disabled: G.endT < 0.8 });
+    button('again2', px + 42 * U + bw, py + ph - 68 * U, bw, 52 * U, wait ? '방장 기다리는 중' : '한 판 더', () => startGame(), { color: '#ff8fab', textCol: '#fff', size: (wait ? 13 : 18) * U, disabled: G.endT < 0.8 || wait });
   } else button('again2', px + 30 * U, py + ph - 68 * U, pw - 60 * U, 52 * U, wait ? '방장이 다시 시작하길 기다려요' : '한 판 더', () => startGame(), { color: '#ff8fab', textCol: '#fff', size: (wait ? 15 : 20) * U, disabled: G.endT < 0.8 || wait });
 }
 
@@ -2024,10 +2114,10 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 newGame(AUTO && !NET.url ? 'play' : 'title');
-{ const r = netLoadResume(); netConnect(r ? { key: r.key, fallback: true } : null); } // 4단계: 새로고침해도 판 도중이면 같은 자리로
+{ const r = netLoadResume(); netConnect(r ? { key: r.key, room: r.room, fallback: NET.room ? true : 'browse' } : null); } // 4단계: 새로고침해도 판 도중이면 같은 자리로
 
 window.__dbg = {
-  get G() { return G; }, NET, sim, V,
+  get G() { return G; }, get buttons() { return buttons; }, NET, sim, V,
   step: (n = 1, dt = 1 / 60) => { for (let i = 0; i < n; i++) tick(dt); syncScene(dt); renderer.render(scene, camera); drawHUD(); },
   startGame, act: n => act(n), move: (x, y) => { V.dbgMove = x == null ? null : { x, y }; }, // 테스트용: 이동 방향 고정(월드 x·z) · 버튼
   challenge: () => { const me = humanP(); const c = aliveCenters().filter(c => c.occ.size > 0).sort((a, b) => b.occ.size - a.occ.size)[0]; if (!c || !me.alive) return false; if (me.center) sim.leaveCenter(me); const n = norm(me.x - c.x, me.z - c.z); me.x = c.x + n.x * (CENTER_R + 2); me.z = c.z + n.y * (CENTER_R + 2); me.chalCd = 0; return sim.startChallenge(me, c); },
