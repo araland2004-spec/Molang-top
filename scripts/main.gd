@@ -631,12 +631,18 @@ func _zoom_for_isle(id: String) -> float:
 ## [사용자 요청 2026-12-09] 확대 상한·하한: 그 섬 기본 거리의 0.7배 ~ 1.8배 (너무 가까워서 몰랑이 안으로 들어가지 않게, 절대 하한 ZOOM_LO_ABS)
 const CAM_CLOSE := 0.6      # 처음 섬 기본 거리를 예전보다 40% 가깝게 (디자인 보기 섬은 섬 전체가 보이게 그대로)
 const ZOOM_LO_ABS := 13.0
+## [사용자 결정 2026-12-17] 가장 멀리 볼 수 있는 한계: 사용자가 보낸 홈 화면(섬 전체와 아래 뿌리까지 보이는 정도)이 최대.
+## 그 화면이 기본 거리(D1_DIST 15.6)의 약 1.2배라서, 모든 섬에 기본 거리 × 1.2 로 맞춰요 (예전 1.8배).
+const ZOOM_OUT_K := 1.2
+
+
 func _zoom_lo() -> float:
 	return maxf(ZOOM_LO_ABS, _zoom_for_isle(isle) * 0.7)
 
 
 func _zoom_hi() -> float:
-	return minf(ZOOM_MAX, maxf(_zoom_lo() + 1.0, _zoom_for_isle(isle) * 1.8))
+	# 가장 멀리 = 기본 거리의 ZOOM_OUT_K 배까지 (모든 섬 같음)
+	return minf(ZOOM_MAX, maxf(_zoom_lo() + 1.0, _zoom_for_isle(isle) * ZOOM_OUT_K))
 var isle := ""            # 지금 보고 있는 섬 ("" = 처음 섬)
 var isle_busy := false    # 넘기는 연출 중
 const ISLE_SLIDE := 16.0  # 옆으로 밀려 나가는 거리 (3D 단위)
@@ -1706,8 +1712,8 @@ func _build_sky() -> void:
 ## 높이 각도는 고정, 좌우로는 ±10° 까지만, 확대·축소만 자유. 다른 섬으로 가면 예전 시점으로 돌아와요.
 const D1_YAW := 1.5638            # 블렌더 카메라가 보는 방향
 const D1_PITCH := -0.2363         # 아래로 13.5°
-const D1_PIVOT := Vector3(0.53, 3.3, 0.95)
-const D1_DIST := 17.4
+const D1_PIVOT := Vector3(0.53, 3.3, 0.55)
+const D1_DIST := 15.6
 const D1_YAW_FREE := 0.1745       # 10°
 var _d1_view := false
 var _fv_isle := ""
