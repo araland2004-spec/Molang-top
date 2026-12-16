@@ -246,7 +246,7 @@ func _on_purchase(p: Dictionary):
 		var count:=int(GEMS[pid][0])*qty if consumable else 0
 		var purse:="jelly" if Save.gem_off() else "gem"      # 예전에 사 둔 보석이 늦게 확인되면 젤리로
 		balance=int(Save.d.get(purse,0))
-		if consumable: count=Save.rw_n(count)
+		if consumable and Save.gem_off(): count=Save.gem_jelly(count,"held_hours")      # 돈 주고 산 보석은 보상 값이 아니라 예전 교환 값으로
 		if consumable: Save.d[purse]=balance+count
 		iap()[key]=true
 		if not Save.commit_purchase():
