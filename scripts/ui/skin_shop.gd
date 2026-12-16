@@ -61,7 +61,8 @@ static func pic(slot: String, id: String, w: float, h: float) -> Pic:
 static func _link(main) -> void:
 	var mo = Save.monet
 	if not mo.changed.is_connected(main._shop_refresh): mo.changed.connect(main._shop_refresh)
-	if not mo.notice.is_connected(main._toast): mo.notice.connect(main._toast)
+	if mo.notice.is_connected(main._toast): mo.notice.disconnect(main._toast)
+	if not mo.notice.is_connected(main.toast_top): mo.notice.connect(main.toast_top)
 
 
 static func page(main, v: VBoxContainer, slot: String) -> void:
@@ -156,7 +157,7 @@ static func can_try(r: Dictionary) -> bool:
 
 static func _try(main, slot: String, r: Dictionary) -> void:
 	if not can_try(r):
-		main._toast("오늘은 입어 봤어요 · 내일 다시 돼요")
+		main.toast_top("오늘은 입어 봤어요 · 내일 다시 돼요")
 		return
 	var t = Save.d.get("skin_try", {})
 	if not (t is Dictionary) or str(t.get("day", "")) != Save.kst_day():
@@ -198,7 +199,7 @@ static func open(main, slot: String, r: Dictionary) -> void:
 		note = "몰랑이 레벨을 모두 더해 %d이 되면 받아요" % int(r.get("lvsum", 30)) if only else "가진 젤리 %s개" % main._comma(int(Save.d["jelly"]))
 		act = func():
 			if only and not Skins.can_get(r):
-				main._toast("몰랑이 레벨을 더 올리면 받을 수 있어요")
+				main.toast_top("몰랑이 레벨을 더 올리면 받을 수 있어요")
 			elif not only and int(Save.d["jelly"]) < cost:
 				Snd.sfx("ui_error")
 				JellyShort.open(main, cost, str(r["n"]), open.bind(main, slot, r))

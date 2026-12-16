@@ -676,7 +676,7 @@ func run_onboarding() -> bool:
 			Save.save()
 			main.refresh_names()
 			say(["「%s」, 반가워!" % Save.home()["name"],
-				"섬을 손가락으로 밀면 빙글 돌고, 두 손가락으로 벌리면 커져.",
+				"섬을 손가락으로 밀면 살짝 돌고, 두 손가락으로 벌리면 커져.",
 				"몰랑이를 누르면 좋아해!"], func(): quest_intro(0,true)),true))
 	return true
 
@@ -944,7 +944,8 @@ func _meet_bar(cell:Button,t:int,made:int) -> void:
 	for c in cell.get_children():      # 숫자 이름표는 바와 겹쳐서 왼쪽 위로
 		if c is Label:
 			c.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-			c.offset_top=6; c.offset_bottom=32; c.offset_left=12
+			var y:=28.0 if cell.has_node("ActTag") else 6.0      # 「데려오기!」 딱지가 붙은 칸은 그 아래로 (숫자가 딱지에 가려지던 것)
+			c.offset_top=y; c.offset_bottom=y+26; c.offset_left=12
 			c.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 			c.add_theme_constant_override("outline_size",6)
 			c.add_theme_color_override("font_outline_color",Color("#191344"))

@@ -70,17 +70,17 @@ static func open(main: Node, pick := 0) -> void:
 			return
 		var begin := func():
 			if not Save.big_start_pay(t):
-				main._toast("젤리가 모자라요")
+				main.toast_top("젤리가 모자라요")
 				return
 			go.disabled = true
 			menus.close_sheet()
 			main._go_game("big:%d" % t)
 		if Save.jelly_box_only() and not Save.big_start_free():      # 무료 판 다음은 광고 (하루 ads 번)
 			if Save.big_start_ads() <= 0:
-				main._toast("오늘은 다 했어요 · 내일 또 해요")
+				main.toast_top("오늘은 다 했어요 · 내일 또 해요")
 				return
 			Save.monet.rewarded(func(ok: bool):
 				if ok: begin.call()
-				else: main._toast("광고를 불러오지 못했어요"))
+				else: main.toast_top("광고를 불러오지 못했어요"))
 			return
 		begin.call())
