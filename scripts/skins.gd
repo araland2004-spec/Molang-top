@@ -71,11 +71,19 @@ static func wear(slot: String, id: String) -> bool:
 	return true
 
 
+## 젤리로 사던 스킨: 젤리를 상자에만 쓰면(jelly_box_only) 몰랑이 레벨 합으로 받아요
+static func can_get(r: Dictionary) -> bool:
+	if Save.jelly_box_only():
+		return Save.mol_lv_sum() >= int(r.get("lvsum", 30))
+	return int(Save.d["jelly"]) >= int(r.get("jelly", 0))
+
+
 static func buy_jelly(id: String) -> bool:
 	var r := row("mol", id)
 	var cost := int(r.get("jelly", 0))
-	if cost <= 0 or owned("mol", r) or int(Save.d["jelly"]) < cost:
+	if cost <= 0 or owned("mol", r) or not can_get(r):
 		return false
+	if Save.jelly_box_only(): cost = 0
 	Save.d["jelly"] = int(Save.d["jelly"]) - cost
 	var arr: Array = Save.d.get("skins", [])
 	arr.append(id)
@@ -103,7 +111,7 @@ static func ab_text(r: Dictionary) -> String:
 		"ejelly": return "무한 모드 젤리 +%d%%" % v
 		"farm": return "섬이 버는 젤리 +%d%%" % v
 		"gift": return "오늘의 무료 선물 %d배" % v
-		"dup": return "상자 중복 젤리 %d배" % v
+		"dup": return "상자 중복 젤리 %d배" % v + ("" if Save.box_on() else " (준비 중)")
 		"cap": return "섬 모으는 시간 +%d시간" % v
 		"paid": return "무한 모드 보상 판 하루 +%d번" % v
 	return "능력 없음" if r.get("free", false) else "모양만 바뀌어요"

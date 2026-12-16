@@ -668,7 +668,7 @@ func run_onboarding() -> bool:
 		return false
 	Save.d["onb"] = "name"
 	Save.save()
-	say(["안녕! 나는 몰랑이야.", "같은 숫자 몰랑이를 던져서 합치면 더 큰 몰랑이가 돼.", "새 숫자를 만들 때마다 친구들이 이 섬에 놀러 와!", "먼저 랭킹에 보일 이름을 지어 줄래?"], func():
+	say(["안녕! 나는 몰랑이야.", "같은 숫자 몰랑이를 던져서 합치면 더 큰 몰랑이가 돼.", "같은 숫자를 여러 번 만들면 친구를 이 섬에 데려올 수 있어!" if Save.Grow.on() else "새 숫자를 만들 때마다 친구들이 이 섬에 놀러 와!", "먼저 랭킹에 보일 이름을 지어 줄래?"], func():
 		ask_name("내 이름 (랭킹에 보여요)", "몰랑", func(nm: String):
 			Save.home()["name"] = nm.left(10)
 			Save.d["onb"] = "done"
@@ -707,19 +707,19 @@ func quest_intro(i: int, ask := false) -> void:
 		"daily":
 			say(["오늘의 판은 하루에 딱 한 번!", "모두 같은 순서로 몰랑이가 나와서, 실력으로 겨뤄요.", "날마다 규칙이 바뀌어요. 랭킹에서 오늘 순위를 볼 수 있어요."], func(): main.open_daily_or_rank(), "오늘의 판 하러 가기" if ask else "")
 		"dex":
-			say(["몰랑이 도감을 채워 봐요!", "판에서 처음 만든 숫자와 상자에서 새로 나온 몰랑이를 모두 세요.", "큰 숫자일수록 젤리를 많이 줘요."], func(): open_dex())
+			say(["몰랑이 도감을 채워 봐요!", "같은 숫자를 만들 때마다 바가 한 칸씩 차요.", "다 차면 홈에 데려와서 키워요."] if Save.Grow.on() else ["몰랑이 도감을 채워 봐요!", "판에서 처음 만든 숫자와 상자에서 새로 나온 몰랑이를 모두 세요.", "큰 숫자일수록 젤리를 많이 줘요."], func(): open_dex())
 		# 아래 종류는 예전엔 「하러 가기」를 눌러도 창만 닫히고 아무 일도 없었어요 (12-06 6시)
 		"box":
 			say(["상점에서 몰랑이 상자를 열어 봐요!", "상자에서는 숫자 몰랑이와 다른 특별한 몰랑이가 나와요."], func():
 				main.shop_tab = "rec"
 				main._open_shop())
 		"awake", "lvsum":
-			say(["도감에서 몰랑이를 눌러 봐요!", "많이 만든 몰랑이는 각성하고, 젤리로 레벨을 올릴 수 있어요."], func(): open_dex())
+			say(["도감에서 몰랑이를 눌러 봐요!", "많이 만들면 데려오고, 더 만들면 레벨을 올릴 수 있어요." if Save.Grow.on() else "많이 만든 몰랑이는 각성하고, 젤리로 레벨을 올릴 수 있어요."], func(): open_dex())
 		"farm":
 			if Save.farm_rate() > 0:
-				say(["각성한 몰랑이들이 농장에서 젤리를 모아 와요.", ("홈 섬 위 「젤리 모으기」 막대를 눌러서 받아요." if Save.feat("farm_bar", true) else "홈에 「몰랑이 농장」 버튼이 보이면 눌러서 받아요.")], func(): pass)
+				say([("데려온" if Save.Grow.on() else "각성한") + " 몰랑이들이 농장에서 젤리를 모아 와요.", ("홈 섬 위 「젤리 모으기」 막대를 눌러서 받아요." if Save.feat("farm_bar", true) else "홈에 「몰랑이 농장」 버튼이 보이면 눌러서 받아요.")], func(): pass)
 			else:
-				say(["먼저 도감에서 몰랑이를 각성해 봐요!", "각성한 몰랑이가 농장에서 젤리를 모아 와요."], func(): open_dex())
+				say(["먼저 몰랑이를 데려와 봐요!", "데려온 몰랑이가 섬에서 젤리를 모아 와요."] if Save.Grow.on() else ["먼저 도감에서 몰랑이를 각성해 봐요!", "각성한 몰랑이가 농장에서 젤리를 모아 와요."], func(): open_dex())
 		_:
 			pass
 
@@ -727,7 +727,7 @@ func quest_intro(i: int, ask := false) -> void:
 func _after_claim(q: Dictionary) -> void:
 	var lines: Array = ["%s %d개를 받았어요!" % [Save.rw_name(), int(q.get("got", 0))]]
 	if q["id"] == "stage5" and Save.gem_off():
-		lines.append("젤리로 상점에서 상자와 아이템을 사고, 도감에서 몰랑이를 키워요.")
+		lines.append("젤리는 몰랑이 상자를 여는 데 써요." if Save.box_on() else "젤리는 모아 두면 나중에 열릴 몰랑이 상자에 써요.")
 	elif q["id"] == "stage5":
 		if Save.stage_cap_on():
 			lines.append_array(["보석은 스테이지 입장 횟수를 늘리는 데 써요.",
@@ -743,9 +743,14 @@ func open_quests() -> void:
 	Social.spark(c,196,35,19)
 	Social.spark(c,444,30,20)
 	var idx:=clampi(Save.quest_idx(),0,Save.QUESTS.size())
-	var done:=mini(idx,2)
+	var past:=[]      # 바로 앞에 깬 퀘스트 둘 (건너뛴 것 빼고)
+	var pi:=Save.quest_step(idx,-1)
+	while pi>=0 and past.size()<2:
+		past.push_front(pi)
+		pi=Save.quest_step(pi,-1)
+	var done:=past.size()
 	for j in done:
-		var q:Dictionary=Save.QUESTS[idx-done+j]
+		var q:Dictionary=Save.QUESTS[past[j]]
 		var row:=Social.panel(c,24,121+j*110,592,99,32,true)
 		Social.pic(row,Social.tex(7),16,12,75,75)
 		# 「… 채우기 (128 만들기)」처럼 긴 이름은 한 줄에 줄이면 17 까지 작아져서 두 줄로 (가이드: 18 이상) [자동 결정 2026-12-16 05시]
@@ -784,9 +789,10 @@ func open_quests() -> void:
 				quest_intro(idx))
 	else:
 		Social.label(area,"모든 퀘스트 완료!",10,16,576,65,42)
-	if idx+1<Save.QUESTS.size():
+	var nxt:=Save.quest_step(idx,1)
+	if nxt<Save.QUESTS.size():
 		Social.button(c,"다음 퀘스트  ›",23,731,305 if Save.dm_on() else 594,88,func():
-			var q:Dictionary=Save.QUESTS[idx+1]
+			var q:Dictionary=Save.QUESTS[nxt]
 			var next:=Social.popup_list(self,"다음 퀘스트",open_quests)
 			next.add_child(Social.S.picture(5,180,254))
 			next.add_child(DArt.caption(q.t,27))
@@ -795,7 +801,7 @@ func open_quests() -> void:
 			back.pressed.connect(open_quests)
 			next.add_child(back),false,31)
 	if Save.dm_on():
-		var last:=idx+1>=Save.QUESTS.size()
+		var last:=nxt>=Save.QUESTS.size()
 		Social.button(c,"출석 · 미션",23 if last else 340,731,594 if last else 277,88,_daily_tasks,false,31)
 
 
@@ -847,10 +853,16 @@ func open_dex(tab := "") -> void:
 	var box:=dex_tab=="box"
 	var res_on:=Save.research_on()
 	if dex_tab=="res" and not res_on: dex_tab="num"
-	var tabs:=DArt.tabs([["num","숫자"],["box","상자"],["res","연구"]] if res_on else [["num","숫자 몰랑이"],["box","상자 몰랑이"]],dex_tab,open_dex)
+	var box_tab:=Save.box_on() or Save.boxmol_count()>0      # 상자가 꺼져 있고 모은 것도 없으면 탭을 감춰요
+	if box and not box_tab: dex_tab="num"; box=false
+	var tab_list:=[["num","숫자"]]
+	if box_tab: tab_list.append(["box","상자"])
+	if res_on: tab_list.append(["res","연구"])
+	if not res_on: tab_list=[["num","숫자 몰랑이"],["box","상자 몰랑이"]] if box_tab else [["num","숫자 몰랑이"]]
+	var tabs:=DArt.tabs(tab_list,dex_tab,open_dex)
 	v.add_child(tabs)
 	if Mark.dex_up(): Mark.dot(tabs.get_child(0))      # 어느 탭에 할 일이 있는지
-	if res_on and Mark.research_up(): Mark.dot(tabs.get_child(2))
+	if res_on and Mark.research_up(): Mark.dot(tabs.get_child(tabs.get_child_count()-1))
 	if dex_tab=="res":      # 연구 (젤리로 사는 영구 강화, 스위치 research)
 		preload("res://scripts/ui/research_page.gd").build(self,v)
 		return
@@ -901,9 +913,42 @@ func open_dex(tab := "") -> void:
 			elif int(e.get("s",0))>0: badge+=" ★"
 			var cell:=DArt.tile("t:%d"%t,owned,false,badge)
 			cell.accessibility_name=badge if owned else "미발견"
-			if can_up: Mark.tag(cell,"각성 가능!" if Save.mol_lv(t)==0 else "레벨 업 가능!",Save.mol_lv(t)==0)
+			if can_up: Mark.tag(cell,("데려오기!" if Save.Grow.on() else "각성 가능!") if Save.mol_lv(t)==0 else "레벨 업 가능!",Save.mol_lv(t)==0)
 			cell.pressed.connect(open_dex_detail.bind(t,e))
+			if Save.Grow.on() and Save.mol_lv(t)==0: _meet_bar(cell,t,int(e.get("n",0)))
 			grid.add_child(cell)
+
+## 아직 안 데려온 칸: 어둡게 + 「데려오기」 바
+func _meet_bar(cell:Button,t:int,made:int) -> void:
+	var need:=maxi(1,Save.mol_need(t,0))
+	if made>0:
+		for c in cell.get_children():
+			if c is TextureRect: c.modulate=Color(.52,.48,.78)
+	var p:=ProgressBar.new()
+	p.name="MeetBar"
+	p.show_percentage=false
+	p.max_value=1.0
+	p.step=0.0
+	p.value=clampf(float(made)/need,0.0,1.0)
+	p.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("background",Mol.sb(Color("#1a1245"),Color("#b79df0"),14,Vector2.ZERO,2))
+	p.add_theme_stylebox_override("fill",Mol.sb(Color("#10c9ac"),Color("#baffef"),14,Vector2.ZERO,1))
+	cell.add_child(p)
+	p.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	p.offset_left=12; p.offset_right=-12; p.offset_top=-36; p.offset_bottom=-9
+	var l:=DArt.caption("%d/%d"%[mini(made,need),need] if made>0 else "?",20)
+	l.add_theme_constant_override("outline_size",5)
+	l.add_theme_color_override("font_outline_color",Color("#191344"))
+	p.add_child(l)
+	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for c in cell.get_children():      # 숫자 이름표는 바와 겹쳐서 왼쪽 위로
+		if c is Label:
+			c.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+			c.offset_top=6; c.offset_bottom=32; c.offset_left=12
+			c.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+			c.add_theme_constant_override("outline_size",6)
+			c.add_theme_color_override("font_outline_color",Color("#191344"))
+
 
 func _detail_header(v:VBoxContainer,title:String,tab:String):
 	var head:=HBoxContainer.new()
@@ -1487,6 +1532,10 @@ func open_dev() -> void:
 		["도감 전부 + 반짝이", func():
 			for t in range(Save.DEX_FROM, Save.DEX_TO + 1):
 				Save.dex()[str(t)] = {"n": 1, "s": 1 if t % 3 == 0 else 0}],
+		["몰랑이 상자 %s (이번에만)" % ("끄기" if Save.box_on() else "켜기"), func(): Save.features["box_on"] = not Save.box_on()],
+		["다음 성장 바로 끝내기", func():
+			for t in range(Save.DEX_FROM, Save.DEX_TO + 1):
+				if Save.Grow.growing(t): Save.dex()[str(t)]["gt"] = 0.0],
 		["오늘의 판 다시 하기", func(): Save.league.dst()["played"] = false],
 	]
 	if Save.gem_off():
@@ -1594,7 +1643,7 @@ func open_box(n: int) -> void:
 	tag.position = Vector2((vs.x - W) / 2 + 30, cy + 250)
 	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(tag)
-	var sub := Mol.lbl("세게 휙 돌리면 뚜껑이 열려요 · 젤리 %s개" % main._comma(price), 22, Color("#e0daff"), "b")
+	var sub := Mol.lbl(("다음 상자는 새 몰랑이 확정!" if Save.box_sure() else "세게 휙 돌리면 뚜껑이 열려요 · 젤리 %s개" % main._comma(price)), 22, Color("#e0daff"), "b")
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sub.size = Vector2(W - 60, 60)

@@ -158,6 +158,10 @@ func _greet() -> void:
 		Save.save()
 		menus.say(["이제 보석은 쓰지 않아요.", "가지고 있던 보석 %s개를 젤리 %s개로 바꿔 넣었어요!" % [_comma(int(gn.get("n", 0))), _comma(int(gn.get("j", 0)))]], func(): pass)
 		return
+	var came: int = Save.Grow.bring_ready()      # 바가 다 찬 아이가 있으면 바로 데려오기 카드
+	if came > 0 and menus.MolCard.on():
+		menus.MolCard.open(self, came, menus.close_sheet)
+		return
 	if preload("res://scripts/ui/offline_popup.gd").try_show(self, menus):     # 오프라인 보상 창 (F2-2, 스위치 offline_popup)
 		return
 	if menus.show_shiny_news():
@@ -165,6 +169,8 @@ func _greet() -> void:
 	if menus.show_league_result():
 		return
 	if check_isle_news():      # 분화 섬이 새로 열렸으면 (예전 저장에서 이미 레벨이 찬 경우도 여기서 한 번)
+		return
+	if _show_ready():      # 반짝이는 아이가 있으면 앞으로
 		return
 	menus.quest_greet()
 
@@ -695,7 +701,7 @@ func _mol_list_count() -> int:
 	var n := 0
 	for t in range(Save.DEX_FROM, Save.DEX_TO + 1):
 		var e: Dictionary = Save.dex().get(str(t), {})
-		if int(e.get("n", 0)) > 0:
+		if Save.dex_has(t):
 			n += 2 if int(e.get("s", 0)) > 0 else 1
 	return n + Save.boxmol_count()
 
@@ -1107,12 +1113,12 @@ func spawn_molangs() -> void:
 	var list: Array = []
 	for t in range(Save.DEX_FROM, Save.DEX_TO + 1):
 		var e: Dictionary = Save.dex().get(str(t), {})
-		if int(e.get("n", 0)) > 0:
+		if Save.dex_has(t):      # 데려온 아이만 (스위치 meet_grow 를 끄면 한 번이라도 만든 숫자)
 			# 분화한 몰랑이는 제 생활방식 섬에서 지내요 (반짝이는 처음 섬에 남아요)
 			var away := ISLES.moved(Save, t)
 			if (isle == "" and not away) or (isle != "" and away and ISLES.isle_of(t) == isle):
 				list.append(["t:%d" % t, false, int(e["n"])])
-			if isle == "" and int(e.get("s", 0)) > 0:
+			if isle == "" and int(e.get("s", 0)) > 0 and Save.dex_has(t):
 				list.append(["t:%d" % t, true, int(e["s"])])
 	for bm in Save.BOX_MOLS:
 		var n := int(Save.boxmol().get(bm["id"], 0))
@@ -1554,6 +1560,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_zoom_to(zoom * 1.1)
 		return
+	if focusing and (e is InputEventScreenDrag or (e is InputEventScreenTouch and e.pressed)):
+		return      # 공개 연출 동안은 섬을 돌리지 않아요
 	if e is InputEventScreenTouch:
 		idle_t = 0.0
 		if e.pressed:
@@ -1610,8 +1618,110 @@ func _over_ui(pos: Vector2) -> bool:
 	return false
 
 
+## p 를 pt 각도·거리 dist 에서 볼 때 땅·블록에 가리지 않는 방향 (지금 방향에서 가까운 것부터). 다 가리면 가장 덜 가리는 쪽
+func _clear_yaw(p: Vector3, pt: float, dist: float, from := INF) -> float:
+	var y0 := yaw if from == INF else yaw + wrapf(from - yaw, -PI, PI)
+	var best := y0
+	var best_hit := 1e9
+	for i in 16:
+		var y1 := y0 + ceilf(i / 2.0) * (PI / 8.0) * (1.0 if i % 2 == 0 else -1.0)
+		var dir := Vector3(0, 0, 1).rotated(Vector3.RIGHT, pt).rotated(Vector3.UP, y1)
+		var hit := 0.0
+		for k in 12:
+			var q := p + Vector3(0, 0.45, 0) + dir * (0.5 + k * 0.4)
+			if 0.5 + k * 0.4 < dist and ground_y(q.x, q.z) > q.y:
+				hit += 1.0
+		if hit < best_hit - 0.5:
+			best_hit = hit
+			best = y1
+		if best_hit <= 0.0:
+			break
+	return best
+
+
+## 홈에 왔을 때 반짝이는 아이가 있으면: 그 아이가 앞에 오게 섬을 돌리고 그 자리에서 기다리게 해요
+func _show_ready() -> bool:
+	for m in molangs:
+		if is_instance_valid(m) and m.can_reveal():
+			m.hold_still(40.0)
+			idle_t = -14.0      # 그동안은 섬이 저절로 안 돌아요
+			var y1 := _clear_yaw(m.global_position, pitch, 20.0, atan2(m.global_position.x, m.global_position.z))      # 섬 앞쪽으로
+			create_tween().tween_method(func(v: float): yaw = v; _update_camera(), yaw, y1, 0.9).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+			_toast("%s 몰랑이가 반짝여요! 톡 눌러 봐요" % Save.mol_label(m.t))
+			return true
+	return false
+
+
+## 공개 장면에서 카메라와 아이 사이를 가리는 장식·다른 몰랑이를 잠깐 숨겨요 (숨긴 것들을 돌려줌)
+func _hide_front(m: Node3D, v0: Array, v1: Array) -> Array:
+	var out := []
+	for o in molangs:
+		if is_instance_valid(o) and o != m and o.visible:
+			o.visible = false
+			out.append(o)
+	pivot = v1[0]; zoom = v1[1]; yaw = v1[2]; pitch = v1[3]
+	_update_camera()
+	var eye := cam.global_position
+	var side := cam.global_transform.basis.x
+	pivot = v0[0]; zoom = v0[1]; yaw = v0[2]; pitch = v0[3]
+	_update_camera()
+	var goals := []
+	for q in [Vector2(0, 0.5), Vector2(-0.6, 0.5), Vector2(0.6, 0.5), Vector2(0, 1.3)]:
+		goals.append(m.global_position + side * q.x + Vector3(0, q.y, 0))
+	for n in get_tree().root.find_children("*", "GeometryInstance3D", true, false):
+		if not n.visible or n is MultiMeshInstance3D or n is CPUParticles3D or m.is_ancestor_of(n) or not n.is_visible_in_tree():
+			continue
+		var box: AABB = n.global_transform * n.get_aabb()
+		if box.size.length() > 12.0:
+			continue
+		for g in goals:
+			if box.intersects_segment(eye, g):
+				n.visible = false
+				out.append(n)
+				break
+	return out
+
+
+## 다 자란 아이 공개: 카메라가 다가가고 → 말랑하게 눌렸다가 귀·꼬리가 뽁 → 제자리로 (스위치 meet_grow) [사용자 결정 2026-12-16]
+var focusing := false
+func _reveal(m: Node3D) -> void:
+	var gs: int = Save.Grow.reveal(m.t)
+	if gs <= 0:
+		return
+	focusing = true
+	m.hold_still(4.0)
+	var v0 := [pivot, zoom, yaw, pitch]
+	var near0: float = cam.near
+	var p: Vector3 = m.global_position
+	var y1 := _clear_yaw(p, deg_to_rad(-38.0), 6.5 * _dist_k())
+	var v1 := [p + Vector3(0, 0.75, 0), 6.5, y1, deg_to_rad(-38.0)]
+	var hid := _hide_front(m, v0, v1)
+	var go := func(k: float, a: Array, b: Array):
+		idle_t = 0.0
+		pivot = a[0].lerp(b[0], k); zoom = lerpf(a[1], b[1], k); yaw = lerpf(a[2], b[2], k); pitch = lerpf(a[3], b[3], k)
+		_update_camera()
+	var tw := create_tween()
+	tw.tween_method(go.bind(v0, v1), 0.0, 1.0, 0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(func():
+		cam.near = maxf(0.05, 6.5 * _dist_k() - 1.9)      # 카메라와 아이 사이를 가리는 기둥·울타리는 잘라 내요
+		if is_instance_valid(m):
+			m.reveal(gs)
+		Save.buzz(45)
+		sfx_tone("jg_awaken", 520, 1560, 0.32, 0.1)
+		_toast(Save.Grow.reveal_text(m.t, gs)))
+	tw.tween_interval(2.4)
+	tw.tween_callback(func():
+		cam.near = near0
+		for n in hid:
+			if is_instance_valid(n): n.visible = true)
+	tw.tween_method(go.bind(v1, v0), 0.0, 1.0, 0.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(func(): focusing = false)
+
+
 ## 몰랑이 누르기: 화면에서 가장 가까운 몰랑이가 폴짝 + 이름
 func _on_tap(pos: Vector2) -> void:
+	if focusing:
+		return
 	var best: Node3D = null
 	var best_d := 90.0
 	for m in molangs:
@@ -1621,10 +1731,15 @@ func _on_tap(pos: Vector2) -> void:
 		if cam.is_position_behind(w):
 			continue
 		var d := cam.unproject_position(w).distance_to(pos)
+		if m.can_reveal():
+			d = maxf(0.0, d - 60.0)      # 반짝이는 아이는 「톡!」 글 근처를 눌러도 되게
 		if d < best_d:
 			best_d = d
 			best = m
 	if best == null:
+		return
+	if best.look.is_empty() and not best.shiny and best.can_reveal():
+		_reveal(best)
 		return
 	best.poke()
 	Save.buzz(10)
@@ -1633,7 +1748,7 @@ func _on_tap(pos: Vector2) -> void:
 	if not best.look.is_empty():
 		_toast("%s · %s · %d마리" % [best.look["n"], Save.RARITY[int(best.look["r"])], best.made])
 	elif best.made <= 0:
-		_toast("나는 몰랑이! 게임에서 새 숫자를 만들면 친구들이 놀러 와요")
+		_toast("나는 몰랑이! 같은 숫자를 여러 번 만들면 친구를 데려올 수 있어요" if Save.Grow.on() else "나는 몰랑이! 게임에서 새 숫자를 만들면 친구들이 놀러 와요")
 	elif best.shiny:
 		_toast("반짝이 %s 몰랑이 · 만난 %d번" % [nm, best.made])
 	else:
@@ -3179,7 +3294,18 @@ func _shop_banner() -> Control:
 	var title:=Mol.lbl("몰랑이 상자",44,Color.WHITE,"b")
 	title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	row.add_child(title)
-	for pk in [[1, Save.BOX_PRICE, "1개"], [10, Save.BOX10_PRICE, "10개"]]:
+	if not Save.box_on():      # 첫 시험에선 상자를 꺼 둬요 (스위치 box_on)
+		title.text = "몰랑이 상자 준비 중"
+		title.add_theme_font_size_override("font_size", 34)
+		var wl := Mol.lbl("모은 젤리는 그대로 두고\n상자가 열리면 써요", 25, Color("#d9d0ff"), "b")
+		wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		row.add_child(wl)
+	if Save.box_on() and Save.box_sure():
+		var sl := Mol.lbl("다음 상자는 새 몰랑이 확정!", 27, Color("#ffe68d"), "b")
+		sl.name = "BoxSure"
+		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		row.add_child(sl)
+	for pk in ([[1, Save.BOX_PRICE, "1개"], [10, Save.BOX10_PRICE, "10개"]] if Save.box_on() else []):
 		var bb := Button.new()
 		bb.text=_comma(int(pk[1]))
 		Store.skin(bb)
@@ -3221,7 +3347,26 @@ func _shop_tile(it: Dictionary, prog: int) -> Control:
 	var nl:=Mol.lbl("별" if k=="x2" else str(it["n"]),32,Color.WHITE,"b")
 	nl.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	c.add_child(nl)
-	if open:
+	if open and Save.jelly_box_only():      # 젤리는 상자에만 → 아이템은 광고를 보고 하루 1개씩
+		var ab := Button.new()
+		var ok := Save.item_ad_ok(k)
+		ab.name = "ItemAd_" + k
+		ab.text = ("무료 받기" if Save.monet.has_no_ads() else "광고 보기") if ok else "내일 또"
+		Store.skin(ab, ok)
+		ab.disabled = not ok
+		ab.add_theme_font_size_override("font_size", 26)
+		ab.custom_minimum_size = Vector2(142, 70)
+		var itn := str(it["n"])
+		ab.pressed.connect(func():
+			Save.monet.rewarded(func(done: bool):
+				if not done:
+					_toast("광고를 불러오지 못했어요")
+				elif Save.item_ad_take(k):
+					Snd.sfx("ui_buy")
+					_toast(itn + " 1개를 가방에 넣었어요")
+					_open_shop()))
+		c.add_child(ab)
+	elif open:
 		var b:=Button.new()
 		b.text=_comma(int(it["p"]))
 		b.icon=Store.icon(11)

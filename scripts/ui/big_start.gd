@@ -8,6 +8,8 @@ const GC := preload("res://scripts/game_core.gd")
 
 static func price_text(t := 0) -> String:
 	var c := Save.big_start_cost(t)
+	if Save.jelly_box_only() and not Save.big_start_free():
+		return "내일 또" if Save.big_start_ads() <= 0 else ("무료" if Save.monet.has_no_ads() else "광고 보기")
 	return "오늘 무료" if c <= 0 else "젤리 %s" % GC.big_text(c)
 
 
@@ -66,9 +68,19 @@ static func open(main: Node, pick := 0) -> void:
 			Snd.sfx("ui_error")
 			main.JellyShort.open(main, cost, "%s부터 시작" % GC.num_text(t), func(): open(main, t))
 			return
-		if not Save.big_start_pay(t):
-			main._toast("젤리가 모자라요")
+		var begin := func():
+			if not Save.big_start_pay(t):
+				main._toast("젤리가 모자라요")
+				return
+			go.disabled = true
+			menus.close_sheet()
+			main._go_game("big:%d" % t)
+		if Save.jelly_box_only() and not Save.big_start_free():      # 무료 판 다음은 광고 (하루 ads 번)
+			if Save.big_start_ads() <= 0:
+				main._toast("오늘은 다 했어요 · 내일 또 해요")
+				return
+			Save.monet.rewarded(func(ok: bool):
+				if ok: begin.call()
+				else: main._toast("광고를 불러오지 못했어요"))
 			return
-		go.disabled = true
-		menus.close_sheet()
-		main._go_game("big:%d" % t))
+		begin.call())

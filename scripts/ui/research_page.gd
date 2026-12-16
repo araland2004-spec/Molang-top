@@ -37,7 +37,7 @@ static func _locked(menus: Node, v: VBoxContainer) -> void:
 	var need := Save.research_need_awake()
 	v.add_child(_gap(40))
 	v.add_child(DArt.pic("t:3", 0, 220))
-	v.add_child(DArt.caption("몰랑이 %d마리를 각성하면 열려요" % need, 34))
+	v.add_child(DArt.caption(Save.research_block("cap"), 34))
 	v.add_child(DArt.caption("지금 %d / %d" % [mini(Save.mol_awake_count(), need), need], 30, Mol.AMBER))
 	v.add_child(_gap(20))
 	var go := DArt.button("몰랑이 보러 가기", true, 88, 35)
@@ -69,7 +69,8 @@ static func _card(menus: Node, r: Dictionary) -> Control:
 	b.add_child(DArt.caption("다음 · " + effect(id, lv + 1), 24, Mol.MINT))
 	var cost := Save.research_cost(id)
 	var main: Node = menus.main
-	var buy := DArt.button("올리기 · 젤리 " + main._comma(cost), true, 80, 30)
+	var only := Save.jelly_box_only()
+	var buy := DArt.button(("올리기" if Save.research_block(id) == "" else "몰랑이 레벨 합  %d / %d" % [Save.mol_lv_sum(), Save.research_need(id)]) if only else "올리기 · 젤리 " + main._comma(cost), true, 80, 30)
 	buy.set_meta("research", id)
 	if Save.research_block(id) != "":
 		buy.modulate.a = 0.7      # 젤리가 모자라도 눌러서 「어디서 버나요」 창을 볼 수 있어요
@@ -85,7 +86,7 @@ static func _card(menus: Node, r: Dictionary) -> Control:
 			menus.open_dex("res")
 			return
 		Snd.sfx("ui_error")
-		if main.JellyShort.on():
+		if main.JellyShort.on() and not only:
 			main.JellyShort.open(main, cost, "%s %d단계" % [r["n"], lv + 1], func(): menus.open_dex("res"))
 		else:
 			main._toast(Save.research_block(id)))

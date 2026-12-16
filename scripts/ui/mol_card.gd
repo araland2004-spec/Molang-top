@@ -15,9 +15,9 @@ static func on() -> bool:
 	return Save.feat("lvup_one", true)
 
 
-static func open(main: Node, t: int) -> void:
+static func open(main: Node, t: int, back := Callable()) -> void:
 	var menus = main.menus
-	var back := func(): menus.open_dex("num")
+	if not back.is_valid(): back = func(): menus.open_dex("num")
 	var c: Control = A.popup(menus, back, 985)
 	var card := Card.new()
 	card.main = main
@@ -97,7 +97,7 @@ class Card extends Control:
 		var why: String = Save.mol_block(t)
 		if why != "":
 			Snd.sfx("ui_error")
-			if why == "젤리가 모자라요" and not holding and main.JellyShort.on():
+			if not Save.Grow.on() and why == "젤리가 모자라요" and not holding and main.JellyShort.on():
 				var m := main
 				var tt := t
 				main.JellyShort.open(main, Save.mol_cost(t, lv), "%s %s" % [main.menus.num_name(t), "각성" if lv == 0 else "레벨 업"],
@@ -118,6 +118,7 @@ class Card extends Control:
 			main.check_isle_news.call_deferred()
 			return false
 		awoke = lv == 0
+		if awoke and Save.Grow.on(): main.spawn_molangs()      # 홈에 한 마리
 		_celebrate()
 		_paint()
 		return true
@@ -144,7 +145,7 @@ class Card extends Control:
 		A.place(self, head, 0, 0, 640, 140)
 		if fx_t > 0.0:
 			A.laurels(head, 38, 130)
-			A.label(head, "각성!" if awoke else "레벨 업!", 176, 24, 288, 96, 58)
+			A.label(head, ("데려왔어요!" if Save.Grow.on() else "각성!") if awoke else "레벨 업!", 176, 24, 288, 96, 58)
 		else:
 			A.label(head, Save.mol_label(t), 90, 24, 460, 96, 54)
 
@@ -165,9 +166,12 @@ class Card extends Control:
 		if top:
 			A.label(pill, "Lv.%d  ·  최고 레벨" % lv, 15, 0, 420, 84, 40, A.MINT)
 		else:
-			A.label(pill, "각성 전" if lv == 0 else "Lv.%d" % lv, 18, 0, 160, 84, 39)
-			A.label(pill, "→", 180, 0, 80, 84, 46, A.MINT)
-			A.label(pill, "Lv.%d" % (lv + 1), 258, 0, 174, 84, 50, A.MINT)
+			if lv == 0 and Save.Grow.on():
+				A.label(pill, "데려오기 바", 15, 0, 420, 84, 42, A.MINT)
+			else:
+				A.label(pill, "각성 전" if lv == 0 else "Lv.%d" % lv, 18, 0, 160, 84, 39)
+				A.label(pill, "→", 180, 0, 80, 84, 46, A.MINT)
+				A.label(pill, "Lv.%d" % (lv + 1), 258, 0, 174, 84, 50, A.MINT)
 		# 만든 횟수 막대 (레벨이 바뀌면 부드럽게)
 		if not top:
 			var need := maxi(1, Save.mol_need(t, lv))
@@ -184,21 +188,29 @@ class Card extends Control:
 			if not is_equal_approx(meter.value, to):
 				meter.create_tween().tween_property(meter, "value", to, 0.25)
 			meter_v = to
-			var ml: Label = A.label(meter, "만든 횟수  %d / %d" % [made, need], 0, 0, 550, 54, 27)
+			var ml: Label = A.label(meter, ("다 찼어요!  %d / %d" % [need, need]) if lv == 0 and made >= need and Save.Grow.on() else "만든 횟수  %d / %d" % [made, need], 0, 0, 550, 54, 27)
 			ml.add_theme_constant_override("outline_size", 7)
 			ml.add_theme_color_override("font_outline_color", Color("#191344"))
 		# 지금 / 다음 능력 · 시간당 젤리 · 기록
 		if lv == 0 and not Save.species_known(t):
-			A.label(body, "각성하면 어떤 동물로 자랄지 알 수 있어요", 35, 646, 570, 40, 28)
+			A.label(body, ("데려오면 어떤 동물로 자랄지 알 수 있어요" if Save.Grow.on() else "각성하면 어떤 동물로 자랄지 알 수 있어요"), 35, 646, 570, 40, 28)
 		else:
 			A.label(body, "지금  " + Save.mol_abil_text(t, lv), 35, 646, 570, 40, 28)
 		var g := Save.farm_gain_text(t, lv)
-		if top:
+		if lv == 0 and Save.Grow.on():      # 데려오기 전엔 할 일만
+			A.label(body, "%s 를 만들 때마다 한 칸씩 차요" % main.menus.num_name(t), 35, 694, 570, 42, 29, A.MINT)
+			A.label(body, "데려온 아이는 꺼 둔 동안에도 자라요", 35, 740, 570, 42, 27, A.GOLD)
+		elif top:
 			A.label(body, "시간당 젤리 +" + g, 35, 688, 570, 40, 28, A.GOLD)
 		else:
 			A.label(body, "다음  " + Save.mol_abil_text(t, lv + 1), 35, 686, 570, 40, 28, A.MINT)
 			A.label(body, "시간당 젤리 %s  →  +%s" % ["0" if lv == 0 else "+" + g, Save.farm_gain_text(t, lv + 1)], 35, 728, 570, 40, 28, A.GOLD)
-		A.label(body, "발견 %d회   ·   반짝이 %d회" % [made, int(e.get("s", 0))], 35, 772, 570, 34, 23, Color("#d8ccff"))
+		if Save.Grow.on() and lv == 0:
+			pass
+		elif Save.Grow.on():
+			A.label(body, Save.Grow.text(t), 35, 772, 570, 38, 27, A.GOLD if Save.Grow.ready(t) else Color("#ffd9f0"))
+		else:
+			A.label(body, "발견 %d회   ·   반짝이 %d회" % [made, int(e.get("s", 0))], 35, 772, 570, 34, 23, Color("#d8ccff"))
 		# 버튼
 		if is_instance_valid(btn_l):
 			btn_l.queue_free()
@@ -211,11 +223,15 @@ class Card extends Control:
 		btn_l.mouse_filter = MOUSE_FILTER_IGNORE
 		A.place(btn, btn_l, 0, 0, 550, 100)
 		var txt := "%s  ·  %s" % ["각성하기" if lv == 0 else "레벨 업", main._comma(Save.mol_cost(t, lv))]
+		if Save.Grow.on(): txt = "데려오기" if lv == 0 else "레벨 업"
 		btn.accessibility_name = txt
 		var w := Mol.font("b").get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x + 12
 		var x0 := (550 - w - 58) * 0.5
-		A.pic(btn_l, main._jelly_icon(), x0, 24, 52, 52)
-		A.label(btn_l, txt, x0 + 58, 0, w, 100, 40, A.INK)
-		var foot := why if why != "" else "꾹 누르면 계속 올라가요"
+		if Save.Grow.on():
+			A.label(btn_l, txt, 10, 0, 530, 100, 44, A.INK)
+		else:
+			A.pic(btn_l, main._jelly_icon(), x0, 24, 52, 52)
+			A.label(btn_l, txt, x0 + 58, 0, w, 100, 40, A.INK)
+		var foot := why if why != "" else ("홈에 데려와서 키워요" if lv == 0 and Save.Grow.on() else "꾹 누르면 계속 올라가요")
 		if top: foot = "다 키웠어요!"
 		A.label(body, foot, 35, 922 if not top else 830, 570, 40, 24 if not top else 34, Color("#d8ccff") if why == "" else A.GOLD)

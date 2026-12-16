@@ -87,6 +87,7 @@ func setup(w: String, is_shiny: bool, count: int, walk: Array, fy: float) -> voi
 	clock = randf() * 10.0
 	wait = randf_range(0.2, 2.5)
 	_build()
+	_build_growth()
 	position = _pick_target()
 	rotation.y = randf() * TAU
 	_next_mode()
@@ -392,6 +393,14 @@ func _add_parts(col: Color) -> void:
 
 func _process(dt: float) -> void:
 	clock += dt
+	_rd_t -= dt
+	if _rd_t <= 0.0:      # 켜 둔 채로 다 자라도 바로 반짝이게
+		_rd_t = 1.0
+		if _grows(): _check_ready()
+	if tip and tip.visible: tip.position.y = r * 2.0 + 0.28 + sin(clock * 4.0) * 0.05
+	if rv_t >= 0.0:
+		_reveal_step(dt)
+		return
 	if shadow:
 		var hgt := position.y - floor_y
 		shadow.position.y = -hgt + 0.012
@@ -614,6 +623,108 @@ func poke() -> void:
 	tw.tween_property(h, "position:y", h.position.y + 0.45, 0.8).set_ease(Tween.EASE_OUT)
 	tw.tween_property(h, "modulate:a", 0.0, 0.5).set_delay(0.3)
 	tw.chain().tween_callback(h.queue_free)
+
+
+# ───────────────────────── 성장: 털뭉치 → 귀 → 꼬리 (scripts/grow.gd, 모양만 여기서) [사용자 결정 2026-12-16] ─────────────────────────
+const Parts := preload("res://scripts/ui/mol_parts.gd")
+var ears: Node3D
+var tail: Node3D
+var glow: CPUParticles3D
+var tip: Label3D
+var rv_t := -1.0           # 공개 연출 시간 (초), -1 = 안 하는 중
+var rv_s := 0
+var _rd := false
+var _rd_t := 0.0
+
+
+func _grows() -> bool:
+	return look.is_empty() and not shiny and made > 0 and not water and Save.Grow.on()
+
+
+func _build_growth() -> void:
+	if not _grows():
+		return
+	var g: int = Save.Grow.stage(t)
+	if g >= 1: ears = Parts.ears(body, t, r)
+	if g >= 2: tail = Parts.tail(body, t, r)
+	_check_ready()
+
+
+## 그 자리에 가만히 (공개 연출 동안)
+func hold_still(sec: float) -> void:
+	if mode == "sleep": _set_sleep(false)
+	if hop_t >= 0.0:
+		hop_t = -1.0
+		position.y = _gy(position)
+	mode = "rest"
+	mode_t = sec
+
+
+func can_reveal() -> bool:
+	return rv_t < 0.0 and _grows() and Save.Grow.ready(t)
+
+
+func _check_ready() -> void:
+	var on: bool = rv_t < 0.0 and Save.Grow.ready(t)
+	if on == _rd:
+		return
+	_rd = on
+	if on and glow == null:
+		glow = Parts.sparkles(self, r)
+		tip = Label3D.new()
+		tip.text = "톡!"
+		tip.font = load("res://assets/fonts/Jua-Regular.ttf")
+		tip.font_size = 80
+		tip.outline_size = 16
+		tip.modulate = Color("#fff3a8")
+		tip.outline_modulate = Color("#5a2f8f")
+		tip.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		tip.no_depth_test = true
+		tip.outline_render_priority = 9
+		tip.render_priority = 10
+		tip.pixel_size = 0.006
+		add_child(tip)
+	if glow:
+		glow.emitting = on
+		glow.visible = on
+		tip.visible = on
+
+
+## 톡: 말랑하게 눌렸다가 → 귀(꼬리)가 뽁
+func reveal(s: int) -> void:
+	rv_t = 0.0
+	rv_s = s
+	_check_ready()
+	if mode_t > 0.0: _set_sleep(false)
+	mode = "rest"
+	mode_t = 4.0
+	hop_t = -1.0
+	var cam3 := get_viewport().get_camera_3d()
+	if cam3:      # 귀는 앞모습, 꼬리는 비스듬한 뒷모습이 보이게
+		var dv := cam3.global_position - global_position
+		rotation.y = atan2(dv.x, dv.z) + (0.0 if s == 1 else 2.3)
+	if s == 1: ears = Parts.ears(body, t, r)
+	else: tail = Parts.tail(body, t, r)
+	(ears if s == 1 else tail).scale = Vector3.ONE * 0.01
+	if m3d: m3d.react(11, 2.6)
+
+
+func _reveal_step(dt: float) -> void:
+	var old := rv_t
+	rv_t += dt
+	var part := ears if rv_s == 1 else tail
+	var s := 0.0
+	if rv_t < 0.26: s = sin(rv_t / 0.26 * PI * 0.5) * 0.42
+	else: s = 0.42 * exp(-(rv_t - 0.26) * 4.2) * cos((rv_t - 0.26) * 19.0)
+	body.scale = Vector3(1.0 + s * 0.75, 1.0 - s, 1.0 + s * 0.75)
+	if rv_t >= 0.26 and is_instance_valid(part):
+		var k := rv_t - 0.26
+		part.scale = Vector3.ONE * maxf(0.01, 1.0 - exp(-k * 13.0) * cos(k * 17.0))
+		if old < 0.26: Parts.burst(self, r)
+	if rv_t > 1.6:
+		rv_t = -1.0
+		if is_instance_valid(part): part.scale = Vector3.ONE
+		body.scale = Vector3.ONE
 
 
 func head_pos() -> Vector3:

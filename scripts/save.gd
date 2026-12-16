@@ -28,6 +28,7 @@ var DEFAULTS := {}
 
 
 const Skins := preload("res://scripts/skins.gd")      # 몰랑이 스킨 · 플레이 화면
+const Grow := preload("res://scripts/grow.gd")      # 만들면 바가 차고 → 데려오면 자란다
 var monet: Node      # 광고·결제
 var league: Node     # 오늘의 판 · 주간 리그 랭킹
 
@@ -50,6 +51,7 @@ func _ready() -> void:
 	add_child(monet)
 	monet.restore.call_deferred()
 	_migrate_gem()
+	Grow.migrate()
 	league = preload("res://scripts/league.gd").new()
 	add_child(league)
 	# 판 물리 C++ 확장 상태 한 줄 (웹 확인 스크립트 tools/web_smoke.js 가 이 줄을 찾아요)
@@ -108,6 +110,7 @@ func reset_all() -> void:
 	d = DEFAULTS.duplicate(true)
 	if iap is Dictionary:
 		d["iap"] = iap
+	d["meet_v"] = 1      # 새로 시작한 저장은 「예전 저장」이 아니에요 (다음에 켤 때 몰랑이가 저절로 오지 않게)
 	d["stage_rev"] = int(data.get("stageRev", {}).get("rev", 1))
 	jelly_seen = -1
 	next_mode = ""
@@ -222,7 +225,7 @@ func use_stage_entry() -> bool:
 ## 보석: 퀘스트를 깨면 받는 재화. 지금은 스테이지 입장 +1(보석 10개)에 써요.
 ## 퀘스트는 한 줄로 이어져요(앞의 걸 받아야 다음이 열림). 진행은 깬 단계 수(prog) 또는 횟수 기록(cnt)으로 셈.
 var STAGE_ENTRY_GEM := 10     # data/economy.json gem.stage_entry
-const QUESTS := [
+var QUESTS := [
 	{"id": "stage5", "t": "스테이지 5단계까지 깨기", "kind": "prog", "need": 5, "gem": 30},
 	{"id": "endless1", "t": "무한 모드 1판 하기", "kind": "endless", "need": 1, "gem": 20},
 	{"id": "box1", "t": "상점에서 몰랑이 상자 1번 열기", "kind": "box", "need": 1, "gem": 20},
@@ -293,8 +296,33 @@ func bump(kind: String, n := 1) -> void:
 	d["cnt"][kind] = int(d["cnt"].get(kind, 0)) + n
 
 
+## 지금 할 수 없는 퀘스트는 건너뛰어요: 상자가 꺼져 있으면 상자 열기 · 도감 10칸/13칸(상자 몫이 있던 것), 데려오기 방식이면 「1마리」(도감 3칸에 이미 들어 있음)
+func quest_off(i: int) -> bool:
+	var id := str(QUESTS[i]["id"])
+	return (not box_on() and id in ["box1", "dex10", "dex13"]) or (Grow.on() and id == "awake1")
+
+
+## i 에서 dir 쪽으로 다음 퀘스트 번호 (없으면 -1 또는 QUESTS.size())
+func quest_step(i: int, dir: int) -> int:
+	i += dir
+	while i >= 0 and i < QUESTS.size() and quest_off(i):
+		i += dir
+	return i
+
+
+## 스위치에 맞게 퀘스트 글·칸 수 고치기
+func _fit_quests() -> void:
+	for q in QUESTS:
+		if Grow.on() and q["id"] == "awake5":
+			q["t"] = "몰랑이 5마리 데려오기"
+		if q["kind"] == "dex" and not box_on():
+			if q["id"] == "dex6": q["need"] = 3
+			q["t"] = "몰랑이 도감 %d칸 채우기" % int(q["need"])
+
+
 func quest_idx() -> int:
-	return int(d.get("quest", 0))
+	var i := int(d.get("quest", 0))
+	return quest_step(i - 1, 1) if i < QUESTS.size() else i
 
 
 func quest_cur() -> Dictionary:
@@ -312,10 +340,7 @@ func quest_val(q: Dictionary) -> int:
 	if q["kind"] == "awake":
 		return mol_awake_count()
 	if q["kind"] == "lvsum":
-		var sm := 0
-		for k in dex():
-			sm += int(dex()[k].get("lv", 0))
-		return sm
+		return mol_lv_sum()
 	var c: Dictionary = d.get("cnt", {}) if d.get("cnt") is Dictionary else {}
 	return int(c.get(q["kind"], 0))
 
@@ -728,6 +753,8 @@ func dex() -> Dictionary:
 
 
 func dex_has(t: int) -> bool:
+	if Grow.on():      # 데려와야 도감에 찬 걸로
+		return mol_lv(t) >= 1
 	return int(dex().get(str(t), {}).get("n", 0)) > 0
 
 
@@ -784,7 +811,9 @@ func _load_economy() -> void:
 	STAGE_ENTRY_GEM = econ_i("gem", "stage_entry", 10)
 	BOX_PRICE = econ_i("box", "price", 200)
 	BOX10_PRICE = econ_i("box", "price10", 1800)
-	BOX_DUP_JELLY = econ_i("box", "dup_jelly", 40)
+	# [사용자 요청 2026-12-16] 중복이면 상자 값의 dup_pct% 를 돌려줘요 (키가 없으면 예전 dup_jelly)
+	BOX_DUP_JELLY = int(round(BOX_PRICE * econ_f("box", "dup_pct", 0.0) / 100.0)) if econ_f("box", "dup_pct", 0.0) > 0.0 else econ_i("box", "dup_jelly", 40)
+	_fit_quests()
 	var rw = economy.get("box", {}).get("rarity_w") if economy.get("box") is Dictionary else null
 	if rw is Array and rw.size() == 3:
 		RARITY_W = [float(rw[0]), float(rw[1]), float(rw[2])]
@@ -947,7 +976,19 @@ func mol_lv(t: int) -> int:
 func mol_need(t: int, lv: int) -> int:
 	var nb = growth.get("need_base")
 	var base: int = int(nb.get(str(t), growth.get("need_default", 1))) if nb is Dictionary else int(MOL_NEED_BASE.get(t, 1))
+	if Grow.on():
+		# 데려오기(Lv0 → 1) = meet 표, 그다음 레벨은 거기에 base × lv(lv+1)/2 를 더한 만큼 만들면 (젤리 대신 횟수로만 자라서 뒤로 갈수록 넉넉히)
+		var mt = growth.get("meet")
+		var first := int(mt.get(str(t), growth.get("meet_default", 1))) if mt is Dictionary else base
+		return first + base * lv * (lv + 1) / 2
 	return base * (lv + 1)
+
+
+func mol_lv_sum() -> int:
+	var sm := 0
+	for k in dex():
+		sm += int(dex()[k].get("lv", 0))
+	return sm
 
 
 func mol_cost(t: int, lv: int) -> int:
@@ -973,7 +1014,7 @@ func mol_block(t: int) -> String:
 		return "최고 레벨이에요"
 	if int(e.get("n", 0)) < mol_need(t, lv):
 		return "%s 몰랑이를 %d번 더 만들면 돼요" % [str(1 << t), mol_need(t, lv) - int(e.get("n", 0))]
-	if int(d["jelly"]) < mol_cost(t, lv):
+	if not Grow.on() and int(d["jelly"]) < mol_cost(t, lv):
 		return "젤리가 모자라요"
 	return ""
 
@@ -984,9 +1025,12 @@ func mol_lvup(t: int) -> bool:
 	farm_collect_silent()     # 레벨이 바뀌기 전까지 벌어 둔 건 예전 속도로 정산
 	var e: Dictionary = dex()[str(t)]
 	var lv := int(e.get("lv", 0))
-	d["jelly"] = int(d["jelly"]) - mol_cost(t, lv)
+	if not Grow.on():
+		d["jelly"] = int(d["jelly"]) - mol_cost(t, lv)
 	e["lv"] = lv + 1
 	dex()[str(t)] = e
+	if lv == 0:
+		Grow.start(t)
 	jelly_changed.emit()
 	save()
 	return true
@@ -1089,9 +1133,16 @@ func big_start_free() -> bool:
 	return n < econ_i("big_start", "free", 1)
 
 
+## 무료 판을 쓴 뒤 광고로 더 할 수 있는 판 수
+func big_start_ads() -> int:
+	var b = d.get("bigst", {})
+	var n := int(b.get("n", 0)) if b is Dictionary and str(b.get("day", "")) == kst_day() else 0
+	return maxi(0, econ_i("big_start", "free", 1) + econ_i("big_start", "ads", 2) - n)
+
+
 ## t = 고른 숫자 단계(0 이면 가장 큰 것)
 func big_start_cost(t := 0) -> int:
-	if big_start_free():
+	if big_start_free() or jelly_box_only():
 		return 0
 	return int(round(econ_f("big_start", "cost", 100.0) * pow(econ_f("big_start", "grow", 1.4), (t if t > 0 else big_start_tier()) - econ_i("big_start", "min_t", 7)) / 10.0)) * 10
 
@@ -1099,7 +1150,7 @@ func big_start_cost(t := 0) -> int:
 ## 값을 치르고 판을 열 준비. 젤리가 모자라면 false
 func big_start_pay(t := 0) -> bool:
 	var cost := big_start_cost(t)
-	if not big_start_on() or big_start_tier() <= 0 or t > big_start_tier() or int(d["jelly"]) < cost:
+	if not big_start_on() or big_start_tier() <= 0 or (jelly_box_only() and big_start_ads() <= 0) or t > big_start_tier() or int(d["jelly"]) < cost:
 		return false
 	d["jelly"] = int(d["jelly"]) - cost
 	var b = d.get("bigst", {})
@@ -1149,6 +1200,38 @@ func research_cost(id: String) -> int:
 	return int(round(float(r.get("cost", 1000)) * pow(float(r.get("grow", 2.0)), research_lv(id)) / 10.0)) * 10
 
 
+## ── 젤리는 상자에만 [사용자 결정 2026-12-16] 스위치 jelly_box_only ──
+## 연구 = 몰랑이 레벨 합 · 아이템과 최고 몰랑이 추가 판 = 광고 · 말랑 젤리 스킨 = 레벨 합
+func jelly_box_only() -> bool:
+	return feat("jelly_box_only")
+
+
+## 다음 연구 단계에 필요한 몰랑이 레벨 합
+func research_need(id: String) -> int:
+	var a = research_row(id).get("lvsum", [])
+	var lv := research_lv(id)
+	return int(a[mini(lv, a.size() - 1)]) if a is Array and not a.is_empty() else 10 * (lv + 1)
+
+
+## 상점 아이템: 광고를 보고 하루에 종류마다 1개. 저장 키 item_ad {day, got}
+func item_ad_ok(k: String) -> bool:
+	var a = d.get("item_ad", {})
+	return not (a is Dictionary and str(a.get("day", "")) == kst_day() and (a.get("got", []) as Array).has(k))
+
+
+func item_ad_take(k: String) -> bool:
+	if not item_ad_ok(k):
+		return false
+	var a = d.get("item_ad", {})
+	if not (a is Dictionary) or str(a.get("day", "")) != kst_day():
+		a = {"day": kst_day(), "got": []}
+	(a["got"] as Array).append(k)
+	d["item_ad"] = a
+	d["bag"][k] = bag_count(k) + 1
+	save()
+	return true
+
+
 ## 지금 단계(또는 lv 단계)의 효과 값. 스위치가 꺼져 있으면 0
 func research_val(id: String, lv := -1) -> float:
 	if not research_on():
@@ -1161,9 +1244,11 @@ func research_block(id: String) -> String:
 	if not research_on() or research_row(id).is_empty():
 		return "아직 없는 연구예요"
 	if not research_open():
-		return "몰랑이 %d마리를 각성하면 열려요" % research_need_awake()
+		return "몰랑이 %d마리를 %s 열려요" % [research_need_awake(), "데려오면" if Grow.on() else "각성하면"]
 	if research_lv(id) >= int(research_row(id).get("max", 0)):
 		return "다 올렸어요"
+	if jelly_box_only():
+		return "" if mol_lv_sum() >= research_need(id) else "몰랑이 레벨을 모두 더해 %d이 되면 올려요" % research_need(id)
 	if int(d["jelly"]) < research_cost(id):
 		return "젤리가 모자라요"
 	return ""
@@ -1172,7 +1257,7 @@ func research_block(id: String) -> String:
 func research_buy(id: String) -> bool:
 	if research_block(id) != "":
 		return false
-	var cost := research_cost(id)
+	var cost := 0 if jelly_box_only() else research_cost(id)
 	farm_collect_silent()      # 모으는 시간이 늘기 전까지 번 것은 예전 상한으로 정산 (비운 시간에 거슬러 더 주지 않게)
 	d["jelly"] = int(d["jelly"]) - cost
 	if not (d.get("research") is Dictionary):
@@ -1306,6 +1391,18 @@ func boxmol_count() -> int:
 	return c
 
 
+## 상자를 여는가 (스위치 box_on) — 첫 시험에선 「데려오기」 바만 보려고 꺼 둬요. 모은 상자 몰랑이·기록은 그대로 [사용자 결정 2026-12-16]
+func box_on() -> bool:
+	return feat("box_on", true)
+
+
+## 다음 상자가 새 몰랑이 확정인가: 첫 3마리는 중복 없이 · 중복이 두 번 이어지면 다음은 새 몰랑이 (이미 다 모았으면 아님) [사용자 결정 2026-12-16]
+func box_sure() -> bool:
+	if boxmol_count() >= BOX_MOLS.size():
+		return false
+	return boxmol_count() < econ_i("box", "first_new", 0) or (econ_i("box", "pity", 0) > 0 and int(d.get("box_dup", 0)) >= econ_i("box", "pity", 0))
+
+
 ## 상자 n개 열기: 젤리를 내고 몰랑이를 뽑아요. [{id, new}] (젤리가 모자라면 빈 배열)
 func box_open(n: int) -> Array:
 	var price := BOX10_PRICE if n >= 10 else BOX_PRICE * n
@@ -1323,11 +1420,16 @@ func box_open(n: int) -> Array:
 		if n >= 10 and i == n - 1 and not out.any(func(o): return int(box_mol(o["id"])["r"]) >= 1):
 			rr = 1      # 10개 묶음은 희귀 이상 하나는 꼭
 		var pool: Array = BOX_MOLS.filter(func(m): return int(m["r"]) == rr)
+		if box_sure():      # 아직 없는 몰랑이 중에서 (그 등급을 다 모았으면 다른 등급에서)
+			var miss := func(x): return int(boxmol().get(x["id"], 0)) == 0
+			var left: Array = pool.filter(miss)
+			pool = left if not left.is_empty() else BOX_MOLS.filter(miss)
 		var m: Dictionary = pool[randi() % pool.size()]
 		var fresh := int(boxmol().get(m["id"], 0)) == 0
 		boxmol()[m["id"]] = int(boxmol().get(m["id"], 0)) + 1
 		if not fresh:
 			d["jelly"] = int(d["jelly"]) + box_dup_jelly()
+		d["box_dup"] = 0 if fresh else int(d.get("box_dup", 0)) + 1
 		out.append({"id": m["id"], "new": fresh})
 	bump("box", n)
 	save()

@@ -103,6 +103,8 @@ static func _tile(main, slot: String, r: Dictionary) -> Control:
 		b.text = "사용 중"
 	elif own:
 		b.text = "사용하기"
+	elif r.has("jelly") and Save.jelly_box_only():
+		b.text = "받기" if Skins.can_get(r) else "레벨 합 %d/%d" % [Save.mol_lv_sum(), int(r.get("lvsum", 30))]
 	elif r.has("jelly"):
 		b.text = main._comma(int(r["jelly"]))
 		b.icon = Store.icon(11)
@@ -191,9 +193,13 @@ static func open(main, slot: String, r: Dictionary) -> void:
 	elif r.has("jelly"):
 		var cost := int(r["jelly"])
 		txt = "젤리 %s" % main._comma(cost)
-		note = "가진 젤리 %s개" % main._comma(int(Save.d["jelly"]))
+		var only := Save.jelly_box_only()
+		if only: txt = "받기" if Skins.can_get(r) else "%d / %d" % [Save.mol_lv_sum(), int(r.get("lvsum", 30))]
+		note = "몰랑이 레벨을 모두 더해 %d이 되면 받아요" % int(r.get("lvsum", 30)) if only else "가진 젤리 %s개" % main._comma(int(Save.d["jelly"]))
 		act = func():
-			if int(Save.d["jelly"]) < cost:
+			if only and not Skins.can_get(r):
+				main._toast("몰랑이 레벨을 더 올리면 받을 수 있어요")
+			elif not only and int(Save.d["jelly"]) < cost:
 				Snd.sfx("ui_error")
 				JellyShort.open(main, cost, str(r["n"]), open.bind(main, slot, r))
 			elif Skins.buy_jelly(id):

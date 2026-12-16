@@ -490,9 +490,20 @@ func start_daily() -> void:
 
 
 ## 판에서 숫자를 만들 때마다: 도감 기록 (처음 만든 숫자면 젤리 보상)
+var run_made := {}      # 이 판에서 만든 숫자 {단계: 횟수} — 결과 카드의 「데려오기」 바가 얼마나 찼는지
+
+
 func _on_made(t: int, shiny: bool) -> void:
 	var first := not Save.dex_has(t)
 	var r := Save.dex_add(t, shiny)
+	if Save.Grow.on():
+		run_made[t] = int(run_made.get(t, 0)) + 1
+		if Save.mol_lv(t) == 0 and int(Save.dex().get(str(t), {}).get("n", 0)) == Save.mol_need(t, 0):
+			_toast("%s 바가 다 찼어요! 홈에서 데려와요" % GameCore.num_text(t))
+			Save.buzz(40)
+		elif shiny and int(Save.dex().get(str(t), {}).get("s", 0)) == 1:
+			_toast("반짝이 %s 몰랑이를 처음 만들었어요!" % GameCore.num_text(t))
+		return
 	if first and t >= Save.DEX_FROM and t <= Save.DEX_TO and t >= 4:
 		_toast("도감에 %s 몰랑이 등록!%s" % [GameCore.num_text(t), (" 젤리 +%d" % r) if r > 0 else ""])
 	elif shiny and int(Save.dex().get(str(t), {}).get("s", 0)) == 1:

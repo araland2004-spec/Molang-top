@@ -185,7 +185,7 @@ func refresh() -> void:
 			if not Save.dex_has(t):
 				nt = t
 				break
-		UI.set_label(goal_l, ("다음 목표: %s 만들기" % GameCore.num_text(nt)) if nt > 0 else "모든 숫자 몰랑이를 만났어요!", goal_l.get_theme_font_size("font_size"))
+		UI.set_label(goal_l, ("다음 친구: %s %d/%d" % [GameCore.num_text(nt), int(Save.dex().get(str(nt), {}).get("n", 0)), Save.mol_need(nt, 0)] if Save.Grow.on() else "다음 목표: %s 만들기" % GameCore.num_text(nt)) if nt > 0 else "모든 숫자 몰랑이를 만났어요!", goal_l.get_theme_font_size("font_size"))
 	goal_dot.visible = Save.quest_ready()
 	# 오늘의 판
 	UI.set_label(daily_l, ("오늘의 판\n오늘 완료" if Save.league.played_today() else "오늘의 판\n" + str(Save.league.rule()["n"])), daily_l.get_theme_font_size("font_size"))
@@ -197,10 +197,14 @@ func refresh() -> void:
 	# 말풍선
 	var rate := Save.farm_rate()
 	if rate <= 0:
-		UI.set_label(bubble_l, "도감에서 각성하면 젤리가 모여요", bubble_l.get_theme_font_size("font_size"))
+		UI.set_label(bubble_l, _nobody(), bubble_l.get_theme_font_size("font_size"))
 	else:
 		var p := Save.farm_pending()
 		UI.set_label(bubble_l, ("젤리 %s 받기!" % main._cur_text(p)) if p > 0 else ("모으는 중 · 시간당 %s" % main._cur_text(rate)), bubble_l.get_theme_font_size("font_size"))
+
+
+func _nobody() -> String:
+	return "몰랑이를 데려오면 젤리가 모여요" if Save.Grow.on() else "도감에서 각성하면 젤리가 모여요"
 
 
 func _process(dt: float) -> void:
@@ -658,7 +662,7 @@ func _quest_text() -> String:
 		if not Save.dex_has(t):
 			nt = t
 			break
-	return ("다음 목표: %s 만들기" % GameCore.num_text(nt)) if nt > 0 else "모든 숫자 몰랑이를 만났어요!"
+	return ("다음 친구: %s %d/%d" % [GameCore.num_text(nt), int(Save.dex().get(str(nt), {}).get("n", 0)), Save.mol_need(nt, 0)] if Save.Grow.on() else "다음 목표: %s 만들기" % GameCore.num_text(nt)) if nt > 0 else "모든 숫자 몰랑이를 만났어요!"
 
 
 func _refresh3() -> void:
@@ -687,7 +691,7 @@ func _refresh3() -> void:
 	var rate := Save.farm_rate()
 	if is_instance_valid(farm_line):      # 글자 줄 + 작은 받기 버튼
 		var p := Save.farm_pending()
-		var t := "도감에서 각성하면 젤리가 모여요" if rate <= 0 else ("모으는 중 · 시간당 %s" % main._cur_text(rate))
+		var t := _nobody() if rate <= 0 else ("모으는 중 · 시간당 %s" % main._cur_text(rate))
 		if bubble_l.text != t:
 			bubble_l.text = t
 			farm_line.reset_size()
@@ -696,7 +700,7 @@ func _refresh3() -> void:
 		bubble.modulate.a = 1.0 if p > 0 else 0.6
 		return
 	if rate <= 0:
-		UI.set_label(bubble_l, "도감에서 각성하면 젤리가 모여요", bubble_l.get_theme_font_size("font_size"))
+		UI.set_label(bubble_l, _nobody(), bubble_l.get_theme_font_size("font_size"))
 	else:
 		var p := Save.farm_pending()
 		UI.set_label(bubble_l, ("젤리 %s 받기!" % main._cur_text(p)) if p > 0 else ("모으는 중 · 시간당 %s" % main._cur_text(rate)), bubble_l.get_theme_font_size("font_size"))

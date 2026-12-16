@@ -122,6 +122,7 @@ var sensor_clock := 0.0
 var pegs: Array = []
 var bars: Array = []
 var warps: Array = []
+var glues: Array = []      # 끈끈이 구슬 [x, y, r, 붙잡은 숫자(Blob 또는 null), 쉬는 시간, 출렁임] [사용자 결정 2026-12-16: 포탈 대신]
 
 var miss_count := 0
 var miss_watch = null
@@ -1468,6 +1469,78 @@ func warp_blobs(h: float) -> void:
 				break
 
 
+## 끈끈이 구슬: 가운데가 구슬에 닿은 숫자 하나를 붙잡아요. 붙잡힌 숫자는 그 자리에서 못 움직이고(다른 숫자는 부딪혀 튕겨요),
+## 같은 숫자와 합쳐지거나 뿅망치로 사라지면 풀려요. 풀린 뒤 1.5초는 안 붙어서 합쳐진 숫자가 떨어질 틈이 있어요.
+func glue_blobs(h: float) -> void:
+	for g in glues:
+		g[5] = maxf(0.0, g[5] - h)
+		var b: Blob = g[3]
+		if b != null and (b.dead or not blobs.has(b)):
+			g[3] = null; g[4] = 1.5; g[5] = 0.5
+			b = null
+		if b == null:
+			g[4] -= h
+			if g[4] > 0.0:
+				continue
+			for o: Blob in blobs:
+				if o.row or o.lane or o.dead or o.rock or o.entering:
+					continue
+				if Vector2(o.cx - g[0], o.cy - g[1]).length() < g[2] + o.r * o.s * 0.5 and not glues.any(func(q): return q[3] == o):
+					g[3] = o; g[5] = 0.5
+					b = o
+					tone(300, 120, 0.12, 0.07)
+					buzz.emit(12)
+					break
+		if b == null or b.rest:
+			continue
+		# 몸 전체를 구슬 쪽으로 당기고 움직이던 속도는 없애요 (찌그러지고 출렁이는 건 그대로)
+		var x := b.x; var y := b.y; var px := b.px; var py := b.py
+		var mx := 0.0; var my := 0.0; var cx := 0.0; var cy := 0.0
+		for i in b.n:
+			mx += x[i] - px[i]; my += y[i] - py[i]; cx += x[i]; cy += y[i]
+		mx /= b.n; my /= b.n; cx /= b.n; cy /= b.n
+		var ox := (float(g[0]) - cx) * 0.2; var oy := (float(g[1]) - cy) * 0.2
+		for i in b.n:
+			x[i] += ox; y[i] += oy; px[i] += ox + mx; py[i] += oy + my
+		b.x = x; b.y = y; b.px = px; b.py = py
+		b.cx += ox; b.cy += oy
+
+
+func draw_glue(g: Array, held: bool) -> void:
+	var c := Vector2(g[0], g[1])
+	var r: float = g[2]
+	var wob: float = sin(clock * 22.0) * float(g[5]) * 0.5
+	if not held:
+		# 젤리 방울: 아래로 흘러내린 모양 + 반짝임
+		var pts := PackedVector2Array()
+		for i in 40:
+			var a := i * TAU / 40.0
+			var k := 1.0 + 0.07 * sin(a * 5.0 + clock * 1.6) + 0.10 * wob * cos(a * 2.0)
+			pts.append(c + Vector2(cos(a), sin(a)) * r * k)
+		draw_circle(c, r * 1.32, Color(0.72, 1.0, 0.36, 0.10), true, -1, true)
+		draw_colored_polygon(pts, Color("#8fdc3a"))
+		pts.append(pts[0])
+		draw_polyline(pts, Color("#e4ffb0"), 2.0, true)
+		draw_circle(c + Vector2(0, r * 0.18), r * 0.62, Color(0.36, 0.68, 0.12, 0.55), true, -1, true)
+		draw_circle(c + Vector2(-r * 0.36, -r * 0.40), r * 0.20, Color(1, 1, 1, 0.85), true, -1, true)
+		draw_circle(c + Vector2(r * 0.30, r * 0.34), r * 0.10, Color(1, 1, 1, 0.5), true, -1, true)
+		return
+	# 붙잡은 동안: 숫자 뒤로 넓게 퍼진 끈끈이 (아래로 주르륵)
+	var b: Blob = g[3]
+	var R := b.r * b.s * 1.17 + 3.0
+	var goo := PackedVector2Array()
+	for i in 120:
+		var a := i * TAU / 120.0
+		var k := 1.0 + 0.035 * sin(a * 4.0 + clock * 1.3) + 0.06 * wob * cos(a * 2.0)
+		for d in [[1.15, 0.34], [1.75, 0.24], [2.10, 0.30]]:
+			k += d[1] * exp(-pow((a - d[0]) / 0.17, 2.0))
+		goo.append(c + Vector2(cos(a), sin(a)) * R * k)
+	draw_colored_polygon(goo, Color("#8fdc3a"))
+	goo.append(goo[0])
+	draw_polyline(goo, Color("#e4ffb0"), 1.8, true)
+	draw_arc(c, R * 0.93, PI * 1.08, PI * 1.42, 14, Color(1, 1, 1, 0.8), 2.4, true)
+
+
 func substep(h: float) -> void:
 	tick += 1
 	if tick % 120 == 0:
@@ -1545,6 +1618,8 @@ func substep(h: float) -> void:
 		b.load_next = 0
 	if warps.size():
 		warp_blobs(h)
+	if glues.size():
+		glue_blobs(h)
 	for b: Blob in blobs:
 		if b.rest:
 			continue
@@ -2039,6 +2114,8 @@ func do_undo() -> bool:
 	streak = int(S.get("streak", 0)); shot_wait = S.get("shot_wait", {}).duplicate()
 	thrown = int(S.get("thrown", thrown))      # 무한 모드 「던진 N번」도 되돌림
 	pending.clear(); touches.clear(); particles.clear(); sel = null; pull = 0; hammer_armed = false
+	for g in glues:      # 붙잡은 숫자는 새로 베낀 것이라 다시 붙잡게
+		g[3] = null; g[4] = 0.0
 	undo_left -= 1; undo_snap = null; miss_watch = null; miss_count = maxi(0, miss_count - 1)
 	score_changed.emit(score); info_changed.emit(); items_changed.emit()
 	float_text(W / 2, H / 2, "되돌렸어요", true)
@@ -2204,18 +2281,22 @@ func new_game() -> void:
 	warps = []
 	for w in (stage_opt("warps") if stage_opt("warps") else []):
 		warps.append([float(w[0]), float(w[1]), float(w[2]), float(w[3]), float(w[4])])
+	glues = []
+	for g in (stage_opt("glue") if stage_opt("glue") else []):
+		glues.append([float(g[0]), float(g[1]), float(g[2]), null, 0.0, 0.0])
 	sensor_clock = 0
 	var mv = stage_opt("sensorMove")
 	var sy = stage_opt("sensorY")
 	sensor_y = float(mv[0]) if mv else (float(sy) if sy else SENSOR_Y + row_off + sensor_off)
 	# [사용자 요청 2026-12-16 「스테이지 10부터 너무 쉽지 않게 — 양쪽 눌리는 원을 아래로」] 규칙: from 단계부터 반원을 add + (단계 − from) × step 만큼(최대 max) 내려요
 	# (physics.json stage_sensor, 스위치 stage_sensor_rule · 움직이는 반원 단계는 그대로)
-	if mode == "stage" and not mv and not sy and Save.feat("stage_sensor_rule", true):      # 반원 자리를 따로 정한 단계(sensorY)도 그대로
+	if mode == "stage" and not mv and not str(stages[stage_idx]["goal"]).begins_with("up") and Save.feat("stage_sensor_rule", true):
 		var all = JSON.parse_string(FileAccess.get_file_as_string("res://data/physics.json"))
 		var sr = all.get("stage_sensor") if all is Dictionary else null
 		if sr is Dictionary and stage_idx + 1 >= int(sr.get("from", 10)):
 			var add := minf(float(sr.get("max", 120)), float(sr.get("add", 40)) + (stage_idx + 1 - int(sr.get("from", 10))) * float(sr.get("step", 2.5)))
-			sensor_y = minf(sensor_y + add, H - float(sr.get("floor_room", 150)))
+			# 반원 자리를 따로 정한 단계(sensorY)는 그 자리와 규칙 자리 중 더 낮은 쪽 [2026-12-16 「눌리는 반원이 아래 있는 느낌으로」]
+			sensor_y = maxf(sensor_y, minf(SENSOR_Y + row_off + sensor_off + add, H - float(sr.get("floor_room", 150))))
 	hammer_left = item_start("hammer"); hammer_armed = false
 	undo_left = item_start("undo"); undo_snap = null
 	x2_left = item_start("x2"); x2_armed = false
@@ -2861,6 +2942,8 @@ func _draw() -> void:
 	if rocks_on():
 		for k in MISS_LIMIT:
 			draw_circle(Vector2(W / 2 - 16 + k * 16, shelf_bot + 15), 4.5, Color("#e2574c") if k < miss_count else Color(0, 0, 0, 0.15))
+	for g in glues:
+		draw_glue(g, g[3] != null)
 	for b: Blob in blobs:
 		if not b.row:
 			draw_blob(b)

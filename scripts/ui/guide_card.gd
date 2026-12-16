@@ -1,7 +1,7 @@
 class_name GuideCard
 ## 판 안내 창(스테이지 새 장애물 · 돌덩이 · 무한 모드 처음) — 새 젤리 유리 모양 + 그 판을 그대로 줄여 그린 그림
 ## [자동 결정 2026-12-16 05시] 스위치 `guide_card2` (끄면 예전 글 + 크림 줄 창). 기준: 피그마 06 「05.5 · 도움말」(그림 → 글 → 민트 버튼)
-## 글은 data/mollang_data.json guides. 기둥·칸막이·워프·반원 자리는 game_core 의 지금 판 값을 읽어서 단계와 늘 같아요.
+## 글은 data/mollang_data.json guides. 기둥·칸막이·끈끈이 구슬·반원 자리는 game_core 의 지금 판 값을 읽어서 단계와 늘 같아요.
 
 const PopArt = preload("res://scripts/ui/social_art.gd")
 const Core = preload("res://scripts/game_core.gd")
@@ -11,7 +11,7 @@ const PIC_H := 300.0
 const SCENES := {
 	"wall": {"mols": [[70, 415, 4, 30], [128, 432, 2, 22], [292, 415, 4, 30]], "paths": [[[180, 110], [110, 190], [75, 340]], [[180, 110], [250, 190], [288, 340]]]},
 	"funnel": {"mols": [[180, 150, 3, 26], [150, 432, 4, 30]], "paths": [[[180, 190], [180, 375]]]},
-	"warp": {"mols": [[180, 110, 2, 24], [290, 415, 2, 24]], "paths": [[[160, 140], [90, 240], [72, 350]], [[290, 290], [290, 375]]]},
+	"sticky": {"mols": [[180, 285, 3, 27], [180, 130, 3, 24], [70, 430, 4, 30], [290, 432, 2, 22]], "paths": [[[180, 160], [180, 245]]]},
 	"ramp": {"mols": [[48, 205, 3, 26], [300, 425, 3, 26]], "paths": [[[85, 220], [235, 268], [290, 385]]]},
 	"island": {"mols": [[160, 292, 3, 24], [205, 298, 3, 24], [60, 430, 4, 30]], "paths": [[[180, 110], [180, 245]]]},
 	"steps": {"mols": [[60, 266, 3, 24], [300, 326, 2, 22], [60, 432, 4, 30]], "paths": [[[100, 250], [180, 290], [255, 320]], [[255, 345], [180, 400], [100, 425]]]},
@@ -207,11 +207,9 @@ class Pic extends Control:
 				draw_circle(q, b[4] / 2, Color("#d9d2ff"), true, -1, true)
 		for pg in core.pegs:
 			draw_circle(Vector2(pg[0], pg[1]), pg[2], Color("#d9d2ff"), true, -1, true)
-		for wp in core.warps:
-			for q in [[Vector2(wp[0], wp[1]), Color("#a58cff")], [Vector2(wp[2], wp[3]), Color("#5fd6c4")]]:
-				draw_circle(q[0], wp[4], Color("#05040f"), true, -1, true)
-				draw_arc(q[0], wp[4], 0, TAU, 32, q[1], 5, true)
-				draw_arc(q[0], wp[4] * 0.55, 0.6, 4.8, 24, q[1], 4, true)
+		for g in core.glues:
+			draw_circle(Vector2(g[0], g[1]), g[2] * 1.75, Color(0.60, 0.90, 0.26, 0.9), true, -1, true)
+			draw_circle(Vector2(g[0], g[1]) + Vector2(-g[2], -g[2]) * 1.1, g[2] * 0.22, Color.WHITE, true, -1, true)
 		var sc: Dictionary = SCENES[key]
 		for m in sc["mols"]:
 			_mol(Vector2(m[0], m[1]), m[3], m[2])

@@ -18,7 +18,7 @@
   "dex_first": {"from": 4, "mul": 2},
 
   "box_note": "몰랑이 상자: 1개 price · 10개 price10(희귀 이상 하나 보장), 이미 있는 몰랑이면 dup_jelly 돌려받음. rarity_w = 일반·희귀·에픽 뽑힐 무게 (이벤트 등급은 보통 상자에서 안 나와요)",
-  "box": {"price": 200, "price10": 1800, "dup_jelly": 40, "rarity_w": [70, 25, 5]},
+  "box": {"price": 200, "price10": 1800, "dup_jelly": 40, "dup_pct": 30, "first_new": 3, "pity": 2, "rarity_w": [70, 25, 5]},
 
   "shop_items_note": "상점 아이템 젤리 가격 (아이템 이름·설명·해금 단계는 data/mollang_data.json 의 shop). 여기 적힌 값이 그 파일의 p 를 덮어써요",
   "shop_items": {"shake": 150, "undo": 150, "tilt": 180, "hammer": 200, "x2": 300},
@@ -45,10 +45,10 @@
   "ad_reward_note": "[자동 결정 2026-12-16 · 사용자 요청 홈 광고 보상 아이콘] 보상형 광고 한 번에 젤리 max(min, 섬 시간당 × hours), 하루 per_day 번. 무료 선물(1시간치·하루 1번)의 2배 × 3번 = 하루 최대 섬 6시간치 — 광고를 안 봐도 진행이 막히지 않는 크기",
 
   "big_start_note": "최고 몰랑이와 시작 (무한 모드, 스위치 features.json big_start) [사용자 요청 2026-12-16]. 도감에서 만든 가장 큰 숫자(단계 min_t = 128 부터 max_t 까지) 하나를 놓고 시작. free = 하루 무료 횟수, 그다음 젤리 값 = round(cost × grow^(단계 − min_t) / 10) × 10. 그 판은 최고 기록·주간 랭킹에 안 올라요. 봇 12판씩: 보통 109번·젤리 301 / 512 시작 80번·217(1024 만듦 6판, 보통은 4판) / 1024 시작 59번·88(2048 만듦 0판) → 젤리 꼼수가 아니라 도전이라 값을 싸게(50~100)",
-  "big_start": {"min_t": 7, "max_t": 11, "free": 1, "cost": 50, "grow": 1.2},
+  "big_start": {"min_t": 7, "max_t": 11, "free": 1, "ads": 2, "cost": 50, "grow": 1.2},
 
   "research_note": "연구 = 젤리로 사는 영구 강화 (로드맵 F5, 스위치 features.json research, 도감 → 연구 탭) [사용자 결정 2026-12-16 「개발해줘」 — 섬 생산 강화는 빼고 두 가지만]. unlock_awake = 각성한 몰랑이가 이만큼이면 열림. list 줄마다: max 최대 단계 · step 단계마다 더하는 값(cap = 섬이 모아 두는 시간, item = 무한 모드 새 판 시작 때 아이템 하나 받을 확률 %) · 값 = round(cost × grow^지금 단계 / 10) × 10. 수치는 [자동 결정 2026-12-16], 오늘의 판·스테이지에는 안 들어감(모두 같게)",
-  "research": {"unlock_awake": 5, "list": [{"id": "cap", "n": "큰 젤리 바구니", "max": 6, "step": 1, "cost": 1000, "grow": 2.2}, {"id": "item", "n": "출발 선물", "max": 10, "step": 3, "cost": 400, "grow": 1.8}]},
+  "research": {"unlock_awake": 5, "list": [{"id": "cap", "lvsum": [10, 18, 28, 40, 55, 75], "n": "큰 젤리 바구니", "max": 6, "step": 1, "cost": 1000, "grow": 2.2}, {"id": "item", "lvsum": [6, 12, 20, 30, 42, 54, 68, 84, 100, 120], "n": "출발 선물", "max": 10, "step": 3, "cost": 400, "grow": 1.8}]},
 
   "farm_note": "섬 농장(각성 몰랑이 시간당 젤리·상한)은 data/growth.json 의 farm_base · farm_tier · farm_cap_h",
   "mission_note": "오늘의 미션·출석 (로드맵 F6, 스위치 features.json daily_mission) [자동 결정 2026-12-10 03시]. per_day = 하루 미션 수(판 미션 per_day−1 + 섬 미션 1, 각성 몰랑이가 없으면 모두 판), 같은 kind 는 하루 하나. 미션 젤리 = max(jelly, 섬 시간당 × jelly_hours). all_gem = 하루 미션 다 받으면 보석. kind: endless(무한 판 끝) · daily(오늘의 판) · stage_win(스테이지 깸) · farm(섬 젤리 받기). attend = 출석 7칸(받은 날 수로 돌아요, gem 이 있으면 보석). 줄을 더하면 바로 뽑힘",

@@ -6,6 +6,7 @@ class_name ResultCard
 
 
 const PopArt=preload("res://scripts/ui/social_art.gd")
+const MeetRow=preload("res://scripts/ui/meet_row.gd")
 
 static func on() -> bool:
 	return Save.feat("result_card15")
@@ -82,7 +83,10 @@ static func paint(gs, clear: bool, rows: Array) -> void:
 		c.queue_free()
 	for r in rows:
 		box.add_child(_row(r))
-	box.visible = not rows.is_empty()
+	var meet := MeetRow.make(gs.run_made) if Save.Grow.on() else null      # 이 판에서 찬 「데려오기」 바
+	if meet: box.add_child(meet)
+	gs.run_made = {}
+	box.visible = not rows.is_empty() or meet != null
 	gs.card_note.visible = gs.card_note.text.strip_edges() != ""
 	# 주 버튼이 이미 「홈으로」(오늘의 판)면 옆 홈 버튼은 숨겨요
 	gs.card_home2.visible = gs.card_main.text != "홈으로"
