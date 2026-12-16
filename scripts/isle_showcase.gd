@@ -111,6 +111,7 @@ static func _d1_build() -> Node3D:
 			q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			q.rotation.y = PI * 0.5
 			q.position = Vector3(-112, 20, 0)
+			q.name = "D1_BackPanel"
 			root.add_child(q)
 	var bl: Array = []
 	for q in D1_BLOCKED:
@@ -178,6 +179,17 @@ static func _d1_fix(n: Node) -> void:
 					m.cull_mode = BaseMaterial3D.CULL_BACK
 	for c in n.get_children():
 		_d1_fix(c)
+
+
+## 중경·원경(배경 그림 4장 · 뒤쪽 바위 선반과 물 · 안개 색 판)을 보이거나 숨겨요.
+## 다른 섬에 가 있을 때 위아래로 엿보이는 홈 섬에는 섬만 남기려고 써요 [사용자 요청 2026-12-16]
+static func d1_backdrop(n: Node, on: bool) -> void:
+	var nm := str(n.name)
+	if n is Node3D and (nm == "D1_BackPanel" or (nm.begins_with("Reef_") and not nm.begins_with("Reef_D1"))):
+		(n as Node3D).visible = on and (d1_plates or not D1_PLATES.has(nm))
+		return
+	for c in n.get_children():
+		d1_backdrop(c, on)
 
 
 ## 이미 지어진 섬의 바닥 이끼 퍼진 정도를 바꿔요

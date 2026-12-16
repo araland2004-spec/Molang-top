@@ -628,6 +628,12 @@ func switch_isle(id: String, dir: int, fresh := false) -> void:
 	if isle_busy or id == isle or not ISLES.unlocked(Save).has(id):
 		return
 	isle_busy = true
+	if _show_kind(isle) == "home_d1" and decor_root:
+		# 홈을 떠날 때: 안개가 화면을 덮는 순간 중경·원경을 꺼요 (넘어가는 동안 다른 섬 뒤에 같이 보이지 않게)
+		var dr := decor_root
+		get_tree().create_timer(0.2).timeout.connect(func():
+			if is_instance_valid(dr) and isle_busy:
+				SHOW.d1_backdrop(dr, false))
 	if fog_band:      # 섬을 바꿀 때 안개가 화면을 덮었다가 걷혀요 (세로 넘기기는 조금 길게)
 		fog_band.pulse(1.25 if ISLES.vertical(Save) else 1.0)
 	if not fresh and _peek.has(dir) and str(_peek[dir]["id"]) == id:
@@ -874,7 +880,10 @@ static func _depth_in(cs: Dictionary, c: Vector2i) -> int:
 ## 이웃 섬 미리보기 한 개 (섬 가운데가 원점). 블록 섬은 _put_column 과 같은 블록 고르기, 처음 섬(흰 산호)은 기둥 + 흰 돔
 func _build_isle_preview(id: String, cells: Array) -> Node3D:
 	if _show_kind(id) != "":
-		return SHOW.build(_show_kind(id))
+		var pv := SHOW.build(_show_kind(id))
+		if _show_kind(id) == "home_d1":
+			SHOW.d1_backdrop(pv, false)      # 엿보이는 홈 섬은 섬만 (중경·원경은 홈에 있을 때만)
+		return pv
 	var root := Node3D.new()
 	var cs := {}
 	for c in cells:
