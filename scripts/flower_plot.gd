@@ -319,6 +319,8 @@ func verdance() -> float:
 
 ## 화단에 쓰는 아이템 (이끼 비료 · 잡초 막이 · 벌레 쫓는 물) — data/items.json
 const FERT_MULT := 1.5
+## 같은 것을 준 지 하루가 안 지났으면 또 쓰지 않아요 — 예전엔 버튼을 연달아 누르면 한 칸에 여러 개를 버렸어요 (2026-12-17)
+const ITEM_REUSE_MINUTES := 1440.0
 const ITEM_MINUTES := {"fertilizer": 4320.0, "herbicide": 7200.0, "pest_spray": 7200.0}
 var fert_left := 0.0
 var herb_left := 0.0
@@ -327,6 +329,9 @@ var guard_left := 0.0
 
 func can_use_item(id: String) -> bool:
 	if not ITEM_MINUTES.has(id):
+		return false
+	var left: float = {"fertilizer": fert_left, "herbicide": herb_left, "pest_spray": guard_left}[id]
+	if left > ITEM_MINUTES[id] - ITEM_REUSE_MINUTES:
 		return false
 	if id == "fertilizer":
 		return planted != null and stage != Stage.BLOOM
@@ -491,7 +496,7 @@ func _wither(reason := "시들었어요…", quiet := false) -> void:
 	_set_stage(Stage.EMPTY)
 	var hud := get_tree().get_first_node_in_group("hud") if is_inside_tree() else null
 	if hud and not quiet:
-		hud.call("toast", "%s — %s" % [nm, reason])
+		hud.call("toast_news", "%s — %s" % [nm, reason])
 
 
 ## 잠든 동안 한계까지 간 화단(마른 채·벌레·핀 꽃을 안 땀)을 아침에 정리해요 → 시든 이유 ("" 면 그대로).

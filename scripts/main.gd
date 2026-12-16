@@ -75,6 +75,10 @@ var orders: DeliveryOrders   # 주민 주문 배달 [제안 2026-12-10]
 ## 주인공 기운 (부드러운 전투 [제안 2026-12-08]) — 잠자면 다 차요
 var hp := 5
 var _invuln := 0.0
+## 버튼을 누른 채 걸으면 같은 밭일을 이어서 해요 [제안 2026-12-17] — 지금 이어서 하는 일("" = 없음)과 그때 들고 있던 것
+var _hold_act := ""
+var _hold_sel: StringName = &""
+const HOLD_ACTIONS := ["plant", "water", "weed", "pest", "harvest"]   # 비우면 이어서 하기 없음 (갈기는 _ground_action)
 var _fainting := false
 var _fish_pv := {}
 var _purify_pv := {}
@@ -185,7 +189,9 @@ func _ready() -> void:
 	dialogue.name = "Dialogue"
 	add_child(dialogue)
 	# 다른 글상자(마을 사람 대사 등)에 밀려 못 보여 준 퀘스트 완료 글은 글상자가 닫힌 뒤에
-	dialogue.finished.connect(func(): _flush_done.call_deferred())
+	dialogue.finished.connect(func():
+		_hold_act = ""   # 글을 넘기던 버튼으로 밭일이 이어지지 않게
+		_flush_done.call_deferred())
 	# 날짜 이야기 이벤트 (data/events/*.tres)
 	events = StoryEvents.new()
 	events.name = "StoryEvents"
@@ -403,14 +409,14 @@ func _on_plot_stage(plot: Node, stage: int) -> void:
 	if ups > 0:
 		quests.report("greened", {"count": ups})
 		if not first and not new_variant and not _waking:
-			hud.toast("꽃이 피자 주변 땅에 색이 돌아요")
+			hud.toast_if_idle("꽃이 피자 주변 땅에 색이 돌아요")
 	if pollution:
 		pollution.add_green_points(false, vgrade)   # 푸른 땅 점수 (아침마다 집 둘레부터 넓어져요)
 	var grade_name: String = GameState.GRADE_NAMES[clampi(vgrade, 0, 3)]
 	if _waking:
 		_night_blooms.append([sd.display_name.split(" (")[0], grade_name if first or new_variant else ""])
 	elif first or new_variant:
-		hud.toast("새 꽃 기록! %s (%s)" % [plot.call("variant_label"), grade_name], 4.0)
+		hud.toast_news("새 꽃 기록! %s (%s)" % [plot.call("variant_label"), grade_name], 4.0)
 	quests.report("bloomed", {"seed": String(sd.id)})
 	# 공생체는 정해진 꽃이 맞는 환경에서 피면 처음 한 번만 태어나요 (조건은 data/creatures/*.tres)
 	# 생명체는 최고 등급 꽃(흙·물 모두 맞음) 안에서만 태어나요 [2026-12-09 사용자 결정]
@@ -444,7 +450,7 @@ func _tell(text: String, seconds: float) -> void:
 	if _waking:
 		_night_news.append(text)
 	else:
-		hud.toast(text, seconds)
+		hud.toast_news(text, seconds)
 
 
 ## 밤사이 핀 꽃 한 줄 ("" = 없음)
@@ -489,6 +495,7 @@ func _process(delta: float) -> void:
 			_walk_acc -= 1.0
 			quests.report("walked")
 	_update_focus()
+	_update_hold()
 	_invuln = maxf(0.0, _invuln - delta)
 	_place_check_t -= delta
 	if _place_check_t <= 0.0:
@@ -606,7 +613,33 @@ func _update_focus() -> void:
 		hud.set_marker(best.global_position)
 
 
+## 상호작용 버튼을 누른 채면, 앞에 온 밭에 **처음 누른 것과 같은 일**만 이어서 해요 (물 주기를 누른 채 걸으면 목마른 밭마다 물 주기).
+## 밭이 35칸이면 하루에 버튼을 백 번 넘게 눌러야 했어요. 드는 게임 속 시간은 한 번씩 누를 때와 같아요 (2026-12-17)
+func _update_hold() -> void:
+	if _hold_act == "":
+		return
+	if not Input.is_action_pressed("interact") or _input_locked() or state.selected != _hold_sel:
+		_hold_act = ""
+		return
+	if player.is_acting():
+		return
+	if _hold_act == "till":
+		if _focus == null and String(_ground_pv.get("do", "")) == "till":
+			_ground_action()
+	elif _focus is FlowerPlot and _focus.call("_action", state) == _hold_act and bool(_focus.call("can_interact", state)) \
+			and not (_focus as FlowerPlot).can_use_item(state.selected_item()):
+		_on_interact()
+
+
+## 방금 한 일을 버튼을 누른 채 이어서 할 수 있게 기억해요 (폰 버튼은 누름 상태가 없어서 해당 없음)
+func _start_hold(act: String, held: StringName) -> void:
+	if Input.is_action_pressed("interact") and (act == "till" or HOLD_ACTIONS.has(act)):
+		_hold_act = act
+		_hold_sel = held
+
+
 func _on_interact() -> void:
+	_hold_act = ""
 	if _input_locked():
 		return
 	if activities and activities.is_fishing():
@@ -664,8 +697,11 @@ func _on_interact() -> void:
 	var event := ""
 	var data := {}
 	var target := _focus
+	var plot_act := ""
+	var held := state.selected   # 마지막 종자를 심으면 손에 든 것이 바뀌어요 → 다른 종자로 이어 심지 않게 하기 전 것을 기억
 	if target is FlowerPlot:
 		var act: String = target.call("_action", state)
+		plot_act = act
 		event = PLOT_EVENTS.get(act, "")
 		if act == "plant":
 			data["seed"] = String(state.selected_seed_id())
@@ -708,6 +744,7 @@ func _on_interact() -> void:
 			state.log_year(event)   # 연말 결산용
 		if event == "harvested" and pollution:
 			pollution.add_green_points(true, int(data.get("grade", 1)))
+		_start_hold(plot_act, held)
 		if event != "":
 			quests.report(event, data)
 
@@ -781,6 +818,8 @@ func _ground_action() -> void:
 	clock.advance_minutes(10)
 	if res["event"] == "dug":
 		Sfx.play("gather")
+	if res["event"] == "tilled":
+		_start_hold("till", state.selected)
 	quests.report(String(res["event"]), res.get("data", {}))
 
 
@@ -1242,7 +1281,8 @@ func _open_farm_panel() -> void:
 					if farm.expand():
 						panel.close()
 						Sfx.play("quest")
-						hud.toast("밭이 %d칸으로 넓어졌어요 — 괭이로 갈아요" % farm.open_count(), 4.0)
+						hud.toast("밭이 %d칸으로 넓어졌어요 — 괭이로 갈아요%s" % [farm.open_count(),
+							"" if hud.is_touch() else " · %s 누른 채 걸으면 이어서 해요" % Josa.eul(InputHints.key("interact"))], 5.0)
 						quests.report("farm_expanded", {})})
 		else:
 			rows.append({"text": "밭을 끝까지 넓혔어요", "sub": "이제 어떤 흙을 깔지 골라 봐요"})
