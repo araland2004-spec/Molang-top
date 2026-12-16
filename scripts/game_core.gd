@@ -91,6 +91,7 @@ var combo := 0
 var shake := 0.0
 var clock := 0.0
 var next_id := 1
+var big_start := 0      # 「최고 몰랑이와 시작」 판이면 데려온 숫자 단계(0 = 보통 판) — 최고 기록·주간 랭킹에 안 올라요 [사용자 요청 2026-12-16]
 var tick := 0
 var tilt_now := 0.0
 var tilt_g := 0.0
@@ -975,6 +976,7 @@ func _nat_setup() -> void:
 	if not force_old_phys and Save.feat("phys_bead", false) and not bc.is_empty() and mode in bc.get("modes", ["endless"]):
 		bead_phys = preload("res://scripts/bead_phys.gd").new()
 		bead_phys.setup(bc)
+		bead_phys.unstick = Save.feat("unstick", true)      # 낀 짝 떼기 [사용자 요청 2026-12-16]
 		phys_load("bead")
 		nat = null
 		# [2026-12-16 막 던질 때 끊김] 구슬 물리의 무거운 계산도 C++ 로 (스위치 bead_native, 결과는 GDScript 와 비트까지 같음).
@@ -1843,7 +1845,7 @@ func float_text(x: float, y: float, txt: String, big := false) -> void:
 
 func add_score(p: int) -> void:
 	score += p
-	if mode == "endless" and score > best:
+	if mode == "endless" and big_start == 0 and score > best:
 		best = score
 	score_changed.emit(score)
 	info_changed.emit()
@@ -2182,6 +2184,7 @@ func new_game() -> void:
 	shake_t = 0; shake_safe = 0
 	blobs = []; pending = []; particles = []; floaters = []; queue = []; touches.clear(); warp_fx = []
 	score = 0; max_tier = 0; aim = 0; over = false; out_t = 0; since_merge = 0; clear_t = 0
+	big_start = 0
 	run_id = int(Time.get_unix_time_from_system() * 1000.0) % 2000000000 + randi() % 1000
 	if mode == "daily":
 		rng.seed = hash(Time.get_date_string_from_unix_time(int(Time.get_unix_time_from_system()) + 9 * 3600) + daily_rule)
@@ -2286,6 +2289,17 @@ func _spot_ok(c: Vector2, r: float, placed: Array) -> bool:
 	return true
 
 
+## 「최고 몰랑이와 시작」: 새 판 바닥 가운데에 숫자 하나를 놓아요 (new_game 바로 뒤에)
+func place_big(t: int) -> void:
+	big_start = t
+	var r: float = tiers_r[t]
+	var b := make_blob(t, W / 2, H - r - 2)
+	b.age = 2.0
+	b.pop_t = 0.28
+	blobs.append(b)
+	info_changed.emit()
+
+
 ## 무한 모드 이어 하기(웹과 같게): 대기줄과 판 위 숫자, 점수, 남은 던지기를 저장해요.
 func snapshot() -> Dictionary:
 	var bl: Array = []
@@ -2309,7 +2323,7 @@ func snapshot() -> Dictionary:
 		bl.append(e)
 	for q: Blob in queue:
 		qu.append(q.t)
-	return {"score": score, "max_tier": max_tier, "throws_left": throws_left, "over": over, "blobs": bl, "queue": qu, "streak": streak, "rid": run_id, "got": got_items, "thrown": thrown, "bd": "sobo" if board_sobo else "old"}
+	return {"score": score, "max_tier": max_tier, "throws_left": throws_left, "over": over, "blobs": bl, "queue": qu, "streak": streak, "rid": run_id, "got": got_items, "thrown": thrown, "big": big_start, "bd": "sobo" if board_sobo else "old"}
 
 
 func restore(d: Dictionary) -> void:
@@ -2321,6 +2335,7 @@ func restore(d: Dictionary) -> void:
 	run_id = int(d.get("rid", run_id))
 	got_items = int(d.get("got", 0))
 	thrown = int(d.get("thrown", 0))
+	big_start = int(d.get("big", 0))
 	score = int(d.get("score", 0))
 	max_tier = int(d.get("max_tier", 0))
 	throws_left = int(d.get("throws_left", endless_throws()))

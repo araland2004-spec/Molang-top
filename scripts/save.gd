@@ -1013,6 +1013,53 @@ func farm_collect_silent() -> void:
 		d["jelly"] = int(d["jelly"]) + n
 
 
+# ───────────────────────── 최고 몰랑이와 시작 (무한 모드) ─────────────────────────
+## [사용자 요청 2026-12-16] 내가 만든 가장 큰 숫자 하나를 놓고 무한 모드를 시작해요. 하루 free 번 무료, 그다음은 젤리.
+## 그 판은 최고 기록·주간 랭킹에 안 올라요(도감·젤리·미션은 그대로). 수치 economy.json `big_start`, 스위치 `big_start`, 화면 scripts/ui/big_start.gd
+## 저장 키 `bigst` {day, n} — 없으면 오늘 0번
+
+func big_start_on() -> bool:
+	return feat("big_start", false)
+
+
+## 데려올 숫자 단계: 도감에서 만든 가장 큰 숫자(max_t 까지). min_t 보다 작으면 0 = 아직 안 열림
+func big_start_tier() -> int:
+	var top := 0
+	for k in dex():
+		if int(dex()[k].get("n", 0)) > 0:
+			top = maxi(top, int(k))
+	top = mini(top, econ_i("big_start", "max_t", 11))
+	return top if top >= econ_i("big_start", "min_t", 7) else 0
+
+
+func big_start_free() -> bool:
+	var b = d.get("bigst", {})
+	var n := int(b.get("n", 0)) if b is Dictionary and str(b.get("day", "")) == kst_day() else 0
+	return n < econ_i("big_start", "free", 1)
+
+
+## t = 고른 숫자 단계(0 이면 가장 큰 것)
+func big_start_cost(t := 0) -> int:
+	if big_start_free():
+		return 0
+	return int(round(econ_f("big_start", "cost", 100.0) * pow(econ_f("big_start", "grow", 1.4), (t if t > 0 else big_start_tier()) - econ_i("big_start", "min_t", 7)) / 10.0)) * 10
+
+
+## 값을 치르고 판을 열 준비. 젤리가 모자라면 false
+func big_start_pay(t := 0) -> bool:
+	var cost := big_start_cost(t)
+	if not big_start_on() or big_start_tier() <= 0 or t > big_start_tier() or int(d["jelly"]) < cost:
+		return false
+	d["jelly"] = int(d["jelly"]) - cost
+	var b = d.get("bigst", {})
+	var n := int(b.get("n", 0)) if b is Dictionary and str(b.get("day", "")) == kst_day() else 0
+	d["bigst"] = {"day": kst_day(), "n": n + 1}
+	d["run"] = {}      # 하던 무한 판은 여기서 끝(시작 창에서 미리 알려 줘요)
+	save()
+	jelly_changed.emit()
+	return true
+
+
 # ───────────────────────── 연구 (젤리로 사는 영구 강화) ─────────────────────────
 ## 로드맵 F5 [사용자 결정 2026-12-16]. 수치 data/economy.json `research`, 스위치 `research`, 화면 scripts/ui/research_page.gd
 ## 저장 키 `research` {id: 단계} — 없으면 모두 0단계. 스위치를 끄면 효과도 꺼지고 단계는 남아요.

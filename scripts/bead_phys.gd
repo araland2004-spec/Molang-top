@@ -46,6 +46,18 @@ var _pq := PackedFloat64Array()      # bead_pair 에 넘기는 값
 var _bx := PackedFloat64Array()      # bead_begin 에 넘기는 값 (숫자마다 x0 x1 y0 y1 구슬 반지름 cx cy w)
 var _pts := []                       # bead_begin 에 넘기는 점들 (숫자마다 x y px py)
 
+## 낀 짝 떼기 (스위치 features.json `unstick`, 사용자 요청 2026-12-16 「가만히 있을 때 튀는 버그」)
+## 작은 숫자가 큰 숫자 속으로 파고든 채 끼면 「깊이 겹침 빼내기」가 밀어내고 구슬 고리가 도로 밀어 넣기를 되풀이해서 팍팍 튀었어요.
+## → [끼는 순간 35가지를 10초씩 돌려 비교: 튄 프레임 2,857 → 429] 같은 짝이 stuck_n 번 넘게 빼내지면 그 둘만 잠깐 부딪힘 계산을 바꿔서, 속에 든 점을 가장 가까운 바깥으로 조금씩(stuck_step) 속도 없이 밀어내요(_soft_pair). 다 떨어지면 평소대로.
+## 다른 짝과 평소 부딪힘 계산은 그대로예요(낀 적이 없는 판은 예전과 비트까지 같아요).
+var unstick := true
+var stuck_n := 12         # 같은 짝이 이만큼 되풀이 빼내지면(약 0.2초) 낀 것으로 봄
+var stuck_gap := 480      # 이 서브스텝(약 4초) 동안 안 빼내졌으면 처음부터 다시 셈
+var stuck_step := 0.25    # 떼어 놓는 빠르기 (한 번에 판 단위) — 크면(1~2) 다시 튀어요
+var stuck_rigid := 0.3    # 작은 쪽이 통째로 속에 들어가 있을 때 한 방향으로 미는 빠르기
+var _deep := {}           # 짝 → [횟수, 마지막 tick]
+var _loose := {}          # 떼는 중인 짝 → [a, b, 시작 tick]
+
 func _init() -> void:
 	_ps.resize(12)
 	_pq.resize(19)
@@ -78,6 +90,9 @@ func setup(cfg: Dictionary) -> void:
 	slide_area = float(cfg.get("slide_area", slide_area))
 	slide_max = float(cfg.get("slide_max", slide_max))
 	punch_t = float(cfg.get("punch_t", punch_t))
+	stuck_n = int(cfg.get("stuck_n", stuck_n))
+	stuck_step = float(cfg.get("stuck_step", stuck_step))
+	stuck_rigid = float(cfg.get("stuck_rigid", stuck_rigid))
 
 
 ## 구슬 반지름 (판 단위)
@@ -357,6 +372,110 @@ func _row_contacts(core, free: Array) -> void:
 
 ## 몸끼리 구슬 부딪힘 (판 위 숫자끼리). 같은 숫자가 닿으면 합치기 판정(core._note_touch)
 func _contacts(core, free: Array, last: bool) -> void:
+	_contacts_all(core, free, last)
+	if not _loose.is_empty():
+		_unstick(core)
+
+
+static func _key(a, b) -> int:
+	return mini(a.id, b.id) * 1000000 + maxi(a.id, b.id)
+
+
+## 「깊이 겹침 빼내기」가 일어난 짝을 세요 (던진 숫자가 파고드는 중은 빼고)
+func _note_deep(core, a, b) -> void:
+	if not unstick or a.launch or b.launch or (a.shot > 0 and a.age < punch_t) or (b.shot > 0 and b.age < punch_t):
+		return
+	var k := _key(a, b)
+	var e = _deep.get(k)
+	if e == null or core.tick - e[1] > stuck_gap:
+		e = [0, core.tick]
+	e[0] += 1; e[1] = core.tick
+	_deep[k] = e
+	if e[0] >= stuck_n:
+		_deep.erase(k)
+		_loose[k] = [a, b, core.tick]
+	if _deep.size() > 200:
+		for q in _deep.keys():
+			if core.tick - _deep[q][1] > stuck_gap: _deep.erase(q)
+
+
+func _unstick(core) -> void:
+	for k in _loose.keys():
+		var a = _loose[k][0]
+		var b = _loose[k][1]
+		if a.dead or b.dead or a.flag or b.flag or not free_blob(a) or not free_blob(b) or not core.blobs.has(a) or not core.blobs.has(b):
+			_loose.erase(k)
+			continue
+		for o in [a, b]:
+			if o.rest: core._wake(o)
+		if _soft_pair(a, b) < 1.0:
+			_loose.erase(k)
+			continue
+		# 작은 쪽이 거의 통째로 속에 들어가 있으면 점마다 나가려는 쪽이 달라 제자리 → 한 방향으로 통째로 밀어요
+		var sm = a if a.r <= b.r else b
+		var bg = b if sm == a else a
+		if stuck_rigid > 0.0 and core._center_inside(sm, bg):
+			var d := Vector2(sm.cx - bg.cx, sm.cy - bg.cy)
+			d = Vector2(0, -1) if d.length() < 0.5 else d.normalized()
+			_shift(sm, d.x * stuck_rigid, d.y * stuck_rigid, true)
+			_shift(bg, -d.x * stuck_rigid * 0.5, -d.y * stuck_rigid * 0.5, true)
+
+
+## 낀 두 몸을 살살 떼요: 상대 속에 든 점은 가장 가까운 바깥쪽으로, 밖에 있는데 구슬이 겹친 점은 서로 반대로 — 한 번에 stuck_step 까지만.
+## 이전 자리도 같이 옮겨서 속도가 안 생겨요(튀지 않아요). 가장 깊은 겹침을 돌려줌
+func _soft_pair(a, b) -> float:
+	var dmin: float = a.bead + b.bead
+	var fa: float = a.w / (a.w + b.w)      # w 는 작은 숫자일수록 커요 → 작은 쪽이 더 움직여요
+	var P := [[a.x, a.y, a.px, a.py, a.n, fa], [b.x, b.y, b.px, b.py, b.n, 1.0 - fa]]
+	var deep := 0.0
+	for s in 2:
+		var A: Array = P[s]
+		var B: Array = P[1 - s]
+		var x: PackedFloat64Array = A[0]; var y: PackedFloat64Array = A[1]; var px: PackedFloat64Array = A[2]; var py: PackedFloat64Array = A[3]
+		var u: PackedFloat64Array = B[0]; var v: PackedFloat64Array = B[1]; var pu: PackedFloat64Array = B[2]; var pv: PackedFloat64Array = B[3]
+		var m: int = B[4]
+		for i in A[4]:
+			var X := x[i]
+			var Y := y[i]
+			# 가장 가까운 변과 안팎
+			var inside := false
+			var best := 1e12
+			var be := 0
+			var bt := 0.0
+			var k := m - 1
+			for j in m:
+				if (v[j] > Y) != (v[k] > Y) and X < (u[k] - u[j]) * (Y - v[j]) / (v[k] - v[j]) + u[j]:
+					inside = not inside
+				var ex := u[j] - u[k]
+				var ey := v[j] - v[k]
+				var q := clampf(((X - u[k]) * ex + (Y - v[k]) * ey) / maxf(1e-9, ex * ex + ey * ey), 0.0, 1.0)
+				var dd := (u[k] + ex * q - X) * (u[k] + ex * q - X) + (v[k] + ey * q - Y) * (v[k] + ey * q - Y)
+				if dd < best:
+					best = dd; be = k; bt = q
+				k = j
+			var dist := sqrt(best)
+			var pen := dmin + dist if inside else dmin - dist
+			if pen <= 0.0 or dist < 1e-6:
+				continue
+			deep = maxf(deep, pen)
+			var b2 := (be + 1) % m
+			var nx := (u[be] + (u[b2] - u[be]) * bt - X) / dist * (1.0 if inside else -1.0)
+			var ny := (v[be] + (v[b2] - v[be]) * bt - Y) / dist * (1.0 if inside else -1.0)
+			var mv := minf(pen, stuck_step)
+			var ma: float = mv * A[5]
+			var mb: float = mv * B[5]
+			x[i] += nx * ma; y[i] += ny * ma; px[i] += nx * ma; py[i] += ny * ma
+			u[be] -= nx * mb * (1.0 - bt); v[be] -= ny * mb * (1.0 - bt); pu[be] -= nx * mb * (1.0 - bt); pv[be] -= ny * mb * (1.0 - bt)
+			u[b2] -= nx * mb * bt; v[b2] -= ny * mb * bt; pu[b2] -= nx * mb * bt; pv[b2] -= ny * mb * bt
+		P[s] = [x, y, px, py, A[4], A[5]]
+		P[1 - s] = [u, v, pu, pv, B[4], B[5]]
+	a.x = P[0][0]; a.y = P[0][1]; a.px = P[0][2]; a.py = P[0][3]
+	b.x = P[1][0]; b.y = P[1][1]; b.px = P[1][2]; b.py = P[1][3]
+	a.touch = true; b.touch = true
+	return deep
+
+
+func _contacts_all(core, free: Array, last: bool) -> void:
 	var N := free.size()
 	for b in free:
 		core.bounds(b)
@@ -409,6 +528,8 @@ func _contacts(core, free: Array, last: bool) -> void:
 ## 상자가 가까운 한 쌍 → true 면 a 의 나머지 쌍은 그만 봄(합치기로 정해짐)
 ## ia·ib = C++ 에 올린 번호(bead_begin ~ bead_end 사이, 이때 a.x 등은 옛 값이라 여기서 읽으면 안 돼요) · -1 이면 GDScript
 func _contact(core, a, b, ra: float, rbb: float, last: bool, ia := -1, ib := -1) -> bool:
+	if not _loose.is_empty() and _loose.has(_key(a, b)):
+		return false      # 떼는 중인 짝은 서로 안 부딪혀요 (_unstick)
 	if a.rest != b.rest:
 		var mover = b if a.rest else a
 		if mover.spd > core.WAKE_SPD or mover.launch:
@@ -438,6 +559,8 @@ func _contact(core, a, b, ra: float, rbb: float, last: bool, ia := -1, ib := -1)
 			a.hit = true
 		if hb & 32:
 			b.hit = true
+		if hb & 3:
+			_note_deep(core, a, b)
 		if (hb & 3) and res == 0:
 			res = 2
 	elif last and ovx > dlim and ovy > dlim and (core.tick + a.id + b.id) % 2 == 0:
@@ -448,6 +571,8 @@ func _contact(core, a, b, ra: float, rbb: float, last: bool, ia := -1, ib := -1)
 		if h1 or h2:      # 몸 안에서 꺼낸 건 자리만 옮김 (속도로 남기면 퍽 튀어 나가요)
 			_shift_prev(a, sax, say)
 			_shift_prev(b, sbx, sby)
+		if h1 or h2:
+			_note_deep(core, a, b)
 		if (h1 or h2) and res == 0:
 			res = 2
 	if res == 0:

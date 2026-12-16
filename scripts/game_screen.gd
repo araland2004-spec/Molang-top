@@ -113,6 +113,8 @@ func _ready() -> void:
 		start_daily()
 	elif nm.begins_with("stage:"):
 		start_stage(int(nm.substr(6)))
+	elif nm.begins_with("big:"):      # 최고 몰랑이와 시작 (값은 홈에서 치렀어요)
+		start_endless(false, int(nm.substr(4)))
 	elif nm == "menu":
 		core.new_game()
 		show_menu()
@@ -388,7 +390,7 @@ func _apply_daily() -> void:
 	core.daily_left = dl
 
 
-func start_endless(resume := true) -> void:
+func start_endless(resume := true, big := 0) -> void:
 	core.mode = "endless"
 	Bgm.set_scene("play")
 	_apply_daily()
@@ -400,6 +402,9 @@ func start_endless(resume := true) -> void:
 		_toast("하던 무한 모드를 이어서 해요")
 	else:
 		core.new_game()
+		if big > 0:
+			core.place_big(big)
+			_toast("%s 몰랑이와 시작! 하나 더 만들면 %s" % [GameCore.num_text(big), GameCore.num_text(big + 1)])
 		_mol_items()
 	_close_overlays()
 	_paint_info()
@@ -843,12 +848,13 @@ func _game_over(reason: String) -> void:
 		var mb := int(core.score * Save.mol_bonus("score") / 100.0)
 		if mb > 0:
 			core.score += mb
-			core.best = maxi(core.best, core.score)
+			if core.big_start == 0: core.best = maxi(core.best, core.score)
 			hud.refresh()
-		Save.league.submit_week(core.score)
-		Save.d["best"] = maxi(int(Save.d["best"]), core.best)
+		if core.big_start == 0:      # 최고 몰랑이와 시작한 판은 랭킹·최고 기록에 안 올려요
+			Save.league.submit_week(core.score)
+			Save.d["best"] = maxi(int(Save.d["best"]), core.best)
 		# 징글: 최고 기록이면 jg_new_record (파일이 있을 때만 소리)
-		Snd.sfx("jg_new_record" if core.score > prev_best and core.score > 0 else "jg_game_over")
+		Snd.sfx("jg_new_record" if core.score > prev_best and core.score > 0 and core.big_start == 0 else "jg_game_over")
 		Save.bump("endless")
 		var reward := ""
 		var j := 0
@@ -884,11 +890,11 @@ func _game_over(reason: String) -> void:
 		card_idle = IdleLink.text(j)
 		if ResultCard.on():
 			card_rowdata = [{"ic": "chart", "k": "점수", "v": GameCore.score_text(core.score)}, {"ic": "medal", "k": "최고 기록", "v": GameCore.score_text(core.best)}]
-			_show_card("게임 종료", GameCore.score_text(core.score), "%s · 가장 큰 숫자 %s%s" % [reason, GameCore.num_text(core.max_tier), ("\n몰랑이 보너스 +%s" % GameCore.score_text(mb)) if mb > 0 else ""], reward, "다시 하기", false)
+			_show_card("게임 종료", GameCore.score_text(core.score), "%s · 가장 큰 숫자 %s%s" % [reason, GameCore.num_text(maxi(core.max_tier, core.big_start)) + ("\n%s 몰랑이와 시작한 판 · 랭킹엔 안 올라요" % GameCore.num_text(core.big_start) if core.big_start > 0 else ""), ("\n몰랑이 보너스 +%s" % GameCore.score_text(mb)) if mb > 0 else ""], reward, "다시 하기", false)
 		else:
 			_show_card(reason, GameCore.score_text(core.score), "최고 기록 %s · 가장 큰 숫자 %s%s" % [GameCore.score_text(core.best), GameCore.num_text(core.max_tier), ("\n몰랑이 보너스 +%s" % GameCore.score_text(mb)) if mb > 0 else ""], reward, "다시 하기", false)
 		card_act = "retry"
-		if core.score > prev_best: hud.show_dialog(6,GameCore.score_text(maxi(core.best, core.score)))      # 되돌리기로 점수가 줄면 저장된 최고 기록과 다른 숫자가 뜨던 것 [2026-12-16 03시]
+		if core.score > prev_best and core.big_start == 0: hud.show_dialog(6,GameCore.score_text(maxi(core.best, core.score)))      # 되돌리기로 점수가 줄면 저장된 최고 기록과 다른 숫자가 뜨던 것 [2026-12-16 03시]
 
 
 func _stage_clear() -> void:

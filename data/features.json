@@ -207,5 +207,9 @@
   "lvup_one": true,
   "lvup_one_note": "true = 도감에서 숫자 몰랑이를 누르면 팝업 하나(scripts/ui/mol_card.gd)에서 정보를 보고 바로 레벨 업 — 축하 빛살이 그 자리에 나오고, 버튼을 꾹 누르면 계속 올라가요 · false = 도감 상세 + 축하 카드 두 창(예전) [사용자 요청 2026-12-16]",
   "act_mark": true,
-  "act_mark_note": "true = 페이지 안에서도 할 일을 표시(scripts/ui/act_mark.gd): 도감 탭·상점 탭·연구 버튼·무료 선물·오늘의 판에 빨간 점, 도감 칸에 「각성 가능!」·「레벨 업 가능!」 딱지, 아래 탭 「상점」 점 · false = 예전(도감 칸 ▲ 만) [사용자 요청 2026-12-16]"
+  "act_mark_note": "true = 페이지 안에서도 할 일을 표시(scripts/ui/act_mark.gd): 도감 탭·상점 탭·연구 버튼·무료 선물·오늘의 판에 빨간 점, 도감 칸에 「각성 가능!」·「레벨 업 가능!」 딱지, 아래 탭 「상점」 점 · false = 예전(도감 칸 ▲ 만) [사용자 요청 2026-12-16]",
+  "unstick": true,
+  "unstick_note": "true = 무한 모드에서 작은 숫자가 큰 숫자 속에 끼어 팍팍 튀던 것을, 낀 둘만 살살 떼어 고침(scripts/bead_phys.gd) · false = 예전 [사용자 요청 2026-12-16]",
+  "big_start": true,
+  "big_start_note": "true = 플레이 페이지 아래 「최고 몰랑이와 시작」 줄 — 내가 만든 가장 큰 숫자 하나를 놓고 무한 모드를 시작(하루 1번 무료, 그다음 젤리). 값 economy.json big_start · false = 없음 [사용자 요청 2026-12-16]"
 }

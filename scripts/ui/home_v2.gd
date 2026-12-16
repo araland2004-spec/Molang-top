@@ -748,6 +748,9 @@ func open_play_pick() -> void:
 	var as_page: bool = main.dock_toggle()      # [사용자 요청 2026-12-16] 다른 탭처럼 페이지로 — X 없음, 아래 탭이 보이고 「플레이」를 한 번 더 누르면 홈
 	var panel := Control.new()
 	panel.size = Vector2(887,1246)
+	const BigStart := preload("res://scripts/ui/big_start.gd")
+	var big_row: bool = as_page and Save.big_start_on() and Save.big_start_tier() > 0
+	var big_h := 148.0      # 틀 아래 「최고 몰랑이와 시작」 줄 높이
 	if as_page:
 		var v: VBoxContainer = menus._page("play")
 		var holder := Control.new()
@@ -760,10 +763,11 @@ func open_play_pick() -> void:
 			var rect: Rect2 = main.page_rect()
 			var zoom := maxf(0.01, v.scale.x)
 			var room := (rect.size.y - 4.0) / zoom
-			var factor := maxf(0.01, minf(holder.size.x / 887.0, room / 1246.0))
+			var full := 1246.0 + (big_h if big_row else 0.0)
+			var factor := maxf(0.01, minf(holder.size.x / 887.0, room / full))
 			panel.scale = Vector2.ONE * factor
-			panel.position = Vector2((holder.size.x - 887.0 * factor) / 2, maxf(0.0, (room - 1246.0 * factor) * 0.35))
-			holder.custom_minimum_size.y = panel.position.y + 1246.0 * factor
+			panel.position = Vector2((holder.size.x - 887.0 * factor) / 2, maxf(0.0, (room - full * factor) * 0.35))
+			holder.custom_minimum_size.y = panel.position.y + full * factor
 		holder.resized.connect(fit_page)
 		menus.sheet.resized.connect(fit_page, CONNECT_DEFERRED)
 		fit_page.call_deferred()
@@ -786,6 +790,7 @@ func open_play_pick() -> void:
 		dim.resized.connect(fit)
 		fit.call()
 	_picker_art(panel,"frame_nox" if as_page else "frame",panel.size)
+	if big_row: BigStart.row(main, panel, 1262.0)
 	var best := GameCore.score_text(int(Save.d.get("best",0)))
 	var stage := mini(int(Save.d.get("prog",0))+1,Save.data["stages"].size())
 	var daily := "오늘 완료 · 내일 또" if Save.league.played_today() else "오늘 규칙 · "+str(Save.league.rule()["n"])      # [사용자 요청 2026-12-09] 「랭킹 보기」 뺌

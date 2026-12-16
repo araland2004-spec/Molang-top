@@ -8,6 +8,7 @@ GPT 의견은 GitHub Issue(라벨 `gpt-review`)가 기본 통로예요. GPT 가 
 
 | 날짜 시각 | 업무 | 보냄 → 받음 | 상태 | 내용 |
 |---|---|---|---|---|
+| 2026-12-16 오후 | (디렉터 요청) | Claude → 로컬 Codex · GPT UI QA실 | QA_PENDING | **로컬 Codex 검수 필요**: `bead_phys.gd` 낀 짝 떼기(`unstick`), 새 저장 키 `bigst`, `big_start` 판의 기록·랭킹 제외. UI 검수: 플레이 페이지 아래 줄·시작 창(`big_start.gd`) |
 | 2026-12-16 낮 | (디렉터 요청) | Claude → GPT UI QA실 | QA_PENDING | 탭 페이지 떠오르기(`page_rise`, 별하늘 배경 없음) · 몰랑이 상세+레벨 업 한 팝업(`lvup_one`, `scripts/ui/mol_card.gd`) 모양 검수 부탁 |
 | 2026-12-16 낮 | (디렉터 요청) | Claude → GPT UI QA실 | QA_PENDING | 홈 섬 위아래(`isle_vertical`: `isle_nav.gd`·`isle_showcase.gd` autumn·dark·canopy) · 아래 탭 홈 버튼 없음 + 플레이 페이지(`dock_toggle`). 화면에서 「홈」 탭을 누르는 시험은 고른 탭을 한 번 더 누르는 것으로 바꿔야 해요 |
 | 2026-12-16 오전 | (디렉터 요청 F5) | Claude → GPT UI QA실 · 로컬 Codex | QA_PENDING | 도감 세 번째 탭 「연구」(`scripts/ui/research_page.gd`, 스위치 `research`). 탭 이름이 「숫자·상자·연구」로 짧아짐 — 모양 검수 부탁. **로컬 Codex 검수 필요**(새 저장 키 `research`, 경제) |
