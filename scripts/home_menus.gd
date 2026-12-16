@@ -56,7 +56,10 @@ static func _pass_through(n: Node) -> void:
 func close_sheet() -> void:
 	if sheet:
 		main.hud_blocks.erase(sheet)
-		sheet.queue_free()
+		if page_tab != "" and page_rise() and sheet.has_meta("rise"):
+			_sink(sheet)
+		else:
+			sheet.queue_free()
 		sheet = null
 	main.shop_panel = null
 	if page_tab != "":
@@ -66,10 +69,34 @@ func close_sheet() -> void:
 	main.refresh_ui()
 
 
+## 페이지가 홈 섬 위로 떠오르기 (스위치 page_rise) [사용자 요청 2026-12-16]: 별하늘 배경 없이 뒤에 섬이 어둡게 비치고,
+## 열 때 아래에서 떠올라 자리 잡고, 홈으로 돌아갈 땐 다시 가라앉아요. 같은 페이지 안에서 칸만 바꿀 땐 안 움직여요.
+func page_rise() -> bool:
+	return Save.feat("page_rise", true)
+
+
+func _sink(old: Control) -> void:
+	var m: Array = old.get_meta("rise")      # [판, 어두운 막]
+	old.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED      # 가라앉는 동안엔 안 눌려요
+	var p: Control = m[0]
+	var dim: Control = m[1]
+	main.hud_blocks.erase(p)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if p.has_meta("tw") and (p.get_meta("tw") as Tween).is_valid():
+		(p.get_meta("tw") as Tween).kill()
+	var tw := old.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.tween_property(p, "position:y", p.position.y + 120.0, 0.2)
+	tw.tween_property(p, "scale", Vector2.ONE * 0.94, 0.2)
+	tw.tween_property(p, "modulate:a", 0.0, 0.17)
+	tw.tween_property(dim, "modulate:a", 0.0, 0.2)
+	tw.chain().tween_callback(old.queue_free)
+
+
 ## 시안 페이지: 하단 선택 탭으로 현재 페이지 표시 (아래 탭은 그대로 보여요). 내용 전체가 안에서 스크롤돼요.
 func _page(tab: String) -> VBoxContainer:
 	if sheet == null:
 		Snd.sfx("ui_open")      # 새로 열 때만 (탭 바꿔 다시 그릴 땐 조용히)
+	var from_tab := page_tab      # 열기 전에 보던 페이지 ("" = 홈)
 	if sheet:
 		main.hud_blocks.erase(sheet)
 		sheet.queue_free()
@@ -102,7 +129,7 @@ func _page(tab: String) -> VBoxContainer:
 		dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 		dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		bg = dim
-	elif full_page and tab in ["quests","profile","friends"] and Save.feat("popup_no_bg", true):
+	elif full_page and (page_rise() or (tab in ["quests","profile","friends"] and Save.feat("popup_no_bg", true))):
 		# [사용자 요청 2026-12-16 「팝업으로 처리되는 페이지는 뒤 배경화면 없이 메인 섬 위에 팝업만」] X 로 닫는 카드형 페이지(퀘스트·프로필·친구)는
 		# 별하늘 그림 대신 뒤 섬이 살짝 어둡게 비쳐요(설정·오늘의 판 창과 같은 느낌). 탭 페이지(도감·랭킹·상점)는 그대로
 		var dim2 := ColorRect.new()
@@ -199,6 +226,8 @@ func _page(tab: String) -> VBoxContainer:
 		if tw.is_valid():
 			tw.kill()
 			p.modulate.a=1.0
+			p.scale=Vector2.ONE
+			bg.modulate.a=1.0
 		adapt.call()
 		var rect:Rect2=main.page_rect()
 		p.custom_minimum_size=rect.size
@@ -207,6 +236,23 @@ func _page(tab: String) -> VBoxContainer:
 		bg.offset_left=-ui.global_position.x
 		bg.offset_right=ui.global_position.x, CONNECT_DEFERRED)
 	# 피그마 03·04·07: 페이지엔 닫기 X 가 없어요 → 아래 고른 탭을 한 번 더 누르면 홈으로 (예전: 「홈」 탭)
+	if full_page and page_rise():
+		root.set_meta("rise", [p, bg])
+		p.set_meta("tw", tw)
+		if from_tab == tab:      # 같은 페이지 안에서 다시 그리기: 안 움직여요
+			tw.kill()
+			return v
+		if from_tab == "":
+			bg.modulate.a = 0.0
+			tw.tween_property(bg, "modulate:a", 1.0, 0.25)
+		p.pivot_offset = Vector2(r.size.x * 0.5, r.size.y)
+		p.modulate.a = 0.0
+		p.position.y += 150
+		p.scale = Vector2.ONE * 0.92
+		tw.tween_property(p, "modulate:a", 1.0, 0.2)
+		tw.tween_property(p, "position:y", r.position.y, 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(p, "scale", Vector2.ONE, 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		return v
 	p.modulate.a = 0.0
 	p.position.y += 30
 	tw.tween_property(p, "modulate:a", 1.0, 0.18)
