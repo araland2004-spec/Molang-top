@@ -413,6 +413,7 @@ func start_endless(resume := true, big := 0) -> void:
 		_toast("하던 무한 모드를 이어서 해요")
 	else:
 		core.new_game()
+		run_made = {}      # 판 도중 「다시 시작」하면 앞 판에서 만든 수가 결과 카드 바에 섞이던 것 [2026-12-17 02시]
 		if big > 0:
 			core.place_big(big)
 			_toast("%s 몰랑이와 시작! 하나 더 만들면 %s" % [GameCore.num_text(big), GameCore.num_text(big + 1)])
@@ -530,6 +531,7 @@ func start_stage(i: int) -> void:
 	Save.next_items = []
 	Save.save()
 	core.new_game()
+	run_made = {}
 	_close_overlays()
 	_paint_info()
 	var st: Dictionary = core.stages[i]

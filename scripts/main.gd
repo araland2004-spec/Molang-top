@@ -1301,41 +1301,64 @@ func _d1_birth_check() -> void:
 		return
 	var keys: Array = []
 	for m in molangs:
-		keys.append(_d1_birth_key(m))
+		if m.made > 0:
+			keys.append(_d1_birth_key(m))
 	if not Save.d.has("born"):
 		Save.d["born"] = keys.duplicate() if keys.size() > 1 else []      # 예전 저장: 지금 있는 아이들은 이미 나온 걸로 (첫 아이 하나뿐이면 그 아이부터 보여 줘요)
 		Save.save()
 	var born: Array = Save.d["born"]
 	var fresh: Array = []
 	for m in molangs:
-		if not born.has(_d1_birth_key(m)):
+		if m.made > 0 and not born.has(_d1_birth_key(m)):      # made 0 = 아무도 없을 때 서 있는 구경용 아이 (태어난 게 아니에요)
 			m.visible = false
 			m.held = true
 			fresh.append(m)
 	if not fresh.is_empty() and not _d1_birth_busy:
-		_d1_birth_run(fresh)
+		_d1_birth_run(fresh.size())
 
 
-func _d1_birth_run(list: Array) -> void:
+## 홈 섬만 보이는 때인가 (창·페이지·공개 장면·섬 넘기기가 없을 때). 탄생 연출은 이때만 — 데려오기 카드나 상점 위에 창이 겹쳐 뜨고 누르기를 가로채던 것 [2026-12-17 02시]
+func _home_clear() -> bool:
+	return page_tab == "" and not focusing and not isle_busy and stage_pop == null \
+		and not (shop_panel != null and is_instance_valid(shop_panel)) \
+		and not (menus and menus.sheet != null and is_instance_valid(menus.sheet))
+
+
+func _d1_unborn() -> Node3D:
+	var born: Array = Save.d.get("born", [])
+	for m in molangs:
+		if is_instance_valid(m) and m.made > 0 and not born.has(_d1_birth_key(m)):
+			return m
+	return null
+
+
+## n = 기다리는 아이 수. 셋 이상(상자 10개 등)이면 한 마리마다 창을 띄우지 않고 다 나온 뒤 한 번만 [자동 결정 2026-12-17]
+func _d1_birth_run(n: int) -> void:
 	_d1_birth_busy = true
 	await get_tree().create_timer(0.9).timeout
-	for m in list:
-		if not is_instance_valid(m) or isle != "":
-			continue
+	var came := 0
+	while true:
+		while isle == "" and not _home_clear():      # 창을 닫고 홈이 보일 때까지 기다려요 (그사이 섬이 다시 지어져도 아래에서 새로 찾아요)
+			await get_tree().process_frame
+		var m := _d1_unborn() if isle == "" else null
+		if m == null:
+			break
 		var born: Array = Save.d.get("born", [])
-		if not born.has(_d1_birth_key(m)):
-			born.append(_d1_birth_key(m))
-			Save.d["born"] = born
-			Save.save()
-		await _d1_birth_one(m)
+		born.append(_d1_birth_key(m))
+		Save.d["born"] = born
+		Save.save()
+		came += 1
+		await _d1_birth_one(m, n < 3)
 	for m in molangs:      # 섬을 바꾸느라 건너뛴 아이가 숨은 채로 남지 않게
-		if is_instance_valid(m) and m.held:
+		if is_instance_valid(m) and m.held and not m.visible:
 			m.held = false
 			m.visible = true
 	_d1_birth_busy = false
+	if n >= 3 and came > 0 and _home_clear():
+		_toast("새 몰랑이 %d마리가 섬에 왔어요!" % came)
 
 
-func _d1_birth_one(m: Node3D) -> void:
+func _d1_birth_one(m: Node3D, popup := true) -> void:
 	var at := D1_BIRTH_AT
 	var home := m.position
 	# 1) 부서진 틈이 빛나요: 빛 + 반짝이 가루
@@ -1383,6 +1406,16 @@ func _d1_birth_one(m: Node3D) -> void:
 	pmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	pmat.albedo_color = Color(0.85, 1.0, 0.8, 0.9)
+	var pg := GradientTexture2D.new()      # 네모 조각으로 보이던 가루를 동그란 빛으로 [2026-12-17 02시]
+	pg.fill = GradientTexture2D.FILL_RADIAL
+	pg.fill_from = Vector2(0.5, 0.5)
+	pg.fill_to = Vector2(0.5, 0.0)
+	pg.width = 32
+	pg.height = 32
+	pg.gradient = Gradient.new()
+	pg.gradient.set_color(0, Color.WHITE)
+	pg.gradient.set_color(1, Color(1, 1, 1, 0))
+	pmat.albedo_texture = pg
 	qm.material = pmat
 	sp.mesh = qm
 	fx.add_child(sp)
@@ -1414,8 +1447,17 @@ func _d1_birth_one(m: Node3D) -> void:
 			m.scale = Vector3.ONE
 			m.held = false
 			sfx_tone("mol_land", 660, 990, 0.18, 0.06)
-			await _d1_birth_popup(m)
+			if popup:
+				await _d1_birth_popup(m)
 	get_tree().create_timer(1.2).timeout.connect(fx.queue_free)
+
+
+class TapWatch:
+	extends Node
+	var hit := false
+	func _input(e: InputEvent) -> void:
+		if (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
+			hit = true
 
 
 ## 어떤 몰랑이가 나왔는지 알려 주는 창 (누르거나 3.5초 뒤 닫힘)
@@ -1432,17 +1474,14 @@ func _d1_birth_popup(m: Node3D) -> void:
 	else:
 		nm = str(m.look.get("n", "몰랑이"))
 		col = Color(str(m.look.get("col", "#fff1d6")))
-		sub = ["보통", "희귀", "전설"][clampi(int(m.look.get("r", 0)), 0, 2)] + " 몰랑이"
+		sub = str(Save.RARITY[clampi(int(m.look.get("r", 0)), 0, Save.RARITY.size() - 1)]) + " 몰랑이"
 	if m.shiny:
 		nm = "반짝이 " + nm
 	var layer := CanvasLayer.new()
 	layer.layer = 6
 	add_child(layer)
-	var dim := Button.new()      # 화면 아무 데나 누르면 닫혀요
-	dim.flat = true
-	dim.focus_mode = Control.FOCUS_NONE
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	layer.add_child(dim)
+	var watch := TapWatch.new()      # 화면 아무 데나 누르면 닫혀요 (누르기는 가로채지 않아서 아래 탭도 한 번에 눌려요)
+	layer.add_child(watch)
 	var card := PanelContainer.new()
 	card.add_theme_stylebox_override("panel", Mol.panel(false, 32))
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1490,10 +1529,8 @@ func _d1_birth_popup(m: Node3D) -> void:
 	var tin := create_tween().set_parallel(true)
 	tin.tween_property(card, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tin.tween_property(card, "modulate:a", 1.0, 0.2)
-	var done := [false]
-	dim.pressed.connect(func(): done[0] = true)
 	var left := 3.5
-	while not done[0] and left > 0.0:
+	while not watch.hit and left > 0.0 and _home_clear():
 		await get_tree().process_frame
 		left -= get_process_delta_time()
 	var tout := create_tween()
