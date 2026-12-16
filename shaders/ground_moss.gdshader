@@ -10,7 +10,7 @@ uniform vec3 tint : source_color = vec3(1.0);
 group_uniforms moss;
 uniform sampler2D moss_mask : filter_linear, repeat_disable;   // 흰 곳 = 이끼 (assets/home/home_moss_mask.png)
 uniform vec2 mask_center = vec2(0.0);      // 마스크 가운데의 월드 XZ (무대 중심)
-uniform float mask_size = 8.0;             // 마스크 한 변의 월드 길이
+uniform float mask_size = 7.36;            // 마스크 한 변의 월드 길이
 uniform float grow : hint_range(0.0, 1.0) = 0.5;        // 클수록 이끼가 넓어져요 (몰랑이가 자랄수록 올리면 돼요)
 uniform float edge_soft : hint_range(0.005, 0.3) = 0.05; // 경계 부드러움
 uniform float edge_wobble : hint_range(0.0, 0.4) = 0.14; // 경계가 꼬불거리는 정도
