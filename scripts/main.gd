@@ -1460,6 +1460,9 @@ class TapWatch:
 			hit = true
 
 
+var birth_card: Control      # 지금 떠 있는 탄생 창 (first_coach 가 글을 겹치지 않게 봐요)
+
+
 ## 어떤 몰랑이가 나왔는지 알려 주는 창 (누르거나 3.5초 뒤 닫힘)
 func _d1_birth_popup(m: Node3D) -> void:
 	var nm := ""
@@ -1477,6 +1480,10 @@ func _d1_birth_popup(m: Node3D) -> void:
 		sub = str(Save.RARITY[clampi(int(m.look.get("r", 0)), 0, Save.RARITY.size() - 1)]) + " 몰랑이"
 	if m.shiny:
 		nm = "반짝이 " + nm
+	while toast_t > 0.0 and _home_clear():      # 같은 자리에 뜨는 알림 글과 겹쳐 둘 다 안 읽히지 않게, 알림이 사라진 뒤에 [2026-12-17 야간 QA]
+		await get_tree().process_frame
+	if not _home_clear():
+		return
 	var layer := CanvasLayer.new()
 	layer.layer = 6
 	add_child(layer)
@@ -1485,6 +1492,7 @@ func _d1_birth_popup(m: Node3D) -> void:
 	var card := PanelContainer.new()
 	card.add_theme_stylebox_override("panel", Mol.panel(false, 32))
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	birth_card = card
 	card.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	card.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	card.position.y = get_viewport().get_visible_rect().size.y * 0.27
@@ -1530,7 +1538,7 @@ func _d1_birth_popup(m: Node3D) -> void:
 	tin.tween_property(card, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tin.tween_property(card, "modulate:a", 1.0, 0.2)
 	var left := 3.5
-	while not watch.hit and left > 0.0 and _home_clear():
+	while not watch.hit and left > 0.0 and toast_t <= 0.0 and _home_clear():
 		await get_tree().process_frame
 		left -= get_process_delta_time()
 	var tout := create_tween()
@@ -1757,8 +1765,10 @@ func _update_camera() -> void:
 		cam.v_offset = -island_home.v2.view_shift() * 2.0 * dist * tan(deg_to_rad(cam.fov) * 0.5)
 	if _vclouds:
 		_vclouds.visible = not _d1_view
-	if _d1_view and not focusing:
-		cam.v_offset = 0.0      # 블렌더 화면 그대로 (섬이 화면 아래쪽, 뒤 배경이 위쪽)
+	if _d1_view:
+		# 블렌더 화면 그대로 (섬이 화면 아래쪽, 뒤 배경이 위쪽). 몰랑이에게 다가갈 때는 다가간 만큼만 시선을 내려요 —
+		# 공개·분화 연출의 시작과 끝에서 화면이 위아래로 튀고, 끝난 뒤 몇 초 동안 섬이 올라간 채 있던 것 [2026-12-17 야간 QA]
+		cam.v_offset *= clampf((_focus_zoom - zoom) / maxf(1.0, _focus_zoom - 7.5), 0.0, 1.0) if focusing else 0.0
 	fill.rotation_degrees = Vector3(-18, rad_to_deg(yaw) + 20.0, 0)
 	_place_isles()
 
@@ -2184,11 +2194,13 @@ func _hide_front(m: Node3D, v0: Array, v1: Array, skip: Node3D = null) -> Array:
 
 ## 다 자란 아이 공개: 카메라가 다가가고 → 말랑하게 눌렸다가 귀·꼬리가 뽁 → 제자리로 (스위치 meet_grow) [사용자 결정 2026-12-16]
 var focusing := false
+var _focus_zoom := 0.0      # 연출을 시작할 때의 카메라 거리
 func _reveal(m: Node3D) -> void:
 	var gs: int = Save.Grow.reveal(m.gkey())
 	if gs <= 0:
 		return
 	focusing = true
+	_focus_zoom = zoom
 	if empty_hint: empty_hint.hide()
 	m.hold_still(4.0)
 	var v0 := [pivot, zoom, yaw, pitch]
@@ -2267,6 +2279,7 @@ func _follow_evolve(t: int, opened: bool) -> void:
 	if focusing or id == "" or not ISLES.unlocked(Save).has(id):
 		return
 	focusing = true
+	_focus_zoom = zoom
 	if empty_hint: empty_hint.hide()
 	var who := Save.mol_label(t)
 	var near0: float = cam.near
@@ -2334,7 +2347,9 @@ func _follow_evolve(t: int, opened: bool) -> void:
 		cam.near = near0
 		for n in hid2:
 			if is_instance_valid(n): n.visible = true
-		await _cam_tween(v2, [base[0], _cam_zoom_for_land(), y2, base[3]], 0.8).finished
+		# 떠나온 홈 섬의 시점(base)이 아니라 지금 섬의 시점으로 돌아가요 — 새 섬이 비뚤게 잡힌 채 남던 것 [2026-12-17 야간 QA]
+		var y3 := clampf(y2, D1_YAW - D1_YAW_FREE, D1_YAW + D1_YAW_FREE) if Save.feat("cam_limited", true) else y2
+		await _cam_tween(v2, [b2[0], _cam_zoom_for_land(), y3, b2[3]], 0.8).finished
 	if _rider:
 		_rider.queue_free()
 		_rider = null
@@ -2583,7 +2598,14 @@ func toast(text: String) -> void:
 
 func _toast(text: String) -> void:
 	toast_label.text = Mol.keep(text)
+	toast_label.z_index = 0
 	toast_t = 2.4
+
+
+## 떠 있는 창 안의 버튼이 보내는 알림: 창 위에 보여요 (그냥 _toast 는 창 뒤에 깔려서 눌러도 반응이 없는 것처럼 보였어요) [2026-12-17 야간 QA]
+func toast_top(text: String) -> void:
+	_toast(text)
+	toast_label.z_index = 10
 
 
 func synth_tone(f0: float, f1: float, dur: float, vol: float) -> void:
@@ -3435,7 +3457,7 @@ func _shop_free_tile() -> Control:
 func _currency_page(v:VBoxContainer):
 	var mo=Save.monet
 	if not mo.changed.is_connected(_shop_refresh): mo.changed.connect(_shop_refresh)
-	if not mo.notice.is_connected(_toast): mo.notice.connect(_toast)
+	if not mo.notice.is_connected(toast_top) and not mo.notice.is_connected(_toast): mo.notice.connect(_toast)
 	var sc:=ScrollContainer.new()
 	sc.name="CurrencyScroll"
 	sc.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -3584,7 +3606,7 @@ func _pop_skin(k: String) -> Control:
 				_toast("%s가 모자라요" % "젤리" if Save.gem_off() else "보석이 %d개 모자라요 · 퀘스트에서 받을 수 있어요" % (int(sk["gem"]) - Save.gem()))
 				return
 			if Save.skin_buy(k):
-				_toast(str(sk["n"]) + "을(를) 샀어요! 다음 판부터 바뀌어요")
+				_toast(Mol.josa(str(sk["n"]), "을", "를") + " 샀어요! 다음 판부터 바뀌어요")
 				hud_t = 0
 				_open_shop())
 	else:
@@ -3879,7 +3901,7 @@ func _skin_card(v: VBoxContainer, k: String) -> void:
 		b.disabled = Save.gem() < int(sk["gem"])
 		b.pressed.connect(func():
 			if Save.skin_buy(k):
-				_toast(str(sk["n"]) + "을(를) 샀어요! 다음 판부터 바뀌어요")
+				_toast(Mol.josa(str(sk["n"]), "을", "를") + " 샀어요! 다음 판부터 바뀌어요")
 				hud_t = 0
 				_open_shop())
 	else:
@@ -4066,7 +4088,7 @@ func _pack_row(v:VBoxContainer,title:String,b:Button):
 func _shop_paid(v:VBoxContainer)->void:
 	var mo=Save.monet
 	if not mo.changed.is_connected(_shop_refresh): mo.changed.connect(_shop_refresh)
-	if not mo.notice.is_connected(_toast): mo.notice.connect(_toast)
+	if not mo.notice.is_connected(toast_top) and not mo.notice.is_connected(_toast): mo.notice.connect(_toast)
 	var ids:Array=[mo.NO_ADS]
 	for id in mo.PACKS:
 		if mo.PACKS[id]["on"] or mo.owns(id): ids.append(id)

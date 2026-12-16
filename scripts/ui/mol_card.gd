@@ -198,7 +198,7 @@ class Card extends Control:
 			A.label(body, "지금  " + Save.mol_abil_text(t, lv), 35, 646, 570, 40, 28)
 		var g := Save.farm_day_text(t, lv)
 		if lv == 0 and Save.Grow.on():      # 데려오기 전엔 할 일만
-			A.label(body, "%s 를 만들 때마다 한 칸씩 차요" % main.menus.num_name(t), 35, 694, 570, 42, 29, A.MINT)
+			A.label(body, "%s 만들 때마다 한 칸씩 차요" % Mol.josa(main.menus.num_name(t), "을", "를"), 35, 694, 570, 42, 29, A.MINT)
 			A.label(body, "데려온 아이는 꺼 둔 동안에도 자라요", 35, 740, 570, 42, 27, A.GOLD)
 		elif top:
 			A.label(body, "하루 젤리 +" + g, 35, 688, 570, 40, 28, A.GOLD)

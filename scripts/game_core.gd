@@ -2711,6 +2711,13 @@ func draw_blob(b: Blob) -> void:
 		if b.tri_idx.is_empty() and gin != 0.0:      # 틈을 들이다 꼬였으면 들이지 않은 모양으로 한 번 더
 			pts = blob_points(b); poly = pts
 			b.tri_idx = Geometry2D.triangulate_polygon(poly)
+		if b.tri_idx.is_empty():      # 큰 숫자에 눌려 몸 선이 꼬였으면 바깥 둘레(볼록 껍질)로 — 온전한 동그라미로 그리면 판 밖으로 나가고 옆 숫자를 덮었어요 [2026-12-17 야간 QA]
+			var hull := Geometry2D.convex_hull(blob_points(b))
+			if hull.size() > 3:
+				hull.remove_at(hull.size() - 1)      # 첫 점이 끝에 한 번 더 들어 있어요
+				b.tri_idx = Geometry2D.triangulate_polygon(hull)
+				if not b.tri_idx.is_empty():
+					pts = hull; poly = pts
 	b.tri_ok = not b.tri_idx.is_empty()
 	var ci := get_canvas_item()
 	if not b.tri_ok:
