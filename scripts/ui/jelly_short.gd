@@ -75,7 +75,7 @@ static func open(main: Node, need: int, what: String, back := Callable()) -> voi
 			if n > 0:
 				main._toast("오늘의 선물 · 젤리 %s 받았어요!" % GC.big_text(n))
 			again.call())
-	var gi := _gem_pick() if Save.feat("gem_exchange", true) else -1
+	var gi := _gem_pick() if Save.feat("gem_exchange", true) and not Save.gem_off() else -1
 	if gi >= 0:
 		var cost := int(Save.gem_exchange_list()[gi].get("gem", 0))
 		var b := _row(v, "보석 %d개 → 젤리" % cost, "+" + GC.big_text(Save.gem_exchange_jelly(gi)), true)
@@ -108,7 +108,7 @@ static func open(main: Node, need: int, what: String, back := Callable()) -> voi
 			menus.close_sheet()
 			main.open_stage_popup(cur, ""))
 	var qr := Save.quest_ready()
-	var qb := _row(v, "퀘스트 보석 받기" if qr else "퀘스트 하기", "받을 것 있음" if qr else "보석 → 젤리", qr)
+	var qb := _row(v, ("퀘스트 젤리 받기" if Save.gem_off() else "퀘스트 보석 받기") if qr else "퀘스트 하기", "받을 것 있음" if qr else ("젤리 보상" if Save.gem_off() else "보석 → 젤리"), qr)
 	qb.pressed.connect(func(): menus.open_quests())
 
 	if Save.farm_rate() > 0:

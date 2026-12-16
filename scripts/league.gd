@@ -147,7 +147,8 @@ func ensure_week() -> void:
 				gem = 50
 			elif rank <= 3:
 				gem = maxi(gem, 30)
-			Save.d["gem"] = Save.gem() + gem
+			var lj: int = Save.rw_n(gem)
+			Save.add_gem(gem)
 			# 타이틀 조건용 기록 (scripts/titles.gd)
 			if rank == 1:
 				Save.bump("league_win")
@@ -156,6 +157,7 @@ func ensure_week() -> void:
 			if moved == "up":
 				Save.bump("league_up")
 			s["result"] = {"rank": rank, "size": size, "from": t0, "to": int(s["tier"]), "moved": moved, "gem": gem, "best": best}
+			if Save.gem_off(): s["result"]["jelly"] = lj
 	if old != "" and str(s.get("fw_week", "")) == old:
 		Save.bump("friend_win")
 	s["week"] = wk
@@ -307,8 +309,9 @@ func finish_daily(score: int) -> String:
 	var txt := "젤리 +%d" % j
 	if streak() > 0 and streak() % 7 == 0:
 		var sg := Save.econ_i("daily", "streak_gem", 30)
+		var sj: int = Save.rw_n(sg)
 		Save.add_gem(sg)
-		txt += " · %d일 연속 보석 +%d" % [streak(), sg]
+		txt += " · %d일 연속 %s +%d" % [streak(), Save.rw_name(), sj]
 	Save.save()
 	if online():
 		_push_daily(int(d["score"]))

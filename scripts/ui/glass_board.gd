@@ -7,6 +7,8 @@ var cut := -1.0
 var levels:=Vector2(-1,-1)
 var sensor:=0.0
 var safe_mode:=false
+var theme:=""      # 플레이 화면 (scripts/ui/skin_art.gd BOARD, "" = 기본)
+const SkinArt=preload("res://scripts/ui/skin_art.gd")
 
 func sync(c):
 	configure(c.W,c.H,c.chamfer)
@@ -39,15 +41,17 @@ func _draw():
 	var inner := contour(0)
 	var pts := inner.slice(0,8)
 	var colors := PackedColorArray()
-	for p in pts: colors.append(Color("#0d0c38").lerp(Color("#29206c"),p.y/height))
+	var look:=SkinArt.board(theme)
+	for p in pts: colors.append(Color(look["top"]).lerp(Color(look["bot"]),p.y/height))
 	draw_polygon(pts,colors)
+	if theme!="": SkinArt.decor(self,theme,width,height,cut)
 	# Keep the membrane behind the continuous glass edge and the meter.
 	for i in 2:
 		var pressure:=clampf(levels[i],0.0,1.0)
 		var bulge:=sin(pressure*PI)
 		dome(self,0 if i==0 else width,sensor,1 if i==0 else -1,
 			21.0,32.0+4*bulge,10.0*pressure,safe_mode)
-	draw_polyline(inner,Color("#b5aeec"),1.65*rim,true)
+	draw_polyline(inner,Color(look["line"]),1.65*rim,true)
 	for i in 2:
 		meter(self,0 if i==0 else width,sensor,levels[i],safe_mode)
 

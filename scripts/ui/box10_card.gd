@@ -40,7 +40,7 @@ static func open(main:Node,res:Array,n:int,price:int):
 		cell.pivot_offset=cell.size*.5
 		cell.scale=Vector2.ONE*.7
 		cell.create_tween().tween_property(cell,"scale",Vector2.ONE,.24).set_delay(i*.025).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	if dups: A.label(c,"중복 %d마리  ·  젤리 +%d"%[dups,dups*Save.BOX_DUP_JELLY],30,602,580,45,25,A.GOLD)
+	if dups: A.label(c,"중복 %d마리  ·  젤리 +%d"%[dups,dups*Save.box_dup_jelly()],30,602,580,45,25,A.GOLD)
 	_actions(main,c,n,price)
 
 static func open1(main:Node,r:Dictionary,n:int,price:int):
@@ -60,5 +60,5 @@ static func open1(main:Node,r:Dictionary,n:int,price:int):
 	A.laurels(c,493,131)
 	A.badge(c,"첫 발견!" if fresh else "중복",199,496,242,69,fresh)
 	A.label(c,str(m.get("n","몰랑이")),20,561,600,72,52)
-	A.label(c,Save.RARITY[int(m.get("r",0))]+(" · 섬에 놀러 와요" if fresh else " · 젤리 +%d"%Save.BOX_DUP_JELLY),25,621,590,41,24,A.GOLD)
+	A.label(c,Save.RARITY[int(m.get("r",0))]+(" · 섬에 놀러 와요" if fresh else " · 젤리 +%d"%Save.box_dup_jelly()),25,621,590,41,24,A.GOLD)
 	_actions(main,c,n,price)

@@ -48,7 +48,7 @@ static func _attend(menus, main, v: VBoxContainer) -> void:
 		c.add_child(cv)
 		var ink := MOL.MINT_TEXT if now else Color.WHITE
 		var gem := r.has("gem")
-		for t in ["%d일" % (i + 1), "보석" if gem else "젤리", "받음" if got else str(int(r.get("gem" if gem else "jelly", 0)))]:
+		for t in ["%d일" % (i + 1), Save.rw_name() if gem else "젤리", "받음" if got else str(Save.rw_n(int(r["gem"])) if gem else int(r.get("jelly", 0)))]:
 			var l := MOL.lbl(t, 18 if t.ends_with("일") else 20, ink if t != "보석" or now else MOL.VIOLET, "b")
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			cv.add_child(l)
@@ -62,11 +62,11 @@ static func _attend(menus, main, v: VBoxContainer) -> void:
 				return
 			main.sfx_tone("ui_reward", 660, 1320, 0.12, 0.12)
 			Save.buzz(30)
-			main.toast(("보석 %d개를 받았어요!" % int(got["gem"])) if got.has("gem") else ("젤리 %d개를 받았어요!" % int(got.get("jelly", 0))))
+			main.toast(("%s %d개를 받았어요!" % [Save.rw_name(), int(got["got"])]) if got.has("gem") else ("젤리 %d개를 받았어요!" % int(got.get("jelly", 0))))
 			menus._daily_tasks())
 		col.add_child(b)
 	else:
-		var l := MOL.lbl("내일 또 와서 받아요 · 7일째엔 보석 %d개" % int((rows[rows.size() - 1] as Dictionary).get("gem", 0)), 20, MOL.TEXT_SUB, "m")
+		var l := MOL.lbl("내일 또 와서 받아요 · 7일째엔 %s %d개" % [Save.rw_name(), Save.rw_n(int((rows[rows.size() - 1] as Dictionary).get("gem", 0)))], 20, MOL.TEXT_SUB, "m")
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		col.add_child(l)
@@ -122,9 +122,9 @@ static func _missions(menus, main, v: VBoxContainer) -> void:
 			if Save.dm_list().filter(func(x): return x["id"] == id and (x["got"] or x["ready"])).size() > 0:
 				return      # 두 번 터치 — 이미 받음
 			_go(menus, main, kind))
-	var all_gem := int(Save.dm_cfg("all_gem"))
+	var all_gem := Save.rw_n(int(Save.dm_cfg("all_gem")))
 	if Save.dm_all_ready():
-		var b: Button = menus._jbtn("미션 3개 다 했어요! 보석 %d개 받기" % all_gem, "gold", 22)
+		var b: Button = menus._jbtn("미션 3개 다 했어요! %s %d개 받기" % [Save.rw_name(), all_gem], "gold", 22)
 		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		b.pressed.connect(func():
 			var g := Save.dm_claim_all()
@@ -132,12 +132,12 @@ static func _missions(menus, main, v: VBoxContainer) -> void:
 				return
 			main.sfx_tone("ui_reward", 660, 1320, 0.12, 0.12)
 			Save.buzz(30)
-			main.toast("보석 %d개를 받았어요!" % g)
+			main.toast("%s %d개를 받았어요!" % [Save.rw_name(), g])
 			menus._daily_tasks())
 		v.add_child(b)
 	else:
 		var done_all := bool(Save.dm_state().get("all", false))
-		var l := MOL.lbl("오늘 미션 끝! 내일 새 미션이 나와요" if done_all else "%d개 다 하면 보석 %d개 (%d/%d)" % [list.size(), all_gem, got_n, list.size()], 20, MOL.TEXT_SUB, "m")
+		var l := MOL.lbl("오늘 미션 끝! 내일 새 미션이 나와요" if done_all else "%d개 다 하면 %s %d개 (%d/%d)" % [list.size(), Save.rw_name(), all_gem, got_n, list.size()], 20, MOL.TEXT_SUB, "m")
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(l)
 

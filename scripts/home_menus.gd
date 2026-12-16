@@ -688,7 +688,7 @@ func quest_greet() -> bool:
 		return false
 	if main.island_home and main.island_home.row3():      # 홈 v3: 미션 줄이 줄 긋고 바로 받아요 (창 없이)
 		return false
-	say(["퀘스트를 깼어요! 「%s」" % Save.quest_cur()["t"], "퀘스트 창에서 보석을 받아요."], func(): open_quests())
+	say(["퀘스트를 깼어요! 「%s」" % Save.quest_cur()["t"], "퀘스트 창에서 %s를 받아요." % ("젤리" if Save.gem_off() else "보석 보상")], func(): open_quests())
 	return true
 
 
@@ -725,8 +725,10 @@ func quest_intro(i: int, ask := false) -> void:
 
 
 func _after_claim(q: Dictionary) -> void:
-	var lines: Array = ["보석 %d개를 받았어요!" % int(q.get("gem", 0))]
-	if q["id"] == "stage5":
+	var lines: Array = ["%s %d개를 받았어요!" % [Save.rw_name(), int(q.get("got", 0))]]
+	if q["id"] == "stage5" and Save.gem_off():
+		lines.append("젤리로 상점에서 상자와 아이템을 사고, 도감에서 몰랑이를 키워요.")
+	elif q["id"] == "stage5":
 		if Save.stage_cap_on():
 			lines.append_array(["보석은 스테이지 입장 횟수를 늘리는 데 써요.",
 				"스테이지는 하루 %d번인데, 보석 %d개로 1번 더 들어갈 수 있어요." % [Save.STAGE_DAILY, Save.STAGE_ENTRY_GEM]])
@@ -754,7 +756,7 @@ func open_quests() -> void:
 		else:
 			Social.label(row,q.t,102,0,329,99,32,Social.INK).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 		Social.pic(row,main.gem_icon(),437,12,74,75)
-		Social.label(row,str(q.gem),513,0,67,99,36,Social.INK)
+		Social.label(row,str(Save.rw_n(q.gem)),513,0,67,99,36,Social.INK)
 	var y:=121+done*110
 	var area:=Social.panel(c,22,y,596,706-y,45)
 	var h:=int(area.size.y)
@@ -766,7 +768,7 @@ func open_quests() -> void:
 		var ready:=Save.quest_ready()
 		var reward:=Social.panel(area,16,h-92,564,82,41)
 		Social.pic(reward,main.gem_icon(),15,8,72,66)
-		Social.label(reward,"%d/%d  보석 %d개"%[mini(Save.quest_val(q),q.need),q.need,q.gem],94,0,253,82,29)
+		Social.label(reward,"%d/%d  %s %d개"%[mini(Save.quest_val(q),q.need),q.need,Save.rw_name(),Save.rw_n(q.gem)],94,0,253,82,29)
 		var claim:=Social.button(reward,"받기" if ready else "하러 가기",357,1,206,80,Callable(),true,34)
 		claim.pressed.connect(func():
 			if Save.quest_idx()!=idx: return
@@ -788,7 +790,7 @@ func open_quests() -> void:
 			var next:=Social.popup_list(self,"다음 퀘스트",open_quests)
 			next.add_child(Social.S.picture(5,180,254))
 			next.add_child(DArt.caption(q.t,27))
-			next.add_child(DArt.caption("보석 %d개"%q.gem,32,Social.MINT))
+			next.add_child(DArt.caption("%s %d개"%[Save.rw_name(),Save.rw_n(q.gem)],32,Social.MINT))
 			var back:=DArt.button("퀘스트로",true,80,31)
 			back.pressed.connect(open_quests)
 			next.add_child(back),false,31)
@@ -1197,7 +1199,7 @@ func _daily_view(v:VBoxContainer):
 		var r:Dictionary=rows[i]
 		list.add_child(_rank_row(i+1,str(r.name),int(r.score),r.me,"",str(r.get("avatar",""))))
 	list.add_child(DArt.caption(ru.d,21))
-	list.add_child(DArt.caption("하루 한 번  ·  %d일 연속  ·  7일마다 보석 30개"%L.streak(),22,Mol.MINT))
+	list.add_child(DArt.caption("하루 한 번  ·  %d일 연속  ·  7일마다 %s %d개"%[L.streak(),Save.rw_name(),Save.rw_n(Save.econ_i("daily","streak_gem",30))],22,Mol.MINT))
 
 
 func _friend_view(v: VBoxContainer) -> void:
@@ -1356,7 +1358,7 @@ func show_league_result() -> bool:
 		"down": mv = "%s 리그로 내려갔어요. 다시 올라가 봐요!" % L.TIERS[int(r["to"])]
 		_: mv = "이번 주도 %s 리그예요." % L.TIERS[int(r["to"])]
 	if int(r["gem"]) > 0:
-		mv += "  보석 +%d" % int(r["gem"])
+		mv += "  %s +%d" % ["젤리" if r.has("jelly") else "보석", int(r.get("jelly", r["gem"]))]
 	var result_text:=_wrap(mv,24,Mol.MINT,508)
 	result_text.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(result_text)
@@ -1462,7 +1464,7 @@ func _ask_reset() -> void:
 	Social.pic(c,Social.glyph(5),222,36,196,174)
 	Social.label(c,"처음부터 새로 할까요?",23,218,594,81,48)
 	Social.label(c,"모든 기록이 사라져요.",30,300,580,62,36,Social.GOLD)
-	Social.label(c,"단계·별·젤리·보석·도감·랭킹은 복구할 수 없어요.",20,362,600,42,24)
+	Social.label(c,"단계·별·젤리·%s도감·랭킹은 복구할 수 없어요." % ("" if Save.gem_off() else "보석·"),20,362,600,42,24)
 	Social.button(c,"그만둘래요",58,426,524,109,open_settings,true,41)
 	var yes:=Social.button(c,"모두 지우고 새로",116,560,408,92,Callable(),false,36)
 	yes.get_child(0).material.set_shader_parameter("danger",1.0)
@@ -1487,6 +1489,8 @@ func open_dev() -> void:
 				Save.dex()[str(t)] = {"n": 1, "s": 1 if t % 3 == 0 else 0}],
 		["오늘의 판 다시 하기", func(): Save.league.dst()["played"] = false],
 	]
+	if Save.gem_off():
+		acts.remove_at(1)
 	for a in acts:
 		var b: Button = _jbtn(str(a[0]), "cream", 24)
 		var f: Callable = a[1]
@@ -1725,7 +1729,7 @@ func open_box(n: int) -> void:
 		tag.text = "새 몰랑이 %d마리!" % news if news > 0 else "이미 만난 몰랑이예요"
 		var parts: Array = []
 		if dups > 0:
-			parts.append("중복 %d마리는 젤리 +%d" % [dups, dups * Save.BOX_DUP_JELLY])
+			parts.append("중복 %d마리는 젤리 +%d" % [dups, dups * Save.box_dup_jelly()])
 		if news > 0:
 			parts.append("새로 만난 몰랑이는 섬에 놀러 와요")
 		sub.text = " · ".join(parts)

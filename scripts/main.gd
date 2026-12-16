@@ -152,6 +152,12 @@ func _greet() -> void:
 		_toast(fm)
 	if menus.run_onboarding():
 		return
+	if Save.d.get("gem_note") is Dictionary:      # 가지고 있던 보석을 젤리로 바꿨다고 한 번 알려요
+		var gn: Dictionary = Save.d["gem_note"]
+		Save.d.erase("gem_note")
+		Save.save()
+		menus.say(["이제 보석은 쓰지 않아요.", "가지고 있던 보석 %s개를 젤리 %s개로 바꿔 넣었어요!" % [_comma(int(gn.get("n", 0))), _comma(int(gn.get("j", 0)))]], func(): pass)
+		return
 	if preload("res://scripts/ui/offline_popup.gd").try_show(self, menus):     # 오프라인 보상 창 (F2-2, 스위치 offline_popup)
 		return
 	if menus.show_shiny_news():
@@ -2037,6 +2043,7 @@ func _build_hud() -> void:
 		return c
 	jelly_btn = mk_chip.call(_jelly_icon(), "", _open_shop)
 	gem_btn = mk_chip.call(gem_icon(), "", func(): menus.open_quests())
+	if Save.gem_off(): gem_btn.hide()
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2452,7 +2459,7 @@ func _play_card(day: bool, col: Color, bg: Color, cap: String, title: String, li
 func gem_icon() -> Texture2D:
 	if _gem_tex:
 		return _gem_tex
-	_gem_tex = Mol.art("cur_gem", 36)
+	_gem_tex = Mol.art("cur_jelly" if Save.gem_off() else "cur_gem", 36)      # 보석을 없앤 뒤엔 보상 그림도 젤리
 	return _gem_tex
 
 
@@ -2477,13 +2484,21 @@ func _jelly_gain(a: int, b: int) -> void:
 
 ## 상점 (시안 Candy Pop Accent Mix): 차양 간판 → 탭 4개(추천 · 패키지 · 아이템 · 재화) → 빈 칸 틀.
 ## 지금은 틀만 있어요 — 상품·가격은 기획이 정해지면 채워요. (예전 상점 코드 _shop_row · _skin_card · _shop_paid 는 아래에 그대로 남겨 뒀어요)
+const SkinShop := preload("res://scripts/ui/skin_shop.gd")      # 「몰랑이」·「화면」 탭 (스위치 skin_shop)
 const SHOP_TABS := [["rec", "추천", "star"], ["pack", "패키지", "gift"], ["item", "아이템", "bag"], ["cur", "재화", "gem"]]
 const POP_INK := Color("#f2eaff")
 const POP_CHIP := {"lav": ["#A27DEA", "#6F52CF"], "coral": ["#FF7088", "#D8405F"], "blue": ["#55AEF2", "#2E7FC9"], "green": ["#5DB57D", "#2C7550"]}
 
 
+## 지금 쓰는 탭: 능력 스킨 상점이면 추천 · 몰랑이 · 화면 · 아이템 (광고 제거·구매 복원은 추천 아래로) [사용자 요청 2026-12-16]
+func _shop_tabs() -> Array:
+	if SkinShop.Skins.on():
+		return [["rec", "추천"], ["mol", "몰랑이"], ["board", "화면"], ["item", "아이템"]]
+	return SHOP_TABS.filter(func(t): return t[0] != "cur") if Save.gem_off() else SHOP_TABS
+
+
 func _open_shop() -> void:
-	if not ["rec", "pack", "item", "cur"].has(shop_tab):
+	if not _shop_tabs().any(func(t): return t[0] == shop_tab):
 		shop_tab = "rec"
 	var v: VBoxContainer = menus._page("shop")
 	shop_panel = menus.sheet
@@ -2539,6 +2554,8 @@ func _shop_fill(v: VBoxContainer) -> void:
 			_shop_paid(v)
 		"cur":
 			_currency_page(v)
+		"mol", "board":
+			SkinShop.page(self, v, shop_tab)
 		_:
 			v.add_child(_shop_banner())
 			var card:=Store.panel(294)
@@ -2573,6 +2590,7 @@ func _shop_fill(v: VBoxContainer) -> void:
 				caption.offset_top=-52
 				b.pressed.connect(func(): shop_tab="item"; _open_shop())
 				row.add_child(b)
+			if SkinShop.Skins.on(): SkinShop.paid_row(self, v)
 
 func _shop_cur(v: VBoxContainer) -> void:
 	var sec := _pop_section("보석 → 젤리 교환", "coral")
@@ -2819,11 +2837,11 @@ func _pop_skin(k: String) -> Control:
 	c.add_child(label)
 	var b: Button
 	if not Save.skin_owned(k):
-		b = Mol.btn("보석 %d" % int(sk["gem"]), "primary", 22)
+		b = Mol.btn("%s %d" % [Save.rw_name(), Save.skin_cost(k)], "primary", 22)
 		# 보석이 모자라면: 흐리게 보이고, 누르면 얼마나 모자란지 알려 줘요 (예전엔 밝은 버튼인데 눌러도 아무 반응이 없었어요)
 		b.pressed.connect(func():
-			if Save.gem() < int(sk["gem"]):
-				_toast("보석이 %d개 모자라요 · 퀘스트에서 받을 수 있어요" % (int(sk["gem"]) - Save.gem()))
+			if not Save.skin_can(k):
+				_toast("%s가 모자라요" % "젤리" if Save.gem_off() else "보석이 %d개 모자라요 · 퀘스트에서 받을 수 있어요" % (int(sk["gem"]) - Save.gem()))
 				return
 			if Save.skin_buy(k):
 				_toast(str(sk["n"]) + "을(를) 샀어요! 다음 판부터 바뀌어요")
@@ -2841,7 +2859,7 @@ func _pop_skin(k: String) -> Control:
 	if not Save.skin_owned(k): b.icon=gem_icon()
 	if b.icon: Store.price(b,34,68)
 	var wrap := MarginContainer.new()      # 흐리기는 감싼 칸에 (버튼 자체는 누르는 효과가 색을 되돌려요)
-	if not Save.skin_owned(k) and Save.gem() < int(sk["gem"]):
+	if not Save.skin_owned(k) and not Save.skin_can(k):
 		wrap.modulate.a = 0.55
 	wrap.add_child(b)
 	c.add_child(wrap)
@@ -2905,7 +2923,7 @@ func _pop_header() -> Control:
 func _pop_tabs() -> Control:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
-	for d in SHOP_TABS:
+	for d in _shop_tabs():
 		var on: bool = d[0] == shop_tab
 		var b := Button.new()
 		b.set_meta("snd", "ui_tab")
@@ -3472,6 +3490,7 @@ func open_stage_popup(cur: int, goal := "") -> void:
 	if not free_now and left <= 0:
 		var gb := Mol.btn("보석 %d개로 1번 더 (가진 보석 %d)" % [Save.STAGE_ENTRY_GEM, Save.gem()], "sec", 22)
 		gb.custom_minimum_size.y = 72
+		gb.visible = not Save.gem_off()
 		gb.disabled = Save.gem() < Save.STAGE_ENTRY_GEM
 		gb.pressed.connect(func():
 			if Save.buy_stage_entry():

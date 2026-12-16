@@ -85,10 +85,11 @@ static func try_show(main: Node, menus: Node) -> bool:
 		var message:="보석 %d개로 2배 받기"%fee
 		if x2_used_today(): message="오늘 2배 받기 완료"
 		elif Save.gem()<fee: message="2배 받기 · 보석 %d개 필요"%fee
+		if Save.gem_off() and not x2_used_today(): message="2배 받기 · 광고 제거 혜택" if Save.monet.has_no_ads() else "광고 보고 2배 받기"
 		var twice:=A.button(c,message,52,733,536,91,func():
 			if not menus.sheet or not menus.sheet.is_ancestor_of(c) or Save.farm_pending()<=0: return
-			_double(main,menus,fee),false,34,main.gem_icon())
-		twice.disabled=x2_used_today() or Save.gem()<fee
+			_double(main,menus,fee),false,34,null if Save.gem_off() else main.gem_icon())
+		twice.disabled=x2_used_today() or (Save.gem()<fee and not Save.gem_off())
 		if twice.disabled: twice.modulate.a=.68
 		return true
 	var v: VBoxContainer = menus._sheet("다녀왔어요!", 636)
@@ -110,6 +111,9 @@ static func try_show(main: Node, menus: Node) -> bool:
 		x2.disabled = true
 		x2.text = "2배 받기는 하루 %d번 · 내일 또 돼요" % maxi(Save.econ_i("offline", "x2_per_day", 1), 1)
 		x2.modulate.a = 0.8
+	elif Save.gem_off():
+		x2.icon = null
+		x2.text = "2배 받기 · 광고 제거 혜택" if Save.monet.has_no_ads() else "광고 보고 2배 받기"
 	elif Save.gem() < cost:
 		x2.disabled = true
 		x2.text = "2배 받기 · 보석 %d개 필요 (지금 %d)" % [cost, Save.gem()]
@@ -120,7 +124,17 @@ static func try_show(main: Node, menus: Node) -> bool:
 
 
 static func _double(main:Node,menus:Node,cost:int):
+	if Save.gem_off():      # 보석 대신 보상형 광고 (광고 제거를 샀으면 바로)
+		if x2_used_today() or Save.farm_pending()<=0: return
+		Save.monet.rewarded(func(ok:bool):
+			if not ok: main._toast("광고를 불러오지 못했어요")
+			elif not x2_used_today() and Save.farm_pending()>0: _pay_double(main,menus,0))
+		return
 	if Save.gem()<cost or x2_used_today() or Save.farm_pending()<=0: return
+	_pay_double(main,menus,cost)
+
+
+static func _pay_double(main:Node,menus:Node,cost:int):
 	var today:=Time.get_date_string_from_system()
 	Save.d["gem"]=Save.gem()-cost
 	var u:Dictionary=Save.d.get("off_x2",{})

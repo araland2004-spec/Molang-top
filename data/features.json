@@ -211,5 +211,9 @@
   "unstick": true,
   "unstick_note": "true = 무한 모드에서 작은 숫자가 큰 숫자 속에 끼어 팍팍 튀던 것을, 낀 둘만 살살 떼어 고침(scripts/bead_phys.gd) · false = 예전 [사용자 요청 2026-12-16]",
   "big_start": true,
-  "big_start_note": "true = 플레이 페이지 아래 「최고 몰랑이와 시작」 줄 — 내가 만든 가장 큰 숫자 하나를 놓고 무한 모드를 시작(하루 1번 무료, 그다음 젤리). 값 economy.json big_start · false = 없음 [사용자 요청 2026-12-16]"
+  "big_start_note": "true = 플레이 페이지 아래 「최고 몰랑이와 시작」 줄 — 내가 만든 가장 큰 숫자 하나를 놓고 무한 모드를 시작(하루 1번 무료, 그다음 젤리). 값 economy.json big_start · false = 없음 [사용자 요청 2026-12-16]",
+  "no_gem": true,
+  "no_gem_note": "true = 보석이 없어요: 퀘스트·출석·미션·리그·7일 연속 보상은 젤리로(economy.json gem_out), 가진 보석은 켤 때 한 번 젤리로, 홈 보석 칩·상점 「재화」 탭 없음, 자리 비운 보상 2배는 광고로 · false = 예전 보석 [사용자 요청 2026-12-16]",
+  "skin_shop": true,
+  "skin_shop_note": "true = 상점에 「몰랑이」·「화면」 탭 — 능력이 있는 스킨과 플레이 화면(data/skins.json)을 Google Play 결제로 삼(웹은 가격·미리보기·하루 한 판 입어 보기만) · false = 예전 「패키지」 탭. 산 기록은 남아요 [사용자 요청 2026-12-16]"
 }

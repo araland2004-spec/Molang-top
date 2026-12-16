@@ -2628,7 +2628,19 @@ func draw_blob(b: Blob) -> void:
 		var span := bounds.size.max(Vector2.ONE)
 		for i in poly.size():
 			uv_light[i] = (poly[i] - bounds.position) / span
+		if wear == "cat" and not (b.row or b.lane):
+			SkinArt.ears(self, Vector2(b.cx, b.cy), b.r * b.s, blob_angle(b), col)
 		RenderingServer.canvas_item_add_triangle_array(ci, b.tri_idx, poly, PackedColorArray([col]))
+		if wear_tex:      # 스킨 무늬: 대기줄 알약은 네모 칸에 맞추고, 떨어진 몸은 숫자와 함께 돌아요
+			var uv_w := uv_light
+			if not (b.row or b.lane):
+				uv_w = PackedVector2Array()
+				uv_w.resize(poly.size())
+				var wc := Vector2(b.cx, b.cy)
+				var wt := Transform2D(-blob_angle(b), Vector2.ZERO).scaled(Vector2.ONE * 0.485 / maxf(1.0, b.r * b.s))
+				for i in poly.size():
+					uv_w[i] = wt * (poly[i] - wc) + Vector2(0.5, 0.5)
+			RenderingServer.canvas_item_add_triangle_array(ci, b.tri_idx, poly, PackedColorArray([Color.WHITE]), uv_w, PackedInt32Array(), PackedFloat32Array(), wear_tex.get_rid())
 		RenderingServer.canvas_item_add_triangle_array(ci, b.tri_idx, poly, PackedColorArray([Color.WHITE]), uv_light, PackedInt32Array(), PackedFloat32Array(), _surface_light().get_rid())
 	elif skin == "jelly" and not b.rock and not b.wild and not b.over:
 		# HD 젤리 껍질 (assets/ui/hd/skin_tN.png): 말랑하게 찌그러지는 모양 그대로 그림을 입혀요
@@ -2719,6 +2731,10 @@ static func _surface_light() -> ImageTexture:
 var _skins := {}
 ## 판 몰랑이 모양: "basic" 단색 (기본) · "jelly" HD 광택 젤리 (상점 스킨을 산 뒤 고르면)
 var skin := "basic"
+## 능력 스킨 무늬(꿀단지·야옹·은하수, scripts/skins.gd) — 기본 모양 위에 한 겹 더 입혀요. 그리기만, 물리·판정은 그대로
+const SkinArt := preload("res://scripts/ui/skin_art.gd")
+var wear := ""
+var wear_tex: Texture2D
 
 
 func skin_tex(t: int) -> Texture2D:

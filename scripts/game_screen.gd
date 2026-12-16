@@ -17,6 +17,8 @@ const SECTIONS := {0: "기본", 5: "6단계부터 · 위로 던져서 합치기"
 	55: "56단계부터 · 새 아이템 「기울이기」", 60: "61단계부터 · 장애물 + 기울이기", 70: "71단계부터 · 새 아이템 「×2 별」", 75: "76단계부터 · 모두 함께",
 	85: "86단계부터 · 판 모양 섞기", 100: "101단계부터 · 2048 도전", 150: "151단계부터 · 마지막 구간"}
 
+const Skins := preload("res://scripts/skins.gd")
+var board_look := ""
 var hud := preload("res://scripts/ui/play_hud.gd").new()
 var core: GameCore
 var synth: Node
@@ -84,10 +86,19 @@ func _ready() -> void:
 	core.best = int(Save.d["best"])
 	core.prog = int(Save.d["prog"])
 	Save.check_shiny_unlock()
-	core.skin = Save.skin_on()
+	var look: Dictionary = Skins.for_game()      # 상점에서 산 몰랑이 스킨 · 플레이 화면 (없으면 기본)
+	core.skin = "jelly" if look["mol"] == "jelly" or (not Skins.on() and Save.skin_on() == "jelly") else "basic"
+	core.wear = look["mol"] if core.SkinArt.PATTERN.has(look["mol"]) else ""
+	core.wear_tex = core.SkinArt.pattern(core.wear)
+	board_look = look["board"]
 	core.shiny_p = (Save.SHINY_P + Save.mol_bonus("shiny") / 100.0) if Save.shiny_on() else 0.0     # 반짝이는 고비를 넘은 뒤부터 (+ 몰랑이 능력)
 	core.made.connect(_on_made)
 	_build_ui()
+	if board_look != "":
+		frame.theme = board_look
+		frame.queue_redraw()
+		hud.sky_cols = core.SkinArt.board(board_look)["sky"]
+		hud.queue_redraw()
 	hud.setup(self)
 	tut.setup(self)
 	add_child(tut)
@@ -494,7 +505,7 @@ func start_stage(i: int) -> void:
 	# 처음 5단계(첫 퀘스트)까지는 횟수를 안 써요
 	if Save.stage_cap_on() and int(Save.d["prog"]) >= 5 and str(Save.d.get("onb", "")) != "stage" and not Save.use_stage_entry():
 		show_menu()
-		_toast("오늘 입장 %d번을 다 썼어요 · 보석 %d개로 1번 더 들어갈 수 있어요" % [Save.STAGE_DAILY, Save.STAGE_ENTRY_GEM])
+		_toast("오늘 입장 %d번을 다 썼어요" % Save.STAGE_DAILY + ("" if Save.gem_off() else " · 보석 %d개로 1번 더 들어갈 수 있어요" % Save.STAGE_ENTRY_GEM))
 		return
 	core.mode = "stage"
 	core.stage_idx = i
@@ -862,7 +873,7 @@ func _game_over(reason: String) -> void:
 			reward = "이 판 보상은 이미 받았어요"
 		elif Save.endless_paid_left() > 0:
 			Save.d["erew_rid"] = core.run_id      # 같은 판 보상은 한 번만 (홈·목록·이어 하기 어디로 나가도)
-			j = int(Save.endless_jelly(core.score, core.board_sobo, core.bead_phys != null) * (1.0 + Save.mol_bonus("jelly") / 100.0))
+			j = int(Save.endless_jelly(core.score, core.board_sobo, core.bead_phys != null) * (1.0 + (Save.mol_bonus("jelly") + Skins.ab("ejelly")) / 100.0))
 			# 끝까지 한 판 보너스 (정상 종료 + 발사 20번·1,000점 이상, 같은 하루 5판·판당 1번 안에서) [GPT #19 승인 2026-12-07]
 			var jb: int = Save.endless_bonus(core.score, core.thrown)
 			j += jb
@@ -885,7 +896,7 @@ func _game_over(reason: String) -> void:
 			else:
 				reward = ""
 		else:
-			reward = "오늘 보상 판(%d번)을 다 썼어요" % Save.ENDLESS_PAID
+			reward = "오늘 보상 판(%d번)을 다 썼어요" % Save.endless_paid_max()
 		Save.save()
 		card_idle = IdleLink.text(j)
 		if ResultCard.on():
@@ -945,7 +956,7 @@ func _stage_clear() -> void:
 	if names.size() > 0:
 		note += "\n무한 모드 가방에 %s" % " · ".join(names)
 	if Save.quest_ready():
-		note += "\n퀘스트 완료! 「%s」 · 홈에서 보석을 받아요" % Save.quest_cur()["t"]
+		note += "\n퀘스트 완료! 「%s」 · 홈에서 보상을 받아요" % Save.quest_cur()["t"]
 	card_idle = IdleLink.text(j)
 	var ttl := "모든 단계를 깼어요!" if last else "클리어!"
 	if ResultCard.on():

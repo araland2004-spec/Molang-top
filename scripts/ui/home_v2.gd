@@ -176,7 +176,7 @@ func refresh() -> void:
 	if not q.is_empty():
 		var val: int = mini(Save.quest_val(q), int(q["need"]))
 		if Save.quest_ready():
-			UI.set_label(goal_l, "받기! %s · 보석 +%d" % [str(q["t"]), int(q.get("gem", 0))], goal_l.get_theme_font_size("font_size"))
+			UI.set_label(goal_l, "받기! %s · %s +%d" % [str(q["t"]), Save.rw_name(), Save.rw_n(int(q.get("gem", 0)))], goal_l.get_theme_font_size("font_size"))
 		else:
 			UI.set_label(goal_l, "%s  %d/%d" % [str(q["t"]), val, int(q["need"])], goal_l.get_theme_font_size("font_size"))
 	else:
@@ -724,7 +724,7 @@ func _maybe_complete() -> void:
 			got=Save.quest_claim()
 		if not got.is_empty():
 			main.sfx_tone("ui_reward", 660, 1320, 0.12, 0.12)
-			main.toast("퀘스트 완료! 보석 +%d" % int(got.get("gem", 0)))
+			main.toast("퀘스트 완료! %s +%d" % [Save.rw_name(), int(got.get("got", 0))])
 		tr_strike.p = 0.0
 		_set_tracker_text(_quest_text())
 		(tr_check as Check).on = Save.quest_ready()

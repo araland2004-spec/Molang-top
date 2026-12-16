@@ -9,6 +9,7 @@ const INTER_EVERY := 3              # 전면 광고: 판 N번에 한 번
 const AD_UNIT := {"rewarded": "", "interstitial": ""}    # AdMob 광고 단위 id (등록 후 채우기)
 
 const NO_ADS := "no_ads"
+const Skins := preload("res://scripts/skins.gd")      # 능력 스킨 · 플레이 화면 (한 번 사면 계속, data/skins.json pid)
 ## 시즌 팩: 상품 id → 이름·설명·묶인 아이템 id(꾸미기 아이템)·판매 중인지·표시 가격(실제 가격은 플레이 콘솔 값을 받아서 씀)
 const PACKS := {}     # 예전 겨울 시즌 팩(꾸미기 장식)은 꾸미기를 빼면서 없앴어요. 새 팩은 여기에 (예: 반짝이 몰랑이 스킨)
 const NO_ADS_PRICE := "4,900원"     # 표시용 기본값. 실제 기기에선 플레이 콘솔에 등록한 가격(현지 통화)을 받아서 보여 줘요
@@ -51,6 +52,9 @@ func price(pid: String) -> String:
 		return "조회 중" if real() else GEMS[pid][1]
 	if pid == NO_ADS:
 		return NO_ADS_PRICE
+	var sk := Skins.product(pid)
+	if not sk.is_empty():
+		return str(sk.get("price", ""))
 	return str(PACKS.get(pid, {}).get("price", ""))
 
 
@@ -91,7 +95,7 @@ func buy(pid: String) -> void:
 	if not real():
 		notice.emit("Google Play 앱에서만 구매할 수 있어요")
 		return
-	if owns(pid) or not (GEMS.has(pid) or pid==NO_ADS or PACKS.has(pid)):
+	if owns(pid) or not ((GEMS.has(pid) and not Save.gem_off()) or pid==NO_ADS or PACKS.has(pid) or Skins.pids().has(pid)):
 		return
 	if not _ready_bc or not _prices.has(pid):
 		notice.emit("스토어 상품 정보를 확인할 수 없어요")
@@ -152,7 +156,8 @@ func _on_connected():
 func _query_products():
 	var ids:=[NO_ADS]
 	ids.append_array(PACKS.keys())
-	ids.append_array(GEMS.keys())
+	ids.append_array(Skins.pids())
+	if not Save.gem_off(): ids.append_array(GEMS.keys())
 	_bc.query_product_details(PackedStringArray(ids),Billing.ProductType.INAPP)
 
 
@@ -198,20 +203,23 @@ func _on_purchase(p: Dictionary):
 	var qty:=int(p.get("quantity",1))
 	if qty<1: return
 	var consumable:=GEMS.has(pid)
-	if not consumable and pid!=NO_ADS and not PACKS.has(pid): return
+	if not consumable and pid!=NO_ADS and not PACKS.has(pid) and Skins.product(pid).is_empty(): return
 	var key:="receipt_"+token.sha256_text() if consumable else pid
 	if not owns(key):
 		var balance:=Save.gem()
 		var count:=int(GEMS[pid][0])*qty if consumable else 0
-		if consumable: Save.d["gem"]=balance+count
+		var purse:="jelly" if Save.gem_off() else "gem"      # 예전에 사 둔 보석이 늦게 확인되면 젤리로
+		balance=int(Save.d.get(purse,0))
+		if consumable: count=Save.rw_n(count)
+		if consumable: Save.d[purse]=balance+count
 		iap()[key]=true
 		if not Save.commit_purchase():
 			iap().erase(key)
-			Save.d["gem"]=balance
+			if consumable: Save.d[purse]=balance
 			notice.emit("저장 공간을 확인한 뒤 구매 복원을 눌러 주세요")
 			return
 		changed.emit()
-		notice.emit("보석 %d개를 받았어요"%count if consumable else "구매한 상품을 적용했어요")
+		notice.emit("%s %d개를 받았어요"%[Save.rw_name(),count] if consumable else "구매한 상품을 적용했어요")
 	if consumable:
 		_bc.consume_purchase(token)
 	elif not p.get("is_acknowledged",false):

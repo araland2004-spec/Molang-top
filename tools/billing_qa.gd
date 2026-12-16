@@ -14,6 +14,7 @@ func run():
 		return
 	var s=root.get_node("Save")
 	var m=s.monet
+	s.features["no_gem"]=false      # 예전 보석 지급 길 (스위치를 되돌렸을 때)
 	var bc=Mock.new()
 	m._bc=bc
 	s.d.gem=90
@@ -51,5 +52,24 @@ func run():
 		assert(s.gem_exchange(i)==amount and s.d.jelly==j+amount and s.gem()==old-[10,30,80][i])
 	s.d.gem=0
 	assert(s.gem_exchange(0)==0)
+	# 보석을 없앤 지금: 스킨은 한 번 사면 계속(확인 처리만, 소모 안 함), 늦게 확인된 예전 보석은 젤리로
+	s.features["no_gem"]=true
+	var Sk=load("res://scripts/skins.gd")
+	m.buy("skin_honey")
+	assert(not m.owns("skin_honey") and not Sk.wear("mol","honey"))
+	p.product_ids=["skin_honey"]
+	p.quantity=1
+	p.purchase_token="sk"
+	p.purchase_state=2
+	m._on_purchase(p)
+	assert(not m.owns("skin_honey"))
+	p.purchase_state=1
+	m._on_purchase(p)
+	assert(m.owns("skin_honey") and bc.ack==["ad","sk"] and Sk.wear("mol","honey") and Sk.ab("ejelly")==20.0)
+	s.d.jelly=0
+	p.product_ids=["gems_100"]
+	p.purchase_token="late"
+	m._on_purchase(p)
+	assert(s.gem()==0 and s.d.jelly==1000 and bc.used.has("late"))
 	print("BILLING TEST PASS")
 	quit()

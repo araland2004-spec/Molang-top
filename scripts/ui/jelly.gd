@@ -29,9 +29,10 @@ func fit():
 	queue_redraw()
 
 var sky: GradientTexture2D
+var sky_cols := ["#111039","#282368","#462c98"]
 func _draw():
 	var g := Gradient.new()
-	g.set_colors(PackedColorArray([Color("#111039"),Color("#282368"),Color("#462c98")]))
+	g.set_colors(PackedColorArray([Color(sky_cols[0]),Color(sky_cols[1]),Color(sky_cols[2])]))
 	g.offsets = PackedFloat32Array([0,0.5,1])
 	sky = GradientTexture2D.new()
 	var t := sky

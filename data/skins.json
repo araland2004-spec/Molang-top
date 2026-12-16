@@ -1,0 +1,17 @@
+{
+  "_note": "상점 「몰랑이」·「화면」 탭 상품 [사용자 요청 2026-12-16]. 스위치 features.json skin_shop. 화면 scripts/ui/skin_shop.gd, 규칙 scripts/skins.gd, 그림 scripts/ui/skin_art.gd + assets/ui/skins/(tools/make_skins.py).",
+  "_price": "price 는 표시용 임시 가격[미정] — 진짜 가격은 Google Play 에 등록한 값을 받아 써요. pid = 플레이 상품 id(한 번 사면 계속, 소모품 아님). jelly = 젤리로 사는 스킨.",
+  "_ability": "ab.k: ejelly 무한 모드 끝 젤리 +v% · farm 섬 젤리 +v% · gift 무료 선물 v배 · dup 상자 중복 젤리 v배 · cap 섬 모으는 시간 +v시간 · paid 무한 모드 보상 판 하루 +v번. 쓰는 동안만 먹혀요. 점수·랭킹에 닿는 능력은 넣지 않아요(돈으로 순위를 사지 않게).",
+  "mol": [
+    {"id": "jelly", "n": "말랑 젤리", "jelly": 3000, "d": "숫자 몰랑이가 광택 젤리로 바뀌어요", "ab": {}},
+    {"id": "honey", "n": "꿀단지 몰랑이", "pid": "skin_honey", "price": "3,300원", "d": "머리에 꿀이 주르륵 흘러요", "ab": {"k": "ejelly", "v": 20}},
+    {"id": "cat", "n": "야옹 몰랑이", "pid": "skin_cat", "price": "3,300원", "d": "쫑긋한 귀와 수염이 생겨요", "ab": {"k": "farm", "v": 10}},
+    {"id": "galaxy", "n": "은하수 몰랑이", "pid": "skin_galaxy", "price": "3,300원", "d": "몸속에서 별이 반짝여요", "ab": {"k": "gift", "v": 2}}
+  ],
+  "board": [
+    {"id": "", "n": "기본 별밤", "free": true, "d": "처음부터 있는 보라 별밤이에요", "ab": {}},
+    {"id": "sakura", "n": "벚꽃 정원", "pid": "board_sakura", "price": "2,200원", "d": "꽃잎이 흩날리는 봄밤이에요", "ab": {"k": "dup", "v": 2}},
+    {"id": "aqua", "n": "깊은 바다", "pid": "board_aqua", "price": "2,200원", "d": "물방울과 해초가 있는 바닷속이에요", "ab": {"k": "cap", "v": 2}},
+    {"id": "aurora", "n": "오로라 설원", "pid": "board_aurora", "price": "2,200원", "d": "눈 덮인 언덕 위로 오로라가 떠요", "ab": {"k": "paid", "v": 1}}
+  ]
+}

@@ -115,6 +115,7 @@ func setup(m):
 		art.scale=dims/b.size
 		b.size=dims
 		b.pivot_offset=dims/2
+	if Save.gem_off(): gem.hide()      # 보석이 없어졌어요 [사용자 요청 2026-12-16]
 	quest=UI.hit(main.shared_top,"퀘스트",570,118,256,128,func():main.menus.open_quests())
 	quest.set_meta("coach","quests")
 	var store=preload("res://scripts/ui/store_art.gd")

@@ -27,6 +27,7 @@ var data := {}           # mollang_data.json
 var DEFAULTS := {}
 
 
+const Skins := preload("res://scripts/skins.gd")      # 몰랑이 스킨 · 플레이 화면
 var monet: Node      # 광고·결제
 var league: Node     # 오늘의 판 · 주간 리그 랭킹
 
@@ -48,6 +49,7 @@ func _ready() -> void:
 	monet = preload("res://scripts/monet.gd").new()
 	add_child(monet)
 	monet.restore.call_deferred()
+	_migrate_gem()
 	league = preload("res://scripts/league.gd").new()
 	add_child(league)
 	# 판 물리 C++ 확장 상태 한 줄 (웹 확인 스크립트 tools/web_smoke.js 가 이 줄을 찾아요)
@@ -242,7 +244,42 @@ func gem() -> int:
 	return int(d.get("gem", 0))
 
 
+## ── 보석 없애기 [사용자 요청 2026-12-16] 스위치 features.json no_gem ──
+## 보석으로 주던 보상은 모두 젤리로(보석 10개 = 섬 1시간치, 최소 100). 이미 가진 보석은 예전 상점 교환 값(섬 2시간치)으로 — economy.json gem_out
+func gem_off() -> bool:
+	return feat("no_gem")
+
+
+func gem_jelly(n: int, key := "hours") -> int:
+	return int(round(n * maxf(econ_f("gem_out", "min", 10.0), farm_rate() * econ_f("gem_out", key, 0.1))))
+
+
+## 보석 n개짜리 보상을 화면에 쓰는 글 (이름, 개수)
+func rw_name() -> String:
+	return "젤리" if gem_off() else "보석"
+
+
+func rw_n(n: int) -> int:
+	return gem_jelly(n) if gem_off() else n
+
+
+## 가지고 있던 보석을 한 번 젤리로 바꿔요. 바꾼 수는 gem_was, 홈에서 알려 줄 것은 gem_note 에
+func _migrate_gem() -> void:
+	if not gem_off() or gem() <= 0:
+		return
+	var n := gem()
+	var j := gem_jelly(n, "held_hours")
+	d["gem"] = 0
+	d["gem_was"] = int(d.get("gem_was", 0)) + n
+	d["gem_note"] = {"n": n, "j": j}
+	d["jelly"] = int(d["jelly"]) + j
+	save()
+
+
 func add_gem(n: int) -> void:
+	if gem_off():
+		add_jelly(gem_jelly(n))
+		return
 	d["gem"] = gem() + n
 	save()
 
@@ -293,6 +330,8 @@ func quest_claim() -> Dictionary:
 	if not quest_ready():
 		return {}
 	var q := quest_cur()
+	q = q.duplicate()      # 받은 수(젤리로 바뀐 값)를 같이 돌려줘요
+	q["got"] = rw_n(int(q.get("gem", 0)))
 	add_gem(int(q.get("gem", 0)))
 	d["quest"] = quest_idx() + 1
 	save()
@@ -429,8 +468,9 @@ func dm_claim_all() -> int:
 		return 0
 	d["dm"]["all"] = true
 	var g := int(dm_cfg("all_gem"))
+	var got := rw_n(g)
 	add_gem(g)
-	return g
+	return got
 
 
 ## 출석: 하루 한 번, 받은 날 수로 7칸을 돌아요(빠진 날이 있어도 이어서 — 끊기면 처음부터가 아님) [자동 결정]
@@ -459,6 +499,8 @@ func att_claim() -> Dictionary:
 	var row: Dictionary = (dm_cfg("attend") as Array)[att_slot()]
 	d["att"] = {"last": kst_day(), "n": att_n() + 1}
 	if row.has("gem"):
+		row = row.duplicate()
+		row["got"] = rw_n(int(row["gem"]))
 		add_gem(int(row["gem"]))      # add_gem 이 저장해요
 	else:
 		add_jelly(int(row.get("jelly", 0)))
@@ -555,7 +597,16 @@ func stage_jelly(i: int, first: bool) -> int:
 
 func endless_paid_left() -> int:
 	var e: Dictionary = d["erew"]
-	return maxi(0, ENDLESS_PAID - int(e.get("n", 0))) if e.get("day", "") == kst_day() else ENDLESS_PAID
+	return maxi(0, endless_paid_max() - int(e.get("n", 0))) if e.get("day", "") == kst_day() else endless_paid_max()
+
+
+func endless_paid_max() -> int:
+	return ENDLESS_PAID + int(Skins.ab("paid"))
+
+
+## 상자에서 이미 있는 몰랑이가 나왔을 때 젤리
+func box_dup_jelly() -> int:
+	return BOX_DUP_JELLY * maxi(1, int(Skins.ab("dup")))
 
 
 ## [자동 결정 2026-12-15 02시] sobo = 그 판이 sobosuba 판(무한, 스위치 sobo_board)이었는지. 그 판은 판이 약 2배 길고 점수가 3~4배라
@@ -793,7 +844,7 @@ func gem_exchange(i: int) -> int:
 ## 상점 「오늘의 무료 선물」 (로드맵 F4, 스위치 shop_free) [자동 결정 2026-12-09 02시]
 ## 하루(한국 날짜) 한 번 젤리 = max(min, 섬 시간당 × hours). 저장 키 free_day(없으면 "" = 오늘 아직 안 받음)
 func free_gift_jelly() -> int:
-	return maxi(econ_i("shop_free", "min", 30), int(round(farm_rate() * float(econ_i("shop_free", "hours", 1)))))
+	return maxi(econ_i("shop_free", "min", 30), int(round(farm_rate() * float(econ_i("shop_free", "hours", 1))))) * maxi(1, int(Skins.ab("gift")))
 
 
 func free_gift_ready() -> bool:
@@ -969,7 +1020,7 @@ func farm_rate() -> int:
 		var lv := int(dex()[k].get("lv", 0))
 		if lv > 0:
 			r += lv * (_gf("farm_base", 2.0) + int(k) * _gf("farm_tier", 1.0))
-	return int(round(r * (1.0 + mol_bonus("farm") / 100.0)))
+	return int(round(r * (1.0 + (mol_bonus("farm") + Skins.ab("farm")) / 100.0)))
 
 
 ## 몰랑이 한 마리(단계 t · 레벨 lv)가 섬에서 버는 시간당 젤리 (farm_rate 와 같은 식, 몰랑이 보너스 빼고) — 도감 상세·각성 카드 글자용
@@ -1134,7 +1185,7 @@ func research_buy(id: String) -> bool:
 
 ## 섬이 젤리를 모아 두는 시간: growth.json farm_cap_h + 연구
 func farm_cap_h() -> float:
-	return FARM_CAP_H + research_val("cap")
+	return FARM_CAP_H + research_val("cap") + Skins.ab("cap")
 
 
 # ───────────────────────── 판 스킨 (보석으로 사요) ─────────────────────────
@@ -1145,12 +1196,22 @@ func skin_owned(k: String) -> bool:
 	return k == "basic" or d.get("skins", []).has(k)
 
 
+func skin_cost(k: String) -> int:
+	return int(Skins.row("mol", k).get("jelly", 0)) if gem_off() else int(SKINS[k]["gem"])
+
+
+func skin_can(k: String) -> bool:
+	return (int(d["jelly"]) if gem_off() else gem()) >= skin_cost(k)
+
+
 func skin_on() -> String:
 	var k := str(d.get("skin", "basic"))
 	return k if skin_owned(k) else "basic"
 
 
 func skin_buy(k: String) -> bool:
+	if gem_off():
+		return Skins.buy_jelly(k)
 	if skin_owned(k) or gem() < int(SKINS[k]["gem"]):
 		return false
 	d["gem"] = gem() - int(SKINS[k]["gem"])
@@ -1266,7 +1327,7 @@ func box_open(n: int) -> Array:
 		var fresh := int(boxmol().get(m["id"], 0)) == 0
 		boxmol()[m["id"]] = int(boxmol().get(m["id"], 0)) + 1
 		if not fresh:
-			d["jelly"] = int(d["jelly"]) + BOX_DUP_JELLY
+			d["jelly"] = int(d["jelly"]) + box_dup_jelly()
 		out.append({"id": m["id"], "new": fresh})
 	bump("box", n)
 	save()
