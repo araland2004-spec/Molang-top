@@ -1015,7 +1015,7 @@ Array MolPhys::bead_move(const PackedFloat64Array &x, const PackedFloat64Array &
 }
 
 // bead_phys.gd _shape (+ flags 1 이면 바로 이어서 _walls_light)
-// p: 0 L(여유까지 곱한 이웃 거리), 1 A(목표 넓이), 2 R(b.r × s × q), 3 age, 4 skin, 5 press, 6 smooth, 7 구슬 반지름, 8 W, 9 H, 10 chamfer, 11 top_room
+// p: 0 L(여유까지 곱한 이웃 거리), 1 A(목표 넓이), 2 R(b.r × s × q), 3 age, 4 skin, 5 press, 6 smooth, 7 구슬 반지름, 8 W, 9 H, 10 chamfer, 11 top_room, 12 fold_at, 13 fold_k(없으면 끔)
 // flags: 1 _walls_light 도, 2 entering · 돌려줌: [x, y, cx, cy, touch]
 Array MolPhys::bead_shape(const PackedFloat64Array &px_, const PackedFloat64Array &py_, const PackedFloat64Array &p, int flags) const {
 	const double *P = p.ptr();
@@ -1064,6 +1064,30 @@ Array MolPhys::bead_shape(const PackedFloat64Array &px_, const PackedFloat64Arra
 	}
 	cx /= n;
 	cy /= n;
+	const double fold_at = p.size() > 13 ? P[12] : 0.0, fold_k = p.size() > 13 ? P[13] : 0.0;
+	if (fold_k > 0.0) { // 뾰족하게 접힌 곳만 펴요 [2026-12-17]
+		for (int i = 0; i < n; i++) {
+			int j = (i + 1 == n) ? 0 : i + 1;
+			int k = (i == 0) ? n - 1 : i - 1;
+			double mx = (x[k] + x[j]) * 0.5 - x[i];
+			double my = (y[k] + y[j]) * 0.5 - y[i];
+			double bend = std::sqrt(mx * mx + my * my) / L - fold_at;
+			if (bend > 0.0) {
+				double f = bend * fold_k;
+				if (f > 0.4) {
+					f = 0.4;
+				}
+				mx *= f;
+				my *= f;
+				x[i] += mx;
+				y[i] += my;
+				x[k] -= mx * 0.5;
+				y[k] -= my * 0.5;
+				x[j] -= mx * 0.5;
+				y[j] -= my * 0.5;
+			}
+		}
+	}
 	if (age > 0.1) {
 		ox.assign(x, x + n);
 		oy.assign(y, y + n);

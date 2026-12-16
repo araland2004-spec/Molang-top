@@ -179,6 +179,11 @@ var synth = null    # 소리 (game_screen 이 넣어 줌)
 class Blob:
 	var air_t := 0.0        # 아무 데도 안 닿은 채 지난 시간(구슬 물리 되튐용)
 	var boost_t := 0.0      # 공중에 있다 막 닿은 뒤 이 시간 동안만 되튐을 키워요(쌓여서 가만히 있는 더미는 안 키움)
+	var fly := false        # 천천히 던지기(throw_slow): 던진 뒤 처음 닿을 때까지 천천히 나는 중
+	var fly_end := 0.0      # 날기가 끝난 때(age) — 파고드는 힘(punch)은 여기서부터 줄어요
+	var boing := -1.0       # 대기줄에 들어온 뒤 지난 시간(도오옹 출렁임), 음수 = 끔
+	var boing_a := 0.0      # 출렁임 크기
+	var slow_in := false    # 지금 들어오는 숫자(느릿하게) — 옆에서 덩달아 출렁이는 숫자는 false
 	var pow := 0.0          # 던질 때 당긴 세기 0~1 (구슬 물리: 세게 던질수록 쌓인 숫자 틈을 파고듦)
 	var bead := 0.0         # 구슬 고리 물리(scripts/bead_phys.gd)일 때 그릴 때 밖으로 넓힐 양 = 구슬 반지름
 	var fl := 0.0            # 납작하게 퍼진 정도 0~1 (닿아 있으면 차오르고 공중이면 빠져요 · physics.json flat) [사용자 요청 2026-12-11]
@@ -960,6 +965,12 @@ var _pp := PackedFloat64Array()
 
 ## [사용자 요청 2026-12-15] sobosuba 식 구슬 고리 물리 (scripts/bead_phys.gd, 스위치 phys_bead, 값 physics.json bead). null 이면 예전 물리
 var bead_phys = null
+## 천천히 던지기 · 늦게 도오옹 들어오기 [사용자 요청 2026-12-17 「던져지는 속도 3배 느리게 · 힘은 당기는 만큼 그대로 · 옆으로 나오는 버블도 늦게 도오오잉」]
+## 값 physics.json feel, 스위치 features.json feel_slow. 속도 ÷ slow · 나는 동안 중력 ÷ slow² → 날아가는 길은 예전과 같고 시간만 slow 배
+var throw_slow := 1.0
+var heavy_t := 0.6           # 닿은 뒤 이 시간(초) 동안 묵직함이 남아요 (구슬 물리가 아닌 판)
+var row_boing := {}          # 비어 있으면 예전처럼 빠르게 제자리로
+var any_fly := {}            # 지금 날고 있는 던진 번호 → true (연속·헛던지기·마지막 던지기 시계를 멈춰 둠)
 var lane_free := false       # 위로 던진 숫자를 「윗줄 칸」 없이 그냥 물리로 (스위치 features.json lane_free, 구슬 물리일 때만)
 var pull_round := false      # 잡아당긴 숫자를 동그랗게 (스위치 features.json pull_round, _nat_setup 에서 읽음)
 var force_old_phys := false     # 시험용: true 면 phys_bead 가 켜져 있어도 예전 물리
@@ -973,6 +984,14 @@ static func bead_cfg() -> Dictionary:
 func _nat_setup() -> void:
 	pull_round = Save.feat("pull_round", true)
 	lane_free = Save.feat("lane_free", true)
+	var feel := {}
+	if Save.feat("feel_slow", true):
+		var all = JSON.parse_string(FileAccess.get_file_as_string("res://data/physics.json"))
+		if all is Dictionary and all.get("feel") is Dictionary:
+			feel = all["feel"]
+	throw_slow = maxf(1.0, float(feel.get("throw_slow", 1.0)))
+	heavy_t = float(feel.get("heavy_t", 0.6))
+	row_boing = feel.get("row", {})
 	bead_phys = null
 	var bc := bead_cfg()
 	if not force_old_phys and Save.feat("phys_bead", false) and not bc.is_empty() and mode in bc.get("modes", ["endless"]):
@@ -1205,6 +1224,15 @@ func collide() -> void:
 				var rw: Blob = b if ln == a else a
 				if not (ln.wild or rw.wild or ln.t == rw.t):
 					continue
+			# 대기줄끼리 (안 합쳐지는 사이): 점마다 밀면 들어오던 숫자가 옆 숫자에 걸려 맞물린 채 남았어요 → 순서대로 통째로 떼어 놓기만 [2026-12-17]
+			if a.row and b.row and not row_boing.is_empty() and a.t != b.t and not (a.wild or b.wild):
+				var lf: Blob = a if a.tx <= b.tx else b
+				var rt: Blob = b if lf == a else a
+				var gap := minf(lf.x1 - rt.x0, 12.0)
+				if gap > 0.0:
+					_move_x(lf, 0.0 if lf == sel else -gap * 0.2)
+					_move_x(rt, 0.0 if rt == sel else gap * 0.2)
+				continue
 			if a.rest != b.rest:
 				var mover: Blob = b if a.rest else a
 				if mover.spd > WAKE_SPD or mover.launch or mover.row:
@@ -1266,6 +1294,14 @@ func collide() -> void:
 				for k in b.n:
 					bxs[k] += ux * fb; bys[k] += uy * fb
 				b.x = bxs; b.y = bys
+
+
+func _move_x(b: Blob, dx: float) -> void:
+	var x := b.x
+	var px := b.px
+	for i in b.n:
+		x[i] += dx; px[i] += dx
+	b.x = x; b.px = px
 
 
 ## 두 숫자가 닿았을 때: 같은 숫자(×2 별 포함)면 계속 닿아 있는지 세다가 MERGE_SUBSTEPS 만큼 닿으면 합치기 대기(pending) → true
@@ -1357,6 +1393,8 @@ func row_force(b: Blob, h: float) -> void:
 	var ty := row_y + (uy * pull * 16 if held else 0.0)
 	var c := 1 - exp(-14 * h)
 	var ax := (tx - b.cx) * 55 * h - mv.x * c
+	if b.boing >= 0.0 and b.boing < 1.0 and b.boing_a > 0.0 and not held and b.slow_in:      # 막 들어온 숫자: 약한 용수철로 느릿하게, 제자리를 살짝 지나쳤다 돌아와요
+		ax = (tx - b.cx) * float(row_boing.get("k", 20.0)) * h - mv.x * (1 - exp(-float(row_boing.get("damp", 5.0)) * h))
 	var ay := (ty - b.cy) * 55 * h - mv.y * c
 	var vx := b.vx
 	var vy := b.vy
@@ -1384,7 +1422,8 @@ func row_force(b: Blob, h: float) -> void:
 		for i in n:
 			y[i] += dy; py[i] += dy
 		b.y = y; b.py = py
-	if b.entering and b.cx - b.r >= 0 and b.cx + b.r <= W:
+	var hw := maxf(b.r, b.ga) if b.boing >= 0.0 else b.r
+	if b.entering and b.cx - hw >= 0 and b.cx + hw <= W:
 		b.entering = false
 
 
@@ -1488,6 +1527,8 @@ func glue_blobs(h: float) -> void:
 					continue
 				if Vector2(o.cx - g[0], o.cy - g[1]).length() < g[2] + o.r * o.s * 0.5 and not glues.any(func(q): return q[3] == o):
 					g[3] = o; g[5] = 0.5
+					if o.fly:      # 붙잡히면 날기 끝 (안 끝내면 그대로 쉬어 버려서 마지막 던지기 뒤 판이 안 끝났어요)
+						o.fly = false; o.fly_end = o.age
 					b = o
 					tone(300, 120, 0.12, 0.07)
 					buzz.emit(12)
@@ -1573,6 +1614,8 @@ func substep(h: float) -> void:
 			continue
 		var n: int = b.n
 		var g := 0.0 if (b.row or b.lane) else GRAV * (1 + minf(0.8, b.load / (b.r * b.r) * 0.06) + maxf(0, (b.r - 40) / 60.0) * 0.7)
+		if b.fly:
+			g /= throw_slow * throw_slow
 		if b.row:
 			row_force(b, h)
 		elif b.lane:
@@ -1660,19 +1703,23 @@ func substep(h: float) -> void:
 				vy[i] = oy[i] + v * ((oy[k] + oy[j]) / 2 - oy[i])
 		var spd := sqrt(mx * mx + my * my)
 		b.spd = spd
+		if bead_phys == null and throw_slow > 1.0 and b.shot > 0 and not b.fly and b.fly_end > 0.0 and b.age - b.fly_end > heavy_t:
+			b.w = b.n / pow(b.r, 1.25); b.fly_end = 0.0
+		if b.fly and (b.age > 4.0 or (b.touch and b.min_y > shelf_bot + 2)):      # 무언가에 닿으면 그때부터 보통 빠르기
+			b.fly = false; b.fly_end = b.age
 		b.spd_avg += (spd - b.spd_avg) * 0.04
 		# 거의 안 움직이면 잠깐 뒤 쉬게 (대기줄·날아가는 중·막 생긴 숫자는 빼고). 말랑한 몸은 쌓여 있어도 조금씩 떨려서 평균으로 봐요
 		# 쉬기 판정: 속도 대신 「자리」로 봐요. 쌓인 말랑한 몸은 늘 초당 25~50px 로 떨려서 속도 기준(12)으론
 		# 거의 쉬지 못했음(20개 중 0~3개) → 중심이 2.5px 안에서만 오가면 제자리 떨림 → 쉼
 		var c := Vector2(b.cx, b.cy)
-		if not b.row and not b.lane and not b.launch and b.age > 1.0 and b.wob <= 0 and spd < 160.0 \
+		if not b.row and not b.lane and not b.launch and not b.fly and b.age > 1.0 and b.wob <= 0 and spd < 160.0 \
 				and c.distance_squared_to(b.anchor) < REST_DRIFT * REST_DRIFT:
 			b.still += h
 		else:
 			b.still = 0.0
 			b.anchor = c
 		var ms := 1.0
-		if b.hit and not b.row and spd > 520 and not (bead_phys and b.shot > 0 and b.age < bead_phys.punch_t):      # 막 세게 던진 숫자(구슬 물리)는 부딪혀도 속도를 안 깎아요 → 틈을 파고듦
+		if b.hit and not b.row and spd > 520 and not (bead_phys and bead_phys.fresh(b)):      # 막 세게 던진 숫자(구슬 물리)는 부딪혀도 속도를 안 깎아요 → 틈을 파고듦
 			ms = 520 / spd
 		var up_free: bool = bead_phys != null and lane_free and b.launch_up      # 위로 던진 숫자(칸 없음): 대기줄에 스쳐도 올라가는 속도를 안 죽여요
 		if b.launch_up and b.touch and not up_free:
@@ -1692,7 +1739,7 @@ func substep(h: float) -> void:
 			else:
 				b.air_t += h
 			b.boost_t = maxf(0.0, b.boost_t - h)
-		if bead_phys and b.bead > 0.0 and b.touch and my < 0 and not up_free and not (b.shot > 0 and b.age < bead_phys.punch_t):      # 막 던진 숫자는 빼고(파고들어야 해서 도로 튀어나오면 안 돼요)
+		if bead_phys and b.bead > 0.0 and b.touch and my < 0 and not up_free and not bead_phys.fresh(b):      # 막 던진 숫자는 빼고(파고들어야 해서 도로 튀어나오면 안 돼요)
 			# 구슬 물리: 작은 숫자라고 덜 튀게 하지 않고, 빠르게 되튀어 오를 때는 bounce 배로 (physics.json bead.bounce)
 			my_out = my1 * (bead_phys.bounce if (my < -bead_phys.bounce_min and b.boost_t > 0.0) else minf(CONTACT, 1.0))
 		if (P_FLAT > 0.0 or P_TEN < 1.0 or P_HYDRO > 0.0) and not (b.row or b.lane):
@@ -1976,8 +2023,17 @@ func tick_row(dt: float) -> void:
 	var n := queue.size()
 	var gap := 6.0
 	var sum := 0.0
+	var wob := PackedFloat64Array()      # 막 들어온 숫자가 출렁이는 만큼 자리도 같이 늘고 줄어요 (옆 숫자와 겹치지 않게)
 	for q: Blob in queue:
-		sum += shelf_width(q)
+		var wv := 0.0
+		if q.boing >= 0.0:
+			q.boing += dt
+			var bt := q.boing - 0.3
+			wv = q.boing_a * (q.boing / 0.3 if bt < 0.0 else exp(-float(row_boing.get("fade", 2.2)) * bt) * cos(TAU * float(row_boing.get("hz", 1.8)) * bt))
+			if q == sel: wv = 0.0
+			if q.boing > 2.6: q.boing = -1.0
+		wob.append(wv)
+		sum += shelf_width(q) * (1.0 + wv)
 	var stuck = null
 	for b: Blob in blobs:
 		if not b.row and b.above_t > 0.5 and (b.lane or b.lane_v == 0.0) and (stuck == null or b.above_t > stuck.above_t):
@@ -1987,11 +2043,14 @@ func tick_row(dt: float) -> void:
 	var f := minf(1, (W - 4) / (total if total != 0.0 else 1.0))
 	var x := (W - total * f) / 2
 	var opened := stuck == null
-	for q: Blob in queue:
+	for qi in n:
+		var q: Blob = queue[qi]
 		if not opened and q.cx > stuck.cx:
 			x += opening * f; opened = true
-		var w := shelf_width(q) * f
+		var w := shelf_width(q) * (1.0 + wob[qi]) * f
 		q.ga = w / 2; q.gb = shelf_half(q)
+		if wob[qi] != 0.0:
+			q.gb /= 1.0 + wob[qi]      # 도오오옹: 옆으로 길쭉해졌다가 통통 잦아들어요 (w 는 위에서 이미 늘렸어요 · 넓이는 그대로)
 		q.sq = clampf((q.ga / q.gb - 1) * 2.5, 0, 1)
 		var coef: float = q.A0 / (q.r * q.r) * (1 - q.sq) + q.c_sq * q.sq
 		q.af = coef * q.ga * q.gb / (q.A0 * q.s * q.s)
@@ -2025,6 +2084,12 @@ func tick_row(dt: float) -> void:
 		var r := tiers_r[t]
 		var nb := make_blob(t, -r - 2 if left else W + r + 2, row_y, 0, 0, 1)
 		nb.row = true; nb.entering = true; nb.age = 2; nb.tx = r if left else W - r
+		if not row_boing.is_empty():
+			nb.boing = 0.0; nb.boing_a = float(row_boing.get("squash", 0.3)); nb.slow_in = true
+			if n > 0:      # 들어오며 톡 건드린 옆 숫자도 살짝 출렁
+				var side: Blob = queue[0] if left else queue[n - 1]
+				if side.boing < 0.0 or side.boing > 1.0:
+					side.boing = 0.0; side.boing_a = nb.boing_a * 0.4; side.slow_in = false
 		if wild:
 			nb.wild = true
 		if left:
@@ -2032,7 +2097,7 @@ func tick_row(dt: float) -> void:
 		else:
 			queue.append(nb)
 		blobs.append(nb)
-		busy = 0.24
+		busy = float(row_boing.get("gap", 0.24))
 
 
 # ───────────────────────── 던지기·아이템 ─────────────────────────
@@ -2190,6 +2255,20 @@ func shoot(q: Blob, p: float) -> String:
 	if bead_phys:      # [사용자 요청 2026-12-15 「던지는 파워가 당기는 화살에 따라 더 달라지게」] 살살 = 툭 떨어짐 · 끝까지 = 훨씬 빠르게
 		sp = bead_phys.throw_v0 + pow(p, bead_phys.throw_exp) * bead_phys.throw_v1
 		q.pow = p
+	q.fly = throw_slow > 1.0
+	var vy_dir := cos(aim)
+	q.fly_end = 0.0; q.boing = -1.0
+	if q.fly:
+		sp /= throw_slow
+		if bead_phys == null and vy_dir > 0.0:      # 느린 만큼 묵직하게 → 쌓인 숫자를 미는 힘은 예전과 같게 (구슬 물리는 punch 가 맡아요)
+			q.w = q.n / pow(q.r, 1.25) / throw_slow
+	if q.entering:      # 아직 들어오는 중인 숫자를 잡아 던졌으면 벽에 걸리지 않게 판 안으로
+		var out := maxf(0.0, -q.x0) - maxf(0.0, q.x1 - W)
+		if out != 0.0:
+			var ex := q.x; var epx := q.px
+			for i in q.n:
+				ex[i] += out; epx[i] += out
+			q.x = ex; q.px = epx
 	var vx := sin(aim) * sp
 	var vy := cos(aim) * sp
 	var avx := q.vx; var avy := q.vy
@@ -2200,8 +2279,9 @@ func shoot(q: Blob, p: float) -> String:
 	if vy < 0 and bead_phys and lane_free:
 		# 칸 없이 물리로: 천장과 대기줄 사이에 눌려 옆으로 미끄러져요. 미끄러지는 속도만 예전 윗줄처럼 유지(bead_phys.solve 가 lane_v 를 봄)
 		var dir2 := signf(vx) if absf(vx) > sp * 0.12 else (-1.0 if q.cx < W / 2 else 1.0)
-		q.lane_t = 0; q.lane_v = dir2 * (bead_phys.slide_v0 + p * bead_phys.slide_v1)
+		q.lane_t = 0; q.lane_v = dir2 * (bead_phys.slide_v0 + p * bead_phys.slide_v1) / sqrt(throw_slow)
 	elif vy < 0:
+		q.fly = false
 		var dir := signf(vx) if absf(vx) > sp * 0.12 else (-1.0 if q.cx < W / 2 else 1.0)
 		q.lane = true; q.lane_t = 0; q.lane_v = dir * (22 + p * 75)
 	q.entering = false; q.age = 0; q.above_t = 0
@@ -2527,7 +2607,7 @@ func update_stuck(b: Blob, dt: float) -> void:
 			b.lane = false; b.launch = false; b.launch_up = false; b.af = 1
 			b.above_t = 0.0 if past else 0.35
 		return
-	if b.launch and (b.age > 0.55 or b.min_y > shelf_bot + 2):
+	if b.launch and (b.age > 0.55 * (throw_slow if b.fly else 1.0) or b.min_y > shelf_bot + 2):
 		b.launch = false; b.launch_up = false
 	if b.min_y > shelf_bot + 4:
 		b.above_t = 0
@@ -2548,7 +2628,11 @@ func sim_step(dt: float) -> void:
 	if combo_t > 0:
 		combo_t -= dt
 	if not over:
+		any_fly.clear()
+		for b: Blob in blobs:
+			if b.fly: any_fly[b.shot] = true
 		for k in shot_wait.keys():
+			if any_fly.has(k): continue
 			shot_wait[k] += dt
 			if shot_wait[k] > STREAK_WAIT:
 				shot_wait.erase(k)
@@ -2571,7 +2655,7 @@ func sim_step(dt: float) -> void:
 	if shake_safe > 0:
 		shake_safe -= dt
 	move_sensors(dt)
-	if miss_watch and not over:
+	if miss_watch and not over and any_fly.is_empty():
 		miss_watch["t"] += dt
 		if miss_watch["t"] > MISS_WAIT:
 			judge_miss()
@@ -2614,7 +2698,7 @@ func sim_step(dt: float) -> void:
 				over = true
 				buzz.emit(30)
 				finished.emit("clear", "")
-		elif limited() and throws_left <= 0:
+		elif limited() and throws_left <= 0 and any_fly.is_empty():
 			out_t += dt
 			if out_t > 2.5 and since_merge > 1.2:
 				end_game("던지기를 다 썼어요")

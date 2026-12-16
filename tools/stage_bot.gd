@@ -53,6 +53,8 @@ func _play(core, idx: int) -> Array:
 			core.sim_step(1.0 / 60.0)
 			if res["kind"] != "":
 				break
+		while res["kind"] == "" and not core.any_fly.is_empty():      # 천천히 던지기: 닿을 때까지 기다렸다 다음을 던져요
+			core.sim_step(1.0 / 60.0)
 		if _bad(core):
 			res["bad"] += 1
 			break

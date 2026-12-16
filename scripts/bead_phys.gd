@@ -17,6 +17,9 @@ var press := 0.4         # 넓이 압력 세기 0~1 (sobosuba 처럼 1 보다 �
 var bead_k := 0.5       # 구슬 반지름 = bead_k × 둘레 점 간격(원래 크기 기준). 0.5 = 이웃 구슬끼리 딱 붙음
 var fric := 0.03        # 몸끼리 닿은 면에서 미끄러짐을 줄이는 정도 0~1
 var smooth := 0.03      # 둘레를 고르게 (꼬임 방지)
+var smooth_air := 0.0   # 공중에 있을 때의 smooth (0 = 같게)
+var fold_at := 0.45     # 둘레가 이만큼(점 간격 배수)보다 뾰족하게 꺾이면
+var fold_k := 0.0       # 그 초과분 × fold_k 만큼 더 세게 펴기 (0 = 끔). smooth 를 낮춰 물렁하게 해도 몸이 꼬이지 않게 [사용자 요청 2026-12-17]
 var punch := 0.35       # 세게 던진 숫자의 「밀리는 몫」 배수(작을수록 묵직하게 밀고 들어감, 1 = 끔)
 var punch_t := 0.7      # 던진 뒤 이 시간(초) 동안만
 var row_k := 0.25       # 대기줄 숫자 구슬 반지름 ÷ 점 간격 (lane_free)
@@ -70,7 +73,7 @@ var _deep := {}           # 짝 → [횟수, 마지막 tick]
 var _loose := {}          # 떼는 중인 짝 → [a, b, 시작 tick]
 
 func _init() -> void:
-	_ps.resize(12)
+	_ps.resize(14)
 	_pq.resize(19)
 
 
@@ -81,6 +84,9 @@ func setup(cfg: Dictionary) -> void:
 	bead_k = float(cfg.get("bead_k", bead_k))
 	fric = float(cfg.get("fric", fric))
 	smooth = float(cfg.get("smooth", smooth))
+	smooth_air = float(cfg.get("smooth_air", smooth_air))
+	fold_at = float(cfg.get("fold_at", fold_at))
+	fold_k = float(cfg.get("fold_k", fold_k))
 	near = float(cfg.get("near", near))
 	pop_max = float(cfg.get("pop_max", pop_max))
 	slack = float(cfg.get("slack", slack))
@@ -202,11 +208,16 @@ func _adopt(b) -> void:
 func _shape_nat(core, b, light: bool) -> void:
 	var q := kq(b)
 	_ps[0] = b.L * b.s * q * slack; _ps[1] = b.A0 * b.s * b.s * b.af * q * q; _ps[2] = b.r * b.s * q; _ps[3] = b.age
-	_ps[4] = skin; _ps[5] = press; _ps[6] = smooth; _ps[7] = b.bead; _ps[8] = core.W; _ps[9] = core.H; _ps[10] = core.chamfer; _ps[11] = top_room
+	_ps[4] = skin; _ps[5] = press; _ps[6] = _smooth(b); _ps[7] = b.bead; _ps[8] = core.W; _ps[9] = core.H; _ps[10] = core.chamfer; _ps[11] = top_room; _ps[12] = fold_at; _ps[13] = fold_k
 	var r: Array = nat.bead_shape(b.x, b.y, _ps, (1 if light else 0) | (2 if b.entering else 0))
 	b.x = r[0]; b.y = r[1]; b.cx = r[2]; b.cy = r[3]
 	if r[4]:
 		b.touch = true
+
+
+## 둘레를 고르는 세기: 공중에선 물방울처럼 동그래지게 세게, 닿아 있으면 물렁하게 (smooth)
+func _smooth(b) -> float:
+	return maxf(smooth, smooth_air) if b.fly or b.air_t > 0.15 else smooth
 
 
 ## 껍질(이웃 거리) + 넓이 압력 + 꼬임 방지
@@ -251,17 +262,31 @@ func _shape(b) -> void:
 		cx += x[i]; cy += y[i]
 	cx /= n; cy /= n
 	b.cx = cx; b.cy = cy
+	if fold_k > 0.0:      # 뾰족하게 접힌 곳만 펴요 → 크게는 물렁하게 퍼지고 둘레는 안 꼬이게. 이웃 두 점을 반대로 같이 옮겨서 몸이 저절로 밀려가지 않아요
+		for i in n:
+			var j := 0 if i + 1 == n else i + 1
+			var k := n - 1 if i == 0 else i - 1
+			var mx := (x[k] + x[j]) * 0.5 - x[i]
+			var my := (y[k] + y[j]) * 0.5 - y[i]
+			var bend := sqrt(mx * mx + my * my) / L - fold_at
+			if bend > 0.0:
+				var f := minf(0.4, bend * fold_k)
+				mx *= f; my *= f
+				x[i] += mx; y[i] += my
+				x[k] -= mx * 0.5; y[k] -= my * 0.5
+				x[j] -= mx * 0.5; y[j] -= my * 0.5
 	if b.age > 0.1:
 		ox = x.duplicate()
 		oy = y.duplicate()
+		var sm := _smooth(b)
 		var R: float = b.r * b.s * q
 		var lo := R * 0.4
 		var hi := R * 2.0
 		for i in n:
 			var j := 0 if i + 1 == n else i + 1
 			var k := n - 1 if i == 0 else i - 1
-			x[i] += ((ox[k] + ox[j]) * 0.5 - ox[i]) * smooth
-			y[i] += ((oy[k] + oy[j]) * 0.5 - oy[i]) * smooth
+			x[i] += ((ox[k] + ox[j]) * 0.5 - ox[i]) * sm
+			y[i] += ((oy[k] + oy[j]) * 0.5 - oy[i]) * sm
 			var ex := x[i] - cx
 			var ey := y[i] - cy
 			var d := sqrt(ex * ex + ey * ey)
@@ -630,10 +655,15 @@ func _shift_prev(b, ox: PackedFloat64Array, oy: PackedFloat64Array) -> void:
 ## 막 던진 숫자는 잠깐 묵직하게(밀리는 몫을 줄임) → 세게 던지면 쌓인 숫자 사이를 비집고 들어가요 (sobosuba 소개 「launch fast to push and squeeze through tight gaps」)
 ## 살살 던지면(느리면) 거의 1 이라 옆 숫자를 안 건드려요. 던진 지 punch_t 초가 지나면 1
 func _punch(b) -> float:
-	if punch >= 1.0 or b.shot <= 0 or b.age >= punch_t:
+	if punch >= 1.0 or not fresh(b):
 		return 1.0
-	var k: float = clampf(pow(b.pow, 1.5) * 1.15, 0.0, 1.0) * (1.0 - b.age / punch_t)      # 당긴 세기(화살 길이)에 따라 — 살살이면 거의 0
+	var k: float = clampf(pow(b.pow, 1.5) * 1.15, 0.0, 1.0) * (1.0 if b.fly else 1.0 - (b.age - b.fly_end) / punch_t)      # 당긴 세기(화살 길이)에 따라 — 살살이면 거의 0
 	return 1.0 - (1.0 - punch) * k
+
+
+## 막 던진 숫자인가: 나는 중이거나 닿은 지 punch_t 초 안 (천천히 던지기가 꺼져 있으면 fly_end 0 = 던진 때부터)
+func fresh(b) -> bool:
+	return b.shot > 0 and (b.fly or b.age - b.fly_end < punch_t)
 
 
 ## 두 몸의 구슬 쌍을 모두 보고 밀어냄 → 0 안 닿음 · 1 가까이만(합치기 판정 거리 안) · 2 닿아서 밀어냄
