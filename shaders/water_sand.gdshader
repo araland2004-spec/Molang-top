@@ -9,7 +9,7 @@ uniform float tint_top = 2.4;      // 이 높이에서 물색이 가장 옅어�
 varying vec3 w_pos;
 varying vec3 w_nrm;
 void vertex() {
-	w_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	w_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - MODEL_MATRIX[3].xyz;      // 큐브 기준 자리 (섬을 옮겨도 깊이 색이 그대로)
 	w_nrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 void fragment() {

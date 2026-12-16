@@ -15,6 +15,7 @@ uniform float flutter = 0.0;      // 잎 떨림 (작고 빠른 흔들림)
 uniform float bob = 0.0;          // 구름: 위아래 둥실 거리
 uniform vec2 wind_dir = vec2(1.0, 0.35);
 uniform float rough = 0.95;
+uniform vec4 tint : source_color = vec4(1.0, 1.0, 1.0, 0.0);      // 잎 색 바꾸기(가을숲·캐노피): 밝기만 남기고 이 색으로, a = 세기
 uniform float sat = 1.0;          // 채도 (홈 조명·톤맵에서 흐려 보이지 않게)
 
 void vertex() {
@@ -47,7 +48,9 @@ void fragment() {
 		c *= texture(albedo_tex, UV);
 	}
 	float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
-	ALBEDO = clamp(mix(vec3(l), c.rgb, sat), 0.0, 1.0);
+	vec3 col = mix(vec3(l), c.rgb, sat);
+	col = mix(col, tint.rgb * clamp(l * 2.4, 0.0, 1.5), tint.a);
+	ALBEDO = clamp(col, 0.0, 1.0);
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = alpha_cut;
 	ROUGHNESS = rough;

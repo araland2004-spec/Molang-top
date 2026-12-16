@@ -745,26 +745,47 @@ func _maybe_complete() -> void:
 ## 「게임 플레이」 팝업: 무한 모드 · 스테이지 · 오늘의 판 중 하나 고르기 [사용자 요청 2026-12-09]
 func open_play_pick() -> void:
 	var menus = main.menus
-	menus.close_sheet()
-	Snd.sfx("ui_open")
-	var dim := ColorRect.new()
-	dim.color = Color("#100a32ad")
-	menus.ui.add_child(dim)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.offset_left = -2000
-	dim.offset_right = 2000
-	menus.sheet = dim
-	main.hud_blocks.append(dim)
+	var as_page: bool = main.dock_toggle()      # [사용자 요청 2026-12-16] 다른 탭처럼 페이지로 — X 없음, 아래 탭이 보이고 「플레이」를 한 번 더 누르면 홈
 	var panel := Control.new()
-	dim.add_child(panel)
 	panel.size = Vector2(887,1246)
-	var fit := func():
-		var factor := minf((menus.ui.size.x-16)/887.0,(dim.size.y-36)/1246.0)
-		panel.scale = Vector2.ONE * maxf(0.01,factor)
-		panel.position = (dim.size-panel.size*panel.scale)/2
-	dim.resized.connect(fit)
-	fit.call()
-	_picker_art(panel,"frame",panel.size)
+	if as_page:
+		var v: VBoxContainer = menus._page("play")
+		var holder := Control.new()
+		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.add_child(holder)
+		holder.add_child(panel)
+		var fit_page := func():
+			if not is_instance_valid(holder) or not holder.is_inside_tree(): return
+			var rect: Rect2 = main.page_rect()
+			var zoom := maxf(0.01, v.scale.x)
+			var room := (rect.size.y - 4.0) / zoom
+			var factor := maxf(0.01, minf(holder.size.x / 887.0, room / 1246.0))
+			panel.scale = Vector2.ONE * factor
+			panel.position = Vector2((holder.size.x - 887.0 * factor) / 2, maxf(0.0, (room - 1246.0 * factor) * 0.35))
+			holder.custom_minimum_size.y = panel.position.y + 1246.0 * factor
+		holder.resized.connect(fit_page)
+		menus.sheet.resized.connect(fit_page, CONNECT_DEFERRED)
+		fit_page.call_deferred()
+	else:
+		menus.close_sheet()
+		Snd.sfx("ui_open")
+		var dim := ColorRect.new()
+		dim.color = Color("#100a32ad")
+		menus.ui.add_child(dim)
+		dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		dim.offset_left = -2000
+		dim.offset_right = 2000
+		menus.sheet = dim
+		main.hud_blocks.append(dim)
+		dim.add_child(panel)
+		var fit := func():
+			var factor := minf((menus.ui.size.x-16)/887.0,(dim.size.y-36)/1246.0)
+			panel.scale = Vector2.ONE * maxf(0.01,factor)
+			panel.position = (dim.size-panel.size*panel.scale)/2
+		dim.resized.connect(fit)
+		fit.call()
+	_picker_art(panel,"frame_nox" if as_page else "frame",panel.size)
 	var best := GameCore.score_text(int(Save.d.get("best",0)))
 	var stage := mini(int(Save.d.get("prog",0))+1,Save.data["stages"].size())
 	var daily := "오늘 완료 · 내일 또" if Save.league.played_today() else "오늘 규칙 · "+str(Save.league.rule()["n"])      # [사용자 요청 2026-12-09] 「랭킹 보기」 뺌
@@ -785,8 +806,9 @@ func open_play_pick() -> void:
 		today.set_meta("coach","daily")
 	UI.label(today,"오늘의 판",430,78,340,80,62,Color("#6b2414"))
 	UI.label(today,daily,430,163,340,50,38,Color("#653410"))
-	var close := UI.hit(panel,"닫기",761,8,98,98,menus.close_sheet)
-	_picker_art(close,"close",close.size)
+	if not as_page:
+		var close := UI.hit(panel,"닫기",761,8,98,98,menus.close_sheet)
+		_picker_art(close,"close",close.size)
 
 func _picker_art(parent:Control,key:String,extent:Vector2) -> void:
 	var image := TextureRect.new()

@@ -137,8 +137,38 @@ static func count(s, id: String) -> int:
 	return residents(s, id).size()
 
 
-## 열린 섬 id 들 (처음 섬 "" 이 맨 앞, 그 뒤는 data 순서)
+## 위아래로 놓나 (스위치 isle_vertical, 사용자 요청 2026-12-16)
+static func vertical(s) -> bool:
+	return s.feat("isle_vertical", true) and conf().get("order") is Array
+
+
+## 놓인 순서대로 모든 섬 id (위아래면 위 → 아래, 아니면 처음 섬 → data 순서)
+static func all_ids(s) -> Array:
+	var out := [""]
+	for e in conf()["list"]:
+		out.append(str(e["id"]))
+	if not vertical(s):
+		return out
+	var ord: Array = (conf()["order"] as Array).map(func(x): return str(x))
+	var res := ord.filter(func(x): return out.has(x))
+	return res + out.filter(func(x): return not res.has(x))
+
+
+## 섬 이름 앞의 층 (「중층」, 없으면 "")
+static func floor_of(id: String) -> String:
+	return str(conf().get("main_floor", "")) if id == "" else str(info(id).get("floor", ""))
+
+
+## 열린 섬 id 들 (놓인 순서대로 — 위아래면 위 → 아래, 아니면 처음 섬 "" 이 맨 앞, 그 뒤는 data 순서)
 static func unlocked(s) -> Array:
+	var open := _unlocked(s)
+	if not vertical(s):
+		return open
+	var res := all_ids(s).filter(func(x): return open.has(x))
+	return res + open.filter(func(x): return not res.has(x))
+
+
+static func _unlocked(s) -> Array:
 	var out := [""]
 	if not on(s):
 		return out + show_ids(s)

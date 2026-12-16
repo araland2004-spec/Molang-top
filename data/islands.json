@@ -1,19 +1,28 @@
 {
   "note": "[2026-12-16 사용자 요청] 섬 5개로 정리 — lake_removed_note 참고. [2026-12-10 사용자 요청] 물속 섬을 두 번째 맵으로(목록 맨 앞) — kind = water_cube(큐브 모양 물, scripts/water_cube.gd), always = 처음부터 열림(지우면 수중생물 need 종을 모아야 열림). 분화 섬 (사용자 요청 2026-12-08). 몰랑이가 evolve_lv 레벨이 되면 「분화」해서 그 몰랑이의 생활방식 섬이 열리고 거기서 지내요. 홈에서 섬 양옆 화살표·점으로 넘겨 봐요. 스위치 data/features.json `isles`. 어느 숫자가 어느 섬인지(tiers = 숫자 단계 1=2 … 14=16384)는 [사용자 결정 2026-12-09] 동물이 사는 곳 기준 — 뿌리 숲(다람쥐·레서판다·날다람쥐) · 층 사이 호수(너구리·수달·곰) · 바람 초원(강아지·양·알파카·사슴) · 아늑한 굴(햄스터·고양이·고슴도치·여우) · 물속(수중생물 상자 몰랑이 — box 가 true 인 섬은 숫자 몰랑이 대신 save.gd BOX_MOLS 의 sea 상자 몰랑이가 살고, need 종류를 모으면 열려요, 스위치 isle_sea, 사용자 요청 2026-12-09). 블록은 지금 있는 블록으로 고른 임시(새 아트가 오면 바꿈), 용암 블록은 뺌. 종 목록 data/species.json. 여기만 고치면 바뀌어요. 규칙 scripts/isles.gd",
+  "vertical_note": "[사용자 요청 2026-12-16] 홈 섬을 위아래로 놓아요(스위치 isle_vertical). order = 위 → 아래 순서, \"\" = 처음 섬(중층 연구소). 최상층 화이트 캐노피 → 호수 → 중층 연구소(메인) → 중층 가을숲 → 하층 어두운 숲(개울). 섬 id 는 저장 호환 때문에 예전 그대로(meadow = 화이트 캐노피 · sea = 호수 · forest = 가을숲 · burrow = 어두운 숲). floor = 이름 앞에 붙는 층 · mood = 그 섬만의 빛(sun·amb = 밝기 배수, tint = 빛 색). 사는 동물은 [자동 결정]: 캐노피 강아지·고양이·양·알파카 / 가을숲 햄스터·다람쥐·사슴·날다람쥐·레서판다 / 어두운 숲 고슴도치·너구리·수달·곰·여우",
+  "order": [
+    "meadow",
+    "sea",
+    "",
+    "forest",
+    "burrow"
+  ],
+  "main_floor": "중층",
   "evolve_lv": 5,
   "view_zoom": 0.55,
   "peek": 0.12,
   "mol_scale": 1.2,
   "tone_exposure": 1.0,
   "view_note": "tone_exposure = 홈 섬 밝기(스위치 tone_blender, AgX 색 처리 · 크면 밝게) · mol_scale = 홈 섬 몰랑이 크기 배수(스위치 home_mol_big, 1 = 예전) · 스위치 isle_peek 일 때만: view_zoom = 홈 섬 카메라 거리 배수(작을수록 확대, 1 = 예전), peek = 옆 섬 끝이 보이는 폭(섬 영역 폭에 대한 비율) [사용자 요청 2026-12-09]",
-  "main_name": "흰 산호 이끼섬",
+  "main_name": "연구소",
   "showcase_note": "디자인 보기 섬 (사용자 요청 2026-12-09, 스위치 data/features.json isle_showcase). 해금 없이 섬 넘기기 맨 뒤에 붙어서 섬 디자인만 구경해요(몰랑이는 안 살아요). show = scripts/isle_showcase.gd 의 모양 이름. cells = 카메라 거리용 섬 크기(칸 수)",
   "showcase": [],
   "list": [
     {
       "id": "sea",
-      "name": "물속",
-      "life": "층 아래 깊은 물에서 둥실둥실 헤엄치기를 좋아해요",
+      "name": "호수",
+      "life": "층 사이에 고인 맑은 물에서 둥실둥실 헤엄치기를 좋아해요",
       "tiers": [],
       "box": true,
       "kind": "water_cube",
@@ -33,14 +42,14 @@
     },
     {
       "id": "forest",
-      "name": "뿌리 숲",
-      "life": "기둥을 감은 뿌리와 숲속 물가를 오르내리기를 좋아해요",
+      "name": "가을숲",
+      "life": "얽힌 나무 사이를 오르내리고 낙엽에 뒹굴기를 좋아해요",
       "tiers": [
+        1,
         4,
+        11,
         12,
-        14,
-        7,
-        9
+        14
       ],
       "top": [
         "Block_Grass_02",
@@ -52,18 +61,23 @@
         "Block_Dirt_Stony_01",
         "Block_Stone_Slate_01"
       ],
-      "kind": "mk"
+      "kind": "autumn",
+      "floor": "중층",
+      "mood": {
+        "sun": 1.0,
+        "amb": 0.95,
+        "tint": "#ffe2c0"
+      }
     },
     {
       "id": "meadow",
-      "name": "바람 초원",
-      "life": "탁 트인 풀밭을 달리고 뒹굴기를 좋아해요",
+      "name": "화이트 캐노피",
+      "life": "하얀 층 꼭대기에서 바람과 햇볕 쬐기를 좋아해요",
       "tiers": [
         2,
+        3,
         5,
-        10,
-        11,
-        8
+        10
       ],
       "top": [
         "Block_Grass_01",
@@ -75,16 +89,23 @@
         "Block_Dirt_Stony_01",
         "Block_Stone_Light_01"
       ],
-      "kind": "kay"
+      "kind": "canopy",
+      "floor": "최상층",
+      "mood": {
+        "sun": 1.12,
+        "amb": 1.1,
+        "tint": "#ffffff"
+      }
     },
     {
       "id": "burrow",
-      "name": "아늑한 굴",
-      "life": "흰 돔 조각 아래 굴에서 웅크리기를 좋아해요",
+      "name": "어두운 숲",
+      "life": "어둑한 개울가에서 물소리를 들으며 웅크리기를 좋아해요",
       "tiers": [
-        1,
-        3,
         6,
+        7,
+        8,
+        9,
         13
       ],
       "top": [
@@ -97,7 +118,13 @@
         "Block_Stone_Light_01",
         "Block_Stone_Slate_01"
       ],
-      "kind": "coral"
+      "kind": "dark",
+      "floor": "하층",
+      "mood": {
+        "sun": 0.5,
+        "amb": 0.8,
+        "tint": "#9fc0e8"
+      }
     }
   ],
   "lake_removed_note": "[사용자 요청 2026-12-16 「섬이 너무 많이 해금돼 — 5개만 남기게 정리」] 섬 5개: 처음 섬(흰 산호 이끼섬) · 물속 · 뿌리 숲 · 바람 초원 · 아늑한 굴. 「층 사이 호수」는 없애고 살던 동물을 옮김(너구리 128·곰 512 → 뿌리 숲, 수달 256 → 바람 초원). 디자인 보기 섬 2개는 진짜 섬의 모양으로 씀: 뿌리 숲 = 바람 숲섬 디자인(kind mk) · 바람 초원 = 초록 계단섬 디자인(kind kay) · 아늑한 굴 = 흰 산호 돔 섬(kind coral). 예전 임시 블록 섬으로 돌리려면 kind 를 지우면 돼요. zoom = 그 섬만의 카메라 거리 배수(작을수록 크게 보임)"

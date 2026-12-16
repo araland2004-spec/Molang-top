@@ -93,7 +93,7 @@ func _page(tab: String) -> VBoxContainer:
 	sheet = root
 	# Backdrop behind the existing profile and tab controls, above the island.
 	# [사용자 요청 2026-12-09] 페이지를 팝업처럼: 뒤 섬이 어둡게 비치고 오른쪽 위 X 로 바로 홈 (스위치 page_popup)
-	var full_page:=tab in ["shop","rank","dex","quests","profile","friends"]
+	var full_page:=tab in ["shop","rank","dex","quests","profile","friends","play"]
 	var popup_on := not full_page and Save.feat("page_popup", true)
 	var bg: Control
 	if popup_on:
@@ -206,7 +206,7 @@ func _page(tab: String) -> VBoxContainer:
 		p.position=rect.position
 		bg.offset_left=-ui.global_position.x
 		bg.offset_right=ui.global_position.x, CONNECT_DEFERRED)
-	# 피그마 03·04·07: 페이지엔 닫기 X 가 없어요 → 아래 「홈」 탭으로 돌아가요
+	# 피그마 03·04·07: 페이지엔 닫기 X 가 없어요 → 아래 고른 탭을 한 번 더 누르면 홈으로 (예전: 「홈」 탭)
 	p.modulate.a = 0.0
 	p.position.y += 30
 	tw.tween_property(p, "modulate:a", 1.0, 0.18)

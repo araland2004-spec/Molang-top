@@ -615,8 +615,9 @@ func switch_isle(id: String, dir: int, fresh := false) -> void:
 			island_home.refresh()
 		isle_busy = false
 		return
+	var slide := ISLE_SLIDE * (1.7 if ISLES.vertical(Save) else 1.0)
 	var tw := create_tween()
-	tw.tween_method(_isle_shift, 0.0, -dir * ISLE_SLIDE, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tw.tween_method(_isle_shift, 0.0, -dir * slide, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	await tw.finished
 	isle = id
 	for c in land_root.get_children():
@@ -629,7 +630,7 @@ func switch_isle(id: String, dir: int, fresh := false) -> void:
 		_grow_land(true)
 	else:
 		_grow_land_to(_want_cells())
-		_isle_shift(dir * ISLE_SLIDE)
+		_isle_shift(dir * slide)
 	spawn_molangs()
 	_zoom_to(_cam_zoom_for_land())
 	isle_peek_refresh(true)
@@ -638,7 +639,7 @@ func switch_isle(id: String, dir: int, fresh := false) -> void:
 	_update_mood()
 	if not fresh:
 		var tw2 := create_tween()
-		tw2.tween_method(_isle_shift, dir * ISLE_SLIDE, 0.0, 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw2.tween_method(_isle_shift, dir * slide, 0.0, 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		await tw2.finished
 	isle_busy = false
 
@@ -655,14 +656,14 @@ func check_isle_news() -> bool:
 		Save.save()
 		var inf := ISLES.info(id)
 		var first := "%s 몰랑이가 분화했어요!" % nm
-		var last := "이제 그 섬에서 지내요. 섬 옆 화살표로 구경 가요!"
+		var last := "이제 거기서 지내요. 화살표로 구경 가요!"
 		if ISLES.is_box_isle(id):      # 물속 섬: 수중생물 상자 몰랑이를 모아서 열림
 			first = "물속 친구들이 %d마리 모였어요!" % ISLES.count(Save, id)
 			# [자동 결정 2026-12-11 02시] 처음부터 열린 섬(islands.json always)은 모은 수와 상관없이 열려서
 			# 「물속 친구들이 0마리 모였어요!」로 뜨던 것 → 새 섬 안내로 (스위치 isle_always_msg, 끄면 예전 문구)
 			if ISLES.is_always(id) and Save.feat("isle_always_msg", true):
 				# 처음부터 열린 섬은 안내로 홈 조작을 막거나 카메라를 옮기지 않아요.
-				_toast("섬 옆 화살표로 물속 친구들의 섬을 구경해요!")
+				_toast("오른쪽 위 화살표를 누르면 호수로 올라가요!" if ISLES.vertical(Save) else "섬 옆 화살표로 물속 친구들의 섬을 구경해요!")
 				return true
 		menus.say([first, "「%s」%s 열렸어요.\n%s" % [str(inf.get("name", "")), Mol.josa(str(inf.get("name", "")), "이", "가").right(1), str(inf.get("life", ""))], last], func():
 			sfx_tone("jg_awaken", 520, 1560, 0.32, 0.1)
@@ -767,11 +768,26 @@ func isle_peek_refresh(force := false) -> void:
 	_place_isles()
 
 
+## 섬이 늘어선 방향(화면 기준): 위아래면 화면 아래쪽, 아니면 오른쪽. dir +1 = 이 방향의 다음 섬
+func _isle_axis() -> Vector3:
+	if ISLES.vertical(Save) and cam:
+		return -cam.global_transform.basis.y.normalized()
+	return Vector3.RIGHT.rotated(Vector3.UP, yaw)
+
+
 ## 지금 섬 가운데에서 side 쪽 이웃 섬 가운데까지 거리: 이웃 섬 끝이 섬 영역 가장자리 안쪽 peek 만큼 들어오게, 단 두 섬이 겹치진 않게
 func _isle_gap(side: int) -> float:
 	if not _peek.has(side) or cam == null:
 		return ISLE_SLIDE
 	var vp := get_viewport().get_visible_rect().size
+	if ISLES.vertical(Save):      # 위아래: 섬 영역 높이 기준. 위에서 비스듬히 보니 섬의 세로 폭은 반지름보다 조금 작아요
+		var hh := zoom * _dist_k() * tan(deg_to_rad(cam.fov) * 0.5)
+		if island_home:
+			var wr2: Rect2 = island_home.world_rect()
+			if wr2.size.y > 0.0:
+				hh *= minf(1.0, wr2.size.y / maxf(1.0, vp.y))
+		var r2: float = float(_peek[side]["r"]) * 0.8
+		return maxf(hh * (1.0 - 2.0 * _peek_conf("peek", 0.12)) + r2, (_land_radius() + 0.5) * 0.8 + r2 + 2.0)
 	var half := zoom * _dist_k() * tan(deg_to_rad(cam.fov) * 0.5) * vp.x / maxf(1.0, vp.y)
 	if island_home:
 		var wr: Rect2 = island_home.world_rect()
@@ -785,7 +801,7 @@ func _isle_gap(side: int) -> float:
 func _place_isles() -> void:
 	if land_root == null or mol_root == null:
 		return
-	var right := Vector3.RIGHT.rotated(Vector3.UP, yaw)
+	var right := _isle_axis()
 	var base := right * _isle_ofs
 	if _isle_slide_dir != 0 and _peek.has(_isle_slide_dir):
 		base -= right * (_isle_slide_dir * _isle_slide_t * _isle_gap(_isle_slide_dir))
@@ -1167,6 +1183,14 @@ func _update_mood() -> void:
 		# 리니어는 색이 쨍하고, ACES 는 칙칙했음. 노출은 data/islands.json tone_exposure
 		env.tonemap_mode = Environment.TONE_MAPPER_AGX
 		env.tonemap_exposure = float(ISLES.conf().get("tone_exposure", 1.0))
+	var mood = ISLES.info(isle).get("mood") if isle != "" else null      # 층마다 다른 빛 (data/islands.json mood) [사용자 요청 2026-12-16]
+	if mood is Dictionary:
+		var tint := Color(str(mood.get("tint", "#ffffff")))
+		sun.light_energy *= float(mood.get("sun", 1.0))
+		fill.light_energy *= float(mood.get("sun", 1.0))
+		env.ambient_light_energy *= float(mood.get("amb", 1.0))
+		sun.light_color *= tint
+		env.ambient_light_color *= tint
 
 
 var sky_pic: TextureRect
@@ -1680,7 +1704,7 @@ func _apply_page() -> void:
 		var side := signf(i-active) if active>=0 else 0.0
 		var shift := side * (9.0 if abs(i-active)==1 else 4.0)
 		var target := Vector2(shift, -17 if selected else 0)
-		var zoom := 1.08 if selected else 0.91
+		var zoom := 1.08 if selected else (0.97 if active < 0 else 0.91)      # 홈(고른 탭 없음)에선 넷 다 같은 크기
 		if dock_motion.has(key): dock_motion[key].kill()
 		var tw := b.create_tween().set_parallel()
 		dock_motion[key] = tw
@@ -1689,6 +1713,18 @@ func _apply_page() -> void:
 		tw.tween_property(art, "position", target, duration)
 		tw.tween_property(art, "scale", Vector2.ONE*zoom, duration)
 		tw.tween_property(art.material, "shader_parameter/active", 1.0 if selected else 0.0, 0.18).set_trans(Tween.TRANS_SINE)
+
+
+## 아래 탭: 홈 버튼 없이, 지금 보는 페이지의 탭을 한 번 더 누르면 홈으로 (스위치 dock_toggle) [사용자 요청 2026-12-16]
+func dock_toggle() -> bool:
+	return Save.feat("dock_toggle", true)
+
+
+func _dock_home(key: String) -> bool:
+	if not dock_toggle() or page_tab != key:
+		return false
+	menus.close_sheet()
+	return true
 
 
 var dock_selected := ""
@@ -1780,7 +1816,7 @@ func page_rect() -> Rect2:
 		top = 271.0*_top_scale() + 20.0      # 폰 세로(0.855배)에선 예전 252 그대로
 		bottom = ui_root.size.y - 184.0*_dock_scale() - 40.0
 	var gap:=page_inset()
-	if page_tab not in ["shop","rank","dex","quests","profile","friends"] and Save.feat("page_popup", true) and Mol.x_corner_on():
+	if page_tab not in ["shop","rank","dex","quests","profile","friends","play"] and Save.feat("page_popup", true) and Mol.x_corner_on():
 		gap += 18.0      # 모서리 X 가 절반 밖으로 나가도 화면 안에 들어오게
 		top += 10.0
 	return Rect2(gap, top, ui_root.size.x - 2*gap, maxf(400, bottom - top))
@@ -2203,6 +2239,7 @@ func _build_hud() -> void:
 	ui_root.resized.connect(arrange)
 	arrange.call()
 	var tabs:=[["home","홈",0],["book","도감",1],["play","플레이",4],["rank","랭킹",2],["shop","상점",3]]
+	if dock_toggle(): tabs.remove_at(0)      # [사용자 요청 2026-12-16] 홈 버튼 없음 — 고른 탭을 한 번 더 누르면 홈 (스위치 dock_toggle)
 	for d in tabs:
 		var b:=Button.new()
 		b.set_meta("snd","ui_tab")
@@ -2218,11 +2255,15 @@ func _build_hud() -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		match d[0]:
 			"home": b.pressed.connect(func(): menus.close_sheet())
-			"book": b.pressed.connect(func(): menus.open_dex())
-			"rank": b.pressed.connect(func(): menus.open_rank())
-			"shop": b.pressed.connect(_open_shop)
+			"book": b.pressed.connect(func():
+				if not _dock_home("dex"): menus.open_dex())
+			"rank": b.pressed.connect(func():
+				if not _dock_home("rank"): menus.open_rank())
+			"shop": b.pressed.connect(func():
+				if not _dock_home("shop"): _open_shop())
 		if d[0]=="play":
 			b.pressed.connect(func():
+				if _dock_home("play"): return
 				if island_home and island_home.v2 and island_home.row3(): island_home.v2.open_play_pick()
 				else: _go_game("endless"))
 		dock.add_child(b)

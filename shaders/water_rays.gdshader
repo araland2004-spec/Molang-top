@@ -13,7 +13,7 @@ void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 side = normalize(cross(normalize(axis), CAMERA_POSITION_WORLD - w));
 	w += side * (UV.x - 0.5) * COLOR.r * 6.0 * (1.0 + UV.y * 0.7);      // 아래로 갈수록 퍼져요
-	w_pos = w;
+	w_pos = w - MODEL_MATRIX[3].xyz;      // 큐브 기준 자리
 	v_seed = COLOR.g * 20.0;
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(w, 1.0)).xyz;
 }

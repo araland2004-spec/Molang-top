@@ -22,6 +22,7 @@ uniform float refraction = 0.022;
 uniform float depth_fade = 3.2;         // 이만큼 깊으면 물색이 다 배요
 uniform float half_size = 4.0;
 varying vec3 w_pos;
+varying vec2 l_pos;        // 큐브 가운데에서 본 자리 — 섬을 옆·아래로 옮겨도(홈 섬 넘기기) 가장자리·물결이 그대로
 varying vec3 w_nrm;
 varying float v_h;
 
@@ -30,7 +31,8 @@ float wave(vec2 p) {
 	return textureLod(wave_tex, p * wave_scale + vec2(t, t * 0.6), 0.0).r + textureLod(wave_tex, p * wave_scale * 1.9 - vec2(t * 0.8, -t * 1.1), 0.0).r * 0.5 - 0.75;
 }
 void vertex() {
-	vec2 p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	vec2 p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz - MODEL_MATRIX[3].xz;
+	l_pos = p;
 	float pin = smoothstep(half_size, half_size - 1.0, max(abs(p.x), abs(p.y)));       // 가장자리는 유리에 붙어 있게
 	float e = 0.22;
 	float h = wave(p) * wave_h * 2.0 * pin;
@@ -52,7 +54,7 @@ float lin_depth(vec2 uv, mat4 inv_proj) {
 	return -v.z / v.w;
 }
 void fragment() {
-	vec2 p = w_pos.xz;
+	vec2 p = l_pos;
 	float t = TIME;
 	vec2 r1 = texture(ripple_tex, p * ripple_scale + vec2(t * 0.045, t * 0.03)).rg * 2.0 - 1.0;
 	vec2 r2 = texture(ripple_tex, p * ripple_scale * 1.7 - vec2(t * 0.035, -t * 0.05)).rg * 2.0 - 1.0;

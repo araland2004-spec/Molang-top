@@ -197,5 +197,9 @@
   "kr_wrap": true,
   "kr_wrap_note": "true = 안내 창·말풍선·알림·결과 카드에서 한글 낱말이 줄 끝에서 쪼개지지 않고 띄어쓰기에서만 줄바꿈(Mol.keep) · false = 예전(「돌덩/이가」처럼 쪼개짐) [자동 결정 2026-12-16 05시]",
   "research": true,
-  "research_note": "true = 도감 페이지 세 번째 탭 「연구」(scripts/ui/research_page.gd) — 젤리로 섬 모으는 시간 · 무한 모드 시작 아이템 확률을 영구히 올려요. 수치는 economy.json research · false = 탭이 없고 산 강화도 안 먹힘(저장은 남아 다시 켜면 그대로) [사용자 결정 2026-12-16]"
+  "research_note": "true = 도감 페이지 세 번째 탭 「연구」(scripts/ui/research_page.gd) — 젤리로 섬 모으는 시간 · 무한 모드 시작 아이템 확률을 영구히 올려요. 수치는 economy.json research · false = 탭이 없고 산 강화도 안 먹힘(저장은 남아 다시 켜면 그대로) [사용자 결정 2026-12-16]",
+  "dock_toggle": true,
+  "dock_toggle_note": "true = 아래 탭에 홈 버튼이 없고, 지금 보는 페이지의 탭을 한 번 더 누르면 홈으로. 「플레이」도 X 없는 페이지라 아래 탭이 그대로 보여요 · false = 홈 버튼 + 플레이 팝업(예전) [사용자 요청 2026-12-16]",
+  "isle_vertical": true,
+  "isle_vertical_note": "true = 홈 섬이 위아래로 놓여요: 오른쪽 ∧ ∨ 화살표와 세로 점으로 층을 오르내림(순서 data/islands.json order) · false = 예전처럼 좌우 화살표·가로 점 [사용자 요청 2026-12-16]"
 }
