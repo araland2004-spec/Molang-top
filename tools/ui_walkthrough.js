@@ -14,7 +14,7 @@ module.exports = async function review(browser, url) {
   p.on('pageerror', e => errors.push(e.message));
   p.on('console', m => { if (/SCRIPT ERROR|Parse Error|Invalid call|Invalid access/.test(m.text())) errors.push(m.text()); });
   const capture = async name => {
-    const bytes = await p.screenshot({path:path.join(out,name+'.jpg'),type:'jpeg',quality:78});
+    const bytes = await p.screenshot({path:path.join(out,name+'.jpg'),type:'jpeg',quality:90});
     if (process.env.GITHUB_ACTIONS) {
       // Fold test images in the job log, keeping the production Pages bundle clean.
       console.log('::group::UI preview '+name);
@@ -92,6 +92,9 @@ module.exports = async function review(browser, url) {
     await tap(398,194);
     await tap(395,819);
     await capture('shop');
+    await resize(810,920);
+    await capture('wideShop');
+    await resize(444,887);
     await tap(380,182);
     await capture('currency');
     await tap(327,334);
