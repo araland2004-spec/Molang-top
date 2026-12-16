@@ -4,6 +4,8 @@ extends Node
 const GameCore := preload("res://scripts/game_core.gd")
 const MolIcon := preload("res://scripts/ui/mol_icon.gd")
 const LvupCard := preload("res://scripts/ui/lvup_card.gd")
+const Mark := preload("res://scripts/ui/act_mark.gd")      # 할 일 표시: 빨간 점·딱지 (스위치 act_mark)
+const MolCard := preload("res://scripts/ui/mol_card.gd")      # 숫자 몰랑이 카드 (스위치 lvup_one)
 const Box10Card := preload("res://scripts/ui/box10_card.gd")      # 상자 10개 결과 카드 (스위치 box10_card)
 const NameFilter := preload("res://scripts/name_filter.gd")
 const ISLES := preload("res://scripts/isles.gd")      # 이름에 못 쓰는 말 (data/name_filter.json)      # 각성·레벨 업 축하 카드 (스위치 lvup_card)
@@ -843,7 +845,10 @@ func open_dex(tab := "") -> void:
 	var box:=dex_tab=="box"
 	var res_on:=Save.research_on()
 	if dex_tab=="res" and not res_on: dex_tab="num"
-	v.add_child(DArt.tabs([["num","숫자"],["box","상자"],["res","연구"]] if res_on else [["num","숫자 몰랑이"],["box","상자 몰랑이"]],dex_tab,open_dex))
+	var tabs:=DArt.tabs([["num","숫자"],["box","상자"],["res","연구"]] if res_on else [["num","숫자 몰랑이"],["box","상자 몰랑이"]],dex_tab,open_dex)
+	v.add_child(tabs)
+	if Mark.dex_up(): Mark.dot(tabs.get_child(0))      # 어느 탭에 할 일이 있는지
+	if res_on and Mark.research_up(): Mark.dot(tabs.get_child(2))
 	if dex_tab=="res":      # 연구 (젤리로 사는 영구 강화, 스위치 research)
 		preload("res://scripts/ui/research_page.gd").build(self,v)
 		return
@@ -889,10 +894,12 @@ func open_dex(tab := "") -> void:
 			var e:Dictionary=Save.dex().get(str(t),{})
 			var owned:=int(e.get("n",0))>0
 			var badge:=num_name(t) if owned else ""
-			if owned and Save.mol_block(t)=="": badge+=" ▲"
+			var can_up:=owned and Save.mol_block(t)==""
+			if can_up and not Mark.on(): badge+=" ▲"
 			elif int(e.get("s",0))>0: badge+=" ★"
 			var cell:=DArt.tile("t:%d"%t,owned,false,badge)
 			cell.accessibility_name=badge if owned else "미발견"
+			if can_up: Mark.tag(cell,"각성 가능!" if Save.mol_lv(t)==0 else "레벨 업 가능!",Save.mol_lv(t)==0)
 			cell.pressed.connect(open_dex_detail.bind(t,e))
 			grid.add_child(cell)
 
@@ -941,6 +948,9 @@ func show_box_character(m:Dictionary,n:int):
 	v.add_child(back)
 
 func open_dex_detail(t:int,e:Dictionary)->void:
+	if MolCard.on():      # [사용자 요청 2026-12-16] 상세 + 레벨 업 축하를 팝업 하나로 (스위치 lvup_one, 끄면 아래 예전 두 창)
+		MolCard.open(main,t)
+		return
 	var v:=_collection_page()
 	_detail_header(v,Save.mol_label(t),"num")
 	v.add_child(DArt.podium("t:%d"%t,324))

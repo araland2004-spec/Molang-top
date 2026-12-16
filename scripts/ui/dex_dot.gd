@@ -6,6 +6,7 @@ extends Panel
 ## 저장 키 없음. 0.5초마다 도감 20칸 정도만 봐요.
 
 var _t := 0.0
+var kind := "dex"      # "shop" = 상점 칸: 오늘의 무료 선물을 안 받았으면 켜져요 (스위치 act_mark) [사용자 요청 2026-12-16]
 
 
 static func on() -> bool:
@@ -20,11 +21,12 @@ static func ready_any() -> bool:
 	return false
 
 
-static func attach(btn: Control) -> void:
-	if not on() or not is_instance_valid(btn) or btn.has_node("DexDot"):
+static func attach(btn: Control, what := "dex") -> void:
+	if not (on() if what == "dex" else preload("res://scripts/ui/act_mark.gd").on()) or not is_instance_valid(btn) or btn.has_node("DexDot"):
 		return
 	var d := new()
 	d.name = "DexDot"
+	d.kind = what
 	btn.add_child(d)
 
 
@@ -38,7 +40,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	offset_left = -46; offset_right = -22; offset_top = 6; offset_bottom = 30
-	visible = ready_any()
+	visible = _want()
 
 
 func _process(dt: float) -> void:
@@ -46,4 +48,8 @@ func _process(dt: float) -> void:
 	if _t < 0.5:
 		return
 	_t = 0.0
-	visible = ready_any()
+	visible = _want()
+
+
+func _want() -> bool:
+	return preload("res://scripts/ui/act_mark.gd").shop_gift() if kind == "shop" else ready_any()

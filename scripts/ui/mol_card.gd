@@ -1,0 +1,221 @@
+extends RefCounted
+## 숫자 몰랑이 카드 — 도감 상세 + 레벨 업 축하를 팝업 하나로 (스위치 data/features.json `lvup_one`) [사용자 요청 2026-12-16]
+## 모양은 예전 축하 카드(lvup_card.gd)를 기준으로, 정보와 만든 횟수 막대는 예전 도감 상세(home_menus.open_dex_detail)에서.
+## 레벨 업해도 창이 바뀌지 않고 그 자리에서 숫자·막대가 바뀌며, 몰랑이 뒤로 노란 빛살과 색종이가 나왔다 사라져요.
+## 버튼: 한 번 누르면 1업 · 꾹 누르면(HOLD_AFTER 초 뒤부터) 젤리나 만든 횟수가 모자랄 때까지 계속. 분화 레벨(새 섬이 열림)에선 멈추고 홈으로.
+
+const A := preload("res://scripts/ui/social_art.gd")
+const FX := preload("res://scripts/ui/lvup_card.gd")
+const HOLD_AFTER := 0.45      # 이만큼 누르고 있으면 계속 올리기 시작 (초)
+const HOLD_GAP := 0.32        # 계속 올릴 때 사이 (초)
+const FX_TIME := 1.5          # 마지막 레벨 업 뒤 빛살이 남는 시간
+
+
+static func on() -> bool:
+	return Save.feat("lvup_one", true)
+
+
+static func open(main: Node, t: int) -> void:
+	var menus = main.menus
+	var back := func(): menus.open_dex("num")
+	var c: Control = A.popup(menus, back, 985)
+	var card := Card.new()
+	card.main = main
+	card.t = t
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	A.place(c, card, 0, 0, 640, 985)
+
+
+class Card extends Control:
+	var main: Node
+	var t := 1
+	var body: Control             # 레벨마다 다시 그리는 글·막대
+	var rays: Control
+	var confetti: Control
+	var icon: TextureRect
+	var btn: Button
+	var btn_l: Control
+	var head: Control
+	var fx_t := 0.0               # 남은 축하 시간
+	var held := -1.0              # 누르고 있던 시간 (-1 = 안 누름)
+	var next_at := 0.0
+	var repeated := false         # 이번에 누르는 동안 꾹 누르기로 올렸나 (뗄 때 한 번 더 안 올라가게)
+	var opened := 0
+	var awoke := false
+	var meter_v := -1.0
+
+	func _ready() -> void:
+		opened = Time.get_ticks_msec()
+		var stage := Control.new()
+		A.place(self, stage, 13, 122, 614, 350)
+		stage.clip_contents = true
+		stage.mouse_filter = MOUSE_FILTER_IGNORE
+		var pod: Control = A.D.podium("t:%d" % t, 350)      # 평소: 은은한 보라 받침
+		pod.get_child(0).hide()
+		A.place(stage, pod, 0, 0, 614, 350)
+		rays = FX.Rays.new()
+		rays.modulate.a = 0.0
+		A.place(stage, rays, 0, -8, 614, 366)
+		icon = A.pic(stage, A.D.texture("t:%d" % t), 143, 22, 328, 292)
+		icon.pivot_offset = Vector2(164, 270)
+		confetti = Control.new()
+		confetti.mouse_filter = MOUSE_FILTER_IGNORE
+		A.place(stage, confetti, 0, 0, 614, 350)
+		btn = A.button(self, "", 45, 818, 550, 100, Callable(), true, 40)
+		btn.set_meta("mol_lvup", true)
+		btn.button_down.connect(func():
+			held = 0.0; next_at = HOLD_AFTER; repeated = false)
+		btn.button_up.connect(func(): held = -1.0)
+		btn.pressed.connect(func():
+			if not repeated: _step(false))
+		_paint()
+
+	func _process(d: float) -> void:
+		if fx_t > 0.0:
+			fx_t -= d
+			rays.modulate.a = minf(1.0, rays.modulate.a + d * 7.0)
+			if fx_t <= 0.0:
+				_paint_head()
+		elif rays.modulate.a > 0.0:
+			rays.modulate.a = maxf(0.0, rays.modulate.a - d * 1.6)
+		if held >= 0.0:
+			if btn.disabled or btn.get_draw_mode() not in [BaseButton.DRAW_PRESSED, BaseButton.DRAW_HOVER_PRESSED]:
+				if btn.disabled: held = -1.0      # 손가락이 버튼 밖에 있는 동안은 쉬어요
+				return
+			held += d
+			if held >= next_at:
+				next_at = held + HOLD_GAP
+				repeated = true
+				if not _step(true):
+					held = -1.0
+
+	## 한 레벨 올리기. holding = 꾹 누르는 중(젤리가 모자라면 창을 띄우지 않고 멈추기만)
+	func _step(holding: bool) -> bool:
+		if Time.get_ticks_msec() - opened < 300 or main.menus.sheet == null or not main.menus.sheet.is_ancestor_of(self):
+			return false      # 열자마자 두 번 들어온 터치 · 닫히는 중
+		var lv := Save.mol_lv(t)
+		var why: String = Save.mol_block(t)
+		if why != "":
+			Snd.sfx("ui_error")
+			if why == "젤리가 모자라요" and not holding and main.JellyShort.on():
+				var m := main
+				var tt := t
+				main.JellyShort.open(main, Save.mol_cost(t, lv), "%s %s" % [main.menus.num_name(t), "각성" if lv == 0 else "레벨 업"],
+					func(): m.menus.open_dex_detail(tt, Save.dex().get(str(tt), {})))
+			return false
+		if not Save.mol_lvup(t):
+			return false
+		Save.buzz(40)
+		if lv == 0:
+			main.sfx_tone("jg_awaken", 520, 1560, 0.32, 0.1)
+		else:
+			main.sfx_tone("ui_reward", 660, 1320, 0.12, 0.12)
+		main.refresh_ui()
+		# 분화 레벨: 창을 닫고 홈에서 새 섬(또는 건너간 알림)을 보여 줘요
+		if main.ISLES.on(Save) and lv + 1 == main.ISLES.evolve_lv() and main.ISLES.isle_of(t) != "":
+			main._toast("%s Lv.%d! %s" % [main.menus.num_name(t), lv + 1, Save.mol_abil_text(t, lv + 1)])
+			main.menus.close_sheet()
+			main.check_isle_news.call_deferred()
+			return false
+		awoke = lv == 0
+		_celebrate()
+		_paint()
+		return true
+
+	func _celebrate() -> void:
+		fx_t = FX_TIME
+		for x in confetti.get_children():
+			x.queue_free()
+		A.place(confetti, FX.Confetti.new(), 0, 0, 614, 350)
+		if icon.has_meta("tw"):
+			(icon.get_meta("tw") as Tween).kill()
+		icon.scale = Vector2(1.1, 0.86)      # 말랑하게 눌렸다 튀어 오르기
+		var tw := icon.create_tween()
+		icon.set_meta("tw", tw)
+		tw.tween_property(icon, "scale", Vector2(0.96, 1.08), 0.1)
+		tw.tween_property(icon, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	## 제목: 평소엔 이름, 올린 직후엔 월계관 + 「레벨 업!」
+	func _paint_head() -> void:
+		if is_instance_valid(head):
+			head.queue_free()
+		head = Control.new()
+		head.mouse_filter = MOUSE_FILTER_IGNORE
+		A.place(self, head, 0, 0, 640, 140)
+		if fx_t > 0.0:
+			A.laurels(head, 38, 130)
+			A.label(head, "각성!" if awoke else "레벨 업!", 176, 24, 288, 96, 58)
+		else:
+			A.label(head, Save.mol_label(t), 90, 24, 460, 96, 54)
+
+	func _paint() -> void:
+		_paint_head()
+		if is_instance_valid(body):
+			body.queue_free()
+		body = Control.new()
+		body.mouse_filter = MOUSE_FILTER_IGNORE
+		A.place(self, body, 0, 0, 640, 985)
+		move_child(btn, -1)
+		var lv := Save.mol_lv(t)
+		var e: Dictionary = Save.dex().get(str(t), {})
+		var made := int(e.get("n", 0))
+		var top := lv >= Save.MOL_LV_MAX
+		# 레벨 알약
+		var pill: Control = A.panel(body, 95, 480, 450, 84, 42)
+		if top:
+			A.label(pill, "Lv.%d  ·  최고 레벨" % lv, 15, 0, 420, 84, 40, A.MINT)
+		else:
+			A.label(pill, "각성 전" if lv == 0 else "Lv.%d" % lv, 18, 0, 160, 84, 39)
+			A.label(pill, "→", 180, 0, 80, 84, 46, A.MINT)
+			A.label(pill, "Lv.%d" % (lv + 1), 258, 0, 174, 84, 50, A.MINT)
+		# 만든 횟수 막대 (레벨이 바뀌면 부드럽게)
+		if not top:
+			var need := maxi(1, Save.mol_need(t, lv))
+			var meter := ProgressBar.new()
+			meter.mouse_filter = MOUSE_FILTER_IGNORE
+			meter.show_percentage = false
+			meter.max_value = 1.0
+			meter.step = 0.0
+			meter.add_theme_stylebox_override("background", Mol.sb(Color("#201750"), Color("#ccacff"), 26, Vector2.ZERO, 3))
+			meter.add_theme_stylebox_override("fill", Mol.sb(Color("#10c9ac"), Color("#baffef"), 26, Vector2.ZERO, 2))
+			A.place(body, meter, 45, 582, 550, 54)
+			var to := clampf(float(made) / need, 0.0, 1.0)
+			meter.value = to if meter_v < 0.0 else meter_v
+			if not is_equal_approx(meter.value, to):
+				meter.create_tween().tween_property(meter, "value", to, 0.25)
+			meter_v = to
+			var ml: Label = A.label(meter, "만든 횟수  %d / %d" % [made, need], 0, 0, 550, 54, 27)
+			ml.add_theme_constant_override("outline_size", 7)
+			ml.add_theme_color_override("font_outline_color", Color("#191344"))
+		# 지금 / 다음 능력 · 시간당 젤리 · 기록
+		if lv == 0 and not Save.species_known(t):
+			A.label(body, "각성하면 어떤 동물로 자랄지 알 수 있어요", 35, 646, 570, 40, 28)
+		else:
+			A.label(body, "지금  " + Save.mol_abil_text(t, lv), 35, 646, 570, 40, 28)
+		var g := Save.farm_gain_text(t, lv)
+		if top:
+			A.label(body, "시간당 젤리 +" + g, 35, 688, 570, 40, 28, A.GOLD)
+		else:
+			A.label(body, "다음  " + Save.mol_abil_text(t, lv + 1), 35, 686, 570, 40, 28, A.MINT)
+			A.label(body, "시간당 젤리 %s  →  +%s" % ["0" if lv == 0 else "+" + g, Save.farm_gain_text(t, lv + 1)], 35, 728, 570, 40, 28, A.GOLD)
+		A.label(body, "발견 %d회   ·   반짝이 %d회" % [made, int(e.get("s", 0))], 35, 772, 570, 34, 23, Color("#d8ccff"))
+		# 버튼
+		if is_instance_valid(btn_l):
+			btn_l.queue_free()
+		var why: String = Save.mol_block(t)
+		var short := why == "젤리가 모자라요"
+		btn.visible = not top
+		btn.disabled = why != "" and not (short and main.JellyShort.on())
+		btn.modulate.a = 1.0 if why == "" else (0.7 if short else 0.5)
+		btn_l = Control.new()
+		btn_l.mouse_filter = MOUSE_FILTER_IGNORE
+		A.place(btn, btn_l, 0, 0, 550, 100)
+		var txt := "%s  ·  %s" % ["각성하기" if lv == 0 else "레벨 업", main._comma(Save.mol_cost(t, lv))]
+		btn.accessibility_name = txt
+		var w := Mol.font("b").get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x + 12
+		var x0 := (550 - w - 58) * 0.5
+		A.pic(btn_l, main._jelly_icon(), x0, 24, 52, 52)
+		A.label(btn_l, txt, x0 + 58, 0, w, 100, 40, A.INK)
+		var foot := why if why != "" else "꾹 누르면 계속 올라가요"
+		if top: foot = "다 키웠어요!"
+		A.label(body, foot, 35, 922 if not top else 830, 570, 40, 24 if not top else 34, Color("#d8ccff") if why == "" else A.GOLD)

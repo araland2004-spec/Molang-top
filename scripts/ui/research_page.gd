@@ -90,6 +90,8 @@ static func _card(menus: Node, r: Dictionary) -> Control:
 		else:
 			main._toast(Save.research_block(id)))
 	b.add_child(buy)
+	if Save.research_block(id) == "":
+		preload("res://scripts/ui/act_mark.gd").dot(buy)      # 지금 올릴 수 있어요
 	return card
 
 

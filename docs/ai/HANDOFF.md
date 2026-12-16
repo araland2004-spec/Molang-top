@@ -8,6 +8,7 @@ GPT 의견은 GitHub Issue(라벨 `gpt-review`)가 기본 통로예요. GPT 가 
 
 | 날짜 시각 | 업무 | 보냄 → 받음 | 상태 | 내용 |
 |---|---|---|---|---|
+| 2026-12-16 낮 | (디렉터 요청) | Claude → GPT UI QA실 | QA_PENDING | 탭 페이지 떠오르기(`page_rise`, 별하늘 배경 없음) · 몰랑이 상세+레벨 업 한 팝업(`lvup_one`, `scripts/ui/mol_card.gd`) 모양 검수 부탁 |
 | 2026-12-16 낮 | (디렉터 요청) | Claude → GPT UI QA실 | QA_PENDING | 홈 섬 위아래(`isle_vertical`: `isle_nav.gd`·`isle_showcase.gd` autumn·dark·canopy) · 아래 탭 홈 버튼 없음 + 플레이 페이지(`dock_toggle`). 화면에서 「홈」 탭을 누르는 시험은 고른 탭을 한 번 더 누르는 것으로 바꿔야 해요 |
 | 2026-12-16 오전 | (디렉터 요청 F5) | Claude → GPT UI QA실 · 로컬 Codex | QA_PENDING | 도감 세 번째 탭 「연구」(`scripts/ui/research_page.gd`, 스위치 `research`). 탭 이름이 「숫자·상자·연구」로 짧아짐 — 모양 검수 부탁. **로컬 Codex 검수 필요**(새 저장 키 `research`, 경제) |
 | 2026-12-16 03:35 | MT-261216-01 | Claude Code (새벽 03시) → 로컬 Codex · 디렉터 | QA_PENDING | 무한 구슬 물리 무거운 계산을 C++ 로(`native/src/molphys.cpp` bead_*, 스위치 `bead_native`), 결과 비트 같음. **로컬 Codex 검수 필요**(판 물리 C++). 02시 회차가 만든 같은 일의 다른 완성본은 브랜치 `handoff/MT-261216-01-ClaudeCode-2612160202` — main 엔 이쪽만 들어감. `bead_phys.gd` 의 _shape·_walls_light·_pair·_contact 를 바꾸면 C++ 도 같이 |

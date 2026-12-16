@@ -2268,6 +2268,7 @@ func _build_hud() -> void:
 				else: _go_game("endless"))
 		dock.add_child(b)
 		hud_blocks.append(b)
+		if key=="shop": preload("res://scripts/ui/dex_dot.gd").attach(b, "shop")      # 오늘의 무료 선물을 안 받았으면 빨간 점 (스위치 act_mark)
 		if key=="dex": preload("res://scripts/ui/dex_dot.gd").attach(b)      # 각성할 몰랑이가 있으면 빨간 점 (F7, 스위치 dex_lv_dot)
 
 
@@ -2487,7 +2488,10 @@ func _open_shop() -> void:
 	var v: VBoxContainer = menus._page("shop")
 	shop_panel = menus.sheet
 	v.add_theme_constant_override("separation", 20)
-	v.add_child(_pop_tabs())
+	var tabs_row := _pop_tabs()
+	v.add_child(tabs_row)
+	if menus.Mark.shop_gift():      # 받을 선물이 있는 탭
+		menus.Mark.dot(tabs_row.get_child(0))
 	if Save.feat("shop_fill", true):      # data/features.json — 끄면 아래 빈 칸 틀(12-06 시안) 그대로
 		_shop_fill(v)
 		return
@@ -2657,6 +2661,7 @@ func _shop_free_tile() -> Control:
 	b.add_theme_font_size_override("font_size",23)
 	b.custom_minimum_size=Vector2(236,56)
 	b.disabled = not ready
+	if ready: menus.Mark.dot(b)
 	b.set_meta("snd", "none")
 	b.pressed.connect(func():
 		var got := Save.take_free_gift()
@@ -2684,19 +2689,6 @@ func _currency_page(v:VBoxContainer):
 	col.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation",16)
 	sc.add_child(col)
-	if Save.feat("gem_exchange",true):
-		var header:=Store.panel(99)
-		col.add_child(header)
-		var row:=HBoxContainer.new()
-		row.alignment=BoxContainer.ALIGNMENT_CENTER
-		row.add_theme_constant_override("separation",14)
-		header.add_child(row)
-		row.add_child(Store.shop_pic(6,75,64))
-		row.add_child(Mol.lbl("→",38,Color.WHITE,"b"))
-		row.add_child(Store.picture(11,70,58))
-		row.add_child(Mol.lbl("  보석 → 젤리 교환",36,Color.WHITE,"b"))
-		for i in Save.gem_exchange_list().size():
-			col.add_child(_gem_ex_tile(i,Save.gem_exchange_list()[i]))
 	var heading:=Store.panel(96)
 	col.add_child(heading)
 	var preview:bool=OS.has_feature("web") and not mo.real()
@@ -2730,6 +2722,20 @@ func _currency_page(v:VBoxContainer):
 	var note:=Mol.lbl("구매한 보석은 이 기기에 저장돼요." if mo.real() else "웹에서는 결제할 수 없어요.",25,Color("#dfd5ff"),"b")
 	note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(note)
+	# [사용자 요청 2026-12-16] 보석 구매가 위, 보석 → 젤리 교환이 아래
+	if Save.feat("gem_exchange",true):
+		var header:=Store.panel(99)
+		col.add_child(header)
+		var row:=HBoxContainer.new()
+		row.alignment=BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation",14)
+		header.add_child(row)
+		row.add_child(Store.shop_pic(6,75,64))
+		row.add_child(Mol.lbl("→",38,Color.WHITE,"b"))
+		row.add_child(Store.picture(11,70,58))
+		row.add_child(Mol.lbl("  보석 → 젤리 교환",36,Color.WHITE,"b"))
+		for k in Save.gem_exchange_list().size():
+			col.add_child(_gem_ex_tile(k,Save.gem_exchange_list()[k]))
 
 func _gem_ex_tile(i:int, _e:Dictionary)->Control:
 	var p:=Store.panel(143)

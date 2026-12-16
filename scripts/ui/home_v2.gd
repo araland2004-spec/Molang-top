@@ -804,6 +804,7 @@ func open_play_pick() -> void:
 	_picker_art(today,"daily",today.size)
 	if not Save.league.played_today():
 		today.set_meta("coach","daily")
+		menus.Mark.dot(today, 40.0, -6.0, 2.0)      # 아래 탭 「플레이」 빨간 점이 가리키는 것
 	UI.label(today,"오늘의 판",430,78,340,80,62,Color("#6b2414"))
 	UI.label(today,daily,430,163,340,50,38,Color("#653410"))
 	if not as_page:
