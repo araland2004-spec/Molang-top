@@ -225,12 +225,12 @@ const QUESTS := [
 	{"id": "endless1", "t": "무한 모드 1판 하기", "kind": "endless", "need": 1, "gem": 20},
 	{"id": "box1", "t": "상점에서 몰랑이 상자 1번 열기", "kind": "box", "need": 1, "gem": 20},
 	{"id": "daily1", "t": "오늘의 판 1번 하기", "kind": "daily", "need": 1, "gem": 20},
-	{"id": "dex6", "t": "몰랑이 도감 6칸 채우기 (128 만들기)", "kind": "dex", "need": 6, "gem": 30},
+	{"id": "dex6", "t": "몰랑이 도감 6칸 채우기 (숫자·상자 모두)", "kind": "dex", "need": 6, "gem": 30},
 	{"id": "awake1", "t": "도감에서 몰랑이 1마리 각성하기", "kind": "awake", "need": 1, "gem": 50},
 	{"id": "daily3", "t": "오늘의 판 3번 하기", "kind": "daily", "need": 3, "gem": 40},
-	{"id": "dex10", "t": "몰랑이 도감 10칸 채우기 (2048 만들기)", "kind": "dex", "need": 10, "gem": 60},
+	{"id": "dex10", "t": "몰랑이 도감 10칸 채우기 (숫자·상자 모두)", "kind": "dex", "need": 10, "gem": 60},
 	{"id": "stage10", "t": "스테이지 10단계 깨기", "kind": "prog", "need": 10, "gem": 50},
-	{"id": "dex13", "t": "몰랑이 도감 13칸 채우기 (8192 만들기)", "kind": "dex", "need": 13, "gem": 100},
+	{"id": "dex13", "t": "몰랑이 도감 13칸 채우기 (숫자·상자 모두)", "kind": "dex", "need": 13, "gem": 100},
 	{"id": "awake5", "t": "몰랑이 5마리 각성하기", "kind": "awake", "need": 5, "gem": 80},
 	{"id": "lv20", "t": "몰랑이 레벨 합계 20 만들기", "kind": "lvsum", "need": 20, "gem": 100},
 	{"id": "farm1", "t": "몰랑이 농장에서 젤리 받기 5번", "kind": "farm", "need": 5, "gem": 60},
@@ -270,8 +270,8 @@ func quest_val(q: Dictionary) -> int:
 		return 0
 	if q["kind"] == "prog":
 		return int(d["prog"])
-	if q["kind"] == "dex":
-		return dex_count()
+	if q["kind"] == "dex":      # [사용자 요청 2026-12-16] 숫자 몰랑이 + 상자 몰랑이 종류 수 (같은 상자 몰랑이가 또 나오면 안 늘어요)
+		return dex_count() + boxmol_count()
 	if q["kind"] == "awake":
 		return mol_awake_count()
 	if q["kind"] == "lvsum":
