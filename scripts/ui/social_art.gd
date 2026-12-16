@@ -124,7 +124,11 @@ static func popup(menus,leave:=Callable(),height:=848,closable:=true)->Control:
 	place(dim,wrap,0,0,680,height+42)
 	var fit:=func():
 		var available:=dim.size.y*float(dim.get_meta("visible_fraction",1.0))
-		var zoom:=minf(1.13,minf((dim.size.x-4000)/680.0,available/(height+92.0)))
+		var cap:=1.13
+		if dim.has_meta("name_input"):
+			# 짧은 화면에서 저장·취소 버튼의 터치 영역을 가능한 한 48px 이상 확보.
+			cap=maxf(cap,.48/maxf(.01,dim.get_screen_transform().get_scale().y))
+		var zoom:=minf(cap,minf((dim.size.x-4000)/680.0,available/(height+92.0)))
 		wrap.scale=Vector2.ONE*zoom
 		wrap.position=(Vector2(dim.size.x,available)-wrap.size*zoom)*.5+Vector2(0,minf(available*.032,(available-wrap.size.y*zoom)*.35))
 	dim.resized.connect(fit)
@@ -139,6 +143,9 @@ static func popup(menus,leave:=Callable(),height:=848,closable:=true)->Control:
 # 웹 키보드는 캔버스 크기를 유지한 채 화면 일부만 가릴 수 있다.
 static func follow_keyboard(card_node:Control,edit:LineEdit):
 	var dim:=card_node.get_parent().get_parent() as Control
+	dim.set_meta("name_input",true)
+	var initial_fit:Callable=dim.get_meta("refit")
+	initial_fit.call()
 	var timer:=Timer.new()
 	timer.wait_time=.12
 	edit.add_child(timer)

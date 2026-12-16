@@ -1765,13 +1765,20 @@ func ui_fill() -> bool:
 	return Save.feat("ui_fill", true)
 
 
+# 펼치는 도중에는 자식의 resized가 상단 바 재배치보다 먼저 올 수 있다.
+func _top_scale() -> float:
+	return minf(ui_root.size.x/842.0,1.2)
+
+func _dock_scale() -> float:
+	return clampf(ui_root.size.x/720.0,1.0,1.3)
+
 func page_rect() -> Rect2:
 	var top := 252.0
 	# The dock has not completed its first container layout when a page opens.
 	var bottom: float = ui_root.size.y - 224.0
 	if ui_fill() and shared_top:
-		top = 271.0*shared_top.scale.y + 20.0      # 폰 세로(0.855배)에선 예전 252 그대로
-		bottom = ui_root.size.y - 184.0*shared_dock.scale.y - 40.0
+		top = 271.0*_top_scale() + 20.0      # 폰 세로(0.855배)에선 예전 252 그대로
+		bottom = ui_root.size.y - 184.0*_dock_scale() - 40.0
 	var gap:=page_inset()
 	if page_tab not in ["shop","rank","dex","quests","profile","friends"] and Save.feat("page_popup", true) and Mol.x_corner_on():
 		gap += 18.0      # 모서리 X 가 절반 밖으로 나가도 화면 안에 들어오게
@@ -2179,10 +2186,10 @@ func _build_hud() -> void:
 	var arrange:=func():
 		if ui_fill():
 			# [사용자 요청 2026-12-09] 위 줄·아래 탭도 화면 폭에 맞춰 같은 배율로 (폰 세로 720 폭은 예전과 똑같음)
-			var k:=minf(ui_root.size.x/842.0,1.2)
+			var k:=_top_scale()
 			shared_top.scale=Vector2.ONE*k
 			shared_top.position=Vector2((ui_root.size.x-842*k)/2,0)
-			var s:=clampf(ui_root.size.x/720.0,1.0,1.3)
+			var s:=_dock_scale()
 			dock.size=Vector2(minf(680,ui_root.size.x/s-40),168)
 			dock.scale=Vector2.ONE*s
 			dock.position=Vector2((ui_root.size.x-dock.size.x*s)/2,ui_root.size.y-184*s)

@@ -193,18 +193,22 @@ func _page(tab: String) -> VBoxContainer:
 		x.position = xpos.call(r)
 		root.resized.connect(func(): x.position = xpos.call(main.page_rect()))
 		main.hud_blocks.append(x)
+	var tw := p.create_tween().set_parallel()
 	root.resized.connect(func():
+		if not is_instance_valid(p) or not is_instance_valid(bg): return
+		if tw.is_valid():
+			tw.kill()
+			p.modulate.a=1.0
 		adapt.call()
 		var rect:Rect2=main.page_rect()
 		p.custom_minimum_size=rect.size
 		p.size=rect.size
 		p.position=rect.position
 		bg.offset_left=-ui.global_position.x
-		bg.offset_right=ui.global_position.x)
+		bg.offset_right=ui.global_position.x, CONNECT_DEFERRED)
 	# 피그마 03·04·07: 페이지엔 닫기 X 가 없어요 → 아래 「홈」 탭으로 돌아가요
 	p.modulate.a = 0.0
 	p.position.y += 30
-	var tw := p.create_tween().set_parallel()
 	tw.tween_property(p, "modulate:a", 1.0, 0.18)
 	tw.tween_property(p, "position:y", r.position.y, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	return v
