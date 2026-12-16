@@ -162,6 +162,7 @@ func _page(tab: String) -> VBoxContainer:
 		stage.add_child(v)
 		var fit:=func():
 			var zoom:=clampf(minf(sc.size.y/890.0,sc.size.x/680.0),0.78,1.12)
+			if tab=="profile": zoom=minf(zoom,minf(sc.size.x/680.0,maxf(.65,sc.size.y/890.0)))
 			v.scale=Vector2.ONE*zoom
 			v.size=Vector2(minf(890.0,sc.size.x/zoom),0)
 			v.position.x=maxf(0,(sc.size.x-v.size.x*zoom)*0.5)
@@ -381,6 +382,7 @@ func ask_name(_title: String, def: String, cb: Callable, first_name := false) ->
 	for k in ["normal","focus","read_only"]:
 		le.add_theme_stylebox_override(k,Mol.sb(Color("#382683"),Social.MINT if k=="focus" else Color("#deaaff"),44,Vector2(24,8),4))
 	Social.place(c,le,54,363,532,104)
+	Social.follow_keyboard(c,le)
 	var hint:="랭킹에 보여요 · 최대 10자" if first_name or name_edits_left()>=99 else "최대 10자 · 저장하면 변경 기회 1회 사용"
 	var err:=Social.label(c,hint,28,469,584,50,25,Social.GOLD)
 	le.text_changed.connect(func(_value): err.text=hint)
@@ -1725,6 +1727,12 @@ func open_titles() -> void:
 
 func open_profile() -> void:
 	var c:=Social.page(self,"profile")
+	# 아바타 뒷빛은 장식만 담당하고 버튼 터치는 그대로 통과시킨다.
+	var glow:=Control.new()
+	Social.place(c,glow,320,146,1,1)
+	glow.draw.connect(func():
+		for i in 28:
+			glow.draw_circle(Vector2.ZERO,124+i*3,Color(.46,.26,1,.026),true,-1,true))
 	var face:=Social.button(c,"",202,28,236,236,_profile_edit,false)
 	face.accessibility_name="프로필 사진과 타이틀 변경"
 	face.get_child(0).material.set_shader_parameter("radius",120.0)
@@ -1733,6 +1741,13 @@ func open_profile() -> void:
 	ring.get_theme_stylebox("panel").corner_detail=24
 	Social.place(face,ring,12,12,212,212)
 	Social.pic(face,DArt.texture(Save.avatar()),24,23,188,188)
+	var glass:=Control.new()
+	Social.place(face,glass,0,0,236,236)
+	glass.draw.connect(func():
+		glass.draw_arc(Vector2(118,118),108,3.79,4.35,36,Color(1,1,1,.82),5,true)
+		glass.draw_arc(Vector2(118,118),105,.48,1.35,40,Color(.38,1,.95,.63),4,true))
+	Social.spark(c,108,181,12)
+	Social.spark(c,518,93,15)
 	Social.spark(c,169,96,21)
 	Social.spark(c,143,126,10)
 	Social.spark(c,467,184,21)

@@ -2603,6 +2603,18 @@ func draw_blob(b: Blob) -> void:
 	var ci := get_canvas_item()
 	if not b.tri_ok:
 		draw_circle(Vector2(b.cx, b.cy), b.r * b.s, col)
+	elif skin == "basic" and not (b.rock or b.wild or b.over or b.sleep):
+		# 같은 삼각형 안에서만 빛을 입혀 찌그러진 몸 밖으로 하이라이트가 새지 않게 한다.
+		var bounds := Rect2(poly[0], Vector2.ZERO)
+		for point in poly:
+			bounds = bounds.expand(point)
+		var uv_light := PackedVector2Array()
+		uv_light.resize(poly.size())
+		var span := bounds.size.max(Vector2.ONE)
+		for i in poly.size():
+			uv_light[i] = (poly[i] - bounds.position) / span
+		RenderingServer.canvas_item_add_triangle_array(ci, b.tri_idx, poly, PackedColorArray([col]))
+		RenderingServer.canvas_item_add_triangle_array(ci, b.tri_idx, poly, PackedColorArray([Color.WHITE]), uv_light, PackedInt32Array(), PackedFloat32Array(), _surface_light().get_rid())
 	elif skin == "jelly" and not b.rock and not b.wild and not b.over:
 		# HD 젤리 껍질 (assets/ui/hd/skin_tN.png): 말랑하게 찌그러지는 모양 그대로 그림을 입혀요
 		RenderingServer.canvas_item_add_triangle_array(ci, b.tri_idx, poly, PackedColorArray([col]))
@@ -2633,7 +2645,7 @@ func draw_blob(b: Blob) -> void:
 	elif b.rock or b.wild or b.over:
 		draw_polyline(loop, EDGE, 2.6, true)
 	elif skin == "basic" or not b.tri_ok:
-		# 기본 숫자 몰랑이는 테두리 없이 단색만 [사용자 결정 12-06]
+		# 기본 숫자의 기존 얇은 경계 유지
 		# 대기줄에서만 같은 색끼리 붙어 한 덩이로 보이지 않게, 몸 색보다 조금 짙은 가는 선
 		if b.row or blob_line:      # [사용자 요청 2026-12-15 「아래 떨어져서도 라인이 유지되게」] 스위치 blob_line — 판 위 숫자도 같은 선 (그리기만, 물리는 그대로)
 			draw_polyline(loop, Color(col.darkened(0.22), col.a), 1.4, true)
@@ -2667,6 +2679,26 @@ func draw_blob(b: Blob) -> void:
 		return
 	var size := minf(R * 0.85, 13 + R * 0.1) * num_scale      # physics.json num_text_scale
 	_text_center(num_text(b.t), Vector2(b.cx, b.cy + size * 0.05), size, INK, num_font, blob_angle(b), skin != "basic")
+
+
+# 일반 숫자 전용 조명 맵. 모든 몸이 한 장을 공유하며 HD 스킨은 원본 그대로 그린다.
+static var _light_map: ImageTexture
+static func _surface_light() -> ImageTexture:
+	if _light_map != null:
+		return _light_map
+	var img := Image.create(96, 96, false, Image.FORMAT_RGBA8)
+	for y in 96:
+		for x in 96:
+			var p := Vector2(x + .5, y + .5) / 96.0
+			var spot := (p - Vector2(.27, .19)).rotated(.54) / Vector2(.115, .052)
+			var glint := 1.0 - smoothstep(.55, 1.0, spot.length())
+			var dot := 1.0 - smoothstep(.018, .041, p.distance_to(Vector2(.13, .38)))
+			var light := .37 * pow(1.0 - p.y, 4) + .65 * glint + .50 * dot
+			light += .31 * smoothstep(.87, 1.0, p.y) - .19 * smoothstep(.5, .88, p.y)
+			img.set_pixel(x, y, Color(1,1,1,light) if light >= 0 else Color(.14,.05,.33,-light))
+	img.generate_mipmaps()
+	_light_map = ImageTexture.create_from_image(img)
+	return _light_map
 
 
 var _skins := {}
@@ -2713,7 +2745,7 @@ func _text_center(s: String, at: Vector2, size: float, col: Color, font: Font, r
 	if font == null:
 		return
 	# 판은 통째로 확대돼서 글자가 흐려지니, 실제 화면 크기로 그리고 줄여서 찍음 (모양은 예전 그대로)
-	var S := maxf(1.0, scale.x)
+	var S := maxf(2.0 if font == num_font else 1.0, scale.x)
 	var fs := int(round(size * S))
 	var sz := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 	var asc := font.get_ascent(fs)

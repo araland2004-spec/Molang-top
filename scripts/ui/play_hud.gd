@@ -60,14 +60,17 @@ func setup(g):
 		var k:String=game.ITEM_NAMES.keys()[i]
 		var b:=hit(canvas,game.ITEM_NAMES[k],15+i*78,737,70,86,use.bind(k))
 		art(b,"slot",0,0,70,86)
-		art(b,k,10,6,50,47)
+		var icon:=art(b,k,10,9,50,45)
 		var desc:=label(b,game.ITEM_NAMES[k],0,53,70,26,16)
-		var badge:=label(b,"",46,-5,26,22,15,INK)
+		var badge:=label(b,"",40,-7,30,23,15,Color.WHITE)
 		var sb:=StyleBoxFlat.new()
-		sb.bg_color=Color("#fff4ce")
+		sb.bg_color=Color("#221753")
+		sb.border_color=Color("#ddbcff")
+		sb.set_border_width_all(1)
+		sb.corner_detail=12
 		sb.set_corner_radius_all(10)
 		badge.add_theme_stylebox_override("normal",sb)
-		slots[k]=[b,desc,badge]
+		slots[k]=[b,desc,badge,icon]
 	for sign_ in [-1,1]:
 		var b:=action(canvas,"◀" if sign_<0 else "▶","violet",18 if sign_<0 else 338,681,56,48,func():pass)
 		b.button_down.connect(func(): game.core.tilt_btn=sign_)
@@ -141,15 +144,15 @@ func refresh_items():
 		var a=slots[k]
 		a[0].disabled=c.mode=="daily" and not c.item_open(k)
 		var locked:bool=not c.item_open(k) and left<=0 and not active
-		a[0].modulate=Color(1,1,1,.64) if left<=0 and not active else Color.WHITE
+		a[3].modulate=Color(1,1,1,.56) if left<=0 and not active else Color.WHITE
 		a[1].text=("%d초" % ceili(c.tilt_t) if k=="tilt" else "선택 중") if active else game.ITEM_NAMES[k]
 		a[1].add_theme_color_override("font_color",Color("#fff18a") if active else Color.WHITE)
 		a[2].visible=not active
 		a[2].text="잠김" if locked else str(left)
-		if a[2].get_theme_font_size("font_size")!=(12 if locked else 15):
-			a[2].add_theme_font_size_override("font_size",12 if locked else 15)
-		a[2].position.x=36 if locked else 46
-		a[2].size.x=36 if locked else 26
+		if a[2].get_theme_font_size("font_size")!=(14 if locked else 15):
+			a[2].add_theme_font_size_override("font_size",14 if locked else 15)
+		a[2].position.x=14 if locked else 40
+		a[2].size.x=42 if locked else 30
 		a[0].accessibility_name=game.ITEM_NAMES[k]+(" 선택 중" if active else (" 잠김" if locked else " %d개"%left))
 	for tilt_button in tilt: tilt_button.visible=c.tilt_t>0
 

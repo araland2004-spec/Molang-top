@@ -71,7 +71,7 @@ func _ready() -> void:
 	synth.muted = bool(Save.d.get("muted", false))
 	core = GameCore.new()
 	# 판 위 숫자 몰랑이는 예전 글꼴(얇은 Poppins Light·Noto Light) 그대로
-	core.num_font = load("res://assets/fonts/Poppins-Regular.ttf")     # Light 는 작은 숫자가 흐려 보였음
+	core.num_font = preload("res://assets/fonts/Jua-Regular.ttf")
 	core.txt_font = load("res://assets/fonts/NotoSansKR-Medium-ui.otf")
 	core.synth = synth
 	core.merge_sfx_soft = Save.feat("merge_sfx_soft", true)     # 말랑한 「뽁」 합치기·닿기 소리 (sobosuba 처럼)

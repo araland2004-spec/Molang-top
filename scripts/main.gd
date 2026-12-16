@@ -2489,13 +2489,14 @@ func _shop_fill(v: VBoxContainer) -> void:
 			_currency_page(v)
 		_:
 			v.add_child(_shop_banner())
-			var card:=Store.panel(224)
+			var card:=Store.panel(294)
 			v.add_child(card)
 			var col:=VBoxContainer.new()
 			card.add_child(col)
 			var head:=HBoxContainer.new()
 			col.add_child(head)
-			var popular:=Mol.lbl(" 인기 아이템",31,Color.WHITE,"b")
+			head.custom_minimum_size.y=76
+			var popular:=Mol.lbl(" 인기 아이템",34,Color.WHITE,"b")
 			popular.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 			head.add_child(popular)
 			if Save.feat("shop_free",true): head.add_child(_shop_free_tile())
@@ -2505,10 +2506,19 @@ func _shop_fill(v: VBoxContainer) -> void:
 				var b:=Button.new()
 				b.flat=true
 				b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-				b.custom_minimum_size.y=117
+				b.custom_minimum_size.y=166
+				var item_name:String=["흔들기","뿅망치","기울이기","되돌리기","두 배 별"][id-6]
+				b.accessibility_name=item_name+" 아이템 보기"
 				var pic:=Store.shop_pic(id-3,0,0) if id in [6,7,8] else Store.picture(id,0,0)
 				b.add_child(pic)
 				pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+				pic.offset_bottom=-52
+				var caption:=Mol.lbl(item_name,24,Color.WHITE,"b")
+				caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+				caption.mouse_filter=Control.MOUSE_FILTER_IGNORE
+				b.add_child(caption)
+				caption.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+				caption.offset_top=-52
 				b.pressed.connect(func(): shop_tab="item"; _open_shop())
 				row.add_child(b)
 
@@ -3075,7 +3085,7 @@ func _skin_card(v: VBoxContainer, k: String) -> void:
 
 ## 추천 배너: 몰랑이 상자 (분홍 젤리 카드 + 캐릭터)
 func _shop_banner() -> Control:
-	var p:=Store.panel(400)
+	var p:=Store.panel(432)
 	var c:=HBoxContainer.new()
 	c.alignment=BoxContainer.ALIGNMENT_CENTER
 	p.add_child(c)
@@ -3107,7 +3117,8 @@ func _shop_banner() -> Control:
 		var short_j: bool = int(Save.d["jelly"]) < int(pk[1])
 		bb.disabled = short_j and not JellyShort.on()      # 젤리 모자라도 누르면 「어디서 버나요」 창 (스위치 끄면 예전처럼 흐린 버튼)
 		if short_j:
-			bb.modulate.a = 0.6
+			bb.modulate = Color("#d8e0ff")
+			bb.accessibility_name += " · 젤리 부족"
 		Mol.press(bb, "soft")
 		hud_blocks.append(bb)
 		var cnt: int = pk[0]
@@ -3117,6 +3128,9 @@ func _shop_banner() -> Control:
 			menus.close_sheet()
 			menus.open_box(cnt))
 		row.add_child(bb)
+	var wallet:=Mol.lbl("보유 젤리  "+_comma(int(Save.d["jelly"])),27,Color("#ffef9c"),"b")
+	wallet.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	row.add_child(wallet)
 	return p
 
 
@@ -3148,7 +3162,7 @@ func _shop_tile(it: Dictionary, prog: int) -> Control:
 		var short_j: bool = int(Save.d["jelly"]) < int(it["p"])
 		b.disabled = short_j and not JellyShort.on()      # 젤리 모자라도 누르면 「어디서 버나요」 창 (스위치 끄면 예전처럼 흐린 버튼)
 		if short_j and not b.disabled:
-			b.modulate.a = 0.7
+			b.modulate = Color("#d8e0ff")
 		var item: Dictionary = it
 		b.set_meta("snd", "none")      # 사면 ui_buy 를 따로 울려요
 		var purchase:=func():

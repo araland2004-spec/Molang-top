@@ -45,6 +45,15 @@ module.exports = async function review(browser, url) {
     await capture('intro');
     await tap(370,714);
     await capture('name');
+    const resize = async (width,height) => {
+      await p.setViewportSize({width,height});
+      await p.waitForTimeout(700);
+      await settle();
+    };
+    await tap(220,531);
+    await resize(444,465);
+    await capture('keyboardSpace');
+    await resize(444,887);
     await tap(127,638);
     await tap(370,714);
     await tap(370,714,1350);
@@ -58,6 +67,9 @@ module.exports = async function review(browser, url) {
     await p.mouse.up();
     await p.waitForTimeout(900);
     await capture('stage');
+    await resize(810,920);
+    await capture('wideStage');
+    await resize(444,887);
     await tap(55,813);
     await capture('item');
     await tap(218,525);
@@ -74,7 +86,10 @@ module.exports = async function review(browser, url) {
     await capture('returnHome');
     await tap(133,95);
     await capture('profile');
-    await tap(388,229);
+    await resize(810,920);
+    await capture('wideProfile');
+    await resize(444,887);
+    await tap(398,194);
     await tap(395,819);
     await capture('shop');
     await tap(380,182);

@@ -123,16 +123,42 @@ static func popup(menus,leave:=Callable(),height:=848,closable:=true)->Control:
 	var wrap:=Control.new()
 	place(dim,wrap,0,0,680,height+42)
 	var fit:=func():
-		var zoom:=minf(1.13,minf((dim.size.x-4000)/680.0,dim.size.y/(height+92.0)))
+		var available:=dim.size.y*float(dim.get_meta("visible_fraction",1.0))
+		var zoom:=minf(1.13,minf((dim.size.x-4000)/680.0,available/(height+92.0)))
 		wrap.scale=Vector2.ONE*zoom
-		wrap.position=(dim.size-wrap.size*zoom)*.5+Vector2(0,minf(dim.size.y*.032,(dim.size.y-wrap.size.y*zoom)*.35))
+		wrap.position=(Vector2(dim.size.x,available)-wrap.size*zoom)*.5+Vector2(0,minf(available*.032,(available-wrap.size.y*zoom)*.35))
 	dim.resized.connect(fit)
+	dim.set_meta("refit",fit)
 	fit.call()
 	var c:=card(wrap,(leave if leave.is_valid() else menus.close_sheet) if closable else Callable(),height)
 	c.pivot_offset=c.size*.5
 	c.scale=Vector2.ONE*.94
 	c.create_tween().tween_property(c,"scale",Vector2.ONE,.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	return c
+
+# 웹 키보드는 캔버스 크기를 유지한 채 화면 일부만 가릴 수 있다.
+static func follow_keyboard(card_node:Control,edit:LineEdit):
+	var dim:=card_node.get_parent().get_parent() as Control
+	var timer:=Timer.new()
+	timer.wait_time=.12
+	edit.add_child(timer)
+	var adjust:=func():
+		var fraction:=1.0
+		if edit.has_focus():
+			if OS.has_feature("web"):
+				fraction=float(JavaScriptBridge.eval("window.visualViewport ? Math.min(1, (window.visualViewport.height + window.visualViewport.offsetTop) / Math.max(1,window.innerHeight)) : 1"))
+			elif DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
+				fraction-=float(DisplayServer.virtual_keyboard_get_height())/maxf(1.0,edit.get_window().size.y)
+		fraction=clampf(fraction,.28,1.0)
+		if absf(fraction-float(dim.get_meta("visible_fraction",1.0)))>.002:
+			dim.set_meta("visible_fraction",fraction)
+			var refit:Callable=dim.get_meta("refit")
+			refit.call()
+	timer.timeout.connect(adjust)
+	edit.focus_entered.connect(func(): timer.start())
+	edit.focus_exited.connect(func():
+		timer.stop()
+		adjust.call())
 
 static func laurels(p:Control,y:int,gap:int):
 	pic(p,R.icon(7),320-gap-70,y,70,76).flip_h=true
