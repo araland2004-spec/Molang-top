@@ -14,4 +14,4 @@ hour_from = 10
 hour_to = 17
 trigger = "place"
 place_id = &"plaza"
-lines = PackedStringArray("광장에 마을 사람들이 모여 이야기를 나누고 있어요.", "누군가 말해요. \"올해는 마을에 꽃이 좀 피려나.\"", "(마을 곳곳에 꽃을 피우면 마을이 달라질 것 같아요.)")
+lines = PackedStringArray("광장에 마을 사람들이 모여 이야기를 나누고 있어요.", "누군가 말해요. \"올해는 마을에 꽃이 좀 피려나.\"", "(내 밭에 꽃을 피우면 마을도 달라질 것 같아요.)")

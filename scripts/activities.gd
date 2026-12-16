@@ -130,6 +130,15 @@ func _top_name(k: Vector2i) -> String:
 	return level.ground.mesh_library.get_item_name(it) if it >= 0 else ""
 
 
+## 광석·이끼가 나는 돌땅인가 — 레벨 처음 모습으로 봐요(플레이어가 흙을 깔아 둔 동안만 빼고).
+## 예전엔 지금 땅 블록으로 봐서, 푸른 땅이 돌 언덕까지 번지면 광석이 다시는 안 생겼어요(한 해 끝엔 12개 → 0~1개) (2026-12-17)
+func _is_stone(k: Vector2i) -> bool:
+	if not _ore_cells.has(k):
+		return false
+	var gt = main.get("ground_tools") if main else null
+	return gt == null or String(gt.edits.get(k, GroundTools.DUG_ITEM)) == GroundTools.DUG_ITEM
+
+
 func _near_water(k: Vector2i) -> bool:
 	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 		if not level.walkable_heights.has(k + d) and _top_name(k + d).begins_with("Block_Ice_"):
@@ -204,7 +213,7 @@ func spawn_all() -> void:
 		if int(ore_back.get(id, 0)) > day_key():
 			continue
 		# 그 칸에 흙을 깔았거나 밭·시설이 생겼으면 그동안은 안 생겨요 (자리 고르는 순서는 그대로)
-		if not _top_name(k).begins_with("Block_Stone_Light") or busy.has(k):
+		if not _is_stone(k) or busy.has(k):
 			continue
 		ore_back.erase(id)   # 다시 생긴 광석 기록은 지워요 (저장에 쌓이지 않게)
 		_spawn(id, "ore", v, k)
@@ -237,7 +246,7 @@ func _spawn_forage(used: Dictionary) -> void:
 		var r := rng.randf()
 		if _near_water(k):
 			v = "fiber" if r < 0.6 else "moss"
-		elif _top_name(k).begins_with("Block_Stone_Light"):
+		elif _is_stone(k):
 			v = "moss" if r < 0.6 else "pebble"
 		else:
 			v = "pebble" if r < 0.45 else ("seedpod" if r < 0.75 else "moss")

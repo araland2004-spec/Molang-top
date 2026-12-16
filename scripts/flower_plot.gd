@@ -913,12 +913,20 @@ func interact(state: GameState) -> String:
 	return ""
 
 
+## 밑에 깔린 땅 블록 이름 (흙을 바꾸는 연출 중이면 "" → 흙 기본 블록)
+func _block_name() -> String:
+	var g := _ground()
+	var it := g.get_cell_item(_ground_cell()) if g and not _swapping else -1
+	return g.mesh_library.get_item_name(it) if it >= 0 else ""
+
+
 func to_dict() -> Dictionary:
 	return {
 		"stage": stage,
 		"seed": String(planted.id) if planted else "",
 		"timer_min": _timer,   # 게임 속 분 (2026-12-06 전 저장은 "timer" 실제 초)
 		"soil": String(soil.id) if soil else "barren",
+		"block": _block_name(),
 		"moisture": moisture,
 		"weed": has_weed,
 		"pest": has_pest,
@@ -941,9 +949,14 @@ func from_dict(d: Dictionary) -> void:
 		return
 	var sid := habitat_soil if habitat_soil != &"" else StringName(d.get("soil", "barren"))
 	var sd := _state.get_soil(sid)
-	if sd and sd != soil:
+	if sd:
+		# 푸르러진 땅(풀 무늬)을 간 밭은 흙 기본 블록과 모습이 달라요 → 저장한 블록 그대로.
+		# 예전 저장엔 없음 → 흙이 바뀐 밭만 기본 블록으로 (2026-12-17 — 예전엔 이어하면 밭 땅 모습이 바뀌었어요)
+		var item := String(d.get("block", ""))
+		if item == "" or _state.soil_for_item(item) != sd:
+			item = sd.ground_item if sd != soil else ""
 		var g := _ground()
-		var id := PALETTE.find_item_by_name(sd.ground_item)
+		var id := PALETTE.find_item_by_name(item) if item != "" else -1
 		if g and id >= 0:
 			var cell := _ground_cell()
 			g.set_cell_item(cell, id, maxi(g.get_cell_item_orientation(cell), 0))

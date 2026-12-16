@@ -145,9 +145,17 @@ func is_changing(c: Vector2i) -> bool:
 
 ## 지금 푸르름 값에 맞는 블록 번호
 func _item_for(c: Vector2i) -> int:
-	var lv := level_of(float(values.get(c, 0.0)))
-	var nid := ground.mesh_library.find_item_by_name(LEVEL_ITEMS[lv]) if lv > 0 else -1
-	return nid if nid >= 0 else int(_original[c])
+	return _item_at(c, level_of(float(values.get(c, 0.0))))
+
+
+## 그 칸이 단계 lv 일 때의 블록 번호. 처음부터 짙은 초록 땅(뿌리 흙)은 1단계(연두)로 되돌리지 않아요 —
+## 예전엔 푸른 땅이 번지면 뿌리 흙 땅이 연두 땅으로 바뀌어, 삽으로 퍼면 반짝이 모래가 나왔어요 (2026-12-17)
+func _item_at(c: Vector2i, lv: int) -> int:
+	var orig := int(_original[c])
+	if lv <= 0 or (lv == 1 and ground.mesh_library.get_item_name(orig).begins_with("Block_Grass_Green")):
+		return orig
+	var nid := ground.mesh_library.find_item_by_name(LEVEL_ITEMS[lv])
+	return nid if nid >= 0 else orig
 
 
 func _apply_cell(c: Vector2i, lv: int, animate: bool, delay := 0.0) -> void:
@@ -160,10 +168,7 @@ func _apply_cell(c: Vector2i, lv: int, animate: bool, delay := 0.0) -> void:
 	var id: int = _original[c]
 	if ground.mesh_library.get_item_name(id).begins_with("Block_Grass_Teal"):
 		return   # 젖은 이끼 흙은 몇 칸 없어서 연두 풀로 덮지 않아요 (퍼 갈 수 있게)
-	if lv > 0:
-		var nid := ground.mesh_library.find_item_by_name(LEVEL_ITEMS[lv])
-		if nid >= 0:
-			id = nid
+	id = _item_at(c, lv)
 	if not animate:
 		ground.set_cell_item(cell, id, ground.get_cell_item_orientation(cell))
 		_sprout(c, lv)
