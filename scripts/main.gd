@@ -2673,6 +2673,7 @@ func _shop_fill(v: VBoxContainer) -> void:
 			SkinShop.page(self, v, shop_tab)
 		_:
 			v.add_child(_shop_banner())
+			if SkinShop.Skins.on(): SkinShop.paid_row(self, v)      # 상자 → 광고 제거 → 인기 아이템 [사용자 요청 2026-12-16]
 			var card:=Store.panel(294)
 			v.add_child(card)
 			var col:=VBoxContainer.new()
@@ -2705,7 +2706,6 @@ func _shop_fill(v: VBoxContainer) -> void:
 				caption.offset_top=-52
 				b.pressed.connect(func(): shop_tab="item"; _open_shop())
 				row.add_child(b)
-			if SkinShop.Skins.on(): SkinShop.paid_row(self, v)
 
 func _shop_cur(v: VBoxContainer) -> void:
 	var sec := _pop_section("보석 → 젤리 교환", "coral")

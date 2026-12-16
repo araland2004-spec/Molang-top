@@ -193,6 +193,7 @@ func _action(p:Control,title:String,x:int,y:int,w:int,h:int,cb:Callable,mint:boo
 	label(b,title,6,0,w-12,h,sz,DARK if mint else Color.WHITE)
 
 func show_dialog(id:int,body:="",icon:="hammer"):
+	if game.ad_wait: return      # 전면 광고를 기다리는 1초
 	if game.dragging or game.core.sel:
 		game.core.release(false)
 		game.dragging=false

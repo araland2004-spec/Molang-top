@@ -666,7 +666,7 @@ func _gui_input(e: InputEvent) -> void:
 
 ## e.position 은 화면(이 Control) 좌표
 func _board_input(e: InputEvent, from_tut := false) -> void:
-	if input_guard > 0 or hud.modal or card.visible or guide.visible or menu.visible:
+	if ad_wait or input_guard > 0 or hud.modal or card.visible or guide.visible or menu.visible:
 		return
 	if tut.blocking() and not from_tut:
 		return
@@ -831,17 +831,34 @@ func _stage_items(i: int, first: bool, stars: int) -> Array:
 
 # ───────────────────────── 결과 ─────────────────────────
 
+var ad_wait := false      # 전면 광고를 기다리는 동안 (판을 누를 수 없음)
+
+
 func _on_finished(kind: String, reason: String) -> void:
 	dragging = false
 	Bgm.set_scene("result")
 	if core.mode == "endless":
 		Save.d["run"] = {}
+	# 전면 광고를 봐도 되는 판: 무한 모드를 끝냈거나 스테이지를 깼을 때만. 실패한 스테이지(바로 다시 하고 싶은 때) · 오늘의 판 · 최고 기록 · 바가 다 찬 판(축하할 때)은 안 떠요
+	var good: bool = kind == "clear" or core.mode == "endless"
+	if core.mode == "endless" and core.big_start == 0 and core.score > int(Save.d["best"]):
+		good = false
+	if Save.Grow.on() and run_made.keys().any(func(t): return Save.mol_lv(t) == 0 and Save.mol_block(t) == ""):
+		good = false
 	if kind == "clear":
 		_stage_clear()
 		_shiny_unlocked()       # 스테이지 고비(SHINY_STAGE)를 깼으면 반짝이 열림
 	else:
 		_game_over(reason)
-	Save.monet.game_finished()       # 몇 판에 한 번 전면 광고 (광고 제거 샀으면 없음)
+	if Save.monet.full_due(good):
+		# 결과 카드 전에: 판이 끝난 걸 볼 틈(1초)을 주고 광고 → 닫히면 결과 카드. 보상·기록은 위에서 이미 저장됨
+		card.visible = false
+		ad_wait = true
+		await get_tree().create_timer(Save.econ_f("ad_full", "delay", 1.0)).timeout
+		Save.monet.full_show(func():
+			ad_wait = false
+			card.visible = true
+			_fit_card())
 
 
 func _game_over(reason: String) -> void:

@@ -221,7 +221,7 @@ static func open(main, slot: String, r: Dictionary) -> void:
 		Pop.button(c, txt, 340, 650, 266, 106, act, true, 42).name = "Buy"
 
 
-## 추천 탭 맨 아래: 광고 제거 · 구매 복원 한 줄
+## 추천 탭 상자 아래: 광고 제거 · 구매 복원 한 줄
 static func paid_row(main, v: VBoxContainer) -> void:
 	_link(main)
 	var mo = Save.monet

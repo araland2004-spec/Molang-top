@@ -23,6 +23,15 @@ static func make(made: Dictionary) -> Control:
 	return me
 
 
+var _fills := []      # 카드가 보일 때 차오르기 시작 (전면 광고 뒤에 나와도 보이게)
+
+
+func _process(_dt: float) -> void:
+	if is_visible_in_tree() and not _fills.is_empty():
+		for f in _fills: f.call()
+		_fills = []
+
+
 func _build(list: Array) -> void:
 	PopArt.frame(self, Vector2(18, 12), 40)
 	custom_minimum_size = Vector2(548, 0)
@@ -51,7 +60,7 @@ func _build(list: Array) -> void:
 		bar.add_theme_stylebox_override("fill", Mol.sb(Color("#ffd75a") if full else Color("#10c9ac"), Color("#fff0b8") if full else Color("#baffef"), 10, Vector2.ZERO, 1))
 		v.add_child(bar)
 		v.add_child(PopArt.D.caption("데려와요!" if full else "%s  %d/%d" % [GC.num_text(r["t"]), r["n"], r["need"]], 20, Mol.AMBER if full else Color("#e9e2ff")))
-		bar.ready.connect(func():
+		_fills.append(func():
 			var tw := bar.create_tween()
 			tw.tween_interval(0.35 + i * 0.16)
 			tw.tween_property(bar, "value", float(r["k"]), 0.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT))

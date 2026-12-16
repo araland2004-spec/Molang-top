@@ -5,7 +5,6 @@ const Billing = preload("res://addons/GodotGooglePlayBilling/BillingClient.gd")
 # Pack size and preview-only KRW prices. Live purchases require Play product details.
 const GEMS := {"gems_100":[100,"1,100원"], "gems_550":[550,"5,500원"], "gems_1200":[1200,"11,000원"]}
 const AD_STAGE_MAX := 3             # 하루에 광고로 늘릴 수 있는 스테이지 입장
-const INTER_EVERY := 3              # 전면 광고: 판 N번에 한 번
 const AD_UNIT := {"rewarded": "", "interstitial": ""}    # AdMob 광고 단위 id (등록 후 채우기)
 
 const NO_ADS := "no_ads"
@@ -70,6 +69,7 @@ func rewarded(on_done: Callable) -> void:
 	if has_no_ads():
 		on_done.call(true)
 		return
+	_ad_seen()
 	if not TEST and real():
 		_real_rewarded(on_done)
 	elif TEST:
@@ -78,15 +78,51 @@ func rewarded(on_done: Callable) -> void:
 		on_done.call(false)
 
 
-## 판이 끝날 때 불러요: INTER_EVERY 판에 한 번 전면 광고
-func game_finished() -> void:
+## ── 전면 광고 [사용자 요청 2026-12-16 「너무 자주 뜨지 않게」] 수치 economy.json ad_full, 저장 키 ad_full {n 마지막 광고 뒤 끝낸 판, sec 그때 플레이 시간, day·c 오늘 본 수} ──
+## 자리는 하나: 판이 끝나고 결과 카드가 나오기 전(game_screen._on_finished). 조건을 다 지켜야 떠요 —
+##   처음 start_games 판 · start_min 분은 없음 / 광고(보상형 포함) 뒤 gap_min 분 + games 판 / 하루 per_day 번 / good = 떠도 되는 판인지(부르는 쪽이 정함)
+func _full() -> Dictionary:
+	if not (Save.d.get("ad_full") is Dictionary):
+		Save.d["ad_full"] = {"n": 0, "sec": 0.0, "day": "", "c": 0}
+	return Save.d["ad_full"]
+
+
+## 판 하나 끝. 지금 전면 광고를 보여 줄 차례면 true
+func full_due(good: bool) -> bool:
 	Save.d["ad_games"] = int(Save.d.get("ad_games", 0)) + 1
-	if has_no_ads() or int(Save.d["ad_games"]) % INTER_EVERY != 0:
-		return
-	if not TEST and real():
-		_real_interstitial()
-	elif TEST:
-		_fake_ad("전면 광고 (테스트)", func(): pass)
+	var f := _full()
+	f["n"] = int(f.get("n", 0)) + 1
+	if not good or has_no_ads() or not available() or _overlay != null:
+		return false
+	var played := float(Save.d.get("play_sec", 0.0))
+	if int(Save.d["ad_games"]) <= Save.econ_i("ad_full", "start_games", 10) or played < Save.econ_f("ad_full", "start_min", 30) * 60.0:
+		return false
+	if int(f["n"]) < Save.econ_i("ad_full", "games", 3) or played - float(f.get("sec", 0.0)) < Save.econ_f("ad_full", "gap_min", 5) * 60.0:
+		return false
+	return str(f.get("day", "")) != Save.kst_day() or int(f.get("c", 0)) < Save.econ_i("ad_full", "per_day", 6)
+
+
+## 전면 광고. 닫히면(또는 못 띄우면) 꼭 done 을 불러요
+func full_show(done: Callable) -> void:
+	var f := _full()
+	if str(f.get("day", "")) != Save.kst_day():
+		f["day"] = Save.kst_day()
+		f["c"] = 0
+	f["c"] = int(f.get("c", 0)) + 1
+	_ad_seen()
+	if _overlay != null or (not TEST and not real()):
+		done.call()
+	elif not TEST:
+		_real_interstitial(done)
+	else:
+		_fake_ad("전면 광고 (테스트)", done)
+
+
+## 광고를 하나 봤으면(보상형도) 전면 광고 간격을 처음부터 다시
+func _ad_seen() -> void:
+	var f := _full()
+	f["n"] = 0
+	f["sec"] = float(Save.d.get("play_sec", 0.0))
 
 
 # ───────────────────────── 결제 ─────────────────────────
@@ -143,8 +179,8 @@ func _real_rewarded(on_done: Callable) -> void:
 
 
 ## TODO: AdMob 플러그인 — 전면 광고 (미리 불러 두고, 준비됐을 때만 보여 주기)
-func _real_interstitial() -> void:
-	pass
+func _real_interstitial(done: Callable) -> void:
+	done.call()
 
 
 func _on_connected():
