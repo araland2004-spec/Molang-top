@@ -9,6 +9,9 @@ group_uniforms bark;
 uniform vec3 bark_color : source_color = vec3(0.955, 0.935, 0.905);
 uniform vec3 bark_shade : source_color = vec3(0.90, 0.83, 0.87);   // 분홍·연보라 기
 uniform bool use_vertex_color = false;      // 켜면 정점 색을 바탕색으로 써요
+uniform sampler2D albedo_tex : source_color;
+uniform bool use_albedo_tex = false;        // 켜면 텍스처를 바탕색으로 써요
+uniform bool local_space = false;           // 켜면 월드 대신 모델 자기 좌표로 얼룩 자리를 정해요 (섬이 움직여도 얼룩이 안 미끄러짐)
 uniform sampler2D normal_tex : hint_normal;
 uniform float normal_strength : hint_range(0.0, 2.0) = 0.0;   // 0 이면 노멀맵 안 씀
 
@@ -50,8 +53,8 @@ float vnoise3(vec3 p) {
 }
 
 void vertex() {
-	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	wpos = local_space ? VERTEX : (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wnrm = local_space ? NORMAL : normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
 void fragment() {
@@ -63,6 +66,9 @@ void fragment() {
 	float k = smoothstep(th - edge_soft, th + edge_soft, n + up_bias * max(wnrm.y, 0.0) * 0.3);
 
 	vec3 bark = use_vertex_color ? COLOR.rgb : mix(bark_color, bark_shade, vnoise3(wpos * vec3(0.35, 0.08, 0.35)));
+	if (use_albedo_tex) {
+		bark = texture(albedo_tex, UV).rgb;
+	}
 	vec3 moss = mix(moss_dark, moss_color, vnoise3(wpos * 3.1));
 	vec3 col = mix(bark, moss, k);
 

@@ -522,7 +522,7 @@ func _show_kind(id: String) -> String:
 	if id == "":
 		if Save.feat("main_stage_d1", true):      # 새 홈 맵 · 중층 연구소 (사용자 요청 2026-12-16 · isle_showcase.gd home_d1)
 			SHOW.d1_plates = Save.feat("home_d1_plates", true)
-			SHOW.d1_grow = _d1_grow()
+			SHOW.d1_grow = clampf(_d1_grow() + 0.1, 0.0, 1.0)      # 블렌더 Growth 값으로 (지금 블렌더 화면이 0.5 = 2단계)
 			return "home_d1"
 		if Save.feat("main_stage_land", true):      # 블록 스테이지 섬 (사용자 요청 2026-12-10 · isle_showcase.gd stage_land)
 			return "stage_land"
@@ -1230,6 +1230,21 @@ func _update_mood() -> void:
 		# 리니어는 색이 쨍하고, ACES 는 칙칙했음. 노출은 data/islands.json tone_exposure
 		env.tonemap_mode = Environment.TONE_MAPPER_AGX
 		env.tonemap_exposure = float(ISLES.conf().get("tone_exposure", 1.0))
+	sun.rotation_degrees = Vector3(-50, 100, 0)
+	if _show_kind(isle) == "home_d1":
+		# 새 홈 맵: 블렌더 화면(위에서 내리는 부드러운 빛 3개 + 푸른 주변광, AgX)에 맞춘 값 — isle_showcase.gd D1_LOOK
+		var L: Dictionary = SHOW.D1_LOOK
+		sun.light_energy = float(L["sun"])
+		sun.light_color = L["sun_color"]
+		sun.rotation_degrees = L["sun_rot"]
+		env.ambient_light_color = L["amb_color"]
+		env.ambient_light_energy = float(L["amb"])
+		fill.light_energy = float(L["fill"])
+		fill.light_color = L["fill_color"]
+		rim.light_energy = float(L["rim"])
+		env.glow_intensity = float(L["glow"])
+		env.tonemap_mode = Environment.TONE_MAPPER_AGX
+		env.tonemap_exposure = float(L["exposure"])
 	var mood = ISLES.info(isle).get("mood") if isle != "" else null      # 층마다 다른 빛 (data/islands.json mood) [사용자 요청 2026-12-16]
 	if mood is Dictionary:
 		var tint := Color(str(mood.get("tint", "#ffffff")))
@@ -1319,8 +1334,8 @@ func _build_sky() -> void:
 ## 높이 각도는 고정, 좌우로는 ±10° 까지만, 확대·축소만 자유. 다른 섬으로 가면 예전 시점으로 돌아와요.
 const D1_YAW := 1.5638            # 블렌더 카메라가 보는 방향
 const D1_PITCH := -0.2363         # 아래로 13.5°
-const D1_PIVOT := Vector3(0.53, 7.0, 1.37)
-const D1_DIST := 21.5
+const D1_PIVOT := Vector3(0.53, 5.8, 0.25)
+const D1_DIST := 19.2
 const D1_YAW_FREE := 0.1745       # 10°
 var _d1_view := false
 var _vclouds: Node3D      # 블록 구름 — 새 홈 맵에서는 뒤 배경 그림 앞에 떠 보여서 숨겨요
@@ -3963,7 +3978,10 @@ func _update_sky(now: float) -> void:
 	sky_grad.set_color(0, (s["top"] as Color).lerp(Color("#0b1c22"), nk))
 	sky_grad.set_color(1, (s["bot"] as Color).lerp(Color("#123036"), nk))
 	if fog_band:
-		fog_band.set_sky(sky_grad.get_color(0), sky_grad.get_color(1))
+		if _d1_view_on():      # 새 홈 맵은 밤하늘 색 대신 배경 안개 색으로
+			fog_band.set_sky(SHOW.D1_LOOK["fog_top"], SHOW.D1_LOOK["fog_bottom"])
+		else:
+			fog_band.set_sky(sky_grad.get_color(0), sky_grad.get_color(1))
 	var vs := get_viewport().get_visible_rect().size
 	var night: float = s["night"]
 	if sky_pic:

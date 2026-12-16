@@ -64,6 +64,13 @@ const D1_ROWS := ["....2330........", "...22330000222..", "..2222200002221.", ".
 ## 연구소·배양관·큰 나무·잠든 기계·바위·산호·계단·파이프 자리 (몰랑이가 피해 다녀요): [(x, z), 반지름]
 const D1_BLOCKED := [[Vector2(-4.8, -4.1), 2.9], [Vector2(-5.4, -0.4), 1.1], [Vector2(-3.5, -0.6), 0.95], [Vector2(4.9, 1.0), 1.3], [Vector2(3.9, -5.5), 1.0], [Vector2(-6.9, 0.5), 1.0], [Vector2(-5.5, 1.1), 0.7], [Vector2(3.2, 5.0), 0.6], [Vector2(6.4, -0.7), 0.9], [Vector2(2.7, -2.4), 0.5], [Vector2(-1.2, -1.4), 1.3], [Vector2(-4.9, 3.7), 1.2]]
 const D1_PLATES := ["Reef_01_Sky", "Reef_02_Forest", "Reef_03_Ruins", "Reef_04_Trees"]      # 뒤 배경 그림 4장
+## 색 맞추기 값 (블렌더 화면과 나란히 놓고 맞춘 것 — 여기만 고치면 돼요)
+const D1_LOOK := {"tile": Color(0.93, 0.78, 0.76), "moss": Color(0.60, 0.69, 0.33), "moss_dark": Color(0.53, 0.64, 0.28), "tree_moss": 0.06, "plate_gain": 1.0, "haze": 0.115, "back": Color(0.91, 0.92, 0.90),
+	"sun": 1.0, "sun_color": Color(1.0, 0.97, 0.95), "sun_rot": Vector3(-78, 100, 0), "amb": 0.5, "amb_color": Color(0.84, 0.82, 1.0), "fill": 0.1, "fill_color": Color(0.85, 0.9, 1.0), "rim": 0.0, "exposure": 1.0, "glow": 0.05,
+	"fog_top": Color(0.93, 0.90, 0.92), "fog_bottom": Color(0.90, 0.86, 0.90)}
+## 배경 그림 재질 값 [감마, 채도, 색 곱, 밝기] — 블렌더 Plate_* 재질에서 읽은 그대로
+## [감마, 채도, 색 곱(밝기 포함)]. 감마·채도는 블렌더 Plate_* 재질 값, 색 곱은 참고 이미지(분홍빛 큰 나무 · 따뜻한 흰 하늘)에 맞춘 것
+const D1_PLATE_LOOK := {"Plate_01_Sky": [1.03, 1.12, Vector3(1.22, 1.25, 1.2), 1.0], "Plate_02_Forest": [1.16, 0.53, Vector3(0.98, 1.08, 1.1), 1.0], "Plate_03_Ruins": [1.32, 1.13, Vector3(1.1, 1.2, 1.18), 1.0], "Plate_04_Trees": [1.05, 0.34, Vector3(1.14, 1.0, 1.07), 1.0]}
 static var d1_plates := true      # false = 배경 그림 4장을 안 보여 줘요 (main.gd 가 스위치 home_d1_plates 로 정해요)
 static var d1_grow := 1.0         # 바닥 이끼가 퍼진 정도 0~1 (main.gd 가 몰랑이 수로 정해요 · data/home_stage.json)
 
@@ -99,7 +106,7 @@ static func _d1_build() -> Node3D:
 			q.mesh = qm
 			var bm := StandardMaterial3D.new()
 			bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			bm.albedo_color = Color(0.80, 0.885, 0.935)
+			bm.albedo_color = D1_LOOK["back"]
 			q.material_override = bm
 			q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			q.rotation.y = PI * 0.5
@@ -124,28 +131,47 @@ static func _d1_fix(n: Node) -> void:
 				continue
 			var nm := m.resource_name
 			if nm.begins_with("D1 • Ground Growth"):
-				var sm := ShaderMaterial.new()      # 바닥: 흰 블록 + 마스크로 퍼지는 이끼
-				sm.shader = load("res://shaders/ground_moss.gdshader")
-				sm.set_shader_parameter("use_albedo_tex", false)
-				sm.set_shader_parameter("local_space", true)
-				sm.set_shader_parameter("tint", Color(0.80, 0.78, 0.755))      # 블렌더의 상아색(0.955·0.935·0.905)은 게임 햇빛에서 하얗게 날아가서 낮춰요
-				sm.set_shader_parameter("moss_mask", load("res://assets/home/home_moss_mask.png"))
-				sm.set_shader_parameter("mask_size", 7.36)
-				sm.set_shader_parameter("wobble_scale", 5.6)
-				sm.set_shader_parameter("grow", d1_grow)
+				var sm := ShaderMaterial.new()      # 바닥: 블렌더 재질 그대로 (분홍 타일 + UV 이끼 마스크)
+				sm.shader = load("res://shaders/d1_ground.gdshader")
+				sm.set_shader_parameter("moss_field", m.albedo_texture)
+				sm.set_shader_parameter("tile_color", D1_LOOK["tile"])
+				sm.set_shader_parameter("moss_color", D1_LOOK["moss"])
+				sm.set_shader_parameter("growth", d1_grow)
 				mi.set_surface_override_material(i, sm)
+			elif nm.begins_with("D1 • Bark Speckle"):
+				var tm := ShaderMaterial.new()      # 큰 나무: 텍스처 + 재질에서 만든 이끼 얼룩 (블렌더는 노이즈 2.45 · 문턱 0.60~0.66)
+				tm.shader = load("res://shaders/trunk_moss.gdshader")
+				tm.set_shader_parameter("use_albedo_tex", true)
+				tm.set_shader_parameter("albedo_tex", m.albedo_texture)
+				tm.set_shader_parameter("normal_tex", m.normal_texture)
+				tm.set_shader_parameter("normal_strength", 1.0)
+				tm.set_shader_parameter("local_space", true)
+				tm.set_shader_parameter("patch_scale", 3.2)
+				tm.set_shader_parameter("stretch_y", 1.0)
+				tm.set_shader_parameter("coverage", D1_LOOK["tree_moss"])
+				tm.set_shader_parameter("moss_color", D1_LOOK["moss"])
+				tm.set_shader_parameter("moss_dark", D1_LOOK["moss_dark"])
+				tm.set_shader_parameter("fade_top_start", 900.0)
+				tm.set_shader_parameter("fade_top_end", 1000.0)
+				tm.set_shader_parameter("fade_bottom_start", -900.0)
+				tm.set_shader_parameter("fade_bottom_end", -1000.0)
+				mi.set_surface_override_material(i, tm)
 			elif nm.begins_with("Plate_"):
-				var pm := StandardMaterial3D.new()      # 배경 그림: 빛을 안 받는 그림 한 장
-				pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-				pm.albedo_texture = m.emission_texture
-				pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-				pm.cull_mode = BaseMaterial3D.CULL_DISABLED
-				pm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+				var pm := ShaderMaterial.new()      # 배경 그림: 블렌더의 감마·채도·색 곱·밝기 그대로, 빛은 안 받음
+				pm.shader = load("res://shaders/d1_plate.gdshader")
+				pm.set_shader_parameter("tex", m.emission_texture)
+				var pv: Array = D1_PLATE_LOOK.get(nm.get_slice(".", 0), [1.0, 1.12, Vector3(0.78, 0.948, 1.07), 1.8])
+				pm.set_shader_parameter("gamma", pv[0])
+				pm.set_shader_parameter("saturation", pv[1])
+				pm.set_shader_parameter("tint", pv[2])
+				pm.set_shader_parameter("strength", float(pv[3]) * float(D1_LOOK["plate_gain"]))
 				mi.set_surface_override_material(i, pm)
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			else:
-				if m.emission_enabled and m.emission_energy_multiplier > 1.0:
-					m.emission_energy_multiplier = 0.35      # 블렌더에서 빛 대신 넣은 밝기 — 고닷 조명이랑 겹치면 하얗게 떠요
+				if nm.begins_with("Reef_") and m.emission_enabled:
+					m.emission_energy_multiplier *= float(D1_LOOK["haze"])      # 블렌더에서 안개 느낌으로 11.5% 섞은 빛
+				elif m.emission_enabled and m.emission_energy_multiplier > 1.0:
+					m.emission_energy_multiplier = 0.35
 				if nm.begins_with("HP_coral_shrub"):
 					m.vertex_color_use_as_albedo = true
 				if m.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and not nm.begins_with("Reef_"):
@@ -159,8 +185,8 @@ static func d1_set_grow(n: Node, g: float) -> void:
 	if n is MeshInstance3D:
 		for i in (n as MeshInstance3D).get_surface_override_material_count():
 			var sm := (n as MeshInstance3D).get_surface_override_material(i) as ShaderMaterial
-			if sm and sm.get_shader_parameter("moss_mask") != null:
-				sm.set_shader_parameter("grow", g)
+			if sm and sm.get_shader_parameter("moss_field") != null:
+				sm.set_shader_parameter("growth", g)
 	for c in n.get_children():
 		d1_set_grow(c, g)
 
