@@ -1334,8 +1334,8 @@ func _build_sky() -> void:
 ## 높이 각도는 고정, 좌우로는 ±10° 까지만, 확대·축소만 자유. 다른 섬으로 가면 예전 시점으로 돌아와요.
 const D1_YAW := 1.5638            # 블렌더 카메라가 보는 방향
 const D1_PITCH := -0.2363         # 아래로 13.5°
-const D1_PIVOT := Vector3(0.53, 5.8, 0.25)
-const D1_DIST := 19.2
+const D1_PIVOT := Vector3(0.53, 3.3, 0.95)
+const D1_DIST := 17.4
 const D1_YAW_FREE := 0.1745       # 10°
 var _d1_view := false
 var _vclouds: Node3D      # 블록 구름 — 새 홈 맵에서는 뒤 배경 그림 앞에 떠 보여서 숨겨요
