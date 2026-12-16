@@ -85,7 +85,7 @@ func _go() -> void:
 		s.menus._ask_reset(); await wait(8); shot(mode + "_reset")
 		s.menus.open_dev(); await wait(8); shot(mode + "_dev")
 		s.menus.open_rank("friends"); await wait(8); shot(mode + "_rankfriends")
-		Save.league.st()["result"] = {"from": 0, "to": 1, "rank": 2, "size": 20, "best": 182340, "moved": "up", "gem": 30}
+		Save.league.st()["result"] = {"from": 0, "to": 1, "rank": 2, "size": 20, "best": 182340, "moved": "up", "gem": 30, "jelly": 90}
 		s.menus.show_league_result(); await wait(8); shot(mode + "_league")
 		s.menus.close_sheet()
 		Save.d["jelly"] = 2400
