@@ -368,6 +368,13 @@ static var _d1_pool: Array = []
 
 ## 다 쓴 섬 노드를 치워요. 새 홈 맵이면 버리지 않고 보관.
 static func release(n: Node) -> void:
+	if str(n.name).begins_with("Showcase_lake_d2") and not n.is_queued_for_deletion() and (_pool.get("lake_d2", []) as Array).size() < 2:
+		if n.get_parent():
+			n.get_parent().remove_child(n)
+		if not _pool.has("lake_d2"):
+			_pool["lake_d2"] = []
+		_pool["lake_d2"].append(n)
+		return
 	if str(n.name).begins_with("Showcase_home_d1") and _d1_pool.size() < 2 and not n.is_queued_for_deletion():
 		if n.get_parent():
 			n.get_parent().remove_child(n)
@@ -561,6 +568,236 @@ static func d1_set_grow(n: Node, g: float) -> void:
 		d1_set_grow(c, g)
 
 
+# ───────────────────────── 호수 맵 "lake_d2" (사용자 요청 2026-12-16 — 블렌더 D2_Water.blend 「E2 • Opal Lake」) ─────────────────────────
+## 보이는 것만 내보낸 모델(assets/lake_d2/lake_d2.glb)을 그대로 쓰되:
+##  · 모래 블록은 한 덩어리(MultiMesh)로 묶어 깔고 (칸 높이는 data/lake_grid.json)
+##  · 수면은 모델(4.9만 삼각형) 대신 고닷 물(shaders/lake_surface.gdshader)
+##  · 원경은 사용자가 준 그림(assets/lake_d2/lake_far_bg.webp)
+##  · 식생(해면·손가락 산호·해초 잎)은 호수 몰랑이가 늘 때마다 앞쪽부터 하나씩 나타나요
+## 블록 한 칸(블렌더 0.72) = 1. 게임 칸 (x, z) = (4 − j, −i) (격자 자료의 [i, j, k]), 윗면 높이 = k + 2.
+const LAKE_GLB := "res://assets/lake_d2/lake_d2.glb"
+const LAKE_S := 1.0 / 0.72
+const LAKE_VIEW := {"yaw": 1.5667, "pitch": -0.115, "pivot": Vector3(-1.5, 7.3, 0.7), "dist": 30.0}      # 블렌더 카메라(Lake_Underwater)에 맞춘 시점
+const LAKE_PLANTS := ["Reef_", "Blade_"]      # 식생 (하나씩 나타나는 것)
+const LAKE_FX_ADD := ["Lake • Sun through water"]      # 빛줄기: 더하기 섞기
+const LAKE_LOOK := {"tint": Color(0.80, 0.96, 0.95), "fog": Color(0.50, 0.83, 0.82), "fog_density": 0.006, "sun": 0.75, "sun_color": Color(0.92, 1.0, 0.97), "amb": 0.85, "amb_color": Color(0.62, 0.92, 0.90), "exposure": 1.0,
+	"fog_top": Color(0.66, 0.90, 0.88), "fog_bottom": Color(0.36, 0.66, 0.68), "beam_alpha": 0.10, "bubble_alpha": 0.38, "plant_glow": 0.35}
+static var lake_decor_frac := 1.0      # 식생이 나타난 정도 0~1 (main.gd 가 호수 몰랑이 수로 정해요)
+static var lake_decor_min := 5
+static var _lake_top := {}             # Vector2i(게임 칸) → 윗면 높이
+static var _pool := {}                 # 모양 이름 → 치워 둔 섬 마디들 (다시 지으면 뚝 끊겨서 돌려 써요)
+
+
+static func _lake_grid() -> Dictionary:
+	if _lake_top.is_empty():
+		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/lake_grid.json"))
+		if d is Dictionary:
+			for c in (d as Dictionary).get("cells", []):
+				var k := Vector2i(4 - int(c[1]), -int(c[0]))
+				_lake_top[k] = maxf(float(_lake_top.get(k, -99.0)), float(int(c[2]) + 2))
+		if _lake_top.is_empty():
+			_lake_top[Vector2i(0, 0)] = 1.0
+	return _lake_top
+
+
+static func _lake_h(p: Vector2) -> float:
+	var c := Vector2i(roundi(p.x), roundi(p.y))
+	if absi(c.y) > 3:      # 몰랑이는 가운데 물길에서만 (양옆은 산호 줄기 벽)
+		return -INF
+	return float(_lake_grid().get(c, -INF))
+
+
+static func _lake_build() -> Node3D:
+	var pl: Array = _pool.get("lake_d2", [])
+	while not pl.is_empty():
+		var old: Variant = pl.pop_back()
+		if is_instance_valid(old) and not (old as Node).is_queued_for_deletion():
+			var o := old as Node3D
+			o.transform = Transform3D.IDENTITY
+			o.visible = true
+			lake_backdrop(o, true)
+			lake_apply(o)
+			blocked["lake_d2"] = []
+			return o
+	var root := Node3D.new()
+	root.name = "Showcase_lake_d2"
+	var ps := load(LAKE_GLB) as PackedScene
+	if ps:
+		var n := ps.instantiate() as Node3D
+		n.scale = Vector3.ONE * LAKE_S
+		n.rotation.y = PI * 0.5
+		n.position = Vector3(4.5, 1.0, 0.5)
+		root.add_child(n)
+		_lake_fix(root, n)
+	blocked["lake_d2"] = []
+	lake_apply(root)
+	return root
+
+
+## 모델을 고닷용으로 손봐요: 블록 → 한 덩어리, 수면·원경 바꾸기, 재질 고치기, 식생 번호 매기기
+static func _lake_fix(root: Node3D, model: Node3D) -> void:
+	var made := {}
+	var block_mesh: Mesh = null
+	var block_mats := {}      # 재질 이름 → [재질, [Transform3D ...]]
+	var groups := {}          # "메시id:재질id" → [mesh, material, [Transform3D ...]]
+	var plants: Array = []
+	for c in model.get_children():
+		if not (c is MeshInstance3D):
+			continue
+		var mi := c as MeshInstance3D
+		var nm := str(mi.name)
+		var m0 := mi.get_active_material(0) as BaseMaterial3D
+		var mn := m0.resource_name if m0 else ""
+		var t := model.transform * mi.transform      # 섬 기준 자리
+		if nm.begins_with("Lake_SandBank"):
+			block_mesh = mi.mesh
+			if not block_mats.has(mn):
+				block_mats[mn] = [m0, []]
+			block_mats[mn][1].append(t)
+			mi.queue_free()
+			continue
+		if nm.begins_with("Lake_Surface") or nm.begins_with("Lake_Underwater") or nm.begins_with("Lake_Horizon"):
+			mi.queue_free()      # 수면·원경·하늘은 고닷에서 다시 만들어요
+			continue
+		var plant := false
+		for k in LAKE_PLANTS:
+			if nm.begins_with(k):
+				plant = true
+		if m0 and not made.has(m0):
+			made[m0] = _lake_mat(m0, mn)
+		if plant:
+			if m0:
+				mi.set_surface_override_material(0, made[m0])
+			mi.set_meta("d1_decor_d", Vector2(t.origin.x, t.origin.z).distance_to(Vector2(9.0, 0.0)))      # 화면 앞쪽(카메라 쪽)에서 가까운 것부터
+			mi.set_meta("d1_scale", mi.scale)
+			plants.append(mi)
+			continue
+		# 나머지(물방울·반짝임·공기 방울·거품 띠·산호 줄기)는 같은 모델끼리 한 덩어리로
+		var key := "%d:%d" % [mi.mesh.get_instance_id(), m0.get_instance_id() if m0 else 0]
+		if not groups.has(key):
+			groups[key] = [mi.mesh, made.get(m0), []]
+		groups[key][2].append(t)
+		mi.queue_free()
+	plants.sort_custom(func(a, b): return float(a.get_meta("d1_decor_d")) < float(b.get_meta("d1_decor_d")))
+	for i in plants.size():
+		plants[i].set_meta("d1_decor_i", i)
+	for mn2 in block_mats:
+		var bm := _lake_mat(block_mats[mn2][0], mn2)
+		_lake_mm(root, "LakeBlocks_%d" % block_mats.keys().find(mn2), block_mesh, bm, block_mats[mn2][1])
+	var gi := 0
+	for key2 in groups:
+		_lake_mm(root, "LakeGroup_%d" % gi, groups[key2][0], groups[key2][1], groups[key2][2])
+		gi += 1
+	# 수면: 물속에서 올려다보는 물결 판
+	var surf := MeshInstance3D.new()
+	surf.name = "LakeSurface"
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(60, 64)
+	pm.subdivide_width = 40
+	pm.subdivide_depth = 40
+	surf.mesh = pm
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/lake_surface.gdshader")
+	surf.material_override = sm
+	surf.position = Vector3(-24.0, 8.55 * LAKE_S + 1.0, 0.5)
+	surf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(surf)
+	# 원경: 사용자가 준 그림 한 장 (빛 안 받음)
+	var bg := MeshInstance3D.new()
+	bg.name = "LakeBack"
+	var qm := QuadMesh.new()
+	qm.size = Vector2(48, 48)
+	bg.mesh = qm
+	var bgm := StandardMaterial3D.new()
+	bgm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bgm.albedo_texture = load("res://assets/lake_d2/lake_far_bg.webp")
+	bgm.disable_fog = true
+	bg.material_override = bgm
+	bg.rotation.y = PI * 0.5
+	bg.position = Vector3(-46.0, 13.0, 0.5)
+	bg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(bg)
+
+
+static func _lake_mm(root: Node3D, nm: String, mesh: Mesh, mat: Material, xf: Array) -> void:
+	if mesh == null or xf.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = xf.size()
+	for i in xf.size():
+		mm.set_instance_transform(i, xf[i])
+	var mi := MultiMeshInstance3D.new()
+	mi.name = nm
+	mi.multimesh = mm
+	if mat:
+		mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+
+
+## 블렌더에서 수식으로 만든 재질을 고닷 재질로 (원본은 그대로 두고 복사본)
+static func _lake_mat(m: BaseMaterial3D, nm: String) -> BaseMaterial3D:
+	var d := m.duplicate() as BaseMaterial3D
+	if m.albedo_texture == null and m.albedo_color.v < 0.05 and m.emission_enabled:
+		# 빛으로만 그린 것(거품 띠·반짝임·공기 방울·빛줄기): 빛 안 받는 색
+		d.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		d.albedo_color = m.emission
+		d.emission_enabled = false
+		d.cull_mode = BaseMaterial3D.CULL_DISABLED
+		if LAKE_FX_ADD.has(nm):
+			d.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			d.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			d.albedo_color.a = float(LAKE_LOOK["beam_alpha"])
+			d.disable_fog = true
+		elif nm.begins_with("Lake • Air pearls"):
+			d.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			d.albedo_color.a = float(LAKE_LOOK["bubble_alpha"])
+		return d
+	d.emission_enabled = false
+	d.albedo_color = LAKE_LOOK["tint"]      # 물빛이 살짝 도는 색 곱
+	d.metallic = 0.0
+	d.roughness = 0.9
+	if nm.begins_with("Lake • Individual blades"):
+		d.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		d.alpha_scissor_threshold = 0.5
+		d.cull_mode = BaseMaterial3D.CULL_DISABLED
+		d.albedo_color = Color.WHITE
+	elif nm.begins_with("Lake • sponge") or nm.begins_with("Lake • finger"):
+		d.emission_enabled = true
+		d.emission = m.emission
+		d.emission_energy_multiplier = float(LAKE_LOOK["plant_glow"])
+	elif nm.begins_with("Lake • Sand"):
+		d.albedo_color = Color(1.0, 0.99, 0.96)      # 모래는 따뜻한 색 그대로
+		d.cull_mode = BaseMaterial3D.CULL_BACK
+	else:
+		d.cull_mode = BaseMaterial3D.CULL_BACK
+	return d
+
+
+## 식생을 지금 정도(lake_decor_frac)에 맞게 보이거나 숨겨요
+static func lake_apply(root: Node) -> void:
+	var dl := d1_decor_nodes(root)
+	var show_n := lake_decor_count(dl.size())
+	for i in dl.size():
+		var dn := dl[i] as Node3D
+		dn.visible = i < show_n
+		dn.scale = dn.get_meta("d1_scale", dn.scale)
+
+
+static func lake_decor_count(total: int) -> int:
+	return clampi(maxi(lake_decor_min, int(ceil(float(total) * lake_decor_frac))), 0, total)
+
+
+## 원경·수면은 호수에 있을 때만 (다른 섬에서 엿보일 때는 숨겨요)
+static func lake_backdrop(root: Node, on: bool) -> void:
+	for nm in ["LakeBack", "LakeSurface"]:
+		var n := root.get_node_or_null(nm) as Node3D
+		if n:
+			n.visible = on
+
+
 # ───────────────────────── 물 큐브 섬 "water_cube" (사용자 요청 2026-12-10 — 「물속」 섬) ─────────────────────────
 const WCUBE := preload("res://scripts/water_cube.gd")
 
@@ -591,6 +828,8 @@ static func height(kind: String, p: Vector2, m := 0.3) -> float:
 		return _stage_h(p)
 	if kind == "home_d1":
 		return _d1_h(p)
+	if kind == "lake_d2":
+		return _lake_h(p)
 	if kind == "water_cube":
 		return _wc_h(p)
 	return _top_at(layout(kind)["tiers"], p, m)
@@ -602,6 +841,8 @@ static func radius(kind: String) -> float:
 		return 7.4
 	if kind == "home_d1":
 		return 8.4
+	if kind == "lake_d2":
+		return 12.0
 	if kind == "water_cube":
 		return 9.0      # 큐브(가로 8 · 높이 6)가 화면에 다 들어오게 넉넉히
 	var r := 0.0
@@ -628,6 +869,8 @@ static func build(kind: String) -> Node3D:
 		return _stage_build()
 	if kind == "home_d1":
 		return _d1_build()
+	if kind == "lake_d2":
+		return _lake_build()
 	if kind == "water_cube":
 		return _wc_build()
 	var root := Node3D.new()

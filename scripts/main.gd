@@ -585,6 +585,9 @@ func _show_kind(id: String) -> String:
 	if ISLES.is_show(id):
 		return str(ISLES.info(id).get("show", "coral"))
 	var kd := str(ISLES.info(id).get("kind", ""))      # 모양을 따로 정한 진짜 섬 (예: 물속 = water_cube, data/islands.json "kind")
+	if kd == "water_cube" and Save.feat("lake_d2", true):      # 호수 = 블렌더에서 지은 호수 맵 (사용자 요청 2026-12-16 · isle_showcase.gd lake_d2)
+		SHOW.lake_decor_frac = _lake_decor_frac(id)
+		return "lake_d2"
 	if kd != "":
 		return kd
 	return ""
@@ -596,7 +599,9 @@ var _show_built := ""      # 지금 지어 둔 모양 (같으면 다시 안 지�
 ## 모양 섬의 칸·높이를 맞추고 섬을 지어요 (칸은 몰랑이가 다니는 자리)
 func _show_land() -> void:
 	var kind := _show_kind(isle)
-	var built_key := kind + (":%d:%.3f" % [SHOW.d1_stage, SHOW.d1_decor_frac] if kind == "home_d1" else "")      # 새 홈 맵은 단계가 바뀌면 다시
+	var built_key := kind + (":%d:%.3f" % [SHOW.d1_stage, SHOW.d1_decor_frac] if kind == "home_d1" else "")
+	if kind == "lake_d2":
+		built_key += ":%.3f" % SHOW.lake_decor_frac      # 새 홈 맵은 단계가 바뀌면 다시
 	if _show_built == built_key and not land_cells.is_empty():
 		return
 	_show_built = built_key
@@ -615,6 +620,8 @@ func _zoom_for_isle(id: String) -> float:
 	var k := _show_kind(id)
 	if k == "home_d1":
 		return clampf(D1_DIST / _dist_k(), ZOOM_MIN, ZOOM_MAX)
+	if k == "lake_d2":
+		return clampf(float(SHOW.LAKE_VIEW["dist"]) / _dist_k(), ZOOM_MIN, ZOOM_MAX)
 	if k != "":
 		var kk := _peek_conf("view_zoom", 0.88) if isle_peek_on() else 1.0
 		return clampf(27.0 * (SHOW.radius(k) + 0.8) / 3.6 * kk * (CAM_CLOSE if id == "" and k != "home_d1" else 1.0) * float(ISLES.info(id).get("zoom", 1.0)), ZOOM_MIN, ZOOM_MAX)      # zoom = data/islands.json 섬마다 거리 배수(작을수록 크게)
@@ -953,6 +960,8 @@ static func _depth_in(cs: Dictionary, c: Vector2i) -> int:
 func _build_isle_preview(id: String, cells: Array) -> Node3D:
 	if _show_kind(id) != "":
 		var pv := SHOW.build(_show_kind(id))
+		if _show_kind(id) == "lake_d2":
+			SHOW.lake_backdrop(pv, false)
 		if _show_kind(id) == "home_d1":
 			SHOW.d1_backdrop(pv, false)      # 엿보이는 홈 섬은 섬만 (중경·원경은 홈에 있을 때만)
 		return pv
@@ -1242,7 +1251,7 @@ func spawn_molangs() -> void:
 			list.append(["b:" + str(bm["id"]), false, n])
 	if list.is_empty() and isle == "":
 		list.append(["t:1", false, 0])
-	var water := _show_kind(isle) == "water_cube"
+	var water := _show_kind(isle) == "water_cube" or _show_kind(isle) == "lake_d2"
 	if water and list.is_empty():       # 아직 수중생물 몰랑이가 없으면 구경용으로 몇 마리 (모으면 진짜 내 몰랑이로 바뀌어요)
 		for bm in Save.BOX_MOLS:
 			if bool(bm.get("sea", false)) and list.size() < 6:
@@ -1544,6 +1553,23 @@ func _update_mood() -> void:
 		env.glow_intensity = float(L["glow"])
 		env.tonemap_mode = Environment.TONE_MAPPER_AGX
 		env.tonemap_exposure = float(L["exposure"])
+	env.fog_enabled = false
+	if _show_kind(isle) == "lake_d2":
+		# 호수 맵: 물속 — 청록 주변광 + 거리 안개 (isle_showcase.gd LAKE_LOOK)
+		var LL: Dictionary = SHOW.LAKE_LOOK
+		sun.light_energy = float(LL["sun"])
+		sun.light_color = LL["sun_color"]
+		sun.rotation_degrees = Vector3(-78, 100, 0)
+		env.ambient_light_color = LL["amb_color"]
+		env.ambient_light_energy = float(LL["amb"])
+		fill.light_energy = 0.15
+		rim.light_energy = 0.0
+		env.glow_intensity = 0.05
+		env.tonemap_mode = Environment.TONE_MAPPER_AGX
+		env.tonemap_exposure = float(LL["exposure"])
+		env.fog_enabled = true
+		env.fog_light_color = LL["fog"]
+		env.fog_density = float(LL["fog_density"])
 	var mood = ISLES.info(isle).get("mood") if isle != "" else null      # 층마다 다른 빛 (data/islands.json mood) [사용자 요청 2026-12-16]
 	if mood is Dictionary:
 		var tint := Color(str(mood.get("tint", "#ffffff")))
@@ -1637,7 +1663,26 @@ const D1_PIVOT := Vector3(0.53, 3.3, 0.95)
 const D1_DIST := 17.4
 const D1_YAW_FREE := 0.1745       # 10°
 var _d1_view := false
+var _fv_isle := ""
 var _vclouds: Node3D      # 블록 구름 — 새 홈 맵에서는 뒤 배경 그림 앞에 떠 보여서 숨겨요
+
+
+## 그 섬의 고정 시점 (없으면 빈 것): 새 홈 맵 · 호수 맵
+func _fixed_view() -> Dictionary:
+	if isle == "" and Save.feat("main_stage_d1", true):
+		return {"yaw": D1_YAW, "pitch": D1_PITCH, "pivot": D1_PIVOT, "dist": D1_DIST}
+	if isle != "" and _show_kind(isle) == "lake_d2":
+		return SHOW.LAKE_VIEW
+	return {}
+
+
+## 호수 식생이 나타난 정도: 호수 몰랑이 0마리 = 조금, lake_full(8)마리에서 전부
+func _lake_decor_frac(id: String) -> float:
+	var n := lake_decor_test if lake_decor_test >= 0 else ISLES.count(Save, id)
+	return clampf(float(n) / 8.0, 0.0, 1.0)
+
+
+var lake_decor_test := -1      # 시험용: 호수 몰랑이 수를 이 값으로 치고 식생을 보여요
 
 
 func _d1_view_on() -> bool:
@@ -1645,14 +1690,16 @@ func _d1_view_on() -> bool:
 
 
 func _update_camera() -> void:
-	if _d1_view_on():
+	var fv := _fixed_view()
+	if not fv.is_empty():
 		if not focusing:      # 몰랑이를 가까이 볼 때(focusing)는 그 연출이 시점을 정해요
-			if not _d1_view:
-				yaw = D1_YAW
-			pivot = D1_PIVOT
-			pitch = D1_PITCH
-			yaw = clampf(yaw, D1_YAW - D1_YAW_FREE, D1_YAW + D1_YAW_FREE)
+			if not _d1_view or _fv_isle != isle:
+				yaw = float(fv["yaw"])
+			pivot = fv["pivot"]
+			pitch = float(fv["pitch"])
+			yaw = clampf(yaw, float(fv["yaw"]) - D1_YAW_FREE, float(fv["yaw"]) + D1_YAW_FREE)
 		_d1_view = true
+		_fv_isle = isle
 	elif _d1_view:
 		_d1_view = false
 		pivot = Vector3(0.0, FLOOR_TOP, 0.0)
@@ -4285,6 +4332,8 @@ func _update_sky(now: float) -> void:
 	if fog_band and not _fog_hold:
 		if _d1_view_on():      # 새 홈 맵은 밤하늘 색 대신 배경 안개 색으로
 			fog_band.set_sky(SHOW.D1_LOOK["fog_top"], SHOW.D1_LOOK["fog_bottom"])
+		elif isle != "" and _show_kind(isle) == "lake_d2":
+			fog_band.set_sky(SHOW.LAKE_LOOK["fog_top"], SHOW.LAKE_LOOK["fog_bottom"])
 		else:
 			fog_band.set_sky(sky_grad.get_color(0), sky_grad.get_color(1))
 	var vs := get_viewport().get_visible_rect().size

@@ -148,6 +148,8 @@
   "d1_decor_grow_note": "true = 새 홈 맵은 땅·연구소·계단·큰 나무는 처음부터 있고, 몰랑이가 나타날 때마다 이끼 방석·돌·버섯·작은 산호·뿌리가 연구소 앞에서부터 하나씩 나타나요(전부 나타나는 수 data/home_stage.json decor_full_at) · false = 꾸밈도 처음부터 전부 [사용자 요청 2026-12-16]",
   "d1_stage_grow": false,
   "d1_stage_grow_note": "true = 새 홈 맵 땅 자체가 몰랑이 수에 따라 5단계로 늘어나요(data/home_stage.json stages) · false = 땅은 처음부터 전체 [사용자 결정 2026-12-16 밤: 땅은 그대로 두고 꾸밈만 늘리기로]",
+  "lake_d2": true,
+  "lake_d2_note": "true = 호수 섬을 블렌더에서 지은 호수 맵(assets/lake_d2 · 모래 블록 격자 · 고닷 수면 · 원경 그림)으로, 호수 몰랑이가 늘 때마다 식생이 나타나요 · false = 예전 물 큐브 [사용자 요청 2026-12-16]",
   "d1_birth": true,
   "d1_birth_note": "true = 새 홈 맵에서 처음 보는 몰랑이는 부서진 구조체 틈이 빛나면서 튀어나오고, 어떤 아이인지 창으로 알려 줘요(이미 나온 아이는 저장의 born 에 기록) · false = 예전처럼 그냥 섬에 있음 [사용자 요청 2026-12-16]",
   "home_d1_plates": true,
