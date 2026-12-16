@@ -1724,7 +1724,22 @@ func substep(h: float) -> void:
 		resolve_merges()
 
 
-func blend_shape(nb: Blob, a: Blob, b: Blob) -> void:
+## 합쳐진 숫자가 태어날 크기(0.45~0.94): 둘레에 빈자리만큼만. 예전엔 늘 제 크기로 생겨서 옆 숫자 속에 겹친 채 태어났고,
+## 구슬 고리끼리 맞물려 안 떨어지는 겹침의 8할이 여기서 시작됐어요(봇 측정) → 작게 태어나 옆 숫자를 밀며 자라요 [사용자 요청 2026-12-16]
+func _room_s(nt: int, X: float, Y: float, a: Blob, b: Blob) -> float:
+	var R: float = tiers_r[nt]
+	var room := R
+	for o: Blob in blobs:
+		if o == a or o == b or o.dead or o.row or o.lane:
+			continue
+		if o.x0 > X + R or o.x1 < X - R or o.y0 > Y + R or o.y1 < Y - R:
+			continue
+		for i in o.n:
+			room = minf(room, Vector2(o.x[i] - X, o.y[i] - Y).length() - o.bead)
+	return clampf(room / R, 0.45, 0.94)
+
+
+func blend_shape(nb: Blob, a: Blob, b: Blob, amt := 1.0) -> void:
 	var ux := b.cx - a.cx
 	var uy := b.cy - a.cy
 	var d := sqrt(ux * ux + uy * uy)
@@ -1732,7 +1747,7 @@ func blend_shape(nb: Blob, a: Blob, b: Blob) -> void:
 		d = 1
 	ux /= d; uy /= d
 	var r := nb.r * nb.s
-	var along := clampf((d + a.r + b.r) / (2 * r), 1.15, 1.5)
+	var along := lerpf(1.0, clampf((d + a.r + b.r) / (2 * r), 1.15, 1.5), amt)
 	var across := 1.0 / along
 	var x := nb.x; var y := nb.y; var px := nb.px; var py := nb.py
 	for i in nb.n:
@@ -1778,8 +1793,9 @@ func resolve_merges() -> void:
 			if held_combo:
 				combo = maxi(combo, held_combo); combo_t = 1
 			held_shot = 0; held_combo = 0
-		var nb := make_blob(nt, X, Y, (va.x + vb.x) / 2, (va.y + vb.y) / 2, 0.94)
-		blend_shape(nb, a, b)
+		var fit := _room_s(nt, X, Y, a, b) if bead_phys and bead_phys.fit_merge and home == null else 0.94
+		var nb := make_blob(nt, X, Y, (va.x + vb.x) / 2, (va.y + vb.y) / 2, fit)
+		blend_shape(nb, a, b, clampf((fit - 0.5) / 0.44, 0.0, 1.0))
 		nb.pop_t = 0.28
 		# 반짝이: 합칠 때 아주 가끔 (반짝이끼리 합치면 더 잘 나와요)
 		nb.shiny = randf() < shiny_p * (6.0 if (a.shiny or b.shiny) else 1.0)

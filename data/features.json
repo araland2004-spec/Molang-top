@@ -223,5 +223,11 @@
   "jelly_box_only": true,
   "jelly_box_only_note": "true = 젤리는 상자에만 씀: 아이템은 광고 보고 하루 1개씩, 연구·말랑 젤리 스킨은 몰랑이 레벨 합, 최고 몰랑이와 시작은 무료 1번 뒤 광고 2번 · false = 예전처럼 젤리 [사용자 결정 2026-12-16]",
   "evolve_cam": true,
-  "evolve_cam_note": "true = 몰랑이가 분화(Lv.5)하면 카메라가 그 몰랑이를 붙잡고 새 섬까지 따라가서 한 바퀴 돌며 보여 줌(scripts/main.gd _follow_evolve) · false = 말풍선·알림만(예전) [사용자 요청 2026-12-16]"
+  "evolve_cam_note": "true = 몰랑이가 분화(Lv.5)하면 카메라가 그 몰랑이를 붙잡고 새 섬까지 따라가서 한 바퀴 돌며 보여 줌(scripts/main.gd _follow_evolve) · false = 말풍선·알림만(예전) [사용자 요청 2026-12-16]",
+  "no_overlap": true,
+  "no_overlap_note": "true = 무한 모드에서 합쳐진 숫자가 옆 숫자 속에 겹쳐 태어나지 않게(빈자리만큼 작게 태어나 자람) + 맞물린 짝을 바로 떼기(data/physics.json bead.no_overlap) · false = 예전 [사용자 요청 2026-12-16]",
+  "seasons": true,
+  "seasons_note": "true = 시즌마다 상자에 새 친구가 더해짐(data/seasons.json — from 날짜가 되면 자동으로) · false = 처음 22종만 [사용자 결정 2026-12-16]",
+  "box_grow": true,
+  "box_grow_note": "true = 상자에서 새로 만난 몰랑이도 아기로 와서 자람(아기 → 4시간 뒤 귀·모자가 나온 제 모습 → 12시간 뒤 다 큼, 반짝일 때 톡). 예전에 모은 아이는 다 큰 그대로 · false = 바로 다 큰 모습 [사용자 결정 2026-12-16]"
 }

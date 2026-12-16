@@ -1141,8 +1141,8 @@ func spawn_molangs() -> void:
 		for bm in Save.BOX_MOLS:
 			if bool(bm.get("sea", false)) and list.size() < 6:
 				list.append(["b:" + str(bm["id"]), false, 0])
-	if list.size() > 26:
-		list = list.slice(list.size() - 26)       # 너무 많으면 큰 숫자·상자 몰랑이 쪽으로 (가벼움)
+	if list.size() > 30:
+		list = list.slice(list.size() - 30)       # 너무 많으면 큰 숫자·상자 몰랑이 쪽으로 (가벼움)
 	for it in list:
 		var m := HomeMolang.new()
 		mol_root.add_child(m)
@@ -1166,7 +1166,7 @@ func spawn_molangs() -> void:
 		if is_instance_valid(_rider) and m.look.is_empty() and not m.shiny and m.t == _rider.t:
 			m.visible = false      # 분화해서 날아오는 중 — 내려앉을 때 나타나요
 	if empty_hint:
-		empty_hint.visible = Save.dex_count() <= 1
+		empty_hint.visible = Save.dex_count() + Save.boxmol_count() <= (0 if Save.Grow.on() else 1) and not focusing
 
 
 func _update_mood() -> void:
@@ -1629,6 +1629,21 @@ func _over_ui(pos: Vector2) -> bool:
 	return false
 
 
+var _tri: TriangleMesh
+var _tri_of: Mesh
+var _tri_inv := Transform3D()
+## 지금 섬 모양(StageLand 한 덩이)의 삼각형 — 처음 쓸 때 한 번만 만들어요
+func _stage_tri() -> TriangleMesh:
+	var n := land_root.find_child("StageLand", true, false) as MeshInstance3D if land_root else null
+	if n == null or n.mesh == null:
+		return null
+	if _tri_of != n.mesh:
+		_tri_of = n.mesh
+		_tri = n.mesh.generate_triangle_mesh()
+	_tri_inv = n.global_transform.affine_inverse()
+	return _tri
+
+
 ## p 를 pt 각도·거리 dist 에서 볼 때 땅·블록에 가리지 않는 방향 (지금 방향에서 가까운 것부터). 다 가리면 가장 덜 가리는 쪽
 func _clear_yaw(p: Vector3, pt: float, dist: float, from := INF) -> float:
 	var y0 := yaw if from == INF else yaw + wrapf(from - yaw, -PI, PI)
@@ -1642,6 +1657,16 @@ func _clear_yaw(p: Vector3, pt: float, dist: float, from := INF) -> float:
 			var q := p + Vector3(0, 0.45, 0) + dir * (0.5 + k * 0.4)
 			if 0.5 + k * 0.4 < dist and ground_y(q.x, q.z) > q.y:
 				hit += 1.0
+		# 나무·기둥·바위: 섬이 한 덩이 모양이라 삼각형에 직접 쏘아 봐요. 가까운 것(카메라가 잘라 내지 못하는 2칸 안)은 더 크게 쳐요
+		var tri := _stage_tri()
+		if tri:
+			var side := Vector3(dir.z, 0, -dir.x).normalized()
+			for g in [Vector3(0, 0.5, 0), side * 0.45 + Vector3(0, 0.5, 0), side * -0.45 + Vector3(0, 0.5, 0), Vector3(0, 1.15, 0)]:
+				var a0: Vector3 = _tri_inv * (p + g)
+				if not tri.intersect_segment(a0, _tri_inv * (p + g + dir * 2.2)).is_empty():
+					hit += 3.0
+				elif not tri.intersect_segment(a0, _tri_inv * (p + g + dir * dist)).is_empty():
+					hit += 1.0
 		if hit < best_hit - 0.5:
 			best_hit = hit
 			best = y1
@@ -1658,7 +1683,7 @@ func _show_ready() -> bool:
 			idle_t = -14.0      # 그동안은 섬이 저절로 안 돌아요
 			var y1 := _clear_yaw(m.global_position, pitch, 20.0, atan2(m.global_position.x, m.global_position.z))      # 섬 앞쪽으로
 			create_tween().tween_method(func(v: float): yaw = v; _update_camera(), yaw, y1, 0.9).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-			_toast("%s 몰랑이가 반짝여요! 톡 눌러 봐요" % Save.mol_label(m.t))
+			_toast("%s 반짝여요! 톡 눌러 봐요" % (Mol.josa(str(m.look["n"]), "이", "가") if not m.look.is_empty() else Save.mol_label(m.t) + " 몰랑이가"))
 			return true
 	return false
 
@@ -1696,10 +1721,11 @@ func _hide_front(m: Node3D, v0: Array, v1: Array, skip: Node3D = null) -> Array:
 ## 다 자란 아이 공개: 카메라가 다가가고 → 말랑하게 눌렸다가 귀·꼬리가 뽁 → 제자리로 (스위치 meet_grow) [사용자 결정 2026-12-16]
 var focusing := false
 func _reveal(m: Node3D) -> void:
-	var gs: int = Save.Grow.reveal(m.t)
+	var gs: int = Save.Grow.reveal(m.gkey())
 	if gs <= 0:
 		return
 	focusing = true
+	if empty_hint: empty_hint.hide()
 	m.hold_still(4.0)
 	var v0 := [pivot, zoom, yaw, pitch]
 	var near0: float = cam.near
@@ -1719,7 +1745,7 @@ func _reveal(m: Node3D) -> void:
 			m.reveal(gs)
 		Save.buzz(45)
 		sfx_tone("jg_awaken", 520, 1560, 0.32, 0.1)
-		_toast(Save.Grow.reveal_text(m.t, gs)))
+		_toast(Save.Grow.reveal_text(m.gkey(), gs)))
 	tw.tween_interval(2.4)
 	tw.tween_callback(func():
 		cam.near = near0
@@ -1777,6 +1803,7 @@ func _follow_evolve(t: int, opened: bool) -> void:
 	if focusing or id == "" or not ISLES.unlocked(Save).has(id):
 		return
 	focusing = true
+	if empty_hint: empty_hint.hide()
 	var who := Save.mol_label(t)
 	var near0: float = cam.near
 	var base := [pivot, zoom, yaw, pitch]
@@ -1872,7 +1899,7 @@ func _on_tap(pos: Vector2) -> void:
 			best = m
 	if best == null:
 		return
-	if best.look.is_empty() and not best.shiny and best.can_reveal():
+	if best.can_reveal():
 		_reveal(best)
 		return
 	best.poke()
@@ -1895,7 +1922,7 @@ func refresh_ui() -> void:
 	for c in hud_groups:
 		c.visible = true
 	if empty_hint:
-		empty_hint.visible = Save.dex_count() <= 1
+		empty_hint.visible = Save.dex_count() + Save.boxmol_count() <= (0 if Save.Grow.on() else 1) and not focusing
 	# 새로 받은 타이틀 알림 (스위치 titles, scripts/titles.gd)
 	var fresh: Array = preload("res://scripts/titles.gd").check(Save)
 	if not fresh.is_empty():
@@ -2345,7 +2372,7 @@ func _build_hud() -> void:
 	(func(): Mol.bob(logo, 7.0, 2.4)).call_deferred()
 
 	# 처음 온 사람: 섬 위 안내
-	empty_hint = Mol.lbl("게임에서 새 숫자를 만들면\n몰랑이 친구들이 놀러 와요", 24, txt, "m")
+	empty_hint = Mol.lbl("같은 숫자를 여러 번 만들면\n친구를 데려올 수 있어요" if Save.Grow.on() else "게임에서 새 숫자를 만들면\n몰랑이 친구들이 놀러 와요", 24, txt, "m")
 	empty_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	empty_hint.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	empty_hint.offset_left = -300
@@ -3434,6 +3461,13 @@ func _shop_banner() -> Control:
 		var wl := Mol.lbl("모은 젤리는 그대로 두고\n상자가 열리면 써요", 25, Color("#d9d0ff"), "b")
 		wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		row.add_child(wl)
+	if Save.box_on() and not Save.season.is_empty():      # 시즌 새 친구 (data/seasons.json)
+		var all: int = Save.season["mols"].size()
+		var se := Mol.lbl("%s · 새 친구 %d/%d" % [Save.season["n"], Save.season_got(), all], 25, Color("#a9e8ff"), "b")
+		se.name = "SeasonLine"
+		se.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		row.add_child(se)
+		row.add_theme_constant_override("separation", 9)
 	if Save.box_on() and Save.box_sure():
 		var sl := Mol.lbl("다음 상자는 새 몰랑이 확정!", 27, Color("#ffe68d"), "b")
 		sl.name = "BoxSure"

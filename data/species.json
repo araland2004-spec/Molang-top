@@ -17,7 +17,7 @@
     {"t": 14, "num": 16384, "animal": "레서판다", "isle": "forest", "stage2": "둥근 귀, 줄무늬 꼬리 (+ 볼 무늬)", "adult": "무늬 꼬리, 짧은 다리", "fur": "#B5552C", "belly": "#F7E7D5", "eye": "#2A1A14"}
   ],
   "box_furry_note": "털 있는 상자 몰랑이 6종 (save.gd BOX_MOLS id) — 털 색(fur = 위쪽·등) · 배 색(belly = 아래·얼굴 밑, 크림빛) · 눈 색. 색은 사용자가 준 동물 그림 기준 [2026-12-09 밤]. 용(비늘)·펭귄(깃털)·나머지 수중생물은 털 없음",
-  "box_furry": [
+  "box_furry": [{"id": "snowbunny", "fur": "#EEF3FF", "belly": "#FFFFFF", "eye": "#4A5FA0"}, {"id": "reindeer", "fur": "#C08455", "belly": "#F7E4CC", "eye": "#3B2416"}, {"id": "snowfox", "fur": "#CFE0F7", "belly": "#FFFFFF", "eye": "#3D6FB8"}, {"id": "snowman", "fur": "#F8FAFF", "belly": "#FFFFFF", "eye": "#232038"}, 
     {"id": "cat", "fur": "#F2C58C", "belly": "#FCF2E3", "eye": "#3B7A5A"},
     {"id": "bunny", "fur": "#F1C2CB", "belly": "#FCEEEA", "eye": "#6A2A44"},
     {"id": "bear", "fur": "#B8784F", "belly": "#ECD4B2", "eye": "#2A1A10"},

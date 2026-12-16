@@ -820,7 +820,7 @@ var dex_tab := "num"
 var dex_filter := "all"
 const DEX_FILTERS := [["all", "전체"], ["n", "일반"], ["r", "희귀"], ["s", "특별"]]      # (예전 숫자 몰랑이 나눔 — 12-08 부터 안 써요)
 var box_filter := "all"
-const BOX_FILTERS := [["all", "전체"], ["0", "일반"], ["1", "희귀"], ["2", "에픽"], ["3", "이벤트"]]
+const BOX_FILTERS := [["all", "전체"], ["0", "일반"], ["1", "희귀"], ["2", "에픽"], ["3", "시즌"]]
 
 
 static func rarity_name(t: int) -> String:
@@ -890,7 +890,7 @@ func open_dex(tab := "") -> void:
 		v.add_child(sc)
 		sc.add_child(grid)
 		for m in Save.BOX_MOLS:
-			if box_filter!="all" and int(m.r)!=int(box_filter): continue
+			if box_filter!="all" and (not (m.has("season") or int(m.r)==3) if box_filter=="3" else int(m.r)!=int(box_filter)): continue
 			var n:=int(Save.boxmol().get(m.id,0))
 			var cell:=DArt.tile("b:"+str(m.id),n>0,true,"")
 			cell.accessibility_name=str(m.n) if n>0 else "미발견"
@@ -988,6 +988,7 @@ func show_box_character(m:Dictionary,n:int):
 	v.add_child(dots)
 	for j in owned.size(): dots.add_child(DArt.caption("●",19 if owned.size()<15 else 14,Mol.MINT if j==idx else Color("#a58adb")))
 	v.add_child(DArt.caption("%s  ·  모은 수 %d"%[Save.RARITY[m.r],n],28,Mol.AMBER))
+	if n>0 and Save.Grow.box_on(): v.add_child(DArt.caption(Save.Grow.text(str(m.id)),25,Mol.MINT))
 	var back:=DArt.button("도감으로",true,110,38)
 	back.icon=Store.icon(1)
 	back.icon_alignment=HORIZONTAL_ALIGNMENT_LEFT
@@ -1535,7 +1536,8 @@ func open_dev() -> void:
 		["몰랑이 상자 %s (이번에만)" % ("끄기" if Save.box_on() else "켜기"), func(): Save.features["box_on"] = not Save.box_on()],
 		["다음 성장 바로 끝내기", func():
 			for t in range(Save.DEX_FROM, Save.DEX_TO + 1):
-				if Save.Grow.growing(t): Save.dex()[str(t)]["gt"] = 0.0],
+				if Save.Grow.growing(t): Save.dex()[str(t)]["gt"] = 0.0
+			for id in Save.d.get("boxg", {}): Save.d["boxg"][id]["gt"] = 0.0],
 		["오늘의 판 다시 하기", func(): Save.league.dst()["played"] = false],
 	]
 	if Save.gem_off():

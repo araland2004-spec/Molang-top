@@ -83,6 +83,8 @@ func setup(w: String, is_shiny: bool, count: int, walk: Array, fy: float) -> voi
 	var sv0 := get_node_or_null("/root/Save")
 	if sv0 and sv0.feat("home_mol_big", true):
 		r *= float(preload("res://scripts/isles.gd").conf().get("mol_scale", 1.2))      # [사용자 요청 2026-12-09] 폰에서 털·얼굴이 보이게 조금 크게 (뛰는 거리·부딪힘·그림자도 같이)
+	if not look.is_empty() and _grows():
+		r *= float(BOX_SIZE[Save.Grow.stage(gkey())])
 	hop_len = 0.34 + r * 0.5
 	clock = randf() * 10.0
 	wait = randf_range(0.2, 2.5)
@@ -319,6 +321,7 @@ func _part(mesh_res: Mesh, col: Color, pos: Vector3, rot := Vector3.ZERO, emit :
 	mi.position = pos
 	mi.rotation = rot
 	body.add_child(mi)
+	acc.append(mi)
 	return mi
 
 
@@ -355,7 +358,28 @@ func _add_parts(col: Color) -> void:
 		"bear":
 			for sx in [-1, 1]:
 				_part(_sphere(r * 0.22), col, Vector3(sx * r * 0.58, top - r * 0.12, 0))
+	var pt: int = {"long": 10, "antler": 11, "fox": 13}.get(str(look.get("ear", "none")), 0)      # 숫자 몰랑이 귀 모양을 같이 써요 (mol_parts.gd)
+	if pt > 0:
+		acc.append(Parts.ears(body, pt, r, [col, Color("#f7b6bd"), col.darkened(0.3), Color.WHITE]))
+	if look.has("tail"):
+		acc.append(Parts.tail(body, 13, r, [col, Color("#f7b6bd"), col.darkened(0.3), Color.WHITE]))
 	match str(look.get("hat", "none")):
+		"scarf_pink":
+			var tm := TorusMesh.new()
+			tm.inner_radius = r * 0.74; tm.outer_radius = r * 1.06
+			var sc := _part(tm, Color("#ff7f9c"), Vector3(0, r * 0.36, r * 0.02))
+			sc.scale.y = 0.8
+			_part(_sphere(r * 0.2, r * 0.62), Color("#ff7f9c"), Vector3(r * 0.42, r * 0.16, r * 0.92), Vector3(0.2, 0, 0.25))
+		"berry":
+			for sx in [-1, 1]:
+				_part(_sphere(r * 0.2, r * 0.1), Color("#4fae6a"), Vector3(sx * r * 0.18, top + r * 0.04, r * 0.18), Vector3(0, 0, -sx * 0.3))
+				_part(_sphere(r * 0.1), Color("#ff5d6c"), Vector3(sx * r * 0.08, top + r * 0.13, r * 0.24))
+		"tophat":
+			for q in [[0.62, 0.07, 0.04, "#57498a"], [0.40, 0.46, 0.28, "#4a3f74"], [0.42, 0.11, 0.13, "#ff7f9c"]]:
+				var hm := CylinderMesh.new()
+				hm.top_radius = r * q[0]; hm.bottom_radius = r * q[0] * (1.0 if q[1] < 0.2 else 0.9); hm.height = r * q[1]; hm.radial_segments = 22
+				_part(hm, Color(str(q[3])), Vector3(-r * 0.05, top + r * q[2], 0), Vector3(0, 0, 0.12))
+			_part(_cone(r * 0.09, r * 0.42), Color("#ff9a3d"), Vector3(0, r * 0.74, r * 1.08), Vector3(PI * 0.5, 0, 0))
 		"crown":
 			var cy := CylinderMesh.new()
 			cy.top_radius = r * 0.36
@@ -627,6 +651,9 @@ func poke() -> void:
 
 # ───────────────────────── 성장: 털뭉치 → 귀 → 꼬리 (scripts/grow.gd, 모양만 여기서) [사용자 결정 2026-12-16] ─────────────────────────
 const Parts := preload("res://scripts/ui/mol_parts.gd")
+const BOX_SIZE := [0.62, 0.82, 1.0]      # 상자 몰랑이가 자라는 크기 (아기 → 제 모습 → 다 큼)
+var acc: Array = []      # 귀·모자 조각 (아기 때는 숨겨요)
+var _grow_k := 1.0       # 이번에 커지는 배수
 var ears: Node3D
 var tail: Node3D
 var glow: CPUParticles3D
@@ -637,14 +664,25 @@ var _rd := false
 var _rd_t := 0.0
 
 
+## 성장 기록의 이름: 숫자 몰랑이 = 단계(int), 상자 몰랑이 = id(String)
+func gkey():
+	return t if look.is_empty() else str(look.get("id", ""))
+
+
 func _grows() -> bool:
-	return look.is_empty() and not shiny and made > 0 and not water and Save.Grow.on()
+	if not look.is_empty():
+		return made > 0 and Save.Grow.box_on()
+	return not shiny and made > 0 and not water and Save.Grow.on()
 
 
 func _build_growth() -> void:
 	if not _grows():
 		return
-	var g: int = Save.Grow.stage(t)
+	var g: int = Save.Grow.stage(gkey())
+	if not look.is_empty():
+		for n in acc: n.visible = g >= 1
+		_check_ready()
+		return
 	if g >= 1: ears = Parts.ears(body, t, r)
 	if g >= 2: tail = Parts.tail(body, t, r)
 	_check_ready()
@@ -669,11 +707,11 @@ func hold_still(sec: float) -> void:
 
 
 func can_reveal() -> bool:
-	return rv_t < 0.0 and _grows() and Save.Grow.ready(t)
+	return rv_t < 0.0 and _grows() and Save.Grow.ready(gkey())
 
 
 func _check_ready() -> void:
-	var on: bool = rv_t < 0.0 and Save.Grow.ready(t)
+	var on: bool = rv_t < 0.0 and Save.Grow.ready(gkey())
 	if on == _rd:
 		return
 	_rd = on
@@ -711,9 +749,11 @@ func reveal(s: int) -> void:
 	if cam3:      # 귀는 앞모습, 꼬리는 비스듬한 뒷모습이 보이게
 		var dv := cam3.global_position - global_position
 		rotation.y = atan2(dv.x, dv.z) + (0.0 if s == 1 else 2.3)
-	if s == 1: ears = Parts.ears(body, t, r)
+	if not look.is_empty():
+		_grow_k = float(BOX_SIZE[clampi(s, 0, 2)]) / float(BOX_SIZE[clampi(s - 1, 0, 2)])
+	elif s == 1: ears = Parts.ears(body, t, r)
 	else: tail = Parts.tail(body, t, r)
-	(ears if s == 1 else tail).scale = Vector3.ONE * 0.01
+	if look.is_empty(): (ears if s == 1 else tail).scale = Vector3.ONE * 0.01
 	if m3d: m3d.react(11, 2.6)
 
 
@@ -725,12 +765,20 @@ func _reveal_step(dt: float) -> void:
 	if rv_t < 0.26: s = sin(rv_t / 0.26 * PI * 0.5) * 0.42
 	else: s = 0.42 * exp(-(rv_t - 0.26) * 4.2) * cos((rv_t - 0.26) * 19.0)
 	body.scale = Vector3(1.0 + s * 0.75, 1.0 - s, 1.0 + s * 0.75)
-	if rv_t >= 0.26 and is_instance_valid(part):
+	if not look.is_empty():      # 상자 몰랑이: 눌렸다가 쑥 커지며 귀·모자가 나와요
+		if rv_t >= 0.26:
+			var k2 := rv_t - 0.26
+			scale = Vector3.ONE * lerpf(1.0, _grow_k, 1.0 - exp(-k2 * 9.0) * cos(k2 * 13.0))
+			if old < 0.26:
+				for n in acc: n.visible = true
+				Parts.burst(self, r)
+	elif rv_t >= 0.26 and is_instance_valid(part):
 		var k := rv_t - 0.26
 		part.scale = Vector3.ONE * maxf(0.01, 1.0 - exp(-k * 13.0) * cos(k * 17.0))
 		if old < 0.26: Parts.burst(self, r)
 	if rv_t > 1.6:
 		rv_t = -1.0
+		if not look.is_empty(): scale = Vector3.ONE * _grow_k
 		if is_instance_valid(part): part.scale = Vector3.ONE
 		body.scale = Vector3.ONE
 

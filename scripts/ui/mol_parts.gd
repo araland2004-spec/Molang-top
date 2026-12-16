@@ -58,11 +58,11 @@ static func _cols(t: int) -> Array:
 
 
 ## 귀 두 개. 뿌리(머리 위)를 중심으로 커지게 한 노드에 담아요
-static func ears(body: Node3D, t: int, r: float) -> Node3D:
+static func ears(body: Node3D, t: int, r: float, cols := []) -> Node3D:
 	var root := Node3D.new()
 	root.position = Vector3(0, r * 1.28, 0)
 	body.add_child(root)
-	var c := _cols(t)
+	var c: Array = cols if not cols.is_empty() else _cols(t)
 	for s in [-1.0, 1.0]:
 		var e := Node3D.new()
 		root.add_child(e)
@@ -108,11 +108,11 @@ static func ears(body: Node3D, t: int, r: float) -> Node3D:
 
 
 ## 꼬리: 몸 뒤(-z)
-static func tail(body: Node3D, t: int, r: float) -> Node3D:
+static func tail(body: Node3D, t: int, r: float, cols := []) -> Node3D:
 	var root := Node3D.new()
 	root.position = Vector3(0, r * 0.52, -r * 0.82)
 	body.add_child(root)
-	var c := _cols(t)
+	var c: Array = cols if not cols.is_empty() else _cols(t)
 	match str(TAIL.get(t, "nub")):
 		"nub": _ball(root, Vector3.ONE * 0.34 * r, Vector3(0, 0, -0.06) * r, c[0])
 		"puff":

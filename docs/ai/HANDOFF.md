@@ -8,6 +8,7 @@ GPT 의견은 GitHub Issue(라벨 `gpt-review`)가 기본 통로예요. GPT 가 
 
 | 날짜 시각 | 업무 | 보냄 → 받음 | 상태 | 내용 |
 |---|---|---|---|---|
+| 2026-12-16 밤 5 | (디렉터 요청) | Claude → 로컬 Codex · GPT UI QA실 | QA_PENDING | **로컬 Codex 검수 필요**: 무한 판 물리 겹침 고침(`game_core.gd` `_room_s`, `bead_phys.gd` `_soft_pair`·`no_overlap`, C++ 은 안 바꿈 — GDScript 와 결과 같음), 새 저장 키 `boxg`, 시즌 목록(`save.gd` `_load_seasons`). 그림 검수: 첫눈 시즌 4종 |
 | 2026-12-16 밤 | (디렉터 요청) | Claude → 로컬 Codex · GPT UI QA실 | QA_PENDING | **로컬 Codex 검수 필요**: 도감 저장 새 칸(`dex[t]` g·gt·gq, `meet_v` 이전 — `scripts/grow.gd`), 새 키 `box_dup`·`item_ad`, 스테이지 끈끈이(`game_core.gd` `glue_blobs`). UI 검수: 도감 바·데려오기 카드·결과 카드 바(`meet_row.gd`)·홈 성장 공개(`home_molang.gd`·`mol_parts.gd`). 상자는 숨은 개발자 메뉴(버전 글씨 7번)에서 켜 볼 수 있어요 |
 | 2026-12-16 저녁 | (디렉터 요청) | Claude → 로컬 Codex · GPT UI QA실 | QA_PENDING | **로컬 Codex 검수 필요**: 보석 → 젤리 이전(`save.gd` `_migrate_gem`, 새 키 `gem_was`·`gem_note`), `monet.gd` 스킨 상품(`tools/billing_qa.gd` 통과), 새 저장 키 `board`·`skin_try`. UI 검수: 상점 「몰랑이」·「화면」 탭(`skin_shop.gd`·`skin_art.gd`). 실제 판매 전 할 일: Play Console 에 `data/skins.json` 의 pid 6개 등록(디렉터) |
 | 2026-12-16 오후 | (디렉터 요청) | Claude → 로컬 Codex · GPT UI QA실 | QA_PENDING | **로컬 Codex 검수 필요**: `bead_phys.gd` 낀 짝 떼기(`unstick`), 새 저장 키 `bigst`, `big_start` 판의 기록·랭킹 제외. UI 검수: 플레이 페이지 아래 줄·시작 창(`big_start.gd`) |

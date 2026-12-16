@@ -50,6 +50,7 @@ func _ready() -> void:
 	monet = preload("res://scripts/monet.gd").new()
 	add_child(monet)
 	monet.restore.call_deferred()
+	_load_seasons()
 	_migrate_gem()
 	Grow.migrate()
 	league = preload("res://scripts/league.gd").new()
@@ -1360,7 +1361,7 @@ const RARITY := ["일반", "희귀", "에픽", "이벤트"]
 const RARITY_COL := ["#9fbcb6", "#8fc8ff", "#ffc171", "#ff8fd0"]
 var RARITY_W := [70.0, 25.0, 5.0]      # box.rarity_w
 ## [사용자 요청 2026-12-09] 동물이 없던 상자 몰랑이 16종 → 수중생물 ("sea": true, "a" = 생물). id·등급·그림 부품은 그대로(저장 호환) — 새 아트가 오면 모양을 바꿔요. 물속 섬(data/islands.json "box") 이 열리면 거기서 지내요 (scripts/isles.gd)
-const BOX_MOLS := [
+static var BOX_MOLS := [
 	{"id": "cat", "n": "고양이 몰랑", "r": 0, "col": "#fff1d6", "ear": "cat", "hat": "none", "pat": "none"},
 	{"id": "bunny", "n": "토끼 몰랑", "r": 0, "col": "#ffd0dc", "ear": "bunny", "hat": "none", "pat": "none"},
 	{"id": "bear", "n": "곰돌 몰랑", "r": 0, "col": "#c9946a", "ear": "bear", "hat": "none", "pat": "none"},
@@ -1418,6 +1419,30 @@ static func box_mol(id: String) -> Dictionary:
 	return {}
 
 
+# ── 시즌 새 친구 (data/seasons.json, 스위치 seasons) [사용자 결정 2026-12-16] ──
+var season := {}      # 지금 시즌 (가장 최근에 시작한 것), 없으면 {}
+
+
+## 시작한 시즌의 친구들을 상자 목록에 더해요. 아직 시작 안 한 시즌은 안 보여요
+func _load_seasons() -> void:
+	season = {}
+	if not feat("seasons"):
+		return
+	for s in _read_json("res://data/seasons.json").get("list", []):
+		if str(s.get("from", "9999")) > kst_day():
+			continue
+		season = s
+		for m in s.get("mols", []):
+			if box_mol(str(m["id"])).is_empty():
+				var row: Dictionary = m.duplicate()
+				row["season"] = str(s["id"])
+				BOX_MOLS.append(row)
+
+
+func season_got() -> int:
+	return season.get("mols", []).filter(func(m): return int(boxmol().get(m["id"], 0)) > 0).size()
+
+
 func boxmol() -> Dictionary:
 	if not (d.get("boxmol") is Dictionary):
 		d["boxmol"] = {}
@@ -1466,11 +1491,17 @@ func box_open(n: int) -> Array:
 			var miss := func(x): return int(boxmol().get(x["id"], 0)) == 0
 			var left: Array = pool.filter(miss)
 			pool = left if not left.is_empty() else BOX_MOLS.filter(miss)
+		for x in pool.duplicate():      # 지금 시즌 친구는 같은 등급 안에서 더 잘 나와요
+			if str(x.get("season", "")) == str(season.get("id", "-")):
+				for k in int(_read_json("res://data/seasons.json").get("boost", 1)) - 1:
+					pool.append(x)
 		var m: Dictionary = pool[randi() % pool.size()]
 		var fresh := int(boxmol().get(m["id"], 0)) == 0
 		boxmol()[m["id"]] = int(boxmol().get(m["id"], 0)) + 1
 		if not fresh:
 			d["jelly"] = int(d["jelly"]) + back
+		if fresh:
+			Grow.start(str(m["id"]))      # 아기로 와서 자라요
 		d["box_dup"] = 0 if fresh else int(d.get("box_dup", 0)) + 1
 		out.append({"id": m["id"], "new": fresh, "back": 0 if fresh else back})
 	bump("box", n)

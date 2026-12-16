@@ -51,7 +51,18 @@ var _pts := []                       # bead_begin 에 넘기는 점들 (숫자�
 ## → [끼는 순간 35가지를 10초씩 돌려 비교: 튄 프레임 2,857 → 429] 같은 짝이 stuck_n 번 넘게 빼내지면 그 둘만 잠깐 부딪힘 계산을 바꿔서, 속에 든 점을 가장 가까운 바깥으로 조금씩(stuck_step) 속도 없이 밀어내요(_soft_pair). 다 떨어지면 평소대로.
 ## 다른 짝과 평소 부딪힘 계산은 그대로예요(낀 적이 없는 판은 예전과 비트까지 같아요).
 var unstick := true
-var stuck_n := 12         # 같은 짝이 이만큼 되풀이 빼내지면(약 0.2초) 낀 것으로 봄
+## ── 겹침 고침 [사용자 요청 2026-12-16 「플레이할 때 여전히 막 겹침」] 스위치 features.json `no_overlap` (끄면 예전 값·예전 계산) ──
+## 원인(봇 측정): 오래 가는 겹침의 8할이 「합쳐진 숫자가 제 크기로 옆 숫자 속에 태어난 것」에서 시작. 한번 맞물리면 구슬이 안쪽에서 서로를 붙잡아 안 떨어짐.
+## ① 빈자리만큼 작게 태어나 자라기(game_core._room_s) ② 맞물린 짝을 바로 찾아(deep_k·stuck_n) 바깥 점은 제대로 밀고(out_step) 몸째로도 떼기(push_k) ③ iters 3
+var fit_merge := false
+var deep_k := 0.6         # 두 몸 상자가 이만큼(작은 쪽 반지름 배수) 겹치면 속에 들어간 점을 찾아봐요
+var note_t := 0.9         # 던진 뒤 이 시간(초) 동안은 낀 것으로 안 봄
+var out_step := 0.25      # 떼는 동안 바깥에서 닿은 점을 한 번에 미는 최대 거리
+var push_k := 0.0         # 속에 든 깊이의 이만큼을 몸째로 떼기
+var push_max := 1.5
+var _ax := Vector2.ZERO
+var _ad := 0.0
+var stuck_n := 12         # 같은 짝이 이만큼 되풀이 빼내지면 낀 것으로 봄
 var stuck_gap := 480      # 이 서브스텝(약 4초) 동안 안 빼내졌으면 처음부터 다시 셈
 var stuck_step := 0.25    # 떼어 놓는 빠르기 (한 번에 판 단위) — 크면(1~2) 다시 튀어요
 var stuck_rigid := 0.3    # 작은 쪽이 통째로 속에 들어가 있을 때 한 방향으로 미는 빠르기
@@ -93,6 +104,11 @@ func setup(cfg: Dictionary) -> void:
 	stuck_n = int(cfg.get("stuck_n", stuck_n))
 	stuck_step = float(cfg.get("stuck_step", stuck_step))
 	stuck_rigid = float(cfg.get("stuck_rigid", stuck_rigid))
+	var fx = cfg.get("no_overlap")
+	if fx is Dictionary and Save.feat("no_overlap"):
+		fit_merge = true
+		for k in fx:
+			set(k, int(fx[k]) if k in ["iters", "stuck_n"] else float(fx[k]))
 
 
 ## 구슬 반지름 (판 단위)
@@ -383,7 +399,7 @@ static func _key(a, b) -> int:
 
 ## 「깊이 겹침 빼내기」가 일어난 짝을 세요 (던진 숫자가 파고드는 중은 빼고)
 func _note_deep(core, a, b) -> void:
-	if not unstick or a.launch or b.launch or (a.shot > 0 and a.age < punch_t) or (b.shot > 0 and b.age < punch_t):
+	if not unstick or ((a.launch or b.launch) and (not fit_merge or minf(a.age, b.age) < punch_t)) or (a.shot > 0 and a.age < note_t) or (b.shot > 0 and b.age < note_t):
 		return
 	var k := _key(a, b)
 	var e = _deep.get(k)
@@ -428,6 +444,7 @@ func _soft_pair(a, b) -> float:
 	var fa: float = a.w / (a.w + b.w)      # w 는 작은 숫자일수록 커요 → 작은 쪽이 더 움직여요
 	var P := [[a.x, a.y, a.px, a.py, a.n, fa], [b.x, b.y, b.px, b.py, b.n, 1.0 - fa]]
 	var deep := 0.0
+	_ax = Vector2.ZERO; _ad = 0.0
 	for s in 2:
 		var A: Array = P[s]
 		var B: Array = P[1 - s]
@@ -461,7 +478,11 @@ func _soft_pair(a, b) -> float:
 			var b2 := (be + 1) % m
 			var nx := (u[be] + (u[b2] - u[be]) * bt - X) / dist * (1.0 if inside else -1.0)
 			var ny := (v[be] + (v[b2] - v[be]) * bt - Y) / dist * (1.0 if inside else -1.0)
-			var mv := minf(pen, stuck_step)
+			var mv := minf(pen, stuck_step) if inside or not fit_merge else minf(pen * 0.5, out_step)
+			if inside:
+				var sg := 1.0 if s == 0 else -1.0
+				_ax += Vector2(nx, ny) * dist * sg
+				_ad = maxf(_ad, dist)
 			var ma: float = mv * A[5]
 			var mb: float = mv * B[5]
 			x[i] += nx * ma; y[i] += ny * ma; px[i] += nx * ma; py[i] += ny * ma
@@ -472,7 +493,11 @@ func _soft_pair(a, b) -> float:
 	a.x = P[0][0]; a.y = P[0][1]; a.px = P[0][2]; a.py = P[0][3]
 	b.x = P[1][0]; b.y = P[1][1]; b.px = P[1][2]; b.py = P[1][3]
 	a.touch = true; b.touch = true
-	return deep
+	if push_k > 0.0 and _ad > 0.0 and _ax.length() > 0.001:      # 통째로도 떼요: 속에 든 점들이 나가려는 쪽으로
+		var d := _ax.normalized() * minf(_ad * push_k, push_max)
+		_shift(a, d.x * fa, d.y * fa, true)
+		_shift(b, -d.x * (1.0 - fa), -d.y * (1.0 - fa), true)
+	return (deep if _ad > 0.0 else 0.0) if fit_merge else deep
 
 
 func _contacts_all(core, free: Array, last: bool) -> void:
@@ -547,7 +572,7 @@ func _contact(core, a, b, ra: float, rbb: float, last: bool, ia := -1, ib := -1)
 	# → 두 몸의 상자가 「깊이」 겹칠 때만(가로·세로 모두 작은 쪽 지름의 0.3 넘게), 그리고 서브스텝 두 번에 한 번만
 	var ovx: float = minf(a.x1, b.x1) - maxf(a.x0, b.x0)
 	var ovy: float = minf(a.y1, b.y1) - maxf(a.y0, b.y0)
-	var dlim: float = 0.6 * minf(a.r * a.s, b.r * b.s)
+	var dlim: float = deep_k * minf(a.r * a.s, b.r * b.s)
 	if last and ovx > dlim and ovy > dlim and (core.tick + a.id + b.id) % 2 == 0 and ia >= 0:
 		var hb: int = nat.bead_deep(ia, ib, (1 if a.launch else 0) | (2 if a.launch_up else 0) | (8 if a.rest else 0) \
 			| (16 if b.launch else 0) | (32 if b.launch_up else 0) | (128 if b.rest else 0))

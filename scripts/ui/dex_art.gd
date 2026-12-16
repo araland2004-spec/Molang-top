@@ -7,7 +7,7 @@ static func texture(who:String)->Texture2D:
 	var key:="t1"
 	if who.begins_with("t:") and who.substr(2).to_int() in range(1,15):
 		key="t%d"%who.substr(2).to_int()
-	elif who.begins_with("b:") and BOX_IDS.has(who.substr(2)):
+	elif who.begins_with("b:") and (BOX_IDS.has(who.substr(2)) or ResourceLoader.exists("res://assets/ui/dex/%s.png" % who.substr(2))):
 		key=who.substr(2)
 	if not cache.has(key): cache[key]=load("res://assets/ui/dex/%s.png"%key)
 	return cache[key]

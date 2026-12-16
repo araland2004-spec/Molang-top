@@ -18,16 +18,35 @@ static func conf() -> Dictionary:
 	return c if c is Dictionary else {}
 
 
-static func _e(t: int) -> Dictionary:
+## t = 숫자 단계(int) 또는 상자 몰랑이 id(String). 상자 몰랑이는 Save.d["boxg"][id] = {"g", "gt"} — 없으면 다 큰 것(예전에 모은 아이 그대로)
+static func _e(t) -> Dictionary:
+	if t is String:
+		var b = Save.d.get("boxg", {})
+		return b.get(t, {}) if b is Dictionary else {}
 	return Save.dex().get(str(t), {})
 
 
-static func stage(t: int) -> int:
+static func _put(t, e: Dictionary) -> void:
+	if t is String:
+		if not (Save.d.get("boxg") is Dictionary):
+			Save.d["boxg"] = {}
+		Save.d["boxg"][t] = e
+	else:
+		Save.dex()[str(t)] = e
+
+
+static func box_on() -> bool:
+	return on() and Save.feat("box_grow")
+
+
+static func stage(t) -> int:
+	if t is String and (not box_on() or _e(t).is_empty()):
+		return LAST
 	return clampi(int(_e(t).get("g", 0)), 0, LAST) if on() else 0
 
 
 ## 이번 성장에 걸리는 시간(초)
-static func need_sec(t: int) -> float:
+static func need_sec(t) -> float:
 	var e := _e(t)
 	var s := stage(t)
 	if s == 0 and int(e.get("gq", 0)) == 1:
@@ -36,42 +55,44 @@ static func need_sec(t: int) -> float:
 	return float(h[mini(s, h.size() - 1)]) * 3600.0
 
 
-static func growing(t: int) -> bool:
+static func growing(t) -> bool:
+	if t is String:
+		return stage(t) < LAST and int(Save.boxmol().get(t, 0)) > 0
 	return on() and Save.mol_lv(t) >= 1 and stage(t) < LAST
 
 
-static func left_sec(t: int) -> float:
+static func left_sec(t) -> float:
 	if not growing(t):
 		return 0.0
 	var now := Time.get_unix_time_from_system()
 	return maxf(0.0, need_sec(t) - (now - float(_e(t).get("gt", now))))
 
 
-static func ready(t: int) -> bool:
+static func ready(t) -> bool:
 	return growing(t) and left_sec(t) <= 0.0
 
 
 ## 데려온 순간부터 자라기 시작 (첫 아이는 금방 — 처음 온 날 「자란다」를 보게)
-static func start(t: int) -> void:
-	if not on():
+static func start(t) -> void:
+	if not on() or (t is String and not box_on()):
 		return
 	var e := _e(t)
 	e["g"] = 0
 	e["gt"] = Time.get_unix_time_from_system()
-	if Save.mol_awake_count() <= 1:
+	if not (t is String) and Save.mol_awake_count() <= 1:
 		e["gq"] = 1
-	Save.dex()[str(t)] = e
+	_put(t, e)
 
 
 ## 반짝일 때 톡: 다음 모습 공개. 공개한 단계(1 귀 · 2 꼬리), 아직이면 0
-static func reveal(t: int) -> int:
+static func reveal(t) -> int:
 	if not ready(t):
 		return 0
 	var e := _e(t)
 	e["g"] = stage(t) + 1
 	e["gt"] = Time.get_unix_time_from_system()
 	e.erase("gq")
-	Save.dex()[str(t)] = e
+	_put(t, e)
 	Save.save()
 	return int(e["g"])
 
@@ -115,8 +136,12 @@ static func hm(sec: float) -> String:
 
 
 ## 카드 한 줄
-static func text(t: int) -> String:
+static func text(t) -> String:
 	var s := stage(t)
+	if t is String and s < LAST and not ready(t):
+		return "%s까지 %s  ·  꺼 둬도 자라요" % [["제 모습", "다 클 때"][s], hm(left_sec(t))]
+	if t is String and s >= LAST:
+		return "다 자랐어요"
 	if ready(t):
 		return "다 자라서 반짝여요! 홈에서 톡 눌러 봐요"
 	if s >= LAST:
@@ -124,6 +149,8 @@ static func text(t: int) -> String:
 	return "%s까지 %s  ·  꺼 둬도 자라요" % [NAMES[s + 1], hm(left_sec(t))]
 
 
-static func reveal_text(t: int, s: int) -> String:
+static func reveal_text(t, s: int) -> String:
+	if t is String:
+		return "%s 제 모습이 나왔어요!" % Mol.josa(str(Save.box_mol(t).get("n", "몰랑이")), "의", "의") if s == 1 else "%s 다 자랐어요!" % Mol.josa(str(Save.box_mol(t).get("n", "몰랑이")), "이", "가")
 	var who := str(Save.species(t).get("animal", "몰랑이"))
 	return "%s에게 %s 나왔어요! 도감에 기록했어요" % [who, "귀가 뽁" if s == 1 else "꼬리가 뿅"]

@@ -1,0 +1,12 @@
+{
+  "_note": "상자 시즌 [사용자 결정 2026-12-16 「시즌마다 새 종을 더하는 느낌」]. from(한국 날짜)이 되면 그 시즌 친구들이 상자에 더해지고, 시즌이 지나도 계속 나와요(못 얻는 친구가 없게). 지금 시즌 친구는 같은 등급 안에서 boost 배 잘 나와요. 새 시즌 = list 에 한 덩이 + 그림(tools/make_season_art.py) + 3D 털 색(data/species.json box_furry). 스위치 features.json seasons",
+  "boost": 3,
+  "list": [
+    {"id": "w26", "n": "첫눈 시즌", "from": "2026-12-16", "mols": [
+      {"id": "snowbunny", "n": "눈토끼 몰랑", "r": 0, "col": "#f4f8ff", "ear": "long", "hat": "scarf_pink", "pat": "none"},
+      {"id": "reindeer", "n": "순록 몰랑", "r": 0, "col": "#c98a58", "ear": "antler", "hat": "berry", "pat": "none"},
+      {"id": "snowfox", "n": "북극여우 몰랑", "r": 1, "col": "#dceafc", "ear": "fox", "hat": "none", "tail": "brush", "pat": "none"},
+      {"id": "snowman", "n": "눈사람 몰랑", "r": 2, "col": "#ffffff", "ear": "none", "hat": "tophat", "pat": "none"}
+    ]}
+  ]
+}
