@@ -1020,7 +1020,7 @@ func open_dex_detail(t:int,e:Dictionary)->void:
 		v.add_child(meter)
 	var hint:="각성하면 어떤 동물로 자랄지 알 수 있어요"
 	if Save.species_known(t):
-		hint=Save.mol_abil_text(t,lv)+"  ·  시간당 젤리 +"+Save.farm_gain_text(t,lv)
+		hint=Save.mol_abil_text(t,lv)+"  ·  하루 젤리 +"+Save.farm_day_text(t,lv)
 	v.add_child(_wrap(hint,22,Color.WHITE,520))
 	if lv<Save.MOL_LV_MAX: v.add_child(_wrap("다음 레벨 · "+Save.mol_abil_text(t,lv+1),22,Mol.MINT,520))
 	var why := Save.mol_block(t)
@@ -1578,7 +1578,7 @@ class Halo extends Control:
 
 
 func open_box(n: int) -> void:
-	var price: int = Save.BOX10_PRICE if n >= 10 else Save.BOX_PRICE * n
+	var price: int = Save.box_price(n)
 	if int(Save.d["jelly"]) < price:
 		Snd.sfx("ui_error")
 		if main.JellyShort.on():      # 「어디서 버나요」 창 → 다 모이면 상점으로 (F4, 스위치 jelly_where)
@@ -1778,15 +1778,15 @@ func open_box(n: int) -> void:
 		tag.text = "새 몰랑이 %d마리!" % news if news > 0 else "이미 만난 몰랑이예요"
 		var parts: Array = []
 		if dups > 0:
-			parts.append("중복 %d마리는 젤리 +%d" % [dups, dups * Save.box_dup_jelly()])
+			parts.append("중복 %d마리는 젤리 +%d" % [dups, res.reduce(func(a, x): return a + int(x.get("back", 0)), 0)])
 		if news > 0:
 			parts.append("새로 만난 몰랑이는 섬에 놀러 와요")
 		sub.text = " · ".join(parts)
 		for c2 in btns.get_children():
 			c2.queue_free()
-		var again: Button = main._px_btn("한 번 더 · %s" % main._comma(price), main.C_YELLOW, 24)
+		var again: Button = main._px_btn("한 번 더 · %s" % main._comma(Save.box_price(n)), main.C_YELLOW, 24)
 		again.custom_minimum_size = Vector2(300, 84)
-		again.disabled = int(Save.d["jelly"]) < price
+		again.disabled = int(Save.d["jelly"]) < Save.box_price(n)
 		again.pressed.connect(func(): open_box(n))
 		btns.add_child(again)
 		var ok: Button = _jbtn("좋아요", "cream", 24)

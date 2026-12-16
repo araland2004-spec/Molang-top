@@ -650,6 +650,14 @@ func _build_growth() -> void:
 	_check_ready()
 
 
+## 카메라 쪽 보기
+func face_cam() -> void:
+	var c := get_viewport().get_camera_3d()
+	if c:
+		var dv := c.global_position - global_position
+		rotation.y = atan2(dv.x, dv.z)
+
+
 ## 그 자리에 가만히 (공개 연출 동안)
 func hold_still(sec: float) -> void:
 	if mode == "sleep": _set_sleep(false)

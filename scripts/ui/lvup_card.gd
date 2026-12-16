@@ -116,5 +116,5 @@ static func open(main: Node, t: int, lv0: int, back := Callable()) -> void:
 	var info:=Save.mol_abil_text(t,lv1)
 	if lv0==0 and Save.feat("species_reveal",true) and not Save.species(t).is_empty():
 		info=GC.num_text(t)+" · "+str(Save.species(t).animal)+" · "+info
-	A.label(c,info+"  ·  시간당 +"+Save.farm_gain_text(t,lv1),33,619,574,66,24,A.GOLD)
+	A.label(c,info+"  ·  하루 젤리 +"+Save.farm_day_text(t,lv1),33,619,574,66,24,A.GOLD)
 	A.button(c,"확인",55,693,530,114,leave,true,50)

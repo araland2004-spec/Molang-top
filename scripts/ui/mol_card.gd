@@ -196,15 +196,15 @@ class Card extends Control:
 			A.label(body, ("데려오면 어떤 동물로 자랄지 알 수 있어요" if Save.Grow.on() else "각성하면 어떤 동물로 자랄지 알 수 있어요"), 35, 646, 570, 40, 28)
 		else:
 			A.label(body, "지금  " + Save.mol_abil_text(t, lv), 35, 646, 570, 40, 28)
-		var g := Save.farm_gain_text(t, lv)
+		var g := Save.farm_day_text(t, lv)
 		if lv == 0 and Save.Grow.on():      # 데려오기 전엔 할 일만
 			A.label(body, "%s 를 만들 때마다 한 칸씩 차요" % main.menus.num_name(t), 35, 694, 570, 42, 29, A.MINT)
 			A.label(body, "데려온 아이는 꺼 둔 동안에도 자라요", 35, 740, 570, 42, 27, A.GOLD)
 		elif top:
-			A.label(body, "시간당 젤리 +" + g, 35, 688, 570, 40, 28, A.GOLD)
+			A.label(body, "하루 젤리 +" + g, 35, 688, 570, 40, 28, A.GOLD)
 		else:
 			A.label(body, "다음  " + Save.mol_abil_text(t, lv + 1), 35, 686, 570, 40, 28, A.MINT)
-			A.label(body, "시간당 젤리 %s  →  +%s" % ["0" if lv == 0 else "+" + g, Save.farm_gain_text(t, lv + 1)], 35, 728, 570, 40, 28, A.GOLD)
+			A.label(body, "하루 젤리 %s  →  +%s" % ["0" if lv == 0 else "+" + g, Save.farm_day_text(t, lv + 1)], 35, 728, 570, 40, 28, A.GOLD)
 		if Save.Grow.on() and lv == 0:
 			pass
 		elif Save.Grow.on():

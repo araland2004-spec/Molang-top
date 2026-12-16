@@ -254,7 +254,7 @@ func gem_off() -> bool:
 
 
 func gem_jelly(n: int, key := "hours") -> int:
-	return int(round(n * maxf(econ_f("gem_out", "min", 10.0), farm_rate() * econ_f("gem_out", key, 0.1))))
+	return int(round(n * maxf(econ_f("gem_out", "held_min" if key == "held_hours" else "min", 10.0), farm_rate() * econ_f("gem_out", key, 0.1))))
 
 
 ## 보석 n개짜리 보상을 화면에 쓰는 글 (이름, 개수)
@@ -631,13 +631,30 @@ func endless_paid_max() -> int:
 
 ## 상자에서 이미 있는 몰랑이가 나왔을 때 젤리
 func box_dup_jelly() -> int:
-	return BOX_DUP_JELLY * maxi(1, int(Skins.ab("dup")))
+	return int(round(box_price() * econ_f("box", "dup_pct", 30.0) / 100.0)) * maxi(1, int(Skins.ab("dup"))) if box_steps() else BOX_DUP_JELLY * maxi(1, int(Skins.ab("dup")))
+
+
+## 상자 값: 모은 상자 몰랑이 수에 따라 올라요 (economy.json box.steps [[모은 수, 값], …]) — 처음엔 한두 판에 하나, 뒤로 갈수록 천천히. 10개는 9개 값
+func box_steps() -> bool:
+	return economy.get("box") is Dictionary and economy["box"].get("steps") is Array
+
+
+func box_price(n := 1) -> int:
+	var p := BOX_PRICE
+	if box_steps():
+		for s in economy["box"]["steps"]:
+			if boxmol_count() >= int(s[0]):
+				p = int(s[1])
+		return p * (9 if n >= 10 else n)
+	return BOX10_PRICE if n >= 10 else p * n
 
 
 ## [자동 결정 2026-12-15 02시] sobo = 그 판이 sobosuba 판(무한, 스위치 sobo_board)이었는지. 그 판은 판이 약 2배 길고 점수가 3~4배라
 ## 제곱 곡선 젤리가 판당 4~5배(던진 수당 약 2배)로 뛰어서, 점수를 economy.json endless.sobo_score_div 로 나눠 셈(1 이면 예전).
 ## 점수·랭킹·최고 기록은 그대로 — 젤리 계산만.
 func endless_jelly(sc: int, sobo := false, bead := false) -> int:
+	if econ_i("endless", "flat_div", 0) > 0:      # [2026-12-16 밸런스 다시] 점수에 곧게 비례 + 상한 (예전 식은 잘하는 한 판이 보통 판의 7배까지 벌어졌어요)
+		return mini(econ_i("endless", "flat_cap", 260), sc / econ_i("endless", "flat_div", 150))
 	if bead:
 		# [자동 결정 2026-12-15 · 구슬 고리 물리] 판이 짧고(봇 0.6 약 55~100번) 점수가 1만 안팎이라 젤리를 셀 때만 점수 × bead_score_mul
 		sc = int(sc * maxf(0.01, econ_f("endless", "bead_score_mul", 1.0)))
@@ -902,6 +919,25 @@ func ad_reward_jelly() -> int:
 	return maxi(econ_i("ad_reward", "min", 80), int(round(farm_rate() * float(econ_i("ad_reward", "hours", 2)))))
 
 
+## 결과 화면 「광고 보고 2배」: 하루 per_day 번, 그 판에서 번 만큼 더(최대 max). 저장 키 res_x2 {day, n} [사용자 요청 2026-12-16]
+func res_x2_left() -> int:
+	var a = d.get("res_x2", {})
+	return maxi(0, econ_i("ad_x2", "per_day", 0) - (int(a.get("n", 0)) if a is Dictionary and str(a.get("day", "")) == kst_day() else 0))
+
+
+func res_x2_jelly(j: int) -> int:
+	return mini(j, econ_i("ad_x2", "max", 150))
+
+
+func res_x2_take(j: int) -> int:
+	var left := res_x2_left()
+	if left <= 0 or j <= 0:
+		return 0
+	d["res_x2"] = {"day": kst_day(), "n": econ_i("ad_x2", "per_day", 0) - left + 1}
+	add_jelly(res_x2_jelly(j))
+	return res_x2_jelly(j)
+
+
 ## 받은 젤리 수 (오늘 다 받았으면 0)
 func take_ad_reward() -> int:
 	if ad_reward_left() <= 0:
@@ -1064,7 +1100,7 @@ func farm_rate() -> int:
 		var lv := int(dex()[k].get("lv", 0))
 		if lv > 0:
 			r += lv * (_gf("farm_base", 2.0) + int(k) * _gf("farm_tier", 1.0))
-	return int(round(r * (1.0 + (mol_bonus("farm") + Skins.ab("farm")) / 100.0)))
+	return maxi(1 if r > 0.0 else 0, int(round(r * (1.0 + (mol_bonus("farm") + Skins.ab("farm")) / 100.0))))
 
 
 ## 몰랑이 한 마리(단계 t · 레벨 lv)가 섬에서 버는 시간당 젤리 (farm_rate 와 같은 식, 몰랑이 보너스 빼고) — 도감 상세·각성 카드 글자용
@@ -1073,6 +1109,11 @@ func farm_gain(t: int, lv: int) -> float:
 
 
 ## 시간당 젤리 글자: 딱 떨어지면 정수, 아니면 소수 한 자리 (2.5)
+## 시간당 값이 작아서(0.2 같은) 카드에는 「하루 젤리」로 보여 줘요
+func farm_day_text(t: int, lv: int) -> String:
+	return str(int(round(farm_gain(t, lv) * 24.0)))
+
+
 func farm_gain_text(t: int, lv: int) -> String:
 	var g := snappedf(farm_gain(t, lv), 0.1)
 	return str(int(g)) if is_equal_approx(g, roundf(g)) else "%.1f" % g
@@ -1405,7 +1446,8 @@ func box_sure() -> bool:
 
 ## 상자 n개 열기: 젤리를 내고 몰랑이를 뽑아요. [{id, new}] (젤리가 모자라면 빈 배열)
 func box_open(n: int) -> Array:
-	var price := BOX10_PRICE if n >= 10 else BOX_PRICE * n
+	var price := box_price(n)
+	var back := box_dup_jelly()      # 돌려주는 값은 낸 값 기준 (여는 사이 값이 올라도 그대로)
 	if int(d["jelly"]) < price:
 		return []
 	d["jelly"] = int(d["jelly"]) - price
@@ -1428,9 +1470,9 @@ func box_open(n: int) -> Array:
 		var fresh := int(boxmol().get(m["id"], 0)) == 0
 		boxmol()[m["id"]] = int(boxmol().get(m["id"], 0)) + 1
 		if not fresh:
-			d["jelly"] = int(d["jelly"]) + box_dup_jelly()
+			d["jelly"] = int(d["jelly"]) + back
 		d["box_dup"] = 0 if fresh else int(d.get("box_dup", 0)) + 1
-		out.append({"id": m["id"], "new": fresh})
+		out.append({"id": m["id"], "new": fresh, "back": 0 if fresh else back})
 	bump("box", n)
 	save()
 	jelly_changed.emit()

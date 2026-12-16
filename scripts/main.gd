@@ -577,6 +577,8 @@ func _want_cells() -> int:
 
 ## 화살표: 옆 섬으로 (dir −1 왼쪽 · +1 오른쪽)
 func isle_step(dir: int) -> void:
+	if focusing:
+		return
 	var ids := ISLES.unlocked(Save)
 	var i := ids.find(isle) + dir
 	if i < 0 or i >= ids.size():
@@ -666,6 +668,9 @@ func check_isle_news() -> bool:
 		var nm: String = Save.mol_label(int(who[0])) if not who.is_empty() else ""
 		ISLES.mark_seen(Save, id)
 		Save.save()
+		if not who.is_empty() and Save.feat("evolve_cam"):      # 카메라가 그 몰랑이를 따라 새 섬으로
+			_follow_evolve(int(who[0]), true)
+			return true
 		var inf := ISLES.info(id)
 		var first := "%s 몰랑이가 분화했어요!" % nm
 		var last := "이제 거기서 지내요. 화살표로 구경 가요!"
@@ -687,6 +692,9 @@ func check_isle_news() -> bool:
 		for t in mv:
 			ISLES.mark_moved(Save, int(t))
 		Save.save()
+		if Save.feat("evolve_cam"):
+			_follow_evolve(int(mv[0]), false)
+			return true
 		var to: String = ISLES.isle_of(int(mv[0]))
 		_toast("%s 몰랑이가 분화해서 「%s」%s 건너갔어요!" % [Save.mol_label(int(mv[0])), ISLES.name_of(to), Mol.josa(ISLES.name_of(to), "으로", "로").substr(ISLES.name_of(to).length())])
 		if isle == "" or isle == to:
@@ -1155,6 +1163,8 @@ func spawn_molangs() -> void:
 				best_p = p
 		m.position = Vector3(best_p.x, ground_y(best_p.x, best_p.y), best_p.y)
 		molangs.append(m)
+		if is_instance_valid(_rider) and m.look.is_empty() and not m.shiny and m.t == _rider.t:
+			m.visible = false      # 분화해서 날아오는 중 — 내려앉을 때 나타나요
 	if empty_hint:
 		empty_hint.visible = Save.dex_count() <= 1
 
@@ -1440,6 +1450,7 @@ func _process(delta: float) -> void:
 	snow.emission_rect_extents = Vector2(vs.x * 0.6, 10)
 	_separate()
 	_drift_clouds(delta)
+	if is_instance_valid(_rider): _rider_step(delta)
 	# 가만히 두면 섬이 천천히 돌아요
 	idle_t += delta
 	if idle_t > 6.0 and touches.is_empty():
@@ -1653,7 +1664,7 @@ func _show_ready() -> bool:
 
 
 ## 공개 장면에서 카메라와 아이 사이를 가리는 장식·다른 몰랑이를 잠깐 숨겨요 (숨긴 것들을 돌려줌)
-func _hide_front(m: Node3D, v0: Array, v1: Array) -> Array:
+func _hide_front(m: Node3D, v0: Array, v1: Array, skip: Node3D = null) -> Array:
 	var out := []
 	for o in molangs:
 		if is_instance_valid(o) and o != m and o.visible:
@@ -1669,7 +1680,7 @@ func _hide_front(m: Node3D, v0: Array, v1: Array) -> Array:
 	for q in [Vector2(0, 0.5), Vector2(-0.6, 0.5), Vector2(0.6, 0.5), Vector2(0, 1.3)]:
 		goals.append(m.global_position + side * q.x + Vector3(0, q.y, 0))
 	for n in get_tree().root.find_children("*", "GeometryInstance3D", true, false):
-		if not n.visible or n is MultiMeshInstance3D or n is CPUParticles3D or m.is_ancestor_of(n) or not n.is_visible_in_tree():
+		if not n.visible or n is MultiMeshInstance3D or n is CPUParticles3D or m.is_ancestor_of(n) or (skip and skip.is_ancestor_of(n)) or not n.is_visible_in_tree():
 			continue
 		var box: AABB = n.global_transform * n.get_aabb()
 		if box.size.length() > 12.0:
@@ -1716,6 +1727,129 @@ func _reveal(m: Node3D) -> void:
 			if is_instance_valid(n): n.visible = true)
 	tw.tween_method(go.bind(v1, v0), 0.0, 1.0, 0.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_callback(func(): focusing = false)
+
+
+## 분화: 카메라가 그 몰랑이를 붙잡고 새 섬까지 따라가요 (스위치 evolve_cam) [사용자 요청 2026-12-16]
+## 살던 섬에서 다가가기 → 폴짝 떠올라 화면 앞에 떠서 같이 이동(뒤로 섬이 지나감) → 새 섬에 내려앉기 → 한 바퀴 돌며 보여 주기 → 섬 전체
+var _rider: Node3D          # 이동하는 동안 카메라 앞에 떠 있는 몰랑이
+var _rider_k := 0.0         # 0 = 떠나온 자리, 1 = 카메라 앞
+var _rider_from := Vector3.ZERO
+var _rider_t := 0.0
+
+
+func _cam_view(a: Array) -> void:
+	idle_t = 0.0
+	pivot = a[0]; zoom = a[1]; yaw = a[2]; pitch = a[3]
+	_update_camera()
+
+
+func _cam_mix(k: float, a: Array, b: Array) -> void:
+	_cam_view([a[0].lerp(b[0], k), lerpf(a[1], b[1], k), lerpf(a[2], b[2], k), lerpf(a[3], b[3], k)])
+
+
+func _cam_tween(a: Array, b: Array, sec: float) -> Tween:
+	var tw := create_tween()
+	tw.tween_method(_cam_mix.bind(a, b), 0.0, 1.0, sec).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	return tw
+
+
+func _mol_of(t: int) -> Node3D:
+	for m in molangs:
+		if is_instance_valid(m) and m.look.is_empty() and not m.shiny and m.t == t and m.made > 0:
+			return m
+	return null
+
+
+func _rider_step(dt: float) -> void:
+	_rider_t += dt
+	var vs := get_viewport().get_visible_rect().size
+	var front := cam.project_position(vs * Vector2(0.5, 0.47), 8.5)
+	var bob := Vector3(0, sin(_rider_t * 3.2) * 0.12, 0)
+	_rider.global_position = _rider_from.lerp(front + bob, _rider_k) + Vector3(0, sin(_rider_k * PI) * 0.8, 0)
+	var dv := cam.global_position - _rider.global_position
+	_rider.rotation.y = atan2(dv.x, dv.z) + sin(_rider_t * 2.0) * 0.35
+	var s := sin(_rider_t * 6.4) * 0.05
+	_rider.body.scale = Vector3(1.0 - s, 1.0 + s, 1.0 - s)
+
+
+func _follow_evolve(t: int, opened: bool) -> void:
+	var id: String = ISLES.isle_of(t)
+	if focusing or id == "" or not ISLES.unlocked(Save).has(id):
+		return
+	focusing = true
+	var who := Save.mol_label(t)
+	var near0: float = cam.near
+	var base := [pivot, zoom, yaw, pitch]
+	var old := _mol_of(t)
+	if old and isle != id:
+		old.hold_still(6.0)
+		var y1 := _clear_yaw(old.global_position, deg_to_rad(-34.0), 7.5 * _dist_k())
+		var v1 := [old.global_position + Vector3(0, 0.75, 0), 7.5, y1, deg_to_rad(-34.0)]
+		var hid := _hide_front(old, base, v1)
+		_toast("%s 몰랑이가 분화해요!" % who)
+		await _cam_tween(base, v1, 0.6).finished
+		if is_instance_valid(old):
+			old.squash = 1.0
+			old.face_cam()
+		Save.buzz(40)
+		sfx_tone("jg_awaken", 520, 1560, 0.32, 0.1)
+		await get_tree().create_timer(0.7).timeout
+		for n in hid:
+			if is_instance_valid(n): n.visible = true
+		if is_instance_valid(old):
+			molangs.erase(old)
+			old.set_process(false)
+			if old.shadow: old.shadow.visible = false
+			_rider = old
+			_rider_from = old.global_position
+			_rider_k = 0.0
+			create_tween().tween_property(self, "_rider_k", 1.0, 0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		base[2] = y1
+		await _cam_tween(v1, base, 0.7).finished
+	if isle != id:
+		var ids := ISLES.unlocked(Save)
+		await switch_isle(id, 1 if ids.find(id) > ids.find(isle) else -1, opened)
+		if opened:
+			await get_tree().create_timer(0.7).timeout      # 새 섬 칸이 올라오는 걸 잠깐
+	var m := _mol_of(t)
+	if m:
+		m.hold_still(12.0)
+		m.visible = _rider == null
+		var b2 := [pivot, zoom, yaw, pitch]
+		var y2 := _clear_yaw(m.global_position, deg_to_rad(-34.0), 6.5 * _dist_k(), atan2(m.global_position.x, m.global_position.z))
+		var v2 := [m.global_position + Vector3(0, 0.75, 0), 6.5, y2, deg_to_rad(-34.0)]
+		var hid2 := _hide_front(m, b2, v2, _rider)
+		if _rider:
+			_rider_from = m.global_position
+			create_tween().tween_property(self, "_rider_k", 0.0, 0.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		await _cam_tween(b2, v2, 0.9).finished
+		cam.near = maxf(0.05, 6.5 * _dist_k() - 1.9)
+		if _rider:
+			_rider.queue_free()
+			_rider = null
+		if is_instance_valid(m):
+			m.visible = true
+			m.squash = 1.0
+			m.face_cam()
+			m.Parts.burst(m, m.r)
+			if m.m3d: m.m3d.react(11, 2.4)
+			Save.buzz(40)
+			sfx_tone("ui_reward", 660, 1320, 0.12, 0.12)
+			_toast(("「%s」%s 열렸어요! %s" % [ISLES.name_of(id), Mol.josa(ISLES.name_of(id), "이", "가").right(1), who]) + " 몰랑이가 여기서 지내요" if opened else "%s 몰랑이가 「%s」에 도착했어요" % [who, ISLES.name_of(id)])
+			await get_tree().create_timer(0.9).timeout
+			if is_instance_valid(m):      # 앞모습 → 한 바퀴 돌며 귀·꼬리까지
+				await m.create_tween().tween_property(m, "rotation:y", m.rotation.y + TAU, 2.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT).finished
+			await get_tree().create_timer(0.5).timeout
+		cam.near = near0
+		for n in hid2:
+			if is_instance_valid(n): n.visible = true
+		await _cam_tween(v2, [base[0], _cam_zoom_for_land(), y2, base[3]], 0.8).finished
+	if _rider:
+		_rider.queue_free()
+		_rider = null
+	if island_home:
+		island_home.refresh()
+	focusing = false
 
 
 ## 몰랑이 누르기: 화면에서 가장 가까운 몰랑이가 폴짝 + 이름
@@ -3305,7 +3439,7 @@ func _shop_banner() -> Control:
 		sl.name = "BoxSure"
 		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		row.add_child(sl)
-	for pk in ([[1, Save.BOX_PRICE, "1개"], [10, Save.BOX10_PRICE, "10개"]] if Save.box_on() else []):
+	for pk in ([[1, Save.box_price(1), "1개"], [10, Save.box_price(10), "10개"]] if Save.box_on() else []):
 		var bb := Button.new()
 		bb.text=_comma(int(pk[1]))
 		Store.skin(bb)

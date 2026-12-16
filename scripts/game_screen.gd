@@ -915,6 +915,7 @@ func _game_over(reason: String) -> void:
 				Save.d["erew"] = e
 			Save.add_jelly(j)
 			Save.d["last_reward"] = j
+			x2_jelly = j
 			if j > 0:
 				reward = "보상 젤리 +%d" % j + (" (끝까지 한 판 +%d)" % jb if jb > 0 else "")
 				# [자동 결정 2026-12-16 04시] 하루 보상 판이 몇 번 남았는지 결과 카드에서 바로 보이게 (예전엔 다 쓴 뒤에야 알았어요)
@@ -1041,6 +1042,9 @@ func _show_card(title: String, big: String, note: String, reward: String, main: 
 		else:
 			chip.add_child(cl)
 		card_chips.add_child(chip)
+	if x2_jelly > 0 and Save.res_x2_left() > 0 and Save.monet.available():
+		_add_x2(x2_jelly)
+	x2_jelly = 0
 	card_chips.visible = reward != ""
 	card_idle = ""
 	card_main.text = main
@@ -1057,6 +1061,38 @@ func _show_card(title: String, big: String, note: String, reward: String, main: 
 	# 긴 안내 글(「이제 무한 모드에서 … 무료로」)은 글을 바꾼 그 프레임엔 줄바꿈 전 폭으로 재져서
 	# 카드가 1100 넘게 넓어진 채 오른쪽 화면 밖으로 밀렸어요 → 다음 프레임에 한 번 더 줄이고 가운데로
 	_fit_card.call_deferred()
+
+
+var x2_jelly := 0      # 이 판에서 번 젤리 (결과 카드의 「광고 보고 2배」가 쓰고 비워요)
+
+
+## 결과 카드 보상 줄 옆: 광고 보고 이번 젤리 2배 [사용자 요청 2026-12-16] — 하루 economy.json ad_x2.per_day 번
+func _add_x2(j: int) -> void:
+	for c in card_chips.get_children():      # 보상 글 칸은 왼쪽 반으로
+		if c is PanelContainer and not c.is_queued_for_deletion():
+			c.custom_minimum_size.x = 274
+			for l in c.find_children("*", "Label", true, false):
+				l.custom_minimum_size.x = 226
+				l.add_theme_font_size_override("font_size", 21)
+	var b := Mol.btn("", "sec", 24)
+	b.name = "X2Btn"
+	preload("res://scripts/ui/store_art.gd").skin(b, false)
+	b.add_theme_font_size_override("font_size", 25)
+	b.custom_minimum_size = Vector2(236, 96)
+	b.text = ("무료로" if Save.monet.has_no_ads() else "광고 보고") + "\n젤리 +%d 더" % Save.res_x2_jelly(j)
+	b.pressed.connect(func():
+		b.disabled = true
+		Save.monet.rewarded(func(ok: bool):
+			if not is_instance_valid(b): return
+			var got := Save.res_x2_take(j) if ok else 0
+			if got > 0:
+				b.text = "젤리 +%d\n받았어요!" % got
+				Snd.sfx("ui_reward")
+				Save.buzz(30)
+			else:
+				b.disabled = false
+				_toast("광고를 불러오지 못했어요")))
+	card_chips.add_child(b)
 
 
 func _fit_card() -> void:

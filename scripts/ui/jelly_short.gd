@@ -88,7 +88,8 @@ static func open(main: Node, need: int, what: String, back := Callable()) -> voi
 	# 하러 가기 ─────────────────
 	var bonus := Save.econ_i("endless", "bonus_cap", 150)
 	# [04시 고침] 오늘 보상 판(5번)을 다 썼으면 「+150」을 약속하지 않아요 — 판은 해도 젤리가 안 들어와요
-	var en_val := ("끝까지 최대 +%d" % bonus) if Save.feat("endless_bonus", true) else "바로 가기"
+	if Save.econ_i("endless", "flat_div", 0) > 0: bonus += Save.econ_i("endless", "flat_cap", 260)
+	var en_val := ("점수만큼 최대 +%d" % bonus) if Save.feat("endless_bonus", true) else "바로 가기"
 	if Save.endless_paid_left() <= 0:
 		en_val = "오늘 보상 판 다 씀"
 	var en := _row(v, "무한 모드 한 판", en_val, false)
