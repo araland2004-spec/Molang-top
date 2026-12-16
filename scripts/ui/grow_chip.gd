@@ -7,6 +7,7 @@ extends Button
 const UI := preload("res://scripts/ui/jelly.gd")
 const DArt := preload("res://scripts/ui/dex_art.gd")
 const ISLES := preload("res://scripts/isles.gd")
+const Store := preload("res://scripts/ui/store_art.gd")
 
 var main
 var lab: Label
@@ -15,6 +16,13 @@ var _key := ""
 var _wait := 0.0
 var _t := 0.0
 var _busy := false      # 섬을 옮겨 가는 동안 두 번 눌리지 않게
+
+
+## 「누르면 가요」 꺾쇠 (글꼴의 › 는 작고 흐려서 그려요)
+class Chev extends Control:
+	var col := Color.WHITE
+	func _draw() -> void:
+		draw_polyline(PackedVector2Array([Vector2(size.x * 0.15, size.y * 0.1), Vector2(size.x * 0.85, size.y * 0.5), Vector2(size.x * 0.15, size.y * 0.9)]), col, size.x * 0.28, true)
 
 
 static func on() -> bool:
@@ -48,7 +56,11 @@ static func who(k) -> String:
 ## v2 = 홈 화면(home_v2), area = 섬 영역, s = 화면 배율
 static func attach(v2: Control, m, area: Rect2, s: float) -> Button:
 	var w := minf(430.0 * s, area.size.x - 220.0 * s)      # 오른쪽 섬 넘기기 화살표와 겹치지 않게
-	var h := 70.0 * s
+	# [자동 결정 2026-12-17 05시] 홈의 다른 버튼(퀘스트 · 아래 탭)과 같은 남색 판 + 빛나는 테두리, 누르는 높이 88 (아트 가이드 2장). 스위치 grow_chip_glow (끄면 옅은 보라 70)
+	var glow: bool = Save.feat("grow_chip_glow", true)
+	var h := (88.0 if glow else 70.0) * s
+	if glow:
+		w = minf(460.0 * s, area.size.x - 220.0 * s)
 	var b := new()
 	b.name = "GrowChip"
 	b.main = m
@@ -57,12 +69,22 @@ static func attach(v2: Control, m, area: Rect2, s: float) -> Button:
 	UI.place(v2, b, area.get_center().x - w * 0.5, area.end.y - 92.0 - h, w, h)
 	b.mouse_filter = Control.MOUSE_FILTER_STOP
 	b.pivot_offset = b.size * 0.5
-	UI.art(b, "violet", 0, 0, w, h)
-	b.pic = DArt.pic("t:1", 0, int(h * 0.9))
-	UI.place(b, b.pic, 14 * s, h * 0.05, h * 0.9, h * 0.9)
-	b.lab = UI.label(b, "", h + 8 * s, 0, w - h - 56 * s, h, int(27 * s), Color("#fff3a8"))
-	UI.label(b, "›", w - 48 * s, 0, 34 * s, h, int(34 * s), Color("#fff3a8"))
-	b.lab.set_meta("fs", int(27 * s))
+	if glow:
+		Store.plate(b, false, h * 0.5)
+	else:
+		UI.art(b, "violet", 0, 0, w, h)
+	var fs := int((30 if glow else 27) * s)
+	var ph := h * (0.8 if glow else 0.9)
+	b.pic = DArt.pic("t:1", 0, int(ph))
+	UI.place(b, b.pic, (20 if glow else 14) * s, (h - ph) * 0.5, ph, ph)
+	b.lab = UI.label(b, "", h + 8 * s, 0, w - h - 56 * s, h, fs, Color("#fff3a8"))
+	if glow:
+		var go := Chev.new()
+		go.col = Color("#fff3a8")
+		UI.place(b, go, w - 52 * s, h * 0.5 - 14 * s, 18 * s, 28 * s)
+	else:
+		UI.label(b, "›", w - 48 * s, 0, 34 * s, h, int(34 * s), Color("#fff3a8"))
+	b.lab.set_meta("fs", fs)
 	b.pressed.connect(b._go)
 	b.visible = false
 	return b

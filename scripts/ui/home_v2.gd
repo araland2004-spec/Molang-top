@@ -391,6 +391,9 @@ func _layout3() -> void:
 		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed and not _anim:
 			main.menus.open_quests())
 	tracker.resized.connect(_place_tracker)
+	# 글이 짧아지면 알약도 줄어들게, 체크 칸이 없을 땐(퀘스트를 다 깬 뒤) 글이 왼쪽 위 빨간 점 밑에 깔리지 않게 [2026-12-17 05시]
+	tracker.minimum_size_changed.connect(func(): tracker.reset_size.call_deferred())
+	tr_check.visibility_changed.connect(func(): sb.content_margin_left = (14 if tr_check.visible else 26) * s)
 	tracker.visible = not tracker_hidden()
 	# 오늘의 미션·출석에 받을 게 있으면 미션 줄 오른쪽 위에 빨간 점 (누르면 퀘스트 창, F6) [자동 결정 2026-12-10 03시]
 	tr_dot = Label.new()

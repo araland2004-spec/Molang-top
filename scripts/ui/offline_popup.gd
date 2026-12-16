@@ -132,7 +132,7 @@ static func _double(main:Node,menus:Node,cost:int):
 	if Save.gem_off():      # 보석 대신 보상형 광고 (광고 제거를 샀으면 바로)
 		if x2_used_today() or Save.farm_pending()<=0: return
 		Save.monet.rewarded(func(ok:bool):
-			if not ok: main._toast("광고를 불러오지 못했어요")
+			if not ok: main.toast_top("광고를 불러오지 못했어요")
 			elif not x2_used_today() and Save.farm_pending()>0: _pay_double(main,menus,0))
 		return
 	if Save.gem()<cost or x2_used_today() or Save.farm_pending()<=0: return

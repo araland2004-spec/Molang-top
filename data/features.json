@@ -253,5 +253,11 @@
   "grow_chip": true,
   "grow_chip_note": "true = 다 자라 반짝이는 몰랑이가 있으면 홈 섬 이름 위에 「쑥 자란 친구 N마리!」 줄 — 누르면 그 아이가 사는 섬(호수 등)으로 가서 귀·꼬리가 나오는 장면을 보여 줌(scripts/ui/grow_chip.gd), 「다녀왔어요」 창에도 한 줄 · false = 예전(홈 섬 아이만, 창이 안 뜬 날에만 알림) [자동 결정 2026-12-17 03시]",
   "home_d1_wide": true,
-  "home_d1_wide_note": "true = 새 홈 맵 배경 그림을 좌우로 이어 붙여 폴드 펼친 화면·가로 화면에서 옆이 회색으로 비지 않게(scripts/isle_showcase.gd _d1_wide, 세로 폰 화면은 그대로) · false = 그림 한 장씩(예전) [자동 결정 2026-12-17 03시]"
+  "home_d1_wide_note": "true = 새 홈 맵 배경 그림을 좌우로 이어 붙여 폴드 펼친 화면·가로 화면에서 옆이 회색으로 비지 않게(scripts/isle_showcase.gd _d1_wide, 세로 폰 화면은 그대로) · false = 그림 한 장씩(예전) [자동 결정 2026-12-17 03시]",
+  "grow_chip_glow": true,
+  "grow_chip_glow_note": "true = 홈 「쑥 자란 친구」 줄을 퀘스트·아래 탭과 같은 남색 판 + 빛나는 테두리, 누르는 높이 88 로(scripts/ui/grow_chip.gd) · false = 옅은 보라 판 70(12-17 03시) [자동 결정 2026-12-17 05시]",
+  "say_clean": true,
+  "say_clean_note": "true = 말풍선이 떠 있는 동안 아래 탭을 숨김(피그마 01 「16 · 첫 안내」, scripts/home_menus.gd _dock_for_say) · false = 탭이 말풍선 뒤로 조금 보임(예전) [자동 결정 2026-12-17 05시]",
+  "boot_land": true,
+  "boot_land_note": "true = 가로 화면 로딩에서 로고를 몰랑이 왼쪽 하늘에(scripts/boot.gd _logo_place) · false = 가운데(몰랑이 이마를 덮음) [자동 결정 2026-12-17 05시]"
 }

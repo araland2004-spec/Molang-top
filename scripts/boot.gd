@@ -17,6 +17,7 @@ var state := -1
 var dots := []
 var content:Control
 var base := 0.0      # 막대 시작 % — 웹은 첫 화면 막대(0→85%)에 이어서 (스위치 load_bar_continue)
+var logo_art: TextureRect      # 로고 그림 (가로 화면에선 왼쪽으로, _logo_place)
 var bg_art: TextureRect      # 로딩 배경 그림 (boot_art)
 var lb      # 공용 로딩 막대 (scripts/ui/load_bar.gd, 스위치 load_bar_new)
 
@@ -42,7 +43,9 @@ func _ready():
 		ui.move_child(bg,0)
 		bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 		bg_art=bg
-		_img(ui.canvas,"load_logo",90,72,232,175)      # 시안 비율(폭 56%) · 시안보다 살짝 아래
+		logo_art=_img(ui.canvas,"load_logo",90,72,232,175)      # 시안 비율(폭 56%) · 시안보다 살짝 아래
+		ui.resized.connect(_logo_place)
+		_logo_place()
 	else:
 		var logo := UI.label(ui.canvas,"몰랑팝",0,106,412,124,83)
 		logo.add_theme_color_override("font_shadow_color",Color("#6851c8"))
@@ -51,6 +54,21 @@ func _ready():
 	_start()
 	if OS.has_feature("web") and bool(JavaScriptBridge.eval("(()=>{try{return Number(sessionStorage.getItem('mlupd'))>0}catch(e){return false}})()")):
 		if state==0: _show_state(1)
+
+## 가로 화면: 배경 그림이 폭에 맞춰 커져 로고가 몰랑이 이마를 덮었어요 → 몰랑이 왼쪽 빈 하늘로 (스위치 boot_land) [자동 결정 2026-12-17 05시]
+func _logo_place() -> void:
+	if not is_instance_valid(logo_art): return
+	var sz:=ui.size
+	var k:float=ui.canvas.scale.x
+	if k<=0.0: return
+	if sz.x<sz.y*1.25 or not bool(Save.features.get("boot_land", true)):
+		logo_art.position=Vector2(90,72)
+		logo_art.size=Vector2(232,175)
+		return
+	var w:=minf(sz.x*0.25,sz.y*0.5*232.0/175.0)
+	var at:=Vector2(sz.x*0.15-w*0.5,sz.y*0.1)      # 그림에서 몰랑이는 폭의 29~72%
+	logo_art.position=(at-ui.canvas.position)/k
+	logo_art.size=Vector2(w,w*175.0/232.0)/k
 
 func _start():
 	t = 0

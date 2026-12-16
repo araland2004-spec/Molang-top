@@ -62,7 +62,7 @@ static func _attend(menus, main, v: VBoxContainer) -> void:
 				return
 			main.sfx_tone("ui_reward", 660, 1320, 0.12, 0.12)
 			Save.buzz(30)
-			main.toast(("%s %d개를 받았어요!" % [Save.rw_name(), int(got["got"])]) if got.has("gem") else ("젤리 %d개를 받았어요!" % int(got.get("jelly", 0))))
+			main.toast_top(("%s %d개를 받았어요!" % [Save.rw_name(), int(got["got"])]) if got.has("gem") else ("젤리 %d개를 받았어요!" % int(got.get("jelly", 0))))
 			menus._daily_tasks())
 		col.add_child(b)
 	else:
@@ -116,7 +116,7 @@ static func _missions(menus, main, v: VBoxContainer) -> void:
 			if j > 0:
 				main.sfx_tone("ui_reward", 660, 1320, 0.12, 0.12)
 				Save.buzz(30)
-				main.toast("젤리 %d개를 받았어요!" % j)
+				main.toast_top("젤리 %d개를 받았어요!" % j)
 				menus._daily_tasks()
 				return
 			if Save.dm_list().filter(func(x): return x["id"] == id and (x["got"] or x["ready"])).size() > 0:
@@ -132,7 +132,7 @@ static func _missions(menus, main, v: VBoxContainer) -> void:
 				return
 			main.sfx_tone("ui_reward", 660, 1320, 0.12, 0.12)
 			Save.buzz(30)
-			main.toast("%s %d개를 받았어요!" % [Save.rw_name(), g])
+			main.toast_top("%s %d개를 받았어요!" % [Save.rw_name(), g])
 			menus._daily_tasks())
 		v.add_child(b)
 	else:

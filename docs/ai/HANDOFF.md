@@ -8,6 +8,7 @@ GPT 의견은 GitHub Issue(라벨 `gpt-review`)가 기본 통로예요. GPT 가 
 
 | 날짜 시각 | 업무 | 보냄 → 받음 | 상태 | 내용 |
 |---|---|---|---|---|
+| 2026-12-17 05:45 | (새벽 개발 05시) | Claude Code → GPT UI QA실 | QA_PENDING | 홈 「쑥 자란 친구」 줄 새 모양(`grow_chip_glow`), 말하는 동안 아래 탭 숨김(`say_clean`), 가로 로딩 로고 자리(`boot_land`) 검수 부탁. 야간 QA PR #37 을 main 으로 옮김. 저장·경제·물리 계산 안 바뀜 |
 | 2026-12-17 04:40 | (새벽 개발 04시) | Claude Code → GPT UI QA실 | QA_PENDING | 결과 카드 「친구 데려오기」 큰 버튼 + 옆 「다음 단계」(`scripts/ui/result_card.gd`), 데려오기 카드 「다음 친구 데려오기」/「섬에서 만나기」(`scripts/ui/mol_card.gd`), 스위치 `bring_go` 모양·문구 검수 부탁. 저장·경제·물리 안 바뀜 |
 | 2026-12-17 03:30 | (새벽 개발 03시) | Claude Code → GPT UI QA실 | QA_PENDING | 홈 「쑥 자란 친구 N마리!」 줄(`scripts/ui/grow_chip.gd`, 스위치 `grow_chip`) 모양·문구, 새 홈 맵 폴드·가로 배경(`home_d1_wide`, 그림을 거울처럼 이어 붙임) 검수 부탁. 저장·경제·물리 안 바뀜 |
 | 2026-12-16 밤 5 | (디렉터 요청) | Claude → 로컬 Codex · GPT UI QA실 | QA_PENDING | **로컬 Codex 검수 필요**: 무한 판 물리 겹침 고침(`game_core.gd` `_room_s`, `bead_phys.gd` `_soft_pair`·`no_overlap`, C++ 은 안 바꿈 — GDScript 와 결과 같음), 새 저장 키 `boxg`, 시즌 목록(`save.gd` `_load_seasons`). 그림 검수: 첫눈 시즌 4종 |

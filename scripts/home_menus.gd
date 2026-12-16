@@ -497,6 +497,11 @@ func say(lines: Array, done: Callable, go := "") -> void:
 	ui.add_child(ov)
 	main.hud_blocks.append(ov)
 	sheet = ov
+	# 피그마 01 「16 · 첫 안내」: 말하는 동안 아래 탭은 안 보여요 — 말풍선 아래로 탭 글씨 조각과 빨간 점이 삐져나왔어요. 스위치 say_clean [자동 결정 2026-12-17 05시]
+	if Save.feat("say_clean", true):
+		ov.set_meta("say", true)
+		_dock_for_say()
+		ov.tree_exited.connect(_dock_for_say)      # 말풍선이 이어지면 다음 것이 이미 떠 있어서 계속 숨은 채예요
 	for c in main.hud_groups:
 		c.visible = false
 	if main.empty_hint:
@@ -655,6 +660,11 @@ func say(lines: Array, done: Callable, go := "") -> void:
 	show_line.call()
 
 
+func _dock_for_say() -> void:
+	if is_instance_valid(main) and is_instance_valid(main.shared_dock):
+		main.shared_dock.modulate.a = 0.0 if is_instance_valid(sheet) and sheet.has_meta("say") else 1.0
+
+
 # ───────────────────────── 처음 안내 ─────────────────────────
 ## 이름(랭킹에 보이는 이름) → 첫 퀘스트(스테이지 5단계)로. Save.d["onb"]: "" · name · done
 
@@ -676,7 +686,7 @@ func run_onboarding() -> bool:
 			Save.save()
 			main.refresh_names()
 			say(["「%s」, 반가워!" % Save.home()["name"],
-				"섬을 손가락으로 밀면 빙글 돌고, 두 손가락으로 벌리면 커져.",
+				"섬을 손가락으로 밀면 살짝 돌고, 두 손가락으로 벌리면 커져.",
 				"몰랑이를 누르면 좋아해!"], func(): quest_intro(0,true)),true))
 	return true
 
@@ -944,7 +954,8 @@ func _meet_bar(cell:Button,t:int,made:int) -> void:
 	for c in cell.get_children():      # 숫자 이름표는 바와 겹쳐서 왼쪽 위로
 		if c is Label:
 			c.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-			c.offset_top=6; c.offset_bottom=32; c.offset_left=12
+			var y:=28.0 if cell.has_node("ActTag") else 6.0      # 「데려오기!」 딱지가 붙은 칸은 그 아래로 (숫자가 딱지에 가려지던 것)
+			c.offset_top=y; c.offset_bottom=y+26; c.offset_left=12
 			c.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 			c.add_theme_constant_override("outline_size",6)
 			c.add_theme_color_override("font_outline_color",Color("#191344"))

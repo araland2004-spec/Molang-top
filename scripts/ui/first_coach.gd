@@ -214,6 +214,8 @@ func _paint_side(r: Rect2, ctr: Vector2, k: float, a: float, bob: float, w: floa
 	var ps := _pill_size(txt, k)
 	var pr := Rect2(Vector2(clampf(ctr.x - ps.x * 0.5, 10 * k, draw.size.x - ps.x - 10 * k), r.end.y + 12 * k), ps)
 	pr = _below_blocks(pr, k)
+	if is_instance_valid(main.birth_card) and _screen_rect(main.birth_card).intersects(pr):      # 탄생 창이 같은 자리에 떠 있는 동안은 글 알약을 쉬어요 [2026-12-17 야간 QA]
+		return
 	_pill(pr, txt, k, a)
 
 
