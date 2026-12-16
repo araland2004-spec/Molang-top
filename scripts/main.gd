@@ -188,10 +188,7 @@ func _ready() -> void:
 	dialogue = DialogueBox.new()
 	dialogue.name = "Dialogue"
 	add_child(dialogue)
-	# 다른 글상자(마을 사람 대사 등)에 밀려 못 보여 준 퀘스트 완료 글은 글상자가 닫힌 뒤에
-	dialogue.finished.connect(func():
-		_hold_act = ""   # 글을 넘기던 버튼으로 밭일이 이어지지 않게
-		_flush_done.call_deferred())
+	dialogue.finished.connect(func(): _hold_act = "")   # 글을 넘기던 버튼으로 밭일이 이어지지 않게
 	# 날짜 이야기 이벤트 (data/events/*.tres)
 	events = StoryEvents.new()
 	events.name = "StoryEvents"
@@ -364,13 +361,14 @@ func _save_and_title() -> void:
 func _on_quest_completed(q: Dictionary) -> void:
 	Sfx.play("quest")
 	Fx.burst(self, player.global_position + Vector3(0, 1.2, 0), "sparkle", 1.6)
-	_done_queue.append(q)
-	# 바로 보여 주지 않고 한 박자 뒤에: 같은 순간에 열리는 마을 사람 대사가 이 글을 덮어쓰던 것 고침
-	_flush_done.call_deferred()
+	_done_queue.append(q)   # 글은 _process 의 _flush_done() 이 보여 줘요
 
 
+## 끝난 퀘스트 글 보여 주기 — 놀이로 돌아온 뒤(글상자·목록 창·수첩이 다 닫히고, 잠들거나 화면이 어두운 중이 아닐 때)에.
+## 예전엔 바로 띄워서 ① 게시판·조리대·판매대 창 뒤에 흐리게 가려진 채 Enter·Esc 를 가로채고
+## ② 새벽 2시 직전에 끝나면 어두워지는 화면 위에 떴다가 아침 이야기에 덮여 사라졌어요 (2026-12-17)
 func _flush_done() -> void:
-	if not _done_queue.is_empty() and not dialogue.is_open():
+	if not _done_queue.is_empty() and not dialogue.is_open() and not panel.is_open() and not _input_locked():
 		_show_next_done()
 
 
@@ -494,6 +492,7 @@ func _process(delta: float) -> void:
 		while _walk_acc >= 1.0:
 			_walk_acc -= 1.0
 			quests.report("walked")
+	_flush_done()
 	_update_focus()
 	_update_hold()
 	_invuln = maxf(0.0, _invuln - delta)
@@ -640,7 +639,8 @@ func _start_hold(act: String, held: StringName) -> void:
 
 func _on_interact() -> void:
 	_hold_act = ""
-	if _input_locked():
+	# 화면 속 동그란 버튼(폰)은 게임이 멈춘 동안에도 눌려요 — 예전엔 글상자가 막 뜰 때 누르면 그 위에 말 걸기 창이 겹쳤어요 (2026-12-17)
+	if _input_locked() or get_tree().paused:
 		return
 	if activities and activities.is_fishing():
 		activities.reel()
@@ -1519,7 +1519,8 @@ func _on_day_ended(forced: bool) -> void:
 		panel.close()
 	Sfx.play("sleep")
 	if forced:
-		hud.toast("너무 늦었어요… 그 자리에서 잠들었어요", 3.0)
+		# 하던 일(줍기·캐기·낚시·수확)의 알림이 같은 순간 바로 뒤에 떠서 왜 잠드는지 안 보였어요 → 그 뒤에 (2026-12-17)
+		hud.toast.call_deferred("너무 늦었어요… 그 자리에서 잠들었어요", 3.0)
 	# 잠들 때 이야기 (플로레의 '잠들 때' 이벤트) — 보고 나서 잠들어요
 	var ev := events.pick_sleep(clock, quests)
 	if ev:
