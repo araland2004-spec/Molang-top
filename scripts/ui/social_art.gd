@@ -125,10 +125,16 @@ static func popup(menus,leave:=Callable(),height:=848,closable:=true)->Control:
 	var fit:=func():
 		var available:=dim.size.y*float(dim.get_meta("visible_fraction",1.0))
 		var cap:=1.13
+		var usable_width:=dim.size.x-4000.0
 		if dim.has_meta("name_input"):
 			# 짧은 화면에서 저장·취소 버튼의 터치 영역을 가능한 한 48px 이상 확보.
-			cap=maxf(cap,.48/maxf(.01,dim.get_screen_transform().get_scale().y))
-		var zoom:=minf(cap,minf((dim.size.x-4000)/680.0,available/(height+92.0)))
+			var view:=dim.get_viewport_rect().size
+			var pixels:=float(dim.get_window().size.y)
+			if OS.has_feature("web"):
+				pixels=float(JavaScriptBridge.eval("window.innerHeight"))
+			cap=maxf(cap,.48*view.y/maxf(1.0,pixels))
+			usable_width=view.x
+		var zoom:=minf(cap,minf(usable_width/680.0,available/(height+92.0)))
 		wrap.scale=Vector2.ONE*zoom
 		wrap.position=(Vector2(dim.size.x,available)-wrap.size*zoom)*.5+Vector2(0,minf(available*.032,(available-wrap.size.y*zoom)*.35))
 	dim.resized.connect(fit)
@@ -146,6 +152,11 @@ static func follow_keyboard(card_node:Control,edit:LineEdit):
 	dim.set_meta("name_input",true)
 	var initial_fit:Callable=dim.get_meta("refit")
 	initial_fit.call()
+	# 화면 회전으로 창의 실제 픽셀만 변해도 다시 계산한다.
+	var after_resize:=func():
+		if is_instance_valid(edit) and edit.is_inside_tree(): initial_fit.call()
+	edit.get_viewport().size_changed.connect(after_resize,CONNECT_DEFERRED)
+	edit.tree_exiting.connect(func(): edit.get_viewport().size_changed.disconnect(after_resize))
 	var timer:=Timer.new()
 	timer.wait_time=.12
 	edit.add_child(timer)
