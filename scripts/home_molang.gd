@@ -415,7 +415,12 @@ func _add_parts(col: Color) -> void:
 				_part(bx, col.darkened(0.35), Vector3(k * r, top - r * 0.08, 0))
 
 
+var held := false      # 연출 중 (main.gd 가 직접 옮겨요 — 혼자 돌아다니지 않음)
+
+
 func _process(dt: float) -> void:
+	if held:
+		return
 	clock += dt
 	_rd_t -= dt
 	if _rd_t <= 0.0:      # 켜 둔 채로 다 자라도 바로 반짝이게
@@ -718,7 +723,8 @@ func _check_ready() -> void:
 	if on and glow == null:
 		glow = Parts.sparkles(self, r)
 		tip = Label3D.new()
-		tip.text = "톡!"
+		var svt := get_node_or_null("/root/Save")
+		tip.text = "톡!" if svt and svt.feat("grow_tip_text", false) else ""      # [사용자 요청 2026-12-16] 「톡!」 글자는 빼요 (반짝이 가루는 그대로)
 		tip.font = load("res://assets/fonts/Jua-Regular.ttf")
 		tip.font_size = 80
 		tip.outline_size = 16

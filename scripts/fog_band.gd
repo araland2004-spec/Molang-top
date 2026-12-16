@@ -40,7 +40,11 @@ func set_sky(top: Color, bot: Color) -> void:
 	m.set_shader_parameter("bottom_color", fog.lerp(bot, k))
 
 
+var cover := 0.0
+
+
 func set_cover(v: float) -> void:
+	cover = clampf(v, 0.0, 1.0)
 	(material as ShaderMaterial).set_shader_parameter("cover", clampf(v, 0.0, 1.0))
 
 
@@ -52,3 +56,13 @@ func pulse(scale := 1.0) -> void:
 	_tw.tween_method(set_cover, 0.0, 1.0, float(conf["pulse_in"]) * scale).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	_tw.tween_interval(float(conf["pulse_hold"]) * scale)
 	_tw.tween_method(set_cover, 1.0, 0.0, float(conf["pulse_out"]) * scale).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
+## 안개를 v 까지 덮거나(1) 걷어요(0). 끝날 때까지 기다릴 수 있게 Tween 을 돌려줘요.
+func cover_to(v: float, dur: float) -> Tween:
+	if _tw and _tw.is_valid():
+		_tw.kill()
+	var from := cover
+	_tw = create_tween()
+	_tw.tween_method(set_cover, from, v, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	return _tw

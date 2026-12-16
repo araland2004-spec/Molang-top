@@ -81,7 +81,7 @@ static var d1_grow := 1.0         # 바닥 이끼가 퍼진 정도 0~1 (main.gd 
 
 
 ## 게임 카메라는 섬을 +x 쪽에서 봐요. 블렌더의 앞(−y)이 그쪽을 보게 모델을 90° 돌려 놓아서, 게임 칸 (x, z) = 블렌더 칸 (−z, x)
-static func _d1_h(p: Vector2) -> float:
+static func _d1_base(p: Vector2) -> float:
 	var a := -roundi(p.y) + 8
 	var b := roundi(p.x) + 7
 	if a < 0 or b < 0 or a >= 16 or b >= 14:
@@ -92,7 +92,101 @@ static func _d1_h(p: Vector2) -> float:
 	return 1.0 + float(int(ch))
 
 
+## 몰랑이가 밟는 높이: 땅뿐 아니라 계단·이끼 방석·파이프·바위 위도 타고 다녀요 [사용자 요청 2026-12-16]
+## 높이 지도 data/home_d1_height.json (모델을 위에서 내려다보고 잰 값). 너무 높은 것(구조체 꼭대기·배양관·큰 나무)은 못 올라가요.
+const D1_TREE_BEHIND := [-8, -3, 1]      # 큰 산호 나무: z −8 … −3 줄은 x 1 보다 뒤로 못 가요
+static var _d1_hm := {}
+
+
+static func _d1_hmap() -> Dictionary:
+	if _d1_hm.is_empty():
+		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/home_d1_height.json"))
+		_d1_hm = d if d is Dictionary and (d as Dictionary).has("h") else {"h": []}
+	return _d1_hm
+
+
+## 높이 지도 한 눈금 (−1 땅 없음 · 999 못 올라감 · 그 밖엔 높이 × 20). 지도가 없으면 −2
+static func _d1_raw(p: Vector2) -> int:
+	var m := _d1_hmap()
+	var hh: Array = m["h"]
+	if hh.is_empty():
+		return -2
+	var res := float(m["res"])
+	var xi := int(floor((p.x - float(m["x0"])) * res))
+	var zi := int(floor((p.y - float(m["z0"])) * res))
+	if xi < 0 or zi < 0 or xi >= int(m["w"]) or zi >= int(m["hgt"]):
+		return -1
+	return int(hh[zi * int(m["w"]) + xi])
+
+
+static func _d1_h(p: Vector2) -> float:
+	var bs := _d1_base(p)
+	if bs == -INF:
+		return -INF
+	var v := _d1_raw(p)
+	if v < 0 or v == 999:
+		return bs
+	return maxf(bs, float(v) / 20.0)
+
+
+## 못 가는 칸: 칸 안에 「못 올라감」 눈금이 4분의 1 넘게 있으면
+static func _d1_blocked() -> Array:
+	var bl: Array = []
+	for x in range(-8, 8):
+		for z in range(-8, 9):
+			if _d1_base(Vector2(x, z)) == -INF:
+				continue
+			var n := 0
+			for i in 4:
+				for j in 4:
+					if _d1_raw(Vector2(x - 0.375 + i * 0.25, z - 0.375 + j * 0.25)) == 999:
+						n += 1
+			if n > 4:
+				bl.append([Vector2(x, z), 0.3])
+	# 구조물 뒤로는 안 가요 [사용자 요청 2026-12-16]: 카메라는 +x 쪽에 있으니, 같은 줄(z)에서 못 올라가는 칸보다 뒤(x 가 작은) 칸은 전부 막아요.
+	# 큰 산호 나무는 가지가 넓어서 줄기 옆 줄들도 같이 막아요 (D1_TREE_BEHIND).
+	var front := {}      # z → 그 줄에서 가장 앞에 있는 막힌 칸의 x
+	for q in bl:
+		var c := q[0] as Vector2
+		front[int(c.y)] = maxi(int(front.get(int(c.y), -99)), int(c.x))
+	for z in range(D1_TREE_BEHIND[0], D1_TREE_BEHIND[1] + 1):
+		front[z] = maxi(int(front.get(z, -99)), D1_TREE_BEHIND[2])
+	var have := {}
+	for q in bl:
+		have[q[0]] = true
+	for z in front:
+		for x in range(-8, int(front[z])):
+			var c2 := Vector2(x, z)
+			if _d1_base(c2) != -INF and not have.has(c2):
+				bl.append([c2, 0.3])
+	return bl
+
+
+## 섬을 넘길 때마다 모델을 새로 지으면 뚝 끊겨서, 치운 홈 섬은 버리지 않고 여기 뒀다가 다시 써요 (최대 2개: 지금 섬 + 엿보기)
+static var _d1_pool: Array = []
+
+
+## 다 쓴 섬 노드를 치워요. 새 홈 맵이면 버리지 않고 보관.
+static func release(n: Node) -> void:
+	if str(n.name).begins_with("Showcase_home_d1") and _d1_pool.size() < 2 and not n.is_queued_for_deletion():
+		if n.get_parent():
+			n.get_parent().remove_child(n)
+		_d1_pool.append(n)
+	else:
+		n.queue_free()
+
+
 static func _d1_build() -> Node3D:
+	while not _d1_pool.is_empty():
+		var old: Variant = _d1_pool.pop_back()
+		if is_instance_valid(old) and not (old as Node).is_queued_for_deletion():
+			var o := old as Node3D
+			o.transform = Transform3D.IDENTITY
+			o.visible = true
+			d1_backdrop(o, true)
+			d1_set_grow(o, d1_grow)
+			blocked["home_d1"] = _d1_blocked()
+			return o
 	var root := Node3D.new()
 	root.name = "Showcase_home_d1"
 	var ps := load(D1_GLB) as PackedScene
@@ -118,10 +212,7 @@ static func _d1_build() -> Node3D:
 			q.position = Vector3(-112, 20, 0)
 			q.name = "D1_BackPanel"
 			root.add_child(q)
-	var bl: Array = []
-	for q in D1_BLOCKED:
-		bl.append([Vector2((q[0] as Vector2).y, -(q[0] as Vector2).x), float(q[1])])
-	blocked["home_d1"] = bl
+	blocked["home_d1"] = _d1_blocked() if not _d1_hmap()["h"].is_empty() else []
 	return root
 
 
@@ -132,6 +223,34 @@ static func _d1_fix(n: Node, made: Dictionary = {}) -> void:
 		var mi := n as MeshInstance3D
 		if D1_PLATES.has(str(mi.name)) and not d1_plates:
 			mi.visible = false
+		if str(mi.name).begins_with("SC_tube_liquid") and mi.mesh:
+			# 배양관 액체: 모델은 숨기고 같은 자리에 고닷 액상(원기둥 + shaders/tube_liquid.gdshader)을 넣어요 [사용자 요청 2026-12-16]
+			var bb := mi.mesh.get_aabb()
+			var cyl := CylinderMesh.new()
+			cyl.top_radius = minf(bb.size.x, bb.size.z) * 0.5
+			cyl.bottom_radius = cyl.top_radius
+			cyl.height = bb.size.y
+			cyl.radial_segments = 20
+			cyl.rings = 3
+			var lq := MeshInstance3D.new()
+			lq.name = "D1_Liquid"
+			lq.mesh = cyl
+			lq.position = bb.get_center()
+			var lm := ShaderMaterial.new()
+			lm.shader = load("res://shaders/tube_liquid.gdshader")
+			lm.set_shader_parameter("half_h", bb.size.y * 0.5)
+			var lc: Color = D1_LOOK["liquid"]      # 색은 승인 시안 값 그대로
+			lm.set_shader_parameter("top_color", lc)
+			lm.set_shader_parameter("deep_color", lc.darkened(0.28))
+			lm.set_shader_parameter("glow_color", D1_LOOK["liquid_glow"])
+			lm.set_shader_parameter("glow", float(D1_LOOK["liquid_energy"]))
+			lm.set_shader_parameter("alpha", lc.a)
+			lm.set_shader_parameter("phase", float(hash(str(mi.name)) % 100) * 0.07)
+			lq.material_override = lm
+			lq.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.add_child(lq)
+			mi.mesh = null
+			return
 		for i in mi.mesh.get_surface_count():
 			var m := mi.mesh.surface_get_material(i) as BaseMaterial3D
 			if m == null:
@@ -152,18 +271,19 @@ static func _d1_fix(n: Node, made: Dictionary = {}) -> void:
 				sm.set_shader_parameter("line_dark", D1_LOOK["line"])
 				mi.set_surface_override_material(i, sm)
 			elif nm.begins_with("D1 • Bark Speckle"):
-				# 큰 나무 [승인 시안 2026-12-16]: 이끼 얼룩 없이 껍질 단색과 노멀만 유지 · 노멀은 약하게 · 발광 없음
+				# 큰 나무: 모델의 색·노멀 텍스처를 그대로 써요 (이끼 얼룩도 텍스처에 있음) · 노멀은 약하게 · 발광 없음
+				# [사용자 요청 2026-12-16 밤] 승인 시안에서 뺐던 색 텍스처를 다시 연결 (껍질 단색 D1_LOOK.bark 는 텍스처가 없을 때만)
 				# (다른 섬과 같이 쓰는 trunk_moss 셰이더는 안 써요)
 				var tm := m.duplicate() as BaseMaterial3D      # 모델 재질(캐시된 공유 리소스)은 그대로 두고 복사본만 고쳐요
-				tm.albedo_texture = null
 				tm.vertex_color_use_as_albedo = false
-				tm.albedo_color = D1_LOOK["bark"]
+				tm.albedo_color = Color.WHITE if tm.albedo_texture != null else D1_LOOK["bark"]
 				tm.normal_enabled = m.normal_texture != null
 				tm.normal_scale = D1_LOOK["bark_normal"]
 				tm.roughness = D1_LOOK["bark_rough"]
 				tm.roughness_texture = null
 				tm.metallic = 0.0
 				tm.emission_enabled = false
+				tm.cull_mode = BaseMaterial3D.CULL_BACK
 				made[m] = tm
 				mi.set_surface_override_material(i, tm)
 			elif nm.begins_with("Plate_"):

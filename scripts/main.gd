@@ -360,7 +360,7 @@ func _decor_rebuild() -> void:
 			decor_root = Node3D.new()
 			add_child(decor_root)
 		for n in decor_root.get_children():
-			n.queue_free()
+			SHOW.release(n)
 		decor_root.add_child(SHOW.build(sk))
 		var bl: Array = SHOW.blocked.get(sk, [])
 		for c in land_cells:
@@ -378,7 +378,7 @@ func _decor_rebuild() -> void:
 	if not coral_on() or isle != "":      # 분화 섬은 그 섬의 블록 그대로 (돔·산호 가지는 처음 섬에만)
 		if decor_root:
 			for n in decor_root.get_children():
-				n.queue_free()
+				SHOW.release(n)
 		walk_cells.append_array(land_cells)
 		return
 	if decor_root == null:
@@ -623,18 +623,32 @@ func _isle_slide_step(t: float, z0: float, z1: float) -> void:
 	_update_camera()
 
 
+var _fog_hold := false      # 안개가 화면을 덮고 있는 동안은 안개 색을 바꾸지 않아요
+
+
+func _fog_lift(on: bool) -> void:
+	if not on or fog_band == null:
+		return
+	await get_tree().process_frame      # 새 섬을 지은 프레임(잠깐 멈칫)이 지나간 뒤에 걷어요
+	await get_tree().process_frame
+	await fog_band.cover_to(0.0, 0.5).finished
+	_fog_hold = false
+
+
 ## 섬 바꾸기: 지금 섬이 옆으로 밀려 나가고 새 섬이 반대쪽에서 미끄러져 들어와요. fresh = 처음 열리는 섬(칸이 쏙쏙 올라옴)
 func switch_isle(id: String, dir: int, fresh := false) -> void:
 	if isle_busy or id == isle or not ISLES.unlocked(Save).has(id):
 		return
 	isle_busy = true
-	if _show_kind(isle) == "home_d1" and decor_root:
-		# 홈을 떠날 때: 안개가 화면을 덮는 순간 중경·원경을 꺼요 (넘어가는 동안 다른 섬 뒤에 같이 보이지 않게)
-		var dr := decor_root
-		get_tree().create_timer(0.2).timeout.connect(func():
-			if is_instance_valid(dr) and isle_busy:
-				SHOW.d1_backdrop(dr, false))
-	if fog_band:      # 섬을 바꿀 때 안개가 화면을 덮었다가 걷혀요 (세로 넘기기는 조금 길게)
+	# 새 홈 맵이 끼면: 안개가 화면을 다 덮은 뒤에 섬을 바꾸고 걷어요 (중경·원경이 다른 섬 뒤로 따라오거나 뚝 사라지는 게 안 보이게)
+	var d1x: bool = fog_band != null and (_show_kind(isle) == "home_d1" or _show_kind(id) == "home_d1")
+	if d1x:
+		fog_band.set_sky(SHOW.D1_LOOK["fog_top"], SHOW.D1_LOOK["fog_bottom"])
+		_fog_hold = true
+		await fog_band.cover_to(1.0, 0.24).finished
+		if _show_kind(isle) == "home_d1" and decor_root:
+			SHOW.d1_backdrop(decor_root, false)
+	elif fog_band:      # 섬을 바꿀 때 안개가 화면을 덮었다가 걷혀요 (세로 넘기기는 조금 길게)
 		fog_band.pulse(1.25 if ISLES.vertical(Save) else 1.0)
 	if not fresh and _peek.has(dir) and str(_peek[dir]["id"]) == id:
 		# 옆 섬 엿보기가 있으면: 섬들이 한 줄로 밀려서 엿보던 섬이 가운데로 (사용자 요청 2026-12-09)
@@ -658,6 +672,7 @@ func switch_isle(id: String, dir: int, fresh := false) -> void:
 		_update_mood()
 		if island_home:
 			island_home.refresh()
+		_fog_lift(d1x)
 		isle_busy = false
 		return
 	var slide := ISLE_SLIDE * (1.7 if ISLES.vertical(Save) else 1.0)
@@ -686,6 +701,7 @@ func switch_isle(id: String, dir: int, fresh := false) -> void:
 		var tw2 := create_tween()
 		tw2.tween_method(_isle_shift, dir * slide, 0.0, 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		await tw2.finished
+	_fog_lift(d1x)
 	isle_busy = false
 
 
@@ -804,7 +820,7 @@ func isle_peek_refresh(force := false) -> void:
 		return
 	_peek_key = key
 	for s in _peek:
-		(_peek[s]["node"] as Node).queue_free()
+		SHOW.release(_peek[s]["node"] as Node)
 	_peek.clear()
 	if want.is_empty():
 		return
@@ -1201,6 +1217,223 @@ func spawn_molangs() -> void:
 			m.visible = false      # 분화해서 날아오는 중 — 내려앉을 때 나타나요
 	if empty_hint:
 		empty_hint.visible = Save.dex_count() + Save.boxmol_count() <= (0 if Save.Grow.on() else 1) and not focusing
+	_d1_birth_check()
+
+
+## ───────── 새 홈 맵: 새 몰랑이가 부서진 구조체에서 튀어나와요 [사용자 요청 2026-12-16 · 스위치 d1_birth] ─────────
+## 이미 나온 아이는 Save.d["born"] 에 적어 두고(없으면 지금 있는 아이들을 다 나온 걸로), 처음 보는 아이만 한 마리씩 연출해요.
+const D1_BIRTH_AT := Vector3(-2.4, 4.4, 5.0)      # 구조체가 부서져 열린 곳 (게임 좌표)
+var _d1_birth_busy := false
+
+
+func _d1_birth_key(m: Node) -> String:
+	return str(m.who) + ("s" if m.shiny else "")
+
+
+func _d1_birth_check() -> void:
+	if isle != "" or _show_kind("") != "home_d1" or not Save.feat("d1_birth", true):
+		return
+	var keys: Array = []
+	for m in molangs:
+		keys.append(_d1_birth_key(m))
+	if not Save.d.has("born"):
+		Save.d["born"] = keys.duplicate() if keys.size() > 1 else []      # 예전 저장: 지금 있는 아이들은 이미 나온 걸로 (첫 아이 하나뿐이면 그 아이부터 보여 줘요)
+		Save.save()
+	var born: Array = Save.d["born"]
+	var fresh: Array = []
+	for m in molangs:
+		if not born.has(_d1_birth_key(m)):
+			m.visible = false
+			m.held = true
+			fresh.append(m)
+	if not fresh.is_empty() and not _d1_birth_busy:
+		_d1_birth_run(fresh)
+
+
+func _d1_birth_run(list: Array) -> void:
+	_d1_birth_busy = true
+	await get_tree().create_timer(0.9).timeout
+	for m in list:
+		if not is_instance_valid(m) or isle != "":
+			continue
+		var born: Array = Save.d.get("born", [])
+		if not born.has(_d1_birth_key(m)):
+			born.append(_d1_birth_key(m))
+			Save.d["born"] = born
+			Save.save()
+		await _d1_birth_one(m)
+	for m in molangs:      # 섬을 바꾸느라 건너뛴 아이가 숨은 채로 남지 않게
+		if is_instance_valid(m) and m.held:
+			m.held = false
+			m.visible = true
+	_d1_birth_busy = false
+
+
+func _d1_birth_one(m: Node3D) -> void:
+	var at := D1_BIRTH_AT
+	var home := m.position
+	# 1) 부서진 틈이 빛나요: 빛 + 반짝이 가루
+	var fx := Node3D.new()
+	fx.position = at
+	mol_root.add_child(fx)
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color(0.72, 1.0, 0.82)
+	lamp.omni_range = 4.5
+	lamp.light_energy = 0.0
+	fx.add_child(lamp)
+	var glow := MeshInstance3D.new()
+	var gm := SphereMesh.new()
+	gm.radius = 0.5
+	gm.height = 1.0
+	gm.radial_segments = 16
+	gm.rings = 8
+	glow.mesh = gm
+	var gmat := StandardMaterial3D.new()
+	gmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	gmat.albedo_color = Color(0.75, 1.0, 0.85, 0.0)
+	glow.material_override = gmat
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fx.add_child(glow)
+	var sp := CPUParticles3D.new()
+	sp.amount = 28
+	sp.lifetime = 0.9
+	sp.one_shot = true
+	sp.explosiveness = 0.85
+	sp.emitting = false
+	sp.direction = Vector3(0.6, 1.0, 0.0)
+	sp.spread = 55.0
+	sp.initial_velocity_min = 2.0
+	sp.initial_velocity_max = 4.5
+	sp.gravity = Vector3(0, -6.0, 0)
+	sp.scale_amount_min = 0.5
+	sp.scale_amount_max = 1.1
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.16, 0.16)
+	var pmat := StandardMaterial3D.new()
+	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pmat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	pmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pmat.albedo_color = Color(0.85, 1.0, 0.8, 0.9)
+	qm.material = pmat
+	sp.mesh = qm
+	fx.add_child(sp)
+	sfx_tone("mol_birth", 420, 1260, 0.5, 0.08)
+	var t1 := create_tween().set_parallel(true)
+	t1.tween_property(lamp, "light_energy", 1.6, 0.55).set_trans(Tween.TRANS_SINE)
+	t1.tween_property(gmat, "albedo_color:a", 0.85, 0.55)
+	t1.tween_property(glow, "scale", Vector3.ONE * 1.9, 0.55).from(Vector3.ONE * 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	await t1.finished
+	# 2) 몰랑이가 튀어나와 제자리로 통통
+	sp.emitting = true
+	if is_instance_valid(m):
+		m.position = at
+		m.scale = Vector3.ONE * 0.15
+		m.visible = true
+		var mid := at.lerp(home, 0.5) + Vector3(0, 2.4, 0)
+		var t2 := create_tween()
+		t2.tween_method(func(k: float):
+			if is_instance_valid(m):
+				m.position = at.lerp(mid, k).lerp(mid.lerp(home, k), k)
+				m.scale = Vector3.ONE * lerpf(0.15, 1.0, minf(1.0, k * 1.6)), 0.0, 1.0, 0.75).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		var t3 := create_tween().set_parallel(true)
+		t3.tween_property(lamp, "light_energy", 0.0, 0.8)
+		t3.tween_property(gmat, "albedo_color:a", 0.0, 0.6)
+		t3.tween_property(glow, "scale", Vector3.ONE * 2.6, 0.6)
+		await t2.finished
+		if is_instance_valid(m):
+			m.position = home
+			m.scale = Vector3.ONE
+			m.held = false
+			sfx_tone("mol_land", 660, 990, 0.18, 0.06)
+			await _d1_birth_popup(m)
+	get_tree().create_timer(1.2).timeout.connect(fx.queue_free)
+
+
+## 어떤 몰랑이가 나왔는지 알려 주는 창 (누르거나 3.5초 뒤 닫힘)
+func _d1_birth_popup(m: Node3D) -> void:
+	var nm := ""
+	var sub := ""
+	var col := Color("#fff1d6")
+	if str(m.who).begins_with("t:"):
+		var t := int(m.t)
+		nm = "숫자 %d 몰랑이" % int(pow(2, t))
+		var spc: Dictionary = Save.species(t)
+		col = Color(str(spc.get("fur", "#fff1d6")))
+		sub = ("%s로 자라는 중" % str(spc.get("animal", ""))) if Save.species_known(t) and spc.has("animal") else "어떤 아이로 자랄까요?"
+	else:
+		nm = str(m.look.get("n", "몰랑이"))
+		col = Color(str(m.look.get("col", "#fff1d6")))
+		sub = ["보통", "희귀", "전설"][clampi(int(m.look.get("r", 0)), 0, 2)] + " 몰랑이"
+	if m.shiny:
+		nm = "반짝이 " + nm
+	var layer := CanvasLayer.new()
+	layer.layer = 6
+	add_child(layer)
+	var dim := Button.new()      # 화면 아무 데나 누르면 닫혀요
+	dim.flat = true
+	dim.focus_mode = Control.FOCUS_NONE
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(dim)
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", Mol.panel(false, 32))
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	card.position.y = get_viewport().get_visible_rect().size.y * 0.27
+	layer.add_child(card)
+	var pad := MarginContainer.new()
+	for sd in ["left", "right", "top", "bottom"]:
+		pad.add_theme_constant_override("margin_" + sd, 30 if sd in ["left", "right"] else 20)
+	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(pad)
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 6)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pad.add_child(v)
+	var l0 := Mol.lbl("새 몰랑이가 태어났어요!", 24, Color("#a9e8ff"), "b")
+	l0.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(l0)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(row)
+	var dot := Panel.new()      # 그 아이 털 색
+	dot.custom_minimum_size = Vector2(34, 34)
+	var ds := StyleBoxFlat.new()
+	ds.bg_color = col
+	ds.set_corner_radius_all(17)
+	ds.set_border_width_all(3)
+	ds.border_color = Color(1, 1, 1, 0.85)
+	dot.add_theme_stylebox_override("panel", ds)
+	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(dot)
+	var l1 := Mol.lbl(nm, 38, Color.WHITE, "b")
+	row.add_child(l1)
+	var l2 := Mol.lbl(sub, 23, Color("#d9d0ff"), "m")
+	l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(l2)
+	card.pivot_offset = Vector2(160, 60)
+	card.scale = Vector2(0.7, 0.7)
+	card.modulate.a = 0.0
+	var tin := create_tween().set_parallel(true)
+	tin.tween_property(card, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tin.tween_property(card, "modulate:a", 1.0, 0.2)
+	var done := [false]
+	dim.pressed.connect(func(): done[0] = true)
+	var left := 3.5
+	while not done[0] and left > 0.0:
+		await get_tree().process_frame
+		left -= get_process_delta_time()
+	var tout := create_tween()
+	tout.tween_property(card, "modulate:a", 0.0, 0.18)
+	await tout.finished
+	layer.queue_free()
 
 
 func _update_mood() -> void:
@@ -1367,6 +1600,10 @@ func _update_camera() -> void:
 		_d1_view = false
 		pivot = Vector3(0.0, FLOOR_TOP, 0.0)
 		pitch = deg_to_rad(-30.0)
+	if not _d1_view and not focusing and Save.feat("cam_limited", true):
+		# 다른 섬도 홈처럼: 높이 각도 고정 · 좌우 ±10° · 확대만 [사용자 요청 2026-12-16]
+		pitch = deg_to_rad(-30.0)
+		yaw = clampf(yaw, D1_YAW - D1_YAW_FREE, D1_YAW + D1_YAW_FREE)
 	var dir := Vector3(0, 0, 1).rotated(Vector3.RIGHT, pitch).rotated(Vector3.UP, yaw)
 	var look := pivot + Vector3(0, -0.4, 0)
 	var dist := zoom * _dist_k()
@@ -1537,7 +1774,7 @@ func _process(delta: float) -> void:
 	# 가만히 두면 섬이 천천히 돌아요
 	idle_t += delta
 	if idle_t > 6.0 and touches.is_empty():
-		if not _d1_view:      # 새 홈 맵은 시점 고정 (혼자 돌지 않아요)
+		if not _d1_view and not Save.feat("cam_limited", true):      # 시점 고정일 땐 혼자 돌지 않아요
 			yaw += delta * 0.06
 		_update_camera()
 	hud_t -= delta
@@ -1683,8 +1920,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		touches[e.index] = e.position
 		tap_travel += e.relative.length()
 		if touches.size() == 1 and tap_travel >= 14.0:
-			yaw -= e.relative.x * (0.002 if _d1_view else 0.006)
-			pitch = clampf(pitch - e.relative.y * 0.003, deg_to_rad(-60.0), deg_to_rad(-18.0))
+			var lim: bool = _d1_view or Save.feat("cam_limited", true)
+			yaw -= e.relative.x * (0.002 if lim else 0.006)
+			if not lim:
+				pitch = clampf(pitch - e.relative.y * 0.003, deg_to_rad(-60.0), deg_to_rad(-18.0))
 			_update_camera()
 		elif touches.size() >= 2:
 			var d := maxf(_two_dist(), 1.0)
@@ -3986,7 +4225,7 @@ func _update_sky(now: float) -> void:
 	var nk: float = s["night"] * 0.7
 	sky_grad.set_color(0, (s["top"] as Color).lerp(Color("#0b1c22"), nk))
 	sky_grad.set_color(1, (s["bot"] as Color).lerp(Color("#123036"), nk))
-	if fog_band:
+	if fog_band and not _fog_hold:
 		if _d1_view_on():      # 새 홈 맵은 밤하늘 색 대신 배경 안개 색으로
 			fog_band.set_sky(SHOW.D1_LOOK["fog_top"], SHOW.D1_LOOK["fog_bottom"])
 		else:
