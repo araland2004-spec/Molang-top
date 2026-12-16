@@ -422,9 +422,40 @@ static func _d1_build() -> Node3D:
 			q.position = Vector3(-112, 20, 0)
 			q.name = "D1_BackPanel"
 			root.add_child(q)
+	if Save.feat("home_d1_wide", true):
+		_d1_wide(root)
 	d1_apply_stage(root)
 	blocked["home_d1"] = _d1_blocked() if not _d1_hmap()["h"].is_empty() else []
 	return root
+
+
+const D1_WATER_W := 0.42      # 뒤쪽 물 판 폭 배수 (1 = 블렌더 원본)
+## 폴드 펼친 화면·가로 화면에서 배경 그림 옆이 회색으로 비지 않게: 그림을 좌우로 거울처럼 이어 붙이고 뒤쪽 물 판은 섬 뒤에 숨는 폭으로 줄여요
+## (넓은 화면에서 판 끝이 뾰족한 하늘색 세모로 보였어요).
+## 세로 폰에서는 화면 밖이라 그리지 않아요. 원본 glb 는 그대로 (스위치 home_d1_wide) [자동 결정 2026-12-17 03시]
+static func _d1_wide(root: Node3D) -> void:
+	for nm in D1_PLATES:
+		var m := root.find_child(nm, true, false) as MeshInstance3D
+		if m == null:
+			continue
+		var box := m.get_aabb()
+		var x0 := box.position.x
+		var w := box.size.x
+		for k in ([-1, 1] if nm == "Reef_04_Trees" else [-2, -1, 1, 2]):
+			var c := MeshInstance3D.new()
+			c.mesh = m.mesh
+			for i in m.mesh.get_surface_count():
+				c.set_surface_override_material(i, m.get_active_material(i))
+			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			c.position.x = w * k if k % 2 == 0 else 2.0 * x0 + w * (k + 1)
+			if k % 2 != 0:
+				c.scale.x = -1.0
+			m.add_child(c)
+	var water := root.find_child("Reef_Basin", true, false) as MeshInstance3D
+	if water:
+		var cx := water.get_aabb().get_center().x
+		water.position += water.basis.x * cx * (1.0 - D1_WATER_W)
+		water.scale.x *= D1_WATER_W
 
 
 ## 내보내기에 안 실리는 재질(블렌더에서 수식으로 만든 것)을 고닷 재질로 바꿔요

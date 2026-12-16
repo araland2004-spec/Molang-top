@@ -8,6 +8,8 @@ GPT 의견은 GitHub Issue(라벨 `gpt-review`)가 기본 통로예요. GPT 가 
 
 | 날짜 시각 | 업무 | 보냄 → 받음 | 상태 | 내용 |
 |---|---|---|---|---|
+| 2026-12-17 04:40 | (새벽 개발 04시) | Claude Code → GPT UI QA실 | QA_PENDING | 결과 카드 「친구 데려오기」 큰 버튼 + 옆 「다음 단계」(`scripts/ui/result_card.gd`), 데려오기 카드 「다음 친구 데려오기」/「섬에서 만나기」(`scripts/ui/mol_card.gd`), 스위치 `bring_go` 모양·문구 검수 부탁. 저장·경제·물리 안 바뀜 |
+| 2026-12-17 03:30 | (새벽 개발 03시) | Claude Code → GPT UI QA실 | QA_PENDING | 홈 「쑥 자란 친구 N마리!」 줄(`scripts/ui/grow_chip.gd`, 스위치 `grow_chip`) 모양·문구, 새 홈 맵 폴드·가로 배경(`home_d1_wide`, 그림을 거울처럼 이어 붙임) 검수 부탁. 저장·경제·물리 안 바뀜 |
 | 2026-12-16 밤 5 | (디렉터 요청) | Claude → 로컬 Codex · GPT UI QA실 | QA_PENDING | **로컬 Codex 검수 필요**: 무한 판 물리 겹침 고침(`game_core.gd` `_room_s`, `bead_phys.gd` `_soft_pair`·`no_overlap`, C++ 은 안 바꿈 — GDScript 와 결과 같음), 새 저장 키 `boxg`, 시즌 목록(`save.gd` `_load_seasons`). 그림 검수: 첫눈 시즌 4종 |
 | 2026-12-16 밤 | (디렉터 요청) | Claude → 로컬 Codex · GPT UI QA실 | QA_PENDING | **로컬 Codex 검수 필요**: 도감 저장 새 칸(`dex[t]` g·gt·gq, `meet_v` 이전 — `scripts/grow.gd`), 새 키 `box_dup`·`item_ad`, 스테이지 끈끈이(`game_core.gd` `glue_blobs`). UI 검수: 도감 바·데려오기 카드·결과 카드 바(`meet_row.gd`)·홈 성장 공개(`home_molang.gd`·`mol_parts.gd`). 상자는 숨은 개발자 메뉴(버전 글씨 7번)에서 켜 볼 수 있어요 |
 | 2026-12-16 저녁 | (디렉터 요청) | Claude → 로컬 Codex · GPT UI QA실 | QA_PENDING | **로컬 Codex 검수 필요**: 보석 → 젤리 이전(`save.gd` `_migrate_gem`, 새 키 `gem_was`·`gem_note`), `monet.gd` 스킨 상품(`tools/billing_qa.gd` 통과), 새 저장 키 `board`·`skin_try`. UI 검수: 상점 「몰랑이」·「화면」 탭(`skin_shop.gd`·`skin_art.gd`). 실제 판매 전 할 일: Play Console 에 `data/skins.json` 의 pid 6개 등록(디렉터) |

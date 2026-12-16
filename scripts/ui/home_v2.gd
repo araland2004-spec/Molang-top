@@ -8,6 +8,7 @@ extends Control
 
 const UI = preload("res://scripts/ui/jelly.gd")
 const GameCore = preload("res://scripts/game_core.gd")
+const GrowChip = preload("res://scripts/ui/grow_chip.gd")
 ## 아이콘: 홈 그림(home_atlas.png)에서 오려 배경을 투명하게 한 것 — tools/make_home_icons.py 가 만든 home_icons.png (칸 160×160, 순서대로)
 const ATLAS = preload("res://assets/ui/jelly26/home_icons.png")
 const IC_JELLY := Rect2(0, 0, 160, 160)
@@ -249,6 +250,7 @@ var tr_center := false
 var tr_max_w := 0.0      # >0: 미션 줄을 이 폭 안 한 줄로 (글자 줄여서)
 var tr_mid_y := 0.0      # >0: 미션 줄 세로 가운데
 var farm_line: PanelContainer
+var grow_chip: Button      # 「쑥 자란 친구」 알림 줄 (scripts/ui/grow_chip.gd, 스위치 grow_chip)
 var farm_amt: Label
 var farm_y := 0.0
 var _col := Vector2.ZERO      # 열 x · 폭
@@ -546,6 +548,10 @@ func _layout3() -> void:
 		bubble.set_meta("coach", "farm")      # 처음 안내 화살표 (first_coach.gd)
 		if farm_line:
 			bubble.set_meta("coach_under", farm_line)      # 화살표·글 알약이 아래 「모으는 중 · 시간당 N」 글을 가리지 않게 그 아래에서 가리켜요 (coach_side 끈 때)
+	grow_chip = null
+	if GrowChip.on():
+		grow_chip = GrowChip.attach(self, main, area, s)
+		main.hud_blocks.append(grow_chip)
 	for n in [tracker, en, sg, dbtn, bubble].filter(func(x): return x != null):
 		main.hud_blocks.append(n)
 	if main.toast_label:

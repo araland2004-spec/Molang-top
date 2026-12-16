@@ -79,7 +79,7 @@ func _want() -> Array:
 ## 지금 맨 위 창(입장 창 > 시트·페이지 > 홈)에서 이름이 맞고 화면에 보이는 버튼 찾기
 func _find(want: Array) -> Array:
 	modal = false
-	if want.is_empty() or main.input_guard > 0.0:
+	if want.is_empty() or main.input_guard > 0.0 or main.focusing:      # 성장·분화 장면 동안은 안 가리켜요
 		return [null, ""]
 	var roots: Array = []
 	if is_instance_valid(main.stage_pop):
@@ -225,7 +225,7 @@ func _below_blocks(pr: Rect2, k: float) -> Rect2:
 	var scr := draw.size.x * draw.size.y
 	for _i in 4:
 		var moved := false
-		for b in main.hud_blocks:
+		for b in main.hud_blocks + ([main.toast_label] if main.toast_t > 0.0 else []):      # 알림이 떠 있는 동안은 알림 글도 피해요
 			if not is_instance_valid(b) or b == target or not b.is_visible_in_tree() or b.is_ancestor_of(target):
 				continue
 			var br := _screen_rect(b)

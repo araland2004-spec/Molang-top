@@ -43,6 +43,7 @@ var card_reward: Label
 var card_main: Button
 var card_menu: Button
 var card_act := "retry"
+var card_swap := false      # 큰 버튼 = 「친구 데려오기」(홈으로), 하던 일은 옆 버튼 (스위치 bring_go)
 var menu: Control
 var menu_grid_box: VBoxContainer
 var guide: Control
@@ -1108,6 +1109,13 @@ func _fit_card() -> void:
 
 
 func _on_card_main() -> void:
+	if card_swap:
+		go_home()
+	else:
+		card_run()
+
+
+func card_run() -> void:
 	match card_act:
 		"next": start_stage(core.stage_idx + 1)
 		"menu": show_menu()

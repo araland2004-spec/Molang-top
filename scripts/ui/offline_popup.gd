@@ -10,6 +10,7 @@ extends RefCounted
 const A=preload("res://scripts/ui/social_art.gd")
 const MOL := preload("res://scripts/ui/mol.gd")
 const GC := preload("res://scripts/game_core.gd")
+const GrowChip := preload("res://scripts/ui/grow_chip.gd")
 
 static var shown := false      # 앱을 켠 동안 한 번만 (main 씬은 판에서 돌아올 때마다 새로 만들어져요)
 
@@ -76,7 +77,11 @@ static func try_show(main: Node, menus: Node) -> bool:
 		A.pic(row,A.S.icon(11),76,8,115,91)
 		A.label(row,"젤리",199,0,128,107,47)
 		A.label(row,"+"+GC.big_text(n),323,0,186,107,59,A.MINT)
-		if full: A.label(c,"최대 %d시간까지 모았어요"%int(cap_h),20,576,600,39,23,A.GOLD)
+		var note:="최대 %d시간까지 모았어요"%int(cap_h) if full else ""
+		if GrowChip.on():      # 비운 동안 다 자란 아이도 같이 알려요 (받기를 누르면 홈에 「쑥 자란 친구」 줄)
+			var grown:int=GrowChip.ready_list().size()
+			if grown>0: note="비운 동안 친구 %d마리가 쑥 자랐어요!"%grown
+		if note!="": A.label(c,note,20,576,600,39,23,A.GOLD)
 		A.button(c,"받기",52,618,536,98,func():
 			if menus.sheet and menus.sheet.is_ancestor_of(c):
 				menus.close_sheet()
