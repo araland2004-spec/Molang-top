@@ -247,8 +247,14 @@ jobs:
           keytool -genkeypair -v -keystore $HOME/debug.keystore -storepass android -alias androiddebugkey \
             -keypass android -keyalg RSA -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           GODOT=~/godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64
-          $GODOT --headless --quit || true
-          f=$(ls ~/.config/godot/editor_settings-*.tres | head -1)
+          # 에디터 설정 파일을 만들려면 게임이 아니라 에디터로 한 번 켜야 해요 (--editor). 그래도 없으면 직접 만들어요.
+          $GODOT --headless --editor --quit || true
+          f=$(ls ~/.config/godot/editor_settings-*.tres 2>/dev/null | head -1)
+          if [ -z "$f" ]; then
+            mkdir -p ~/.config/godot
+            f=~/.config/godot/editor_settings-${GODOT_VERSION%.*}.tres
+            printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n' > "$f"
+          fi
           echo "export/android/android_sdk_path = \"$ANDROID_HOME\"" >> "$f"
           echo "export/android/java_sdk_path = \"$JAVA_HOME\"" >> "$f"
       - name: APK 내보내기
