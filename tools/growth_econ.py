@@ -2,20 +2,27 @@
 """키우기 경제 계산기 (스위치 features.json growth_econ · docs/밸런스-기준.md 2026-12-17 저녁).
 젤리 = 키우는 데만(친구 레벨 · 섬 살리기 · 새 섬 · 연구 · 상자 조금 더), 상자 = 하루 선물. 값은 data/*.json 을 그대로 읽어요.
    python3 tools/growth_econ.py [씨앗 수]
-판 표본 = balance_bot.gd 결과 tools/balance_runs_20261217.txt (섬을 살려 판이 길어지는 건 안 셈)"""
+판 표본 = balance_bot.gd 결과 tools/balance_runs_20261217.txt(섬 0단계) · balance_runs_20261218_lift.txt(섬 10·20단계, 원이 올라가 길어진 판 · 하루 첫 판은 아이템 5종)
+   LIFT=0 이면 예전처럼 섬 0단계 판만 · ECON=<파일> 이면 다른 economy.json 으로"""
 import os,sys,json,random,statistics as st
 H=os.path.dirname(os.path.abspath(__file__)); J=lambda n: json.load(open(os.path.join(H,'..','data',n)))
 E=json.load(open(os.environ['ECON'])) if 'ECON' in os.environ else J('economy.json'); G=J('growth.json'); RV=J('revive.json')['steps']; V=E['growth']
-runs={}
-for l in open(os.path.join(H,'balance_runs_20261217.txt')):
+runs={}; key=''      # 열쇠 = 실력 + ('' 섬 0단계 · '/10' · '/20' · '/20i' 아이템 5종)
+for l in list(open(os.path.join(H,'balance_runs_20261217.txt')))+(list(open(os.path.join(H,'balance_runs_20261218_lift.txt'))) if os.environ.get('LIFT')!='0' else []):
+    if l.startswith('SET'):
+        p=l.strip().split('|'); key='/'+p[2]+('' if p[3]=='-' else 'i')
     if l.startswith('RUN'):
-        p=l.strip().split('|'); runs.setdefault(p[1],[]).append((int(p[2]),int(p[3]),{int(a.split(':')[0]):int(a.split(':')[1]) for a in p[5].split(',')}))
+        p=l.strip().split('|'); p[1]+=key; runs.setdefault(p[1],[]).append((int(p[2]),int(p[3]),{int(a.split(':')[0]):int(a.split(':')[1]) for a in p[5].split(',')}))
 meet={int(k):v for k,v in G['meet'].items()}
 RAR=[0]*8+[1]*6+[2]*7+[3]+[0,0,1,2]; SEASON=set(range(22,26)); ALL=len(RAR)
 QUEST=[30,20,20,20,30,50,40,60,50,100,80,100,60,150]
 ISLE={1:'f',4:'f',11:'f',12:'f',14:'f',2:'m',3:'m',5:'m',10:'m'}
 # 이름 · 실력 · 하루 무한 판 · 하루 스테이지 · 들어오는 횟수 · 젤리 광고 · 상자 광고
 PROF=[('가볍게','0.30',2,1,2,1,1),('보통','0.60',4,2,3,3,1),('열심히','0.90',8,3,5,3,1)]
+def deck(sk,rv,first):
+    for k in (['/20i'] if first and rv>=17 else [])+(['/20'] if rv>=15 else ['/10'] if rv>=5 else []):
+        if sk+k in runs: return runs[sk+k]
+    return runs[sk]
 def cost(c0,lv): return max(5,int(round(c0*V['lv_grow']**(lv-1)/5.0))*5)
 def ms(lv): return (2 if lv>=5 else 1)*(2 if lv>=10 else 1)
 def sim(prof,how,days=200,seed=0):
@@ -46,7 +53,7 @@ def sim(prof,how,days=200,seed=0):
             jelly+=v;inc[k]=inc.get(k,0)+v
         jb=1+(3*lv.get(5,0)+5*lv.get(11,0))/100
         for g in range(ne):
-            th,sc,m=R.choice(runs[sk])
+            th,sc,m=R.choice(deck(sk,rv,g==0))
             for t,c in m.items(): n[t]=n.get(t,0)+c
             if paid<E['endless']['paid_per_day']:
                 paid+=1;v=(min(260,sc//E['endless']['flat_div'])+40)*jb;add('판',v)
