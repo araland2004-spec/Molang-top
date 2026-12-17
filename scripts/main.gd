@@ -181,6 +181,12 @@ func _greet() -> void:
 		Save.save()
 		menus.say(Save.Story.rec("gem", ["이제 보석은 쓰지 않아요.", "가지고 있던 보석 %s개를 젤리 %s개로 바꿔 넣었어요!" % [_comma(int(gn.get("n", 0))), _comma(int(gn.get("j", 0)))]], {"n": _comma(int(gn.get("n", 0))), "j": _comma(int(gn.get("j", 0)))}), func(): pass)
 		return
+	if int(Save.d.get("gbox_note", 0)) > 0 and Save.econ2():      # 하던 사람에게 새 경제를 한 번 알려요
+		var gb := int(Save.d["gbox_note"])
+		Save.d.erase("gbox_note")
+		Save.save()
+		menus.say(Save.Story.rec("econ", ["이제 젤리는 친구를 키우는 데 써요.\n레벨을 올리고, 섬을 살리고, 새 섬을 열어 봐요!", "상자는 날마다 선물로 와요.\n먼저 %d개를 넣어 뒀어요. 상점에서 열어 봐요!" % gb], {"n": gb}), func(): pass)
+		return
 	var came: int = Save.Grow.bring_ready()      # 바가 다 찬 아이가 있으면 바로 데려오기 카드
 	if came > 0 and menus.MolCard.on():
 		menus.MolCard.open(self, came, menus.close_sheet, Save.feat("bring_go"))
@@ -1349,6 +1355,22 @@ func _grow_land_to(k: int) -> void:
 	_decor_rebuild()
 
 
+## 솜털이: 같은 상자 친구가 또 나와 생긴 가족. 이 섬에 사는 친구의 색으로 작은 털뭉치가 돌아다녀요 (섬마다 최대 FLUFF_MAX, 친구마다 골고루)
+const FLUFF_MAX := 10
+func _add_fluffs(list: Array) -> void:
+	if not Save.econ2():
+		return
+	var out := []
+	for k in range(1, int(Save._gv("family_max")) + 1):
+		for it in list:
+			var w := str(it[0])
+			if w.begins_with("b:") and int(it[2]) > 0 and Save.family(w.substr(2)) >= k:
+				out.append(["f:" + w.substr(2), false, 0])
+	out = out.slice(0, mini(FLUFF_MAX, maxi(0, 30 - list.size())))
+	for f in out:
+		list.push_front(f)
+
+
 func spawn_molangs() -> void:
 	var added := _grow_land(true)
 	if isle != "":
@@ -1388,6 +1410,7 @@ func spawn_molangs() -> void:
 		for bm in Save.BOX_MOLS:
 			if bool(bm.get("sea", false)) and list.size() < 6:
 				list.append(["b:" + str(bm["id"]), false, 0])
+	_add_fluffs(list)
 	if list.size() > 30:
 		var glow_on := func(it): return not it[1] and Save.Grow.ready(str(it[0]).substr(2) if str(it[0]).begins_with("b:") else int(str(it[0]).substr(2)))
 		list = list.filter(func(it): return not glow_on.call(it)) + list.filter(glow_on)      # 반짝이는 아이는 빠지지 않게 (못 누르면 못 자라요)
@@ -2500,6 +2523,11 @@ func _awaken(m: Node3D) -> void:
 	refresh_ui()
 	# 이 아이의 새 섬으로 (다른 섬 소식이 밀려 있어도 이 아이가 먼저)
 	var to: String = ISLES.isle_of(int(k))
+	if to != "" and ISLES.on(Save) and not Save.isle_bought(to):      # 갈 섬이 아직 잠겨 있으면 여기 남고, 섬을 열지 바로 물어봐요 (스위치 growth_econ)
+		if island_home:
+			island_home.refresh()
+		preload("res://scripts/ui/isle_nav.gd").ask_open(self, ISLES.info(to))
+		return
 	if to == "" or not ISLES.on(Save) or not Save.feat("evolve_cam"):
 		check_isle_news()
 		return
@@ -2707,7 +2735,9 @@ func _on_tap(pos: Vector2) -> void:
 	Save.buzz(10)
 	sfx_tone("mol_poke", 700 + best.t * 30, 980 + best.t * 30, 0.08, 0.06)
 	var nm := GameCore.num_text(best.t)
-	if not best.look.is_empty():
+	if best.fluff:
+		_toast("%s 솜털이" % best.look["n"])
+	elif not best.look.is_empty():
 		_toast("%s · %s · %d마리" % [best.look["n"], Save.RARITY[int(best.look["r"])], best.made])
 	elif best.made <= 0:
 		_toast("나는 몰랑이! 같은 숫자를 여러 번 만들면 친구를 데려올 수 있어요" if Save.Grow.on() else "나는 몰랑이! 게임에서 새 숫자를 만들면 친구들이 놀러 와요")
@@ -4282,6 +4312,9 @@ func _shop_banner() -> Control:
 		sl.name = "BoxSure"
 		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		row.add_child(sl)
+	if Save.box_on() and Save.econ2():
+		_box_gift_rows(row)
+		return p
 	for pk in ([[1, Save.box_price(1), "1개"], [10, Save.box_price(10), "10개"]] if Save.box_on() else []):
 		var bb := Button.new()
 		bb.text=_comma(int(pk[1]))
@@ -4307,6 +4340,63 @@ func _shop_banner() -> Control:
 	wallet.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	row.add_child(wallet)
 	return p
+
+
+## 선물 상자: 가진 상자 열기 · 광고로 하나 · 젤리로 하나 (스위치 growth_econ)
+func _box_gift_rows(row: VBoxContainer) -> void:
+	row.add_theme_constant_override("separation", 10)
+	var have := Save.box_stock()
+	var b := Button.new()
+	Store.skin(b, have > 0)
+	b.name = "BoxOpen"
+	b.text = "상자 열기  ×%d" % have if have > 0 else "받은 상자가 없어요"
+	b.add_theme_font_size_override("font_size", 34 if have > 0 else 27)
+	b.custom_minimum_size.y = 88
+	b.disabled = have <= 0
+	b.set_meta("coach", "box")      # 처음 안내 화살표 (first_coach.gd)
+	b.pressed.connect(func():
+		menus.close_sheet()
+		menus.open_box(mini(10, have)))
+	row.add_child(b)
+	if have > 0: menus.Mark.dot(b)
+	if Save.box_gift_left("ad"):
+		var ab := Button.new()
+		Store.skin(ab)
+		ab.name = "BoxAd"
+		ab.text = "선물 상자 받기" if Save.monet.has_no_ads() else "광고 보고 상자 1개"
+		ab.add_theme_font_size_override("font_size", 27)
+		ab.custom_minimum_size.y = 76
+		ab.pressed.connect(func():
+			Save.monet.rewarded(func(ok: bool):
+				if not ok:
+					_toast("광고를 불러오지 못했어요")
+				elif Save.box_gift("ad") > 0:
+					Snd.sfx("ui_reward")
+					_toast("상자 1개를 받았어요!")
+					_open_shop()))
+		row.add_child(ab)
+	var price := Save.box_price(1)
+	var left := Save.box_buy_left()
+	if have <= 0 and left > 0:
+		var jb := Button.new()
+		jb.name = "BoxBuy"
+		jb.text = _comma(price)
+		Store.skin(jb)
+		jb.icon = Store.icon(11)
+		Store.price(jb, 32, 54, "1개")
+		jb.custom_minimum_size.y = 76
+		if int(Save.d["jelly"]) < price: jb.modulate = Color("#d8e0ff")
+		jb.pressed.connect(func():
+			menus.close_sheet()
+			menus.open_box(1))
+		row.add_child(jb)
+	var way := []
+	if Save.box_gift_left("play"): way.append("오늘 첫 판")
+	if Save.box_gift_left("mission"): way.append("미션 3개")
+	var tip := Mol.lbl("%s 하면\n상자를 또 받아요" % " · ".join(way) if not way.is_empty() else "내일 또 선물이 와요", 22, Color("#d9d0ff"), "b")
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART      # 글이 길어도 카드가 옆으로 늘어나지 않게
+	row.add_child(tip)
 
 
 ## 아이템 타일 (크림 카드: 큰 그림 · 이름 · 가방 · 가격 알약)

@@ -858,6 +858,9 @@ func _on_finished(kind: String, reason: String) -> void:
 		_shiny_unlocked()       # 스테이지 고비(SHINY_STAGE)를 깼으면 반짝이 열림
 	else:
 		_game_over(reason)
+	if kind == "clear" or core.mode != "stage":      # 오늘 첫 판 선물 상자 (스위치 growth_econ)
+		if Save.box_gift("play") > 0:
+			_toast("오늘 첫 판 선물! 상자 1개를 받았어요")
 	if Save.monet.full_due(good):
 		# 결과 카드 전에: 판이 끝난 걸 볼 틈(1초)을 주고 광고 → 닫히면 결과 카드. 보상·기록은 위에서 이미 저장됨
 		card.visible = false

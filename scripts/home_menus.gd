@@ -765,7 +765,7 @@ func quest_intro(i: int, ask := false) -> void:
 		"revive":
 			main.open_revive()
 		"awake", "lvsum":
-			say(_rec("q_awake", ["도감에서 몰랑이를 눌러 봐요!", "많이 만들면 데려오고, 더 만들면 레벨을 올릴 수 있어요." if Save.Grow.on() else "많이 만든 몰랑이는 각성하고, 젤리로 레벨을 올릴 수 있어요."]), func(): open_dex())
+			say(_rec("q_awake2" if Save.econ2() else "q_awake", ["도감에서 몰랑이를 눌러 봐요!", "데려온 친구는 젤리로 레벨을 올릴 수 있어요." if Save.econ2() else "많이 만들면 데려오고, 더 만들면 레벨을 올릴 수 있어요." if Save.Grow.on() else "많이 만든 몰랑이는 각성하고, 젤리로 레벨을 올릴 수 있어요."]), func(): open_dex())
 		"farm":
 			if Save.farm_rate() > 0:
 				say(_rec("q_farm", [("데려온" if Save.Grow.on() else "각성한") + " 몰랑이들이 농장에서 젤리를 모아 와요.", ("홈 섬 위 「젤리 모으기」 막대를 눌러서 받아요." if Save.feat("farm_bar", true) else "홈에 「몰랑이 농장」 버튼이 보이면 눌러서 받아요.")]), func(): pass)
@@ -778,14 +778,16 @@ func quest_intro(i: int, ask := false) -> void:
 func _after_claim(q: Dictionary) -> void:
 	var lines: Array = ["%s %d개를 받았어요!" % [Save.rw_name(), int(q.get("got", 0))]]
 	if q["id"] == "stage5" and Save.gem_off():
-		lines.append("젤리는 섬을 살리고 몰랑이 상자를 여는 데 써요." if Save.Revive.on() and Save.box_on() else "젤리는 몰랑이 상자를 여는 데 써요." if Save.box_on() else "젤리는 모아 두면 나중에 열릴 몰랑이 상자에 써요.")
+		if Save.econ2():
+			lines.append("선물 상자도 %d개 받았어요. 상점에서 열어 봐요!" % Save.econ_i("box_gift", "quest_stage5", 0))
+		lines.append("젤리는 친구를 키우고 섬을 살리는 데 써요." if Save.econ2() else "젤리는 섬을 살리고 몰랑이 상자를 여는 데 써요." if Save.Revive.on() and Save.box_on() else "젤리는 몰랑이 상자를 여는 데 써요." if Save.box_on() else "젤리는 모아 두면 나중에 열릴 몰랑이 상자에 써요.")
 	elif q["id"] == "stage5":
 		if Save.stage_cap_on():
 			lines.append_array(["보석은 스테이지 입장 횟수를 늘리는 데 써요.",
 				"스테이지는 하루 %d번인데, 보석 %d개로 1번 더 들어갈 수 있어요." % [Save.STAGE_DAILY, Save.STAGE_ENTRY_GEM]])
 		else:
 			lines.append("보석은 상점에서 젤리로 바꾸거나, 자리 비운 보상을 2배로 받을 때 써요.")
-	say(_rec("claim_first" if q["id"] == "stage5" and Save.Revive.on() and Save.box_on() else "claim", lines, {"rw": Save.rw_name(), "n": int(q.get("got", 0))}) if Save.gem_off() else lines, func(): quest_intro(Save.quest_idx(), true))
+	say(_rec("claim_first2" if q["id"] == "stage5" and Save.econ2() else "claim_first" if q["id"] == "stage5" and Save.Revive.on() and Save.box_on() else "claim", lines, {"rw": Save.rw_name(), "n": int(q.get("got", 0)), "box": Save.econ_i("box_gift", "quest_stage5", 0)}) if Save.gem_off() else lines, func(): quest_intro(Save.quest_idx(), true))
 
 
 func open_quests() -> void:
@@ -945,6 +947,7 @@ func open_dex(tab := "") -> void:
 			var n:=int(Save.boxmol().get(m.id,0))
 			var cell:=DArt.tile("b:"+str(m.id),n>0,true,"")
 			cell.accessibility_name=str(m.n) if n>0 else "미발견"
+			if n>0 and Save.econ2() and Save.box_lv_block(str(m.id))=="": Mark.tag(cell,"Lv.%d ▲"%Save.friend_lv(str(m.id)),false)
 			cell.pressed.connect(show_box_character.bind(m,n))
 			grid.add_child(cell)
 		var go:=DArt.button("상자 열기",true,88,35)
@@ -964,7 +967,7 @@ func open_dex(tab := "") -> void:
 			elif int(e.get("s",0))>0: badge+=" ★"
 			var cell:=DArt.tile("t:%d"%t,owned,false,badge)
 			cell.accessibility_name=badge if owned else "미발견"
-			if can_up: Mark.tag(cell,("데려오기!" if Save.Grow.on() else "각성 가능!") if Save.mol_lv(t)==0 else "레벨 업 가능!",Save.mol_lv(t)==0)
+			if can_up: Mark.tag(cell,("데려오기!" if Save.Grow.on() else "각성 가능!") if Save.mol_lv(t)==0 else ("Lv.%d ▲"%Save.mol_lv(t) if Save.econ2() else "레벨 업 가능!"),Save.mol_lv(t)==0)
 			cell.pressed.connect(open_dex_detail.bind(t,e))
 			if Save.Grow.on() and Save.mol_lv(t)==0: _meet_bar(cell,t,int(e.get("n",0)))
 			grid.add_child(cell)
@@ -1020,7 +1023,8 @@ func _detail_header(v:VBoxContainer,title:String,tab:String):
 func show_box_character(m:Dictionary,n:int):
 	var v:=_collection_page()
 	_detail_header(v,m.n,"box")
-	var stage:=DArt.podium("b:"+str(m.id),454)
+	var lv_on:=Save.econ2() and n>0
+	var stage:=DArt.podium("b:"+str(m.id),330 if lv_on else 454)
 	v.add_child(stage)
 	var owned:=Save.BOX_MOLS.filter(func(entry): return int(Save.boxmol().get(entry.id,0))>0)
 	var idx:=owned.find(m)
@@ -1039,13 +1043,43 @@ func show_box_character(m:Dictionary,n:int):
 	dots.alignment=BoxContainer.ALIGNMENT_CENTER
 	v.add_child(dots)
 	for j in owned.size(): dots.add_child(DArt.caption("●",19 if owned.size()<15 else 14,Mol.MINT if j==idx else Color("#a58adb")))
-	v.add_child(DArt.caption("%s  ·  모은 수 %d"%[Save.RARITY[m.r],n],28,Mol.AMBER))
+	if lv_on: _box_level(v,m)
+	else: v.add_child(DArt.caption("%s  ·  모은 수 %d"%[Save.RARITY[m.r],n],28,Mol.AMBER))
 	if n>0 and Save.Grow.box_on(): v.add_child(DArt.caption(Save.Grow.text(str(m.id)),25,Mol.MINT))
 	var back:=DArt.button("도감으로",true,110,38)
 	back.icon=Store.icon(1)
 	back.icon_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	back.pressed.connect(open_dex.bind("box"))
 	v.add_child(back)
+
+## 상자 친구 레벨 업 (스위치 growth_econ): 젤리로 올리고, 같은 친구가 또 나오면 솜털이 가족이 늘어요
+func _box_level(v:VBoxContainer,m:Dictionary) -> void:
+	var id:=str(m.id)
+	var lv:=Save.friend_lv(id)
+	var top:=lv>=Save.MOL_LV_MAX
+	v.add_child(DArt.caption("%s  ·  Lv.%d%s"%[Save.RARITY[m.r],lv,"  최고 레벨" if top else ""],34,Mol.AMBER))
+	var line:="하루 젤리 +"+Save.day_text(Save.friend_day(id,lv))
+	if not top: line+="  →  +"+Save.day_text(Save.friend_day(id,lv+1))+("  2배!" if lv+1 in [5,10] else "")
+	v.add_child(DArt.caption(line,28))
+	v.add_child(DArt.caption("솜털이 가족 %d / %d"%[Save.family(id),int(Save._gv("family_max"))],25,Color("#ffd9f0")))
+	if top: return
+	var cost:=Save.friend_cost(id,lv)
+	var up:=DArt.button("레벨 업  ·  젤리 "+main._comma(cost),true,96,36)
+	up.name="BoxLvUp"
+	if Save.box_lv_block(id)!="": up.modulate.a=.7
+	var t0:=Time.get_ticks_msec()
+	up.pressed.connect(func():
+		if Time.get_ticks_msec()-t0<120 or Save.friend_lv(id)!=lv: return
+		if Save.box_lvup(id):
+			Save.buzz(30)
+			main.sfx_tone("ui_reward",660,1320,0.12,0.12)
+			main.refresh_ui()
+			show_box_character(m,int(Save.boxmol()[id]))
+			return
+		Snd.sfx("ui_error")
+		if main.JellyShort.on(): main.JellyShort.open(main,cost,"%s 레벨 업"%m.n,func(): show_box_character(m,int(Save.boxmol()[id])))
+		else: main._toast(Save.box_lv_block(id)))
+	v.add_child(up)
 
 func open_dex_detail(t:int,e:Dictionary)->void:
 	if MolCard.on():      # [사용자 요청 2026-12-16] 상세 + 레벨 업 축하를 팝업 하나로 (스위치 lvup_one, 끄면 아래 예전 두 창)
@@ -1642,7 +1676,11 @@ class Halo extends Control:
 
 func open_box(n: int) -> void:
 	var price: int = Save.box_price(n)
-	if int(Save.d["jelly"]) < price:
+	if Save.econ2() and not Save.box_can(n) and (n > 1 or Save.box_buy_left() <= 0):
+		Snd.sfx("ui_error")
+		main._toast("오늘 상자를 다 열었어요 · 내일 또 선물이 와요")
+		return
+	if not Save.box_can(n):
 		Snd.sfx("ui_error")
 		if main.JellyShort.on():      # 「어디서 버나요」 창 → 다 모이면 상점으로 (F4, 스위치 jelly_where)
 			main.JellyShort.open(main, price, "몰랑이 상자 %d개" % n, main._open_shop)
@@ -1706,7 +1744,7 @@ func open_box(n: int) -> void:
 	tag.position = Vector2((vs.x - W) / 2 + 30, cy + 250)
 	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(tag)
-	var sub := Mol.lbl(("다음 상자는 새 몰랑이 확정!" if Save.box_sure() else "세게 휙 돌리면 뚜껑이 열려요 · 젤리 %s개" % main._comma(price)), 22, Color("#e0daff"), "b")
+	var sub := Mol.lbl(("다음 상자는 새 몰랑이 확정!" if Save.box_sure() else "세게 휙 돌리면 뚜껑이 열려요" + ("" if Save.box_stock() >= n else " · 젤리 %s개" % main._comma(price))), 22, Color("#e0daff"), "b")
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sub.size = Vector2(W - 60, 60)
@@ -1841,7 +1879,7 @@ func open_box(n: int) -> void:
 		tag.text = "새 몰랑이 %d마리!" % news if news > 0 else "이미 만난 몰랑이예요"
 		var parts: Array = []
 		if dups > 0:
-			parts.append("중복 %d마리는 젤리 +%d" % [dups, res.reduce(func(a, x): return a + int(x.get("back", 0)), 0)])
+			parts.append("솜털이 %d마리가 가족이 됐어요" % dups if Save.econ2() else "중복 %d마리는 젤리 +%d" % [dups, res.reduce(func(a, x): return a + int(x.get("back", 0)), 0)])
 		if news > 0:
 			parts.append("새로 만난 몰랑이는 섬에 놀러 와요")
 		sub.text = " · ".join(parts)

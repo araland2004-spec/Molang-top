@@ -123,8 +123,9 @@ static func _missions(menus, main, v: VBoxContainer) -> void:
 				return      # 두 번 터치 — 이미 받음
 			_go(menus, main, kind))
 	var all_gem := Save.rw_n(int(Save.dm_cfg("all_gem")))
+	var box_txt := " + 상자" if Save.box_gift_left("mission") and Save.box_on() else ""
 	if Save.dm_all_ready():
-		var b: Button = menus._jbtn("미션 3개 다 했어요! %s %d개 받기" % [Save.rw_name(), all_gem], "gold", 22)
+		var b: Button = menus._jbtn("미션 3개 다 했어요! %s %d개%s 받기" % [Save.rw_name(), all_gem, box_txt], "gold", 22)
 		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		b.pressed.connect(func():
 			var g := Save.dm_claim_all()
@@ -132,12 +133,12 @@ static func _missions(menus, main, v: VBoxContainer) -> void:
 				return
 			main.sfx_tone("ui_reward", 660, 1320, 0.12, 0.12)
 			Save.buzz(30)
-			main.toast_top("%s %d개를 받았어요!" % [Save.rw_name(), g])
+			main.toast_top("%s %d개%s를 받았어요!" % [Save.rw_name(), g, box_txt] if box_txt != "" else "%s %d개를 받았어요!" % [Save.rw_name(), g])
 			menus._daily_tasks())
 		v.add_child(b)
 	else:
 		var done_all := bool(Save.dm_state().get("all", false))
-		var l := MOL.lbl("오늘 미션 끝! 내일 새 미션이 나와요" if done_all else "%d개 다 하면 %s %d개 (%d/%d)" % [list.size(), Save.rw_name(), all_gem, got_n, list.size()], 20, MOL.TEXT_SUB, "m")
+		var l := MOL.lbl("오늘 미션 끝! 내일 새 미션이 나와요" if done_all else "%d개 다 하면 %s %d개%s (%d/%d)" % [list.size(), Save.rw_name(), all_gem, box_txt, got_n, list.size()], 20, MOL.TEXT_SUB, "m")
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(l)
 

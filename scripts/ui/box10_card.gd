@@ -15,10 +15,16 @@ static func _actions(main:Node,c:Control,n:int,price:int):
 	A.button(c,"좋아요" if n==1 else "확인",53,666,534,108,func():
 		if Time.get_ticks_msec()-opened>=450 and menus.sheet and menus.sheet.is_ancestor_of(c):
 			menus.close_sheet(),true,48)
-	var repeat:=A.button(c,"한 번 더  ·  젤리 "+main._comma(price),118,785,404,51,func():
+	var next_n:=n
+	if Save.econ2():      # 선물 상자가 남았으면 남은 만큼(최대 10), 없으면 젤리로 하루 몇 개
+		next_n=mini(10,maxi(1,Save.box_stock())) if n>1 else 1
+		price=Save.box_price(next_n)
+	var repeat_txt:String="한 번 더  ·  젤리 "+main._comma(price)
+	if Save.econ2(): repeat_txt="남은 상자 %d개 열기"%next_n if Save.box_stock()>=next_n else ("한 번 더  ·  젤리 "+main._comma(price) if Save.box_buy_left()>0 else "오늘 상자를 다 열었어요")
+	var repeat:=A.button(c,repeat_txt,118,785,404,51,func():
 		if Time.get_ticks_msec()-opened<450 or menus.sheet==null or not menus.sheet.is_ancestor_of(c): return
-		menus.open_box(n),false,24)
-	if int(Save.d.jelly)<price:
+		menus.open_box(next_n),false,24)
+	if not Save.box_can(next_n):
 		repeat.disabled=true
 		repeat.modulate.a=.58
 
@@ -36,12 +42,14 @@ static func open(main:Node,res:Array,n:int,price:int):
 		var y:=210+int(i/5.0)*212
 		var cell:=A.panel(c,x,y,109,113,34)
 		A.pic(cell,A.D.texture("b:"+str(entry.id)),5,3,99,105)
-		A.badge(c,"새 발견" if fresh else "중복",x+2,y+119,105,44,fresh)
+		A.badge(c,"새 발견" if fresh else ("솜털이" if int(entry.get("fam",0))>0 else "중복"),x+2,y+119,105,44,fresh)
 		if fresh: A.spark(c,x+11,y-9,12)
 		cell.pivot_offset=cell.size*.5
 		cell.scale=Vector2.ONE*.7
 		cell.create_tween().tween_property(cell,"scale",Vector2.ONE,.24).set_delay(i*.025).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	if dups: A.label(c,"중복 %d마리  ·  젤리 +%d"%[dups,res.reduce(func(a,x): return a+int(x.get("back",0)),0)],30,602,580,45,25,A.GOLD)
+	var back:int=res.reduce(func(a,x): return a+int(x.get("back",0)),0)
+	if dups and Save.econ2(): A.label(c,"솜털이 %d마리가 가족이 됐어요"%dups if back==0 else "가족이 다 찼어요  ·  젤리 +%d"%back,30,602,580,45,25,A.GOLD)
+	elif dups: A.label(c,"중복 %d마리  ·  젤리 +%d"%[dups,res.reduce(func(a,x): return a+int(x.get("back",0)),0)],30,602,580,45,25,A.GOLD)
 	_actions(main,c,n,price)
 
 static func open1(main:Node,r:Dictionary,n:int,price:int):
@@ -59,7 +67,8 @@ static func open1(main:Node,r:Dictionary,n:int,price:int):
 	icon.scale=Vector2.ONE*.35
 	icon.create_tween().tween_property(icon,"scale",Vector2.ONE,.38).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	A.laurels(c,493,131)
-	A.badge(c,"첫 발견!" if fresh else "중복",199,496,242,69,fresh)
+	var fam:=int(r.get("fam",0))
+	A.badge(c,"첫 발견!" if fresh else ("솜털이 +1" if fam>0 else "중복"),199,496,242,69,fresh)
 	A.label(c,str(m.get("n","몰랑이")),20,561,600,72,52)
-	A.label(c,Save.RARITY[int(m.get("r",0))]+(" · 섬에 놀러 와요" if fresh else " · 젤리 +%d"%int(r.get("back",0))),25,621,590,41,24,A.GOLD)
+	A.label(c,Save.RARITY[int(m.get("r",0))]+(" · 섬에 놀러 와요" if fresh else " · 가족 %d/%d · 버는 젤리가 늘어요"%[fam,int(Save._gv("family_max"))] if fam>0 else " · 젤리 +%d"%int(r.get("back",0))),25,621,590,41,24,A.GOLD)
 	_actions(main,c,n,price)

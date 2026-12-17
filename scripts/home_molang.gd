@@ -17,6 +17,7 @@ var who := "t:1"          # "t:5" 숫자 몰랑이 · "b:cat" 상자 몰랑이
 var look := {}            # 상자 몰랑이 모양 (Save.BOX_MOLS)
 var shiny := false
 var made := 0
+var fluff := false        # 솜털이인가 (누르면 하트만, 자라지 않음)
 var cells: Array = []     # 돌아다닐 수 있는 섬 칸 (Vector2i, 홈과 같은 배열을 같이 써서 땅이 늘면 바로 넓게 다녀요)
 var floor_y := 1.0
 
@@ -70,6 +71,9 @@ func _flat(a: Vector3, b: Vector3) -> float:
 
 func setup(w: String, is_shiny: bool, count: int, walk: Array, fy: float) -> void:
 	who = w
+	if w.begins_with("f:"):      # 솜털이 (상자 친구의 가족): 같은 색 작은 털뭉치, 귀·모자 없음
+		fluff = true
+		w = "b:" + w.substr(2)
 	if w.begins_with("t:"):
 		t = w.substr(2).to_int()
 	else:
@@ -83,7 +87,9 @@ func setup(w: String, is_shiny: bool, count: int, walk: Array, fy: float) -> voi
 	var sv0 := get_node_or_null("/root/Save")
 	if sv0 and sv0.feat("home_mol_big", true):
 		r *= float(preload("res://scripts/isles.gd").conf().get("mol_scale", 1.2))      # [사용자 요청 2026-12-09] 폰에서 털·얼굴이 보이게 조금 크게 (뛰는 거리·부딪힘·그림자도 같이)
-	if not look.is_empty() and _grows():
+	if fluff:
+		r = 0.17
+	elif not look.is_empty() and _grows():
 		r *= float(BOX_SIZE[Save.Grow.stage(gkey())])
 	hop_len = 0.34 + r * 0.5
 	clock = randf() * 10.0
@@ -148,7 +154,7 @@ func _build() -> void:
 	mesh.material_override = m
 	mesh.position.y = r * 0.85
 	body.add_child(mesh)
-	if not look.is_empty():
+	if not look.is_empty() and not fluff:
 		_add_parts(col)
 	_build_shadow()
 	# 눈 두 개 + 볼
@@ -203,13 +209,13 @@ func _build_3d(col: Color) -> void:
 	m3d = M3D.new()
 	body.add_child(m3d)
 	m3d.scale = Vector3.ONE * (r * 1.7 / M3D_H)
-	m3d.setup(fur, eye, 4, belly, water)       # 4 = 디테일 모델(lite4) · 무거우면 6 [사용자 요청 2026-12-09 밤]
+	m3d.setup(fur, eye, 6 if fluff else 4, belly, water)       # 4 = 디테일 모델(lite4) · 무거우면 6 [사용자 요청 2026-12-09 밤]
 	if water:
 		m3d.show_fur(false)
 		w_to = WCUBE.float_spot()
 		w_beat = randf_range(0.0, 2.0)
 		w_yaw = randf() * TAU
-	if not look.is_empty():
+	if not look.is_empty() and not fluff:
 		var keep := look
 		look = look.duplicate()
 		look["pat"] = "none"          # 점·줄무늬 도형은 털 모델에 안 맞아 빼요 (귀·모자는 그대로)
@@ -694,6 +700,8 @@ func gkey():
 
 
 func _grows() -> bool:
+	if fluff:
+		return false
 	if not look.is_empty():
 		return made > 0 and Save.Grow.box_on()
 	return not shiny and made > 0 and not water and Save.Grow.on()

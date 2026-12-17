@@ -134,7 +134,7 @@ func _paint() -> void:
 	else:
 		var up := Lift.new()
 		rw_pic = UI.place(box, up, 62, 172, 78, 78)
-		UI.set_label(rw, "무한 모드 원이 조금 올라가요", 28)
+		UI.set_label(rw, "무한 모드 원이 조금 올라가요" + ("\n섬 젤리 +%d%%" % int(Save._gv("revive_pct")) if Save.econ2() else ""), 28)
 	var c: int = R.chunk()
 	UI.set_label(btn_l, "젤리 붓기  %s" % main._comma(c if c > 0 else ceili(R.cost() / 5.0)), 38)
 

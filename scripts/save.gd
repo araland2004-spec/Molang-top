@@ -29,6 +29,7 @@ var DEFAULTS := {}
 
 const Skins := preload("res://scripts/skins.gd")      # 몰랑이 스킨 · 플레이 화면
 const Revive := preload("res://scripts/revive.gd")      # 배양관에 젤리를 부어 섬 살리기
+const Isles := preload("res://scripts/isles.gd")      # 섬 규칙
 const Grow := preload("res://scripts/grow.gd")      # 만들면 바가 차고 → 데려오면 자란다
 const Story := preload("res://scripts/story.gd")      # 기록 기계 · 몰랑이 대사 · 각성
 var monet: Node      # 광고·결제
@@ -57,6 +58,7 @@ func _ready() -> void:
 	Grow.migrate()
 	Story.migrate()
 	Revive.migrate()
+	_migrate_econ2()
 	league = preload("res://scripts/league.gd").new()
 	add_child(league)
 	# 판 물리 C++ 확장 상태 한 줄 (웹 확인 스크립트 tools/web_smoke.js 가 이 줄을 찾아요)
@@ -120,6 +122,7 @@ func reset_all() -> void:
 	d["meet_v"] = 1      # 새로 시작한 저장은 「예전 저장」이 아니에요 (다음에 켤 때 몰랑이가 저절로 오지 않게)
 	d["stage_rev"] = int(data.get("stageRev", {}).get("rev", 1))
 	Revive.migrate()
+	_migrate_econ2()
 	jelly_seen = -1
 	next_mode = ""
 	home_view = {}
@@ -327,6 +330,9 @@ func _fit_quests() -> void:
 			q["t"] = "섬 살리기 2단계까지"; q["kind"] = "revive"; q["need"] = 2
 		if Grow.on() and q["id"] == "awake5":
 			q["t"] = "몰랑이 5마리 데려오기"
+		if econ2() and q["kind"] == "lvsum":      # 레벨이 젤리로 빨리 올라서(상자 친구도 셈) 목표를 높여요
+			q["need"] = 60 if q["id"] == "lv20" else 180
+			q["t"] = "몰랑이 레벨 합계 %d 만들기" % int(q["need"])
 		if q["kind"] == "dex" and not box_on():
 			if q["id"] == "dex6": q["need"] = 3
 			q["t"] = "몰랑이 도감 %d칸 채우기" % int(q["need"])
@@ -372,6 +378,8 @@ func quest_claim() -> Dictionary:
 	q = q.duplicate()      # 받은 수(젤리로 바뀐 값)를 같이 돌려줘요
 	q["got"] = rw_n(int(q.get("gem", 0)))
 	add_gem(int(q.get("gem", 0)))
+	if econ2() and q["id"] == "stage5":
+		box_give(_bg("quest_stage5"))
 	d["quest"] = quest_idx() + 1
 	save()
 	return q
@@ -509,6 +517,7 @@ func dm_claim_all() -> int:
 	var g := int(dm_cfg("all_gem"))
 	var got := rw_n(g)
 	add_gem(g)
+	box_gift("mission")
 	return got
 
 
@@ -1032,6 +1041,187 @@ func _gf(k: String, def: float) -> float:
 	return float(growth.get(k, def))
 
 
+# ── 키우기 경제 [사용자 결정 2026-12-17] 스위치 growth_econ, 값 economy.json growth · box_gift, 재는 법 tools/growth_econ.py ──
+## 젤리 = 키우기(친구 레벨 · 섬 살리기 · 새 섬 · 연구) · 상자 = 하루 선물(중복이면 솜털이 가족).
+## k = 숫자 단계(int) 또는 상자 몰랑이 id(String).
+## 저장(없으면 기본값): boxlv {id: 레벨, 없으면 1} · gbox {n 남은 상자, day, got [오늘 받은 곳], buy 오늘 산 수} · isle_buy [젤리로 연 섬 id] · ge_v 1 = 이전 끝
+func econ2() -> bool:
+	return feat("growth_econ") and Grow.on() and economy.get("growth") is Dictionary
+
+
+func _gv(k: String):
+	return economy["growth"][k]
+
+
+func _pick(a: Array, i: int) -> float:
+	return float(a[clampi(i, 0, a.size() - 1)])
+
+
+func friend_lv(k) -> int:
+	if k is String:
+		if int(boxmol().get(k, 0)) <= 0:
+			return 0
+		var b = d.get("boxlv", {})
+		return clampi(int(b.get(k, 1)), 1, MOL_LV_MAX) if b is Dictionary else 1
+	return mol_lv(k)
+
+
+## 다음 레벨에 드는 젤리
+func friend_cost(k, lv: int) -> int:
+	var c0: float = _pick(_gv("box_cost"), mini(2, int(box_mol(k).get("r", 0)))) if k is String else _pick(_gv("num_cost"), k)
+	return maxi(5, int(round(c0 * pow(float(_gv("lv_grow")), lv - 1) / 5.0)) * 5)
+
+
+## 같은 친구가 또 나와 생긴 솜털이 수
+func family(id: String) -> int:
+	return clampi(int(boxmol().get(id, 0)) - 1, 0, int(_gv("family_max")))
+
+
+## 이 친구가 하루에 버는 젤리 (섬 전체 보너스는 빼고)
+func friend_day(k, lv: int) -> float:
+	if lv <= 0:
+		return 0.0
+	var b: float = _pick(_gv("box_gain"), mini(2, int(box_mol(k).get("r", 0)))) if k is String else float(_gv("num_base")) + k * float(_gv("num_tier"))
+	if k is String:
+		b *= 1.0 + family(k) * float(_gv("family_pct")) / 100.0 * maxf(1.0, Skins.ab("dup"))
+	return b * lv * (2.0 if lv >= 5 else 1.0) * (2.0 if lv >= 10 else 1.0)
+
+
+## 상자 친구 레벨 업: "" 이면 가능
+func box_lv_block(id: String) -> String:
+	if not econ2() or friend_lv(id) <= 0:
+		return "아직 못 만났어요"
+	if friend_lv(id) >= MOL_LV_MAX:
+		return "최고 레벨이에요"
+	return "" if int(d["jelly"]) >= friend_cost(id, friend_lv(id)) else "젤리가 모자라요"
+
+
+func box_lvup(id: String) -> bool:
+	if box_lv_block(id) != "":
+		return false
+	farm_collect_silent()
+	var lv := friend_lv(id)
+	d["jelly"] = int(d["jelly"]) - friend_cost(id, lv)
+	if not (d.get("boxlv") is Dictionary):
+		d["boxlv"] = {}
+	d["boxlv"][id] = lv + 1
+	jelly_changed.emit()
+	save()
+	return true
+
+
+## 하루 젤리 글: 10 보다 작으면 소수 한 자리
+static func day_text(v: float) -> String:
+	if v >= 10.0:
+		return str(int(round(v)))
+	var s := snappedf(v, 0.1)
+	return str(int(s)) if is_equal_approx(s, roundf(s)) else "%.1f" % s
+
+
+# ── 새 섬 열기 (젤리) ──
+func isle_bought(id: String) -> bool:
+	var a = d.get("isle_buy", [])
+	return not econ2() or (a is Array and a.has(id))
+
+
+func isle_bought_n() -> int:
+	var a = d.get("isle_buy", [])
+	return a.size() if a is Array else 0
+
+
+func isle_cost() -> int:
+	return int(_pick(_gv("isle_cost"), isle_bought_n()))
+
+
+func isle_buy(id: String) -> bool:
+	if not econ2() or isle_bought(id) or int(d["jelly"]) < isle_cost() or not Isles.friend_ready(self, id):
+		return false
+	farm_collect_silent()
+	d["jelly"] = int(d["jelly"]) - isle_cost()
+	if not (d.get("isle_buy") is Array):
+		d["isle_buy"] = []
+	d["isle_buy"].append(id)
+	jelly_changed.emit()
+	save()
+	return true
+
+
+# ── 선물 상자 ──
+func _bg(k: String, def := 0) -> int:
+	return econ_i("box_gift", k, def)
+
+
+func gbox() -> Dictionary:
+	var g = d.get("gbox")
+	if not (g is Dictionary):
+		g = {"n": 0}
+		d["gbox"] = g
+	if str(g.get("day", "")) != kst_day():      # 남은 상자는 그대로, 오늘 받은 곳만 새로
+		g["day"] = kst_day()
+		g["got"] = []
+		g["buy"] = 0
+	return g
+
+
+func box_stock() -> int:
+	return maxi(0, int(gbox().get("n", 0))) if econ2() else 0
+
+
+func box_give(n: int) -> void:
+	gbox()["n"] = box_stock() + n
+	save()
+
+
+## 하루 한 번 받는 선물 (play 첫 판 · mission 미션 3개 · ad 광고). 받은 상자 수(이미 받았으면 0)
+func box_gift(from: String) -> int:
+	if not econ2() or not box_on() or not box_gift_left(from):
+		return 0
+	(gbox()["got"] as Array).append(from)
+	box_give(_bg(from))
+	return _bg(from)
+
+
+func box_gift_left(from: String) -> bool:
+	return econ2() and _bg(from) > 0 and not (gbox()["got"] as Array).has(from)
+
+
+func box_buy_left() -> int:
+	return maxi(0, _bg("buy_per_day") - int(gbox().get("buy", 0))) if econ2() else 0
+
+
+## 지금 n개를 열 수 있나: 가진 상자가 먼저, 1개는 젤리로도(하루 buy_per_day)
+func box_can(n: int) -> bool:
+	if not econ2():
+		return int(d["jelly"]) >= box_price(n)
+	return box_stock() >= n or (n == 1 and box_buy_left() > 0 and int(d["jelly"]) >= box_price(1))
+
+
+## 중복이 몇 번 이어지면 새 친구 확정인가 (많이 모을수록 길어져요)
+func box_pity() -> int:
+	var v := econ_i("box", "pity", 0)
+	if econ2():
+		for r in economy["box_gift"].get("pity", []):
+			if boxmol_count() >= int(r[0]):
+				v = int(r[1])
+	return v
+
+
+## 예전 저장을 새 경제로 한 번: 이미 열려 있던 섬은 연 걸로 · 하던 사람에겐 상자 선물
+func _migrate_econ2() -> void:
+	if not econ2() or int(d.get("ge_v", 0)) >= 1:
+		return
+	d["ge_v"] = 1
+	var a := []
+	for e in Isles.conf()["list"]:
+		var id := str(e.get("id", ""))
+		if not bool(e.get("box", false)) and Isles.friend_ready(self, id):
+			a.append(id)
+	d["isle_buy"] = a
+	if int(d.get("prog", 0)) > 0 or boxmol_count() > 0:
+		gbox()["n"] = _bg("welcome")
+		d["gbox_note"] = _bg("welcome")
+
+
 func mol_lv(t: int) -> int:
 	return int(dex().get(str(t), {}).get("lv", 0))
 
@@ -1039,6 +1229,8 @@ func mol_lv(t: int) -> int:
 func mol_need(t: int, lv: int) -> int:
 	var nb = growth.get("need_base")
 	var base: int = int(nb.get(str(t), growth.get("need_default", 1))) if nb is Dictionary else int(MOL_NEED_BASE.get(t, 1))
+	if econ2() and lv >= 1:
+		return 0      # 데려온 뒤 레벨은 젤리로만
 	if Grow.on():
 		# 데려오기(Lv0 → 1) = meet 표, 그다음 레벨은 거기에 base × lv(lv+1)/2 를 더한 만큼 만들면 (젤리 대신 횟수로만 자라서 뒤로 갈수록 넉넉히)
 		var mt = growth.get("meet")
@@ -1051,10 +1243,15 @@ func mol_lv_sum() -> int:
 	var sm := 0
 	for k in dex():
 		sm += int(dex()[k].get("lv", 0))
+	if econ2():
+		for m in BOX_MOLS:
+			sm += friend_lv(str(m["id"]))
 	return sm
 
 
 func mol_cost(t: int, lv: int) -> int:
+	if econ2():
+		return friend_cost(t, lv) if lv >= 1 else 0
 	# [자동 결정 2026-12-15 03시] 각성(Lv0 → 1)만 단계 몫을 growth.json awake_tier 로 — 큰 숫자 각성을 더 비싸게 해서 첫날에 각성이 다 끝나지 않게(로드맵 F7). 키가 없으면 예전 식(cost_tier)
 	var tier := _gf("awake_tier", _gf("cost_tier", 0.15)) if lv == 0 else _gf("cost_tier", 0.15)
 	return int(round(_gf("cost_base", 80.0) * pow(lv + 1, _gf("cost_pow", 1.5)) * (1.0 + t * tier) / 10.0)) * 10
@@ -1077,9 +1274,14 @@ func mol_block(t: int) -> String:
 		return "최고 레벨이에요"
 	if int(e.get("n", 0)) < mol_need(t, lv):
 		return "%s 몰랑이를 %d번 더 만들면 돼요" % [str(1 << t), mol_need(t, lv) - int(e.get("n", 0))]
-	if not Grow.on() and int(d["jelly"]) < mol_cost(t, lv):
+	if lv_jelly() and int(d["jelly"]) < mol_cost(t, lv):
 		return "젤리가 모자라요"
 	return ""
+
+
+## 레벨 업에 젤리가 드나 (데려오기만 무료)
+func lv_jelly() -> bool:
+	return econ2() or not Grow.on()
 
 
 func mol_lvup(t: int) -> bool:
@@ -1088,7 +1290,7 @@ func mol_lvup(t: int) -> bool:
 	farm_collect_silent()     # 레벨이 바뀌기 전까지 벌어 둔 건 예전 속도로 정산
 	var e: Dictionary = dex()[str(t)]
 	var lv := int(e.get("lv", 0))
-	if not Grow.on():
+	if lv_jelly():
 		d["jelly"] = int(d["jelly"]) - mol_cost(t, lv)
 	e["lv"] = lv + 1
 	dex()[str(t)] = e
@@ -1120,8 +1322,26 @@ func mol_bonus(kind: String) -> float:
 	return s
 
 
+## 시간당 젤리 (소수까지): 새 경제는 초반 값이 작아서 쌓인 젤리는 이걸로 세요
+func farm_rate_f() -> float:
+	if not econ2():
+		return float(farm_rate())
+	var r := 0.0
+	for k in dex():
+		r += friend_day(int(k), mol_lv(int(k)))
+	for m in BOX_MOLS:
+		r += friend_day(str(m["id"]), friend_lv(str(m["id"])))
+	var up := mol_bonus("farm") + Skins.ab("farm") + isle_bought_n() * float(_gv("isle_pct"))
+	if Revive.on():
+		up += Revive.step() * float(_gv("revive_pct"))
+	return r / 24.0 * (1.0 + up / 100.0)
+
+
 ## 시간당 젤리: 각성한 몰랑이마다 레벨 × (2 + 숫자 단계)
 func farm_rate() -> int:
+	if econ2():
+		var f := farm_rate_f()
+		return maxi(1 if f > 0.0 else 0, int(round(f)))
 	var r := 0.0
 	for k in dex():
 		var lv := int(dex()[k].get("lv", 0))
@@ -1132,12 +1352,16 @@ func farm_rate() -> int:
 
 ## 몰랑이 한 마리(단계 t · 레벨 lv)가 섬에서 버는 시간당 젤리 (farm_rate 와 같은 식, 몰랑이 보너스 빼고) — 도감 상세·각성 카드 글자용
 func farm_gain(t: int, lv: int) -> float:
+	if econ2():
+		return friend_day(t, lv) / 24.0
 	return lv * (_gf("farm_base", 2.0) + t * _gf("farm_tier", 1.0))
 
 
 ## 시간당 젤리 글자: 딱 떨어지면 정수, 아니면 소수 한 자리 (2.5)
 ## 시간당 값이 작아서(0.2 같은) 카드에는 「하루 젤리」로 보여 줘요
 func farm_day_text(t: int, lv: int) -> String:
+	if econ2():
+		return day_text(friend_day(t, lv))
 	return str(int(round(farm_gain(t, lv) * 24.0)))
 
 
@@ -1147,8 +1371,8 @@ func farm_gain_text(t: int, lv: int) -> String:
 
 
 func farm_pending() -> int:
-	var rate := farm_rate()
-	if rate <= 0:
+	var rate := farm_rate_f()
+	if rate <= 0.0:
 		return 0
 	var now := Time.get_unix_time_from_system()
 	var t0 := float(d.get("farm_t", now))
@@ -1274,6 +1498,11 @@ func jelly_box_only() -> bool:
 	return feat("jelly_box_only")
 
 
+## 연구를 레벨 합으로 올리나 (새 경제에선 젤리로)
+func research_by_lv() -> bool:
+	return jelly_box_only() and not econ2()
+
+
 ## 다음 연구 단계에 필요한 몰랑이 레벨 합
 func research_need(id: String) -> int:
 	var a = research_row(id).get("lvsum", [])
@@ -1315,7 +1544,7 @@ func research_block(id: String) -> String:
 		return "몰랑이 %d마리를 %s 열려요" % [research_need_awake(), "데려오면" if Grow.on() else "각성하면"]
 	if research_lv(id) >= int(research_row(id).get("max", 0)):
 		return "다 올렸어요"
-	if jelly_box_only():
+	if research_by_lv():
 		return "" if mol_lv_sum() >= research_need(id) else "몰랑이 레벨을 모두 더해 %d이 되면 올려요" % research_need(id)
 	if int(d["jelly"]) < research_cost(id):
 		return "젤리가 모자라요"
@@ -1325,7 +1554,7 @@ func research_block(id: String) -> String:
 func research_buy(id: String) -> bool:
 	if research_block(id) != "":
 		return false
-	var cost := 0 if jelly_box_only() else research_cost(id)
+	var cost := 0 if research_by_lv() else research_cost(id)
 	farm_collect_silent()      # 모으는 시간이 늘기 전까지 번 것은 예전 상한으로 정산 (비운 시간에 거슬러 더 주지 않게)
 	d["jelly"] = int(d["jelly"]) - cost
 	if not (d.get("research") is Dictionary):
@@ -1492,15 +1721,22 @@ func box_on() -> bool:
 func box_sure() -> bool:
 	if boxmol_count() >= BOX_MOLS.size():
 		return false
-	return boxmol_count() < econ_i("box", "first_new", 0) or (econ_i("box", "pity", 0) > 0 and int(d.get("box_dup", 0)) >= econ_i("box", "pity", 0))
+	return boxmol_count() < econ_i("box", "first_new", 0) or (box_pity() > 0 and int(d.get("box_dup", 0)) >= box_pity())
 
 
 ## 상자 n개 열기: 젤리를 내고 몰랑이를 뽑아요. [{id, new}] (젤리가 모자라면 빈 배열)
 func box_open(n: int) -> Array:
 	var price := box_price(n)
 	var back := box_dup_jelly()      # 돌려주는 값은 낸 값 기준 (여는 사이 값이 올라도 그대로)
-	if int(d["jelly"]) < price:
+	if not box_can(n):
 		return []
+	if econ2():
+		farm_collect_silent()      # 친구·솜털이가 늘기 전까지 번 것은 예전 속도로
+		if box_stock() >= n:      # 가진 선물 상자부터
+			gbox()["n"] = box_stock() - n
+			price = 0
+		else:
+			gbox()["buy"] = int(gbox().get("buy", 0)) + 1
 	d["jelly"] = int(d["jelly"]) - price
 	var out: Array = []
 	for i in n:
@@ -1513,6 +1749,13 @@ func box_open(n: int) -> Array:
 		if n >= 10 and i == n - 1 and not out.any(func(o): return int(box_mol(o["id"])["r"]) >= 1):
 			rr = 1      # 10개 묶음은 희귀 이상 하나는 꼭
 		var pool: Array = BOX_MOLS.filter(func(m): return int(m["r"]) == rr)
+		var full := false
+		if econ2():      # 솜털이 가족이 다 찬 친구는 빼요 (모두 다 찼으면 젤리로)
+			var room: Array = BOX_MOLS.filter(func(x): return int(boxmol().get(x["id"], 0)) <= int(_gv("family_max")))
+			full = room.is_empty()
+			if not full:
+				pool = room.filter(func(x): return int(x["r"]) == rr)
+				if pool.is_empty(): pool = room
 		if box_sure():      # 아직 없는 몰랑이 중에서 (그 등급을 다 모았으면 다른 등급에서)
 			var miss := func(x): return int(boxmol().get(x["id"], 0)) == 0
 			var left: Array = pool.filter(miss)
@@ -1524,12 +1767,14 @@ func box_open(n: int) -> Array:
 		var m: Dictionary = pool[randi() % pool.size()]
 		var fresh := int(boxmol().get(m["id"], 0)) == 0
 		boxmol()[m["id"]] = int(boxmol().get(m["id"], 0)) + 1
+		if econ2():
+			back = _bg("full_jelly") if full else 0
 		if not fresh:
 			d["jelly"] = int(d["jelly"]) + back
 		if fresh:
 			Grow.start(str(m["id"]))      # 아기로 와서 자라요
 		d["box_dup"] = 0 if fresh else int(d.get("box_dup", 0)) + 1
-		out.append({"id": m["id"], "new": fresh, "back": 0 if fresh else back})
+		out.append({"id": m["id"], "new": fresh, "back": 0 if fresh else back, "fam": family(str(m["id"])) if econ2() and not full else 0})
 	bump("box", n)
 	save()
 	jelly_changed.emit()
