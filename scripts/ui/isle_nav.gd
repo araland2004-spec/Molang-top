@@ -102,7 +102,34 @@ func _step(dir: int) -> void:
 		if not nxt.is_empty():
 			Snd.sfx("ui_tab")
 			var nn := str(nxt.get("name", "새 섬"))
+			if Save.econ2() and not bool(nxt.get("box", false)) and ISLES.friend_ready(Save, str(nxt.get("id", ""))):      # 갈 친구가 자랐으면 젤리로 열기
+				_ask_open(nxt)
+				return
 			main.toast("「%s」%s 아직 잠겨 있어요\n%s" % [nn, Mol.josa(nn, "은", "는").substr(nn.length()), _how(nxt)])
+
+
+## 젤리로 새 섬 열기 (스위치 growth_econ)
+func _ask_open(e: Dictionary) -> void:
+	var id := str(e["id"])
+	var cost: int = Save.isle_cost()
+	var A := preload("res://scripts/ui/social_art.gd")
+	var c: Control = A.popup(main.menus, Callable(), 560)
+	A.label(c, "「%s」 열기" % str(e.get("name", "새 섬")), 60, 36, 520, 90, 50)
+	A.label(c, "갈 준비가 된 친구가 있어요!", 30, 150, 580, 48, 31, A.MINT)
+	A.label(c, "새 섬을 열면 섬 전체 젤리가 %d%% 늘어요" % int(Save._gv("isle_pct")), 30, 206, 580, 44, 27)
+	A.label(c, "가진 젤리  %s" % main._comma(int(Save.d["jelly"])), 30, 270, 580, 48, 30, A.GOLD)
+	var b: Button = A.button(c, "젤리 %s개로 열기" % main._comma(cost), 55, 380, 530, 112, func():
+		if Save.isle_buy(id):
+			Snd.sfx("ui_buy")
+			main.menus.close_sheet()
+			main.refresh_ui()
+			main.check_isle_news.call_deferred()
+			return
+		Snd.sfx("ui_error")
+		if main.JellyShort.on():
+			main.JellyShort.open(main, cost, "「%s」 열기" % str(e.get("name", "새 섬")), _ask_open.bind(e)), true, 42)
+	b.name = "IsleOpen"
+	if int(Save.d["jelly"]) < cost: b.modulate.a = 0.7
 
 
 func _next_locked(dir := 1) -> Dictionary:
@@ -129,7 +156,7 @@ func _how(e: Dictionary) -> String:
 		names.append(Save.mol_label(int(t)))      # 각성한 몰랑이는 동물 이름까지
 	# 여럿이면 그중 한 마리만 키워도 열려요 (isles.gd unlocked)
 	var who := "몰랑이를" if names.is_empty() else (str(names[0]) + " 몰랑이를" if names.size() == 1 else ", ".join(names) + "\n중 한 마리를")
-	return "%s Lv.%d 로 키우면 열려요" % [who, ISLES.evolve_lv()]
+	return ("%s Lv.%d 로 키우면 젤리로 열 수 있어요" if Save.econ2() else "%s Lv.%d 로 키우면 열려요") % [who, ISLES.evolve_lv()]
 
 
 func refresh() -> void:

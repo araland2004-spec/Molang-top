@@ -103,7 +103,7 @@ class Card extends Control:
 		var why: String = Save.mol_block(t)
 		if why != "":
 			Snd.sfx("ui_error")
-			if not Save.Grow.on() and why == "젤리가 모자라요" and not holding and main.JellyShort.on():
+			if Save.lv_jelly() and why == "젤리가 모자라요" and not holding and main.JellyShort.on():
 				var m := main
 				var tt := t
 				main.JellyShort.open(main, Save.mol_cost(t, lv), "%s %s" % [main.menus.num_name(t), "각성" if lv == 0 else "레벨 업"],
@@ -118,7 +118,10 @@ class Card extends Control:
 			main.sfx_tone("ui_reward", 660, 1320, 0.12, 0.12)
 		main.refresh_ui()
 		# 분화 레벨: 창을 닫고 홈에서 새 섬(또는 건너간 알림)을 보여 줘요
-		if main.ISLES.on(Save) and lv + 1 == main.ISLES.evolve_lv() and main.ISLES.isle_of(t) != "":
+		var isle_to: String = main.ISLES.isle_of(t) if main.ISLES.on(Save) and lv + 1 == main.ISLES.evolve_lv() else ""
+		if isle_to != "" and not Save.isle_bought(isle_to):      # 갈 섬이 아직 잠겨 있으면 여기 남아서 계속 키워요
+			main.toast_top("「%s」에 갈 만큼 자랐어요! 섬은 홈 화살표로 열어요" % main.ISLES.name_of(isle_to))
+		elif isle_to != "":
 			main._toast("%s Lv.%d! %s" % [main.menus.num_name(t), lv + 1, Save.mol_abil_text(t, lv + 1)])
 			main.menus.close_sheet()
 			main.check_isle_news.call_deferred()
@@ -189,7 +192,10 @@ class Card extends Control:
 				A.label(pill, "→", 180, 0, 80, 84, 46, A.MINT)
 				A.label(pill, "Lv.%d" % (lv + 1), 258, 0, 174, 84, 50, A.MINT)
 		# 만든 횟수 막대 (레벨이 바뀌면 부드럽게)
-		if not top:
+		if not top and Save.econ2() and lv >= 1:      # 레벨 업은 젤리로: 가진 젤리 / 드는 젤리
+			var c := Save.mol_cost(t, lv)
+			A.label(body, "가진 젤리  %s" % main._comma(int(Save.d["jelly"])), 45, 582, 550, 54, 30, A.MINT if int(Save.d["jelly"]) >= c else Color("#d8ccff"))
+		elif not top:
 			var need := maxi(1, Save.mol_need(t, lv))
 			var meter := ProgressBar.new()
 			meter.mouse_filter = MOUSE_FILTER_IGNORE
@@ -220,7 +226,7 @@ class Card extends Control:
 			A.label(body, "하루 젤리 +" + g, 35, 688, 570, 40, 28, A.GOLD)
 		else:
 			A.label(body, "다음  " + Save.mol_abil_text(t, lv + 1), 35, 686, 570, 40, 28, A.MINT)
-			A.label(body, "하루 젤리 %s  →  +%s" % ["0" if lv == 0 else "+" + g, Save.farm_day_text(t, lv + 1)], 35, 728, 570, 40, 28, A.GOLD)
+			A.label(body, "하루 젤리 %s  →  +%s%s" % ["0" if lv == 0 else "+" + g, Save.farm_day_text(t, lv + 1), "  2배!" if Save.econ2() and lv + 1 in [5, 10] else ""], 35, 728, 570, 40, 28, A.GOLD)
 		if Save.Grow.on() and lv == 0:
 			pass
 		elif Save.Grow.on():
@@ -239,7 +245,9 @@ class Card extends Control:
 		btn_l.mouse_filter = MOUSE_FILTER_IGNORE
 		A.place(btn, btn_l, 0, 0, 550, 100)
 		var txt := "%s  ·  %s" % ["각성하기" if lv == 0 else "레벨 업", main._comma(Save.mol_cost(t, lv))]
-		if Save.Grow.on(): txt = "데려오기" if lv == 0 else "레벨 업"
+		var pay := Save.lv_jelly() and not (Save.Grow.on() and lv == 0)
+		if Save.Grow.on() and lv == 0: txt = "데려오기"
+		elif not pay: txt = "레벨 업"
 		var foot2 := ""
 		if greet and awoke:
 			var more := 0
@@ -247,12 +255,13 @@ class Card extends Control:
 				if Save.mol_lv(k) == 0 and Save.mol_block(k) == "": more += 1
 			btn.disabled = false
 			btn.modulate.a = 1.0
+			pay = false
 			txt = "다음 친구 데려오기" if more > 0 else "섬에서 만나기"
 			foot2 = "%d마리가 더 기다려요" % more if more > 0 else "털뭉치로 와서 이제부터 자라요"
 		btn.accessibility_name = txt
 		var w := Mol.font("b").get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x + 12
 		var x0 := (550 - w - 58) * 0.5
-		if Save.Grow.on():
+		if not pay:
 			A.label(btn_l, txt, 10, 0, 530, 100, 44, A.INK)
 		else:
 			A.pic(btn_l, main._jelly_icon(), x0, 24, 52, 52)

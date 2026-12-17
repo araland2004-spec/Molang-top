@@ -11,13 +11,13 @@ static func on() -> bool:
 
 ## 상점에서 받을 것: 오늘의 무료 선물
 static func shop_gift() -> bool:
-	return Save.feat("shop_free", true) and Save.free_gift_ready()
+	return (Save.feat("shop_free", true) and Save.free_gift_ready()) or (Save.box_on() and Save.box_stock() > 0)
 
 
 ## 숫자 몰랑이 중 각성하거나 레벨 업할 수 있는 게 있나
 static func dex_up() -> bool:
 	for t in range(Save.DEX_FROM, Save.DEX_TO + 1):
-		if Save.mol_block(t) == "":
+		if Save.mol_block(t) == "" and (not Save.econ2() or Save.mol_lv(t) == 0):      # 레벨 업은 젤리만 있으면 늘 되니 점은 「데려오기」에만
 			return true
 	return false
 

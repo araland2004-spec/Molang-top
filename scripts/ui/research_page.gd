@@ -69,7 +69,7 @@ static func _card(menus: Node, r: Dictionary) -> Control:
 	b.add_child(DArt.caption("다음 · " + effect(id, lv + 1), 24, Mol.MINT))
 	var cost := Save.research_cost(id)
 	var main: Node = menus.main
-	var only := Save.jelly_box_only()
+	var only := Save.research_by_lv()
 	var buy := DArt.button(("올리기" if Save.research_block(id) == "" else "몰랑이 레벨 합  %d / %d" % [Save.mol_lv_sum(), Save.research_need(id)]) if only else "올리기 · 젤리 " + main._comma(cost), true, 80, 30)
 	buy.set_meta("research", id)
 	if Save.research_block(id) != "":

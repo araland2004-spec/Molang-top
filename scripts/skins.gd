@@ -111,7 +111,7 @@ static func ab_text(r: Dictionary) -> String:
 		"ejelly": return "무한 모드 젤리 +%d%%" % v
 		"farm": return "섬이 버는 젤리 +%d%%" % v
 		"gift": return "오늘의 무료 선물 %d배" % v
-		"dup": return "상자 중복 젤리 %d배" % v + ("" if Save.box_on() else " (준비 중)")
+		"dup": return ("솜털이가 버는 젤리 %d배" if Save.econ2() else "상자 중복 젤리 %d배") % v + ("" if Save.box_on() else " (준비 중)")
 		"cap": return "섬 모으는 시간 +%d시간" % v
 		"paid": return "무한 모드 보상 판 하루 +%d번" % v
 	return "능력 없음" if r.get("free", false) else "모양만 바뀌어요"

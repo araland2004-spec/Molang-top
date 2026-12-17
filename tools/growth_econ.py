@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""키우기 경제 계산기 (스위치 features.json growth_econ · docs/밸런스-기준.md 2026-12-17 저녁).
+젤리 = 키우는 데만(친구 레벨 · 섬 살리기 · 새 섬 · 연구 · 상자 조금 더), 상자 = 하루 선물. 값은 data/*.json 을 그대로 읽어요.
+   python3 tools/growth_econ.py [씨앗 수]
+판 표본 = balance_bot.gd 결과 tools/balance_runs_20261217.txt (섬을 살려 판이 길어지는 건 안 셈)"""
+import os,sys,json,random,statistics as st
+H=os.path.dirname(os.path.abspath(__file__)); J=lambda n: json.load(open(os.path.join(H,'..','data',n)))
+E=json.load(open(os.environ['ECON'])) if 'ECON' in os.environ else J('economy.json'); G=J('growth.json'); RV=J('revive.json')['steps']; V=E['growth']
+runs={}
+for l in open(os.path.join(H,'balance_runs_20261217.txt')):
+    if l.startswith('RUN'):
+        p=l.strip().split('|'); runs.setdefault(p[1],[]).append((int(p[2]),int(p[3]),{int(a.split(':')[0]):int(a.split(':')[1]) for a in p[5].split(',')}))
+meet={int(k):v for k,v in G['meet'].items()}
+RAR=[0]*8+[1]*6+[2]*7+[3]+[0,0,1,2]; SEASON=set(range(22,26)); ALL=len(RAR)
+QUEST=[30,20,20,20,30,50,40,60,50,100,80,100,60,150]
+ISLE={1:'f',4:'f',11:'f',12:'f',14:'f',2:'m',3:'m',5:'m',10:'m'}
+# 이름 · 실력 · 하루 무한 판 · 하루 스테이지 · 들어오는 횟수 · 젤리 광고 · 상자 광고
+PROF=[('가볍게','0.30',2,1,2,1,1),('보통','0.60',4,2,3,3,1),('열심히','0.90',8,3,5,3,1)]
+def cost(c0,lv): return max(5,int(round(c0*V['lv_grow']**(lv-1)/5.0))*5)
+def ms(lv): return (2 if lv>=5 else 1)*(2 if lv>=10 else 1)
+def sim(prof,how,days=200,seed=0):
+    R=random.Random(seed); _,sk,ne,ns,sess,nad,bad=prof
+    n={};lv={};own=[0]*ALL;blv={};dup=0;jelly=0.0;rv=0;isles=0;res={'cap':0,'item':0};stage=0;stock=0;M={};log=[];q=0;ups=0
+    def rate():      # 하루 젤리
+        r=sum(l*ms(l)*(V['num_base']+V['num_tier']*t) for t,l in lv.items())
+        r+=sum(l*ms(l)*V['box_gain'][min(RAR[i],2)]*(1+V['family_pct']/100*min(V['family_max'],own[i]-1)) for i,l in blv.items())
+        return r*(1+(V['revive_pct']*rv+V['isle_pct']*isles+5*lv.get(8,0))/100)
+    def draw():
+        nonlocal dup,stock
+        rr=0;x=R.random()*100
+        if x>95: rr=2
+        elif x>70: rr=1
+        have=sum(1 for o in own if o); room=[i for i in range(ALL) if own[i]<=V['family_max']]
+        pool=[i for i in room if RAR[i]==rr] or room
+        if not pool: return
+        if have<ALL and (have<E['box']['first_new'] or dup>=[b for a,b in E['box_gift']['pity'] if have>=a][-1]):
+            miss=[i for i in range(ALL) if not own[i]]; pool=[i for i in miss if RAR[i]==rr] or miss
+        pool=pool+[i for i in pool if i in SEASON]*2
+        i=R.choice(pool); own[i]+=1
+        if own[i]==1: blv[i]=1;dup=0
+        else: dup+=1
+    for d in range(1,days+1):
+        paid=0;inc={}
+        def add(k,v):
+            nonlocal jelly
+            jelly+=v;inc[k]=inc.get(k,0)+v
+        jb=1+(3*lv.get(5,0)+5*lv.get(11,0))/100
+        for g in range(ne):
+            th,sc,m=R.choice(runs[sk])
+            for t,c in m.items(): n[t]=n.get(t,0)+c
+            if paid<E['endless']['paid_per_day']:
+                paid+=1;v=(min(260,sc//E['endless']['flat_div'])+40)*jb;add('판',v)
+                if paid<=E['ad_x2']['per_day'] and nad>1: add('광고',min(E['ad_x2']['max'],v))
+        th,sc,m=R.choice(runs[sk]);add('오늘의판',E['daily']['base']+min(E['endless']['flat_cap'],sc//E['endless']['flat_div']))
+        for _ in range(ns):
+            if stage<50: stage+=1;add('판',(60 if stage%5==0 else 40) if stage<=20 else (150 if stage%5==0 else 60))
+        add('미션',[50,60,30,80,100,30,90][(d-1)%7]+130);add('선물',30);add('광고',min(nad,E['ad_reward']['per_day'])*E['ad_reward']['min'])
+        if q<14 and d%(1 if q<6 else 3)==0: add('미션',QUEST[q]*3);q+=1
+        cap=(G['farm_cap_h']+res['cap'])/24; add('섬',rate()*min(1,cap*min(sess,2)*.85))
+        stock+=E['box_gift']['play']+E['box_gift']['mission']+bad*E['box_gift']['ad']+(E['box_gift']['quest_stage5'] if d==2 else 0)
+        while stock>0: stock-=1;draw()
+        for t in n:
+            if t not in lv and n[t]>=meet.get(t,1): lv[t]=1
+        bought=0;u=0
+        while True:
+            o=[]
+            for t,l in lv.items():
+                if l<10: o.append((cost(V['num_cost'][min(t,len(V['num_cost'])-1)],l),1,'lv',t))
+            for i,l in blv.items():
+                if l<10: o.append((cost(V['box_cost'][min(RAR[i],2)],l),1,'blv',i))
+            if rv<len(RV): o.append((RV[rv]['cost'],{'살리기 먼저':50,'레벨 먼저':.02}.get(how,4),'rv',0))
+            if isles<len(V['isle_cost']) and max(lv.values(),default=0)>=5: o.append((V['isle_cost'][isles],{'살리기 먼저':4,'레벨 먼저':.02}.get(how,8),'isle',0))
+            if len(lv)>=5:
+                for r in E['research']['list']:
+                    if res[r['id']]<r['max']: o.append((round(r['cost']*r['grow']**res[r['id']],-1),{'레벨 먼저':.02}.get(how,1.5),'res',r['id']))
+            have=sum(1 for x in own if x)
+            if bought<E['box_gift']['buy_per_day'] and any(x<=V['family_max'] for x in own):
+                o.append(([b for a,b in E['box']['steps'] if have>=a][-1],{'레벨 먼저':.02}.get(how,3),'box',0))
+            if not o: break
+            c,w,k,x=min(o,key=lambda a:a[0]/a[1])
+            if jelly<c: break
+            jelly-=c
+            if k=='lv': lv[x]+=1;u+=1
+            elif k=='blv': blv[x]+=1;u+=1
+            elif k=='rv': rv+=1
+            elif k=='isle': isles+=1;M['섬%d'%isles]=d
+            elif k=='res': res[x]+=1
+            else: bought+=1;draw()
+        have=sum(1 for x in own if x)
+        for p,nm in((.5,'50%'),(.75,'75%'),(1,'전부')):
+            if have>=p*ALL: M.setdefault('상자친구 '+nm,d)
+        if rv>=10: M.setdefault('살리기10',d)
+        if rv>=len(RV): M.setdefault('살리기 끝',d)
+        if have==ALL and all(l>=10 for l in blv.values()) and all(l>=10 for l in lv.values()): M.setdefault('레벨 끝',d)
+        if all(x>V['family_max'] for x in own): M.setdefault('가족 끝',d)
+        if all(res[r['id']]>=r['max'] for r in E['research']['list']): M.setdefault('연구 끝',d)
+        T=sum(inc.values());log.append((T,inc.get('섬',0)/T,inc.get('광고',0)/T,u,have,len(lv),jelly,sum(own)))
+        if all(k in M for k in('레벨 끝','가족 끝','살리기 끝','연구 끝')) and isles>=3: M['모두 끝']=d;break
+    return M,log
+if __name__=='__main__':
+    N=int(sys.argv[1]) if len(sys.argv)>1 else 20
+    for how in('고루','살리기 먼저','레벨 먼저'):
+        for p in PROF:
+            if how!='고루' and p[0]!='보통': continue
+            rs=[sim(p,how,seed=s) for s in range(N)]
+            ks=['섬1','섬2','섬3','상자친구 50%','상자친구 75%','상자친구 전부','살리기10','살리기 끝','연구 끝','레벨 끝','가족 끝','모두 끝']
+            print('##',how,p[0],'|',' · '.join('%s %s일'%(k,int(st.median([r[0].get(k,999) for r in rs]))) for k in ks))
+            if how=='고루':
+                for D in(1,3,7,14,30,60,90):
+                    z=[r[1][D-1] for r in rs if len(r[1])>=D]
+                    if z: print('   %2d일 | 하루 %5d | 섬 %2d%% 광고 %2d%% | 그날 레벨 업 %2d | 상자친구 %4.1f 숫자친구 %4.1f | 남은 젤리 %d'%(D,st.mean(a[0] for a in z),100*st.mean(a[1] for a in z),100*st.mean(a[2] for a in z),st.mean(a[3] for a in z),st.mean(a[4] for a in z),st.mean(a[5] for a in z),st.mean(a[6] for a in z)))

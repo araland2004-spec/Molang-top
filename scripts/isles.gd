@@ -72,6 +72,17 @@ static func isle_of(t: int) -> String:
 
 ## 그 섬에 사는(분화한) 숫자 단계들
 static func residents(s, id: String) -> Array:
+	if id != "" and not s.isle_bought(id):      # 젤리로 열기 전엔 처음 섬에 남아요 (스위치 growth_econ)
+		return []
+	return _grown(s, id)
+
+
+## 그 섬에 갈 만큼 자란 친구가 있나 (섬 열기 조건)
+static func friend_ready(s, id: String) -> bool:
+	return not _grown(s, id).is_empty()
+
+
+static func _grown(s, id: String) -> Array:
 	var out := []
 	if not on(s) or id == "":
 		return out
@@ -83,7 +94,7 @@ static func residents(s, id: String) -> Array:
 
 ## 처음 섬을 떠난 몰랑이인가 (분화했고 갈 섬이 있음)
 static func moved(s, t: int) -> bool:
-	return evolved(s, t) and isle_of(t) != ""
+	return evolved(s, t) and isle_of(t) != "" and s.isle_bought(isle_of(t))
 
 
 # ── 물속 섬 (상자 몰랑이 섬, 사용자 요청 2026-12-09, 스위치 isle_sea) ──
