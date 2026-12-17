@@ -6,6 +6,7 @@ extends RefCounted
 ## s = scripts/save.gd 인스턴스.
 
 const PATH := "res://data/islands.json"
+const Story := preload("res://scripts/story.gd")      # 각성(빛나는 아이를 눌러야 건너가요 · 스위치 awake_tap)
 const DEF := {"evolve_lv": 5, "main_name": "몰랑이네 섬", "list": []}
 static var _conf: Dictionary = {}
 
@@ -30,7 +31,7 @@ static func evolve_lv() -> int:
 
 
 static func evolved(s, t: int) -> bool:
-	return on(s) and s.mol_lv(t) >= evolve_lv()
+	return on(s) and s.mol_lv(t) >= evolve_lv() and Story.awakened(t)
 
 
 ## 섬 정보 ("" = 처음 섬 → 빈 사전)
@@ -76,7 +77,7 @@ static func residents(s, id: String) -> Array:
 	if not on(s) or id == "":
 		return out
 	for x in info(id).get("tiers", []):
-		if s.mol_lv(int(x)) >= evolve_lv():
+		if s.mol_lv(int(x)) >= evolve_lv() and Story.awakened(int(x)):
 			out.append(int(x))
 	return out
 

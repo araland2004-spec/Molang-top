@@ -425,8 +425,14 @@ func _process(dt: float) -> void:
 	_rd_t -= dt
 	if _rd_t <= 0.0:      # 켜 둔 채로 다 자라도 바로 반짝이게
 		_rd_t = 1.0
-		if _grows(): _check_ready()
-	if tip and tip.visible: tip.position.y = r * 2.0 + 0.28 + sin(clock * 4.0) * 0.05
+		if _grows() or Save.Story.on(): _check_ready()
+	if tip and tip.visible:
+		tip.position.y = r * 2.0 + 0.28 + sin(clock * 4.0) * 0.05
+	if halo and halo.visible:
+		halo.scale = Vector3.ONE * (1.0 + 0.10 * sin(clock * 3.0))
+		halo.transparency = 0.30 + 0.16 * sin(clock * 3.0)
+	if beam and beam.visible:
+		beam.transparency = 0.42 + 0.14 * sin(clock * 2.2)
 	if rv_t >= 0.0:
 		_reveal_step(dt)
 		return
@@ -504,6 +510,14 @@ func _process(dt: float) -> void:
 
 ## 물속을 떠다니기: 일정 박자로 「또잉」 몸을 오므렸다 펴면서 조금씩 나아가고, 그 사이엔 물에 밀려 느려져요
 func _float_step(dt: float) -> void:
+	if busy:      # 이야기하는 동안은 그 자리에서 살랑살랑, 얼굴은 카메라 쪽
+		face_cam()
+		w_yaw = rotation.y
+		w_vel = Vector3.ZERO
+		var bs := sin(clock * 2.2) * 0.04
+		body.scale = Vector3(1.0 - bs, 1.0 + bs, 1.0 - bs)
+		body.rotation.z = sin(clock * 1.1) * 0.06
+		return
 	if hop_t >= 0.0:          # 눌렸을 때: 위로 통 튀어 올라요
 		hop_t = -1.0
 		w_vel += Vector3(0, 1.4, 0)
@@ -585,6 +599,7 @@ func _center() -> Vector3:
 
 ## 구경하러 갈 곳: 몇 칸 골라 본 것 중 섬 가운데에서 가장 먼 칸(가장자리)
 func _edge_target() -> Vector3:
+	if not _front().is_empty(): return _pick_target()
 	if cells.is_empty(): return _pick_target()
 	var ce := _center()
 	var best: Vector2i = cells[randi() % cells.size()]
@@ -597,6 +612,10 @@ func _edge_target() -> Vector3:
 
 ## 다음에 갈 곳: 섬 칸 하나를 골라 그 안 아무 데나
 func _pick_target() -> Vector3:
+	var fr := _front()
+	if not fr.is_empty():
+		var f: Vector2i = fr[randi() % fr.size()]
+		return Vector3(f.x + randf_range(-0.3, 0.3), floor_y, f.y + randf_range(-0.3, 0.3))
 	if cells.is_empty():
 		return Vector3(0, floor_y, 0)
 	var c: Vector2i = cells[randi() % cells.size()]
@@ -682,6 +701,7 @@ func _grows() -> bool:
 
 func _build_growth() -> void:
 	if not _grows():
+		if Save.Story.on(): _check_ready()
 		return
 	var g: int = Save.Grow.stage(gkey())
 	if not look.is_empty():
@@ -711,35 +731,122 @@ func hold_still(sec: float) -> void:
 	mode_t = sec
 
 
+## 머리 위 표시: "up" 귀·꼬리가 나올 준비 · "awake" 각성 준비(둘 다 느낌표 + 빛) · "talk" 아직 첫 대화를 안 나눔(…) · "" 없음 (scripts/story.gd)
+func mark() -> String:
+	if rv_t >= 0.0 or held or busy or made <= 0:
+		return ""
+	if _grows() and Save.Grow.ready(gkey()):
+		return "up"
+	if not shiny and Save.Story.awake_ready(gkey()):
+		return "awake"
+	if not shiny and not mute_talk and not Save.Story.met(gkey()):
+		return "talk"
+	return ""
+
+
+var front_cells: Array = []      # 지금 화면에 보이는 칸 (main.gd 가 알려 줘요)
+## 느낌표가 떠 있는 동안은 화면에 보이는 칸에서만 놀아요 — 화면 밖에서 기다리면 모르니까
+func _front() -> Array:
+	return front_cells if _mk in ["up", "awake"] else []
+
+
+var busy := false           # 이야기 장면 중 (표시·빛을 잠깐 끔)
+var mute_talk := false      # 「…」는 한 섬에 셋까지만 (main.gd 가 정해요)
+var halo: MeshInstance3D
+var beam: MeshInstance3D
+static var _halo_tex: GradientTexture2D
+
+
+## 느낌표일 때 몸 뒤로 퍼지는 빛 (각성은 위로 솟는 빛줄기까지)
+func _show_halo(k: String) -> void:
+	if halo == null and k in ["up", "awake"]:
+		if _halo_tex == null:
+			_halo_tex = GradientTexture2D.new()
+			_halo_tex.fill = GradientTexture2D.FILL_RADIAL
+			_halo_tex.fill_from = Vector2(0.5, 0.5)
+			_halo_tex.fill_to = Vector2(0.5, 0.0)
+			_halo_tex.width = 96
+			_halo_tex.height = 96
+			var g := Gradient.new()
+			g.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+			g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.55), Color(1, 1, 1, 0)])
+			_halo_tex.gradient = g
+		halo = _light_quad(Vector2(r * 5.2, r * 5.2))
+		halo.position.y = r * 0.95
+	if halo:
+		halo.visible = k in ["up", "awake"]
+		(halo.material_override as StandardMaterial3D).albedo_color = Color("#ffb31a") if k == "up" else Color("#8f5bff")
+	if beam == null and k == "awake":
+		beam = _light_quad(Vector2(r * 2.6, r * 11.0))
+		beam.position.y = r * 4.4
+		(beam.material_override as StandardMaterial3D).billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	if beam:
+		beam.visible = k == "awake"
+
+
+func _light_quad(size: Vector2) -> MeshInstance3D:
+	var n := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = size
+	n.mesh = q
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.billboard_keep_scale = true
+	m.albedo_texture = _halo_tex
+	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	m.render_priority = -1
+	n.material_override = m
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n)
+	return n
+
+
 func can_reveal() -> bool:
 	return rv_t < 0.0 and _grows() and Save.Grow.ready(gkey())
 
 
+var _mk := ""
 func _check_ready() -> void:
-	var on: bool = rv_t < 0.0 and Save.Grow.ready(gkey())
-	if on == _rd:
+	var k := mark()
+	var on: bool = k == "up"
+	if not Save.Story.on():
+		k = "up" if on else ""
+	if k == _mk and on == _rd:
 		return
+	_mk = k
 	_rd = on
-	if on and glow == null:
+	if k != "" and tip == null:
 		glow = Parts.sparkles(self, r)
 		tip = Label3D.new()
-		var svt := get_node_or_null("/root/Save")
-		tip.text = "톡!" if svt and svt.feat("grow_tip_text", false) else ""      # [사용자 요청 2026-12-16] 「톡!」 글자는 빼요 (반짝이 가루는 그대로)
 		tip.font = load("res://assets/fonts/Jua-Regular.ttf")
 		tip.font_size = 80
 		tip.outline_size = 16
-		tip.modulate = Color("#fff3a8")
-		tip.outline_modulate = Color("#5a2f8f")
 		tip.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		tip.no_depth_test = true
 		tip.outline_render_priority = 9
 		tip.render_priority = 10
 		tip.pixel_size = 0.006
 		add_child(tip)
-	if glow:
-		glow.emitting = on
-		glow.visible = on
-		tip.visible = on
+	if tip:
+		glow.emitting = k in ["up", "awake"]
+		glow.visible = glow.emitting
+		tip.visible = k != ""
+		if Save.Story.on():      # 느낌표·「…」는 화면에 바로 그려요 (scripts/ui/mol_marks.gd)
+			tip.visible = false
+		else:
+			var svt := get_node_or_null("/root/Save")
+			tip.text = "톡!" if svt and svt.feat("grow_tip_text", false) else ""      # [사용자 요청 2026-12-16] 「톡!」 글자는 빼요 (반짝이 가루는 그대로)
+			tip.modulate = Color("#fff3a8")
+			tip.outline_modulate = Color("#5a2f8f")
+	if Save.Story.on():
+		_show_halo(k)
+		if not _front().is_empty() and is_inside_tree():      # 보이는 곳으로 나와요
+			_set_sleep(false)
+			mode = "walk"
+			mode_t = 0.0
+			target = _pick_target()
 
 
 ## 톡: 말랑하게 눌렸다가 → 귀(꼬리)가 뽁
@@ -787,6 +894,18 @@ func _reveal_step(dt: float) -> void:
 		if not look.is_empty(): scale = Vector3.ONE * _grow_k
 		if is_instance_valid(part): part.scale = Vector3.ONE
 		body.scale = Vector3.ONE
+
+
+## 각성: 빛에 감싸였다가 팡 — 조금 더 커지고 별이 터져요 (완전한 동물 모습은 모델이 준비되면 여기서 바꿔 끼워요)
+func awaken_fx() -> void:
+	if m3d: m3d.react(11, 2.8)
+	var tw := create_tween()
+	tw.tween_property(body, "scale", Vector3(1.12, 0.74, 1.12), 0.45).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(body, "scale", Vector3(0.86, 1.3, 0.86), 0.3).set_trans(Tween.TRANS_BACK)
+	tw.tween_callback(func():
+		Parts.burst(self, r)
+		Parts.burst(self, r * 1.3))
+	tw.tween_property(body, "scale", Vector3.ONE, 0.6).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
 
 func head_pos() -> Vector3:
