@@ -1092,6 +1092,8 @@ func _add_x2(j: int) -> void:
 	b.custom_minimum_size = Vector2(236, 96)
 	b.text = ("무료로" if Save.monet.has_no_ads() else "광고 보고") + "\n젤리 +%d 더" % Save.res_x2_jelly(j)
 	b.pressed.connect(func():
+		if input_guard > 0:      # 「최고 기록!」 창의 「확인」을 두 번 누르면 바로 뒤에 있는 이 버튼이 눌려 광고가 열리던 것
+			return
 		b.disabled = true
 		Save.monet.rewarded(func(ok: bool):
 			if not is_instance_valid(b): return

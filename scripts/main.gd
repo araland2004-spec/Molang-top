@@ -1532,8 +1532,18 @@ func spawn_molangs() -> void:
 				list.append(["b:" + str(bm["id"]), false, 0])
 	_add_fluffs(list)
 	if list.size() > 30:
-		var glow_on := func(it): return not it[1] and Save.Grow.ready(str(it[0]).substr(2) if str(it[0]).begins_with("b:") else int(str(it[0]).substr(2)))
-		list = list.filter(func(it): return not glow_on.call(it)) + list.filter(glow_on)      # 반짝이는 아이는 빠지지 않게 (못 누르면 못 자라요)
+		var key := func(it): return str(it[0]).substr(2) if str(it[0]).begins_with("b:") else int(str(it[0]).substr(2))
+		var rank := func(it) -> int:      # 2 = 반짝임·각성 준비 · 1 = 아직 첫 대화 전 · 0 = 나머지
+			if it[1]:
+				return 0
+			var k = key.call(it)
+			if Save.Grow.ready(k) or Save.Story.awake_ready(k):
+				return 2
+			return 0 if Save.Story.met(k) or Save.Story.met_before(k) else 1
+		var by := [[], [], []]
+		for it in list:
+			by[rank.call(it)].append(it)
+		list = by[0] + by[1] + by[2]      # 눌러야 하는 아이는 빠지지 않게 (못 누르면 못 자라고, 각성도 못 해 새 섬이 안 열려요)
 		list = list.slice(list.size() - 30)       # 너무 많으면 큰 숫자·상자 몰랑이 쪽으로 (가벼움)
 	for it in list:
 		var m := HomeMolang.new()

@@ -80,7 +80,12 @@ func _build(k) -> void:
 	_hint = Mol.lbl("▼", 22, _col.darkened(0.25).lerp(INK, 0.3), "b")
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(_hint)
+	var hold := Control.new()      # ▼ 가 나타나고 사라져도 말풍선 높이는 그대로 (글자가 다 나올 때마다 위로 튀던 것)
+	hold.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hold.custom_minimum_size = _hint.get_minimum_size()
+	_hint.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hold.add_child(_hint)
+	v.add_child(hold)
 	var bl := _hint.create_tween().set_loops()
 	bl.tween_property(_hint, "modulate:a", 0.35, 0.5)
 	bl.tween_property(_hint, "modulate:a", 1.0, 0.5)

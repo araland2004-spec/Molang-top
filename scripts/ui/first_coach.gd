@@ -166,10 +166,10 @@ func _paint() -> void:
 	_round_rect(r.grow(5 * k), 20 * k, Color(1, 1, 1, 0.9 * a), 3 * k)
 	# 화살표: 버튼 위(아래 탭·아래쪽 버튼) 또는 아래(창 안 버튼)에서 통통
 	var up := ctr.y > draw.size.y * 0.35 and not modal      # true = 버튼 위에서 아래로 가리킴 (창 안은 아래에서 위로)
-	var bob := absf(sin(_t * 4.2)) * 14 * k
+	var bob := absf(sin(_t * 4.2)) * (7 if up else 14) * k      # 아래 탭 위에선 조금만 튀어요 — 바로 위 섬 이름(「중층 · 연구소」)을 덮지 않게
 	var w := 30 * k
 	var h := 34 * k
-	var tail := 1.5      # 화살표 꼬리 길이 (h 의 배수) — 짧게 해서 버튼 위 글을 덜 가려요
+	var tail := 1.2 if up else 1.5      # 화살표 꼬리 길이 (h 의 배수) — 짧게 해서 버튼 위 글을 덜 가려요
 	# [자동 결정 2026-12-11 05시] 화면 위쪽 버튼(섬 「젤리 받기」)은 아래에서 가리키면 화살표·글 알약이
 	# 버튼 바로 아래 글 줄(모으는 중 · 시간당 N)을 가려서 → 옆에서 가리키고 글 알약은 아래 글 줄들 밑으로 (스위치 coach_side, 끄면 예전)
 	var side: bool = not up and not modal and main.get_node("/root/Save").feat("coach_side", true)

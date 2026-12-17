@@ -170,7 +170,10 @@ func use(k:String):
 		if not c.item_open(k) and c.mode=="stage":
 			show_dialog(7,"스테이지 %d부터\n%s 아이템을 쓸 수 있어요"%[int(c.item_at[k]),game.ITEM_NAMES[k]])
 		elif not c.item_open(k) and c.mode=="endless":
-			show_dialog(7,"스테이지 %d 클리어 후\n무한 모드에서 %s 사용 가능"%[int(c.endless_at[k]),game.ITEM_NAMES[k]])
+			if Save.Revive.on() and Save.Revive.item_step(k)>0:      # 아이템은 섬 살리기로 열려요 (endless_at 은 열림 0 / 잠김 9999 라서 글에 쓰면 「스테이지 9999」)
+				show_dialog(7,"홈에서 섬 살리기 %d단계를 채우면\n무한 모드에서 %s 사용 가능"%[Save.Revive.item_step(k),game.ITEM_NAMES[k]])
+			else:
+				show_dialog(7,"스테이지 %d 클리어 후\n무한 모드에서 %s 사용 가능"%[int(c.endless_at[k]),game.ITEM_NAMES[k]])
 		else:
 			show_dialog(5,"%s 아이템을 모두 썼어요."%game.ITEM_NAMES[k],k)
 		return
@@ -185,7 +188,7 @@ func close():
 		modal.queue_free()
 		modal=null
 	dialog_id=-1
-	game.input_guard=0.18
+	game.input_guard=0.4 if game.card.visible else 0.18      # 결과 카드 위 창이면 조금 더 (같은 자리 두 번 누르기)
 
 func _action(p:Control,title:String,x:int,y:int,w:int,h:int,cb:Callable,mint:bool,sz:int):
 	var b:=hit(p,title,x,y,w,h,cb)
