@@ -560,7 +560,12 @@ func _row_contacts(core, free: Array) -> void:
 			# 대기줄 숫자는 점마다 밀면 알약 모양이 꼬여요 → 던진 숫자만 점으로 밀어내고, 그 반작용만큼 대기줄 숫자를 통째로 옮겨요
 			var ax0: PackedFloat64Array = a.x.duplicate()
 			var ay0: PackedFloat64Array = a.y.duplicate()
+			var was_touch: bool = a.touch
 			var res := _pair(a, r, ra, rr, 1.0, 0.0, 1.0)
+			# 아래로 던져 나는 중엔 대기줄에 스친 것을 「닿음」으로 안 쳐요 (빈자리를 메우러 온 옆 숫자에 스치면 천천히 날기가 공중에서 풀려 갑자기 빨라졌음)
+			var graze: bool = a.fly and not a.launch_up
+			if graze:
+				a.touch = was_touch
 			if res < 2:
 				continue
 			var sx := 0.0
@@ -577,7 +582,8 @@ func _row_contacts(core, free: Array) -> void:
 				var dir := 1.0 if a.cx >= r.cx else -1.0
 				_shift(a, dir * row_slide, 0.0, false)
 				_shift(r, -dir * row_slide * 0.5, 0.0, false)
-			a.touch = true; r.touch = true
+			a.touch = was_touch if graze else true
+			r.touch = true
 			if core._note_touch(a, r):
 				break
 
