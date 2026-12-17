@@ -1,5 +1,5 @@
 {
-  "_설명": "마을 사람 대사 [제안 임시 문장]. elder.first = 처음 만났을 때(삽·괭이를 줘요), chat = 그 뒤 아무 때나. shop.sells = 상점에서 파는 종자와 값. — 호감도·이야기 대화 [제안 2026-12-08]: _friendship = 수치(하루 한 번 이야기 talk, 하루 한 번 선물 love/like/neutral/dislike, per_heart 점마다 ♥ 하나, 최대 max_hearts). 사람마다 gifts(취향: f:종자id·f:any 꽃, p:만든것id·p:any, m:재료id, kind:fish/ore/material/relic), gift_lines(반응), stories(이야기 대화: hearts 이상이고 requires 를 채우면 '이야기하기'에서 들려줌. requires = creature / bloomed:n / crossing:id / quest:id, hint = 조건 안내, reward = 끝에 건네는 것 m:재료·s:종자·coins). 글은 모두 [제안] 임시 문장 — 실제 스토리·이름은 사용자가 정해요.",
+  "_설명": "마을 사람 대사 [제안 임시 문장]. elder.first = 처음 만났을 때(삽·괭이를 줘요), chat = 그 뒤 아무 때나(줄을 {\"text\", \"until_tool\"} 로 적으면 그 도구를 받은 뒤엔 안 해요). shop.sells = 상점에서 파는 종자와 값. — 호감도·이야기 대화 [제안 2026-12-08]: _friendship = 수치(하루 한 번 이야기 talk, 하루 한 번 선물 love/like/neutral/dislike, per_heart 점마다 ♥ 하나, 최대 max_hearts). 사람마다 gifts(취향: f:종자id·f:any 꽃, p:만든것id·p:any, m:재료id, kind:fish/ore/material/relic), gift_lines(반응), stories(이야기 대화: hearts 이상이고 requires 를 채우면 '이야기하기'에서 들려줌. requires = creature / bloomed:n / crossing:id / quest:id, hint = 조건 안내, reward = 끝에 건네는 것 m:재료·s:종자·coins). 글은 모두 [제안] 임시 문장 — 실제 스토리·이름은 사용자가 정해요.",
   "elder": {
     "first": [
       "왔구나. 마을 끝자락 집은 지낼 만하니?",
@@ -12,7 +12,7 @@
       "초록 흙은 옮길 수도 있단다. 네 밭에 바꿔 깔면 꽃이 달라지지.",
       "꽃을 많이 거두면 그 둘레 땅이 조금씩 푸르러진다더구나. 신기한 일이야.",
       "북쪽 언덕 위 옛 돌바닥… 거긴 아주 오래전부터 있었지.",
-      "곡괭이? 그건 아직 이르다. 더 먼 땅에 가게 되면 그때 이야기하자.",
+      {"text": "곡괭이? 그건 아직 이르다. 더 먼 땅에 가게 되면 그때 이야기하자.", "until_tool": "pickaxe"},
       "마을 둘레 잔해 더미, 치워 주면 고맙겠구나. 그 밑에서 가끔 옛 물건이 나오지.",
       "돌 틈 이끼는 비료로 쓰면 꽃이 잘 자란단다."
     ],

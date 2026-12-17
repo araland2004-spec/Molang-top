@@ -200,7 +200,7 @@ func _matches(pattern: String, key: String) -> bool:
 	if pattern == key:
 		return true
 	if pattern == "f:any":
-		return key.begins_with("f:")
+		return key.begins_with("f:") or key == "m:" + FlowerPlot.PRIME_ITEM   # 최고 등급 꽃도 꽃 (2026-12-18 — 예전엔 보통 꽃보다 덜 반겼어요)
 	if pattern == "p:any":
 		return key.begins_with("p:")
 	if pattern.begins_with("kind:") and key.begins_with("m:"):

@@ -499,7 +499,8 @@ func _have(want: String) -> int:
 		"p:":
 			return int(state.products.get(id, 0))
 		"f:":
-			return state.total_flowers() if id == "any" else int(state.flowers.get(StringName(id), 0))
+			# '아무 꽃' 이면 최고 등급 꽃도 꽃이에요 — 예전엔 최고로만 피우면 꽃이 있어도 '가진 것 0' 이었어요 (2026-12-18)
+			return state.total_flowers() + state.item_count(FlowerPlot.PRIME_ITEM) if id == "any" else int(state.flowers.get(StringName(id), 0))
 	return 0
 
 
@@ -529,9 +530,19 @@ func _take(want: String, n: int) -> void:
 				state.products.erase(id)
 		"f:":
 			if id == "any":
-				state.take_any_flowers(n)
+				# 보통 꽃부터, 모자란 만큼만 최고 등급 꽃으로
+				var left := n - state.take_any_flowers(n)
+				if left > 0:
+					state.take_item(FlowerPlot.PRIME_ITEM, left)
 			else:
 				state._take_flowers(StringName(id), n)
+
+
+## '아무 꽃' 을 건넬 때 보통 꽃이 모자라 최고 등급 꽃이 나가면 미리 알려 주는 글 (아니면 "")
+func prime_note(want: String, n: int) -> String:
+	if want != "f:any" or _have(want) < n or state.total_flowers() >= n:
+		return ""
+	return " · 보통 꽃이 없어 최고 등급 꽃을 건네요" if state.total_flowers() == 0 else " · 모자란 만큼 최고 등급 꽃을 건네요"
 
 
 ## 다른 곳(주민 주문 배달)에서도 같은 적는 법(f:·m:·p:)을 쓰게
@@ -563,7 +574,7 @@ func board_builder() -> Dictionary:
 		var finished := done.has(i)
 		var ii: int = i
 		rows.append({"text": "%s: %s" % [rq.get("from", ""), rq.get("text", "")],
-			"sub": ("완료했어요" if finished else "%s ×%d (가진 것 %d) → %s" % [_want_name(want), n, have, reward]),
+			"sub": ("완료했어요" if finished else "%s ×%d (가진 것 %d) → %s%s" % [_want_name(want), n, have, reward, prime_note(want, n)]),
 			"button": "완료" if finished else "건네기", "enabled": not finished and have >= n,
 			"do": func(): _deliver(ii)})
 	return {"title": "마을 의뢰 게시판", "sub": "%s · 매일 아침 새 의뢰가 붙어요 · 가진 돈 %d 코인" % [clock.date_text(), state.coins], "rows": rows}
@@ -577,15 +588,18 @@ func _deliver(i: int) -> void:
 		return
 	_take(want, n)
 	state.coins += int(rq.get("coins", 0))
+	var got := "+%d 코인" % int(rq.get("coins", 0))
 	if rq.has("seed"):
 		state.add_seeds(StringName(rq["seed"]), 1)
+		var sd := state.get_def(StringName(rq["seed"]))
+		got += " · %s 종자 +1" % (sd.display_name.split(" (")[0] if sd else String(rq["seed"]))
 	state.changed.emit()
 	var key := "%d" % day_key()
 	var done: Array = requests_done.get(key, [])
 	done.append(i)
 	requests_done[key] = done
 	Sfx.play("quest")
-	main.hud.toast("의뢰 완료 — +%d 코인" % int(rq.get("coins", 0)))
+	main.hud.toast("의뢰 완료 — " + got)   # 종자 답례도 (2026-12-18 — 예전엔 코인만 보였어요)
 	main.quests.report("request_done", {"from": String(rq.get("from", ""))})
 
 

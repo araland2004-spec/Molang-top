@@ -547,6 +547,9 @@ func _toast_room() -> float:
 ## 알림 상자를 글에 맞춰 가운데 위에 다시 놓아요 (줄었다 늘었다 해도 한쪽으로 밀리지 않게)
 func _fit_toast() -> void:
 	var sz := _toast_panel.get_combined_minimum_size()
+	if _touch:
+		# 폰: 할 일 상자 바로 아래 — 예전엔 늘 190 이라 안내가 세 줄이면 마지막 줄을 덮었어요 (2026-12-18)
+		_toast_panel.offset_top = maxf(190.0, _quest_panel.get_global_rect().end.y + 8.0) if _quest_panel and _quest_panel.visible else 190.0
 	_toast_panel.offset_left = -sz.x * 0.5
 	_toast_panel.offset_right = sz.x * 0.5
 	_toast_panel.offset_bottom = _toast_panel.offset_top + sz.y

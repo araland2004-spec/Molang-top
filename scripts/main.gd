@@ -983,7 +983,7 @@ func _order_rows(npc: Npc, rows: Array, day: int) -> void:
 		var ok := have >= o.count
 		var oc := o
 		rows.append({"text": "주문 건네기: %s" % o.title,
-			"sub": "%s (가진 것 %d) · %s → %s" % [orders.want_text(o), have, when, orders.reward_text(o)],
+			"sub": "%s (가진 것 %d) · %s → %s%s" % [orders.want_text(o), have, when, orders.reward_text(o), activities.prime_note(o.want, o.count)],
 			"button": "건네기" if ok else "모자라요", "enabled": ok,
 			"do": func():
 				panel.close()
@@ -1028,8 +1028,7 @@ func _deliver_order(npc: Npc, o: DeliveryOrderData) -> void:
 	quests.report("order_delivered", {"npc": npc.npc_id, "order": String(o.id)})
 	dialogue.show_lines(lines, npc.display_name, func():
 		var rt := orders.reward_text(o)
-		hud.toast("주문을 건넸어요" + ((" · 답례: " + rt) if rt != "" else ""), 4.0)
-		_hearts_toast(npc, up)
+		_hearts_toast(npc, up, "주문을 건넸어요" + ((" · 답례: " + rt) if rt != "" else ""))
 		_refresh_event_marks())
 
 
@@ -1045,15 +1044,23 @@ func _npc_chat(npc: Npc) -> void:
 			friendship.mark_heard(id, story)
 			var rt := friendship.reward_text(story)
 			Sfx.play("quest")
-			hud.toast("이야기를 들었어요 — 수첩 '사람' 탭에서 다시 볼 수 있어요" + ((" · 받은 것: " + rt) if rt != "" else ""), 4.5)
 			quests.report("story_heard", {"npc": id, "story": String(story.get("id", ""))})
-			_hearts_toast(npc, up)
+			_hearts_toast(npc, up, "이야기를 들었어요 — 수첩 '사람' 탭에서 다시 볼 수 있어요" + ((" · 받은 것: " + rt) if rt != "" else ""))
 			_refresh_event_marks())
 		return
-	var pool: Array = _npc_text(id, "chat")
-	if pool.is_empty():
-		pool = ["…"]
-	dialogue.show_lines([pool[randi() % pool.size()]], npc.display_name, func(): _hearts_toast(npc, up))
+	dialogue.show_lines([_chat_line(id)], npc.display_name, func(): _hearts_toast(npc, up))
+
+
+## 평소 대사 하나. 줄이 {"text", "until_tool"} 이면 그 도구를 받은 뒤엔 안 해요 —
+## 예전엔 어르신이 곡괭이를 준 뒤에도 '곡괭이? 그건 아직 이르다' 라고 했어요 (2026-12-18)
+func _chat_line(id: String) -> String:
+	var pool: Array = []
+	for l in _npc_text(id, "chat"):
+		if typeof(l) != TYPE_DICTIONARY:
+			pool.append(String(l))
+		elif not state.tools.has(String(l.get("until_tool", ""))):
+			pool.append(String(l.get("text", "")))
+	return pool[randi() % pool.size()] if not pool.is_empty() else "…"
 
 
 func _give_gift(npc: Npc, key: String) -> void:
@@ -1071,12 +1078,19 @@ func _give_gift(npc: Npc, key: String) -> void:
 		_refresh_event_marks())
 
 
-func _hearts_toast(npc: Npc, up: int) -> void:
+## ♥ 이 바뀐 알림. before = 같은 때 알릴 글(주문 답례·이야기에서 받은 것) — 윗줄에 같이 보여 줘요.
+## 예전엔 ♥ 이 오르면 그 알림이 바로 덮어서 무엇을 받았는지 안 보였어요 (2026-12-18)
+func _hearts_toast(npc: Npc, up: int, before := "") -> void:
+	var parts := PackedStringArray()
+	if before != "":
+		parts.append(before)
 	if up > 0:
 		Sfx.play("bloom", 0.9)
-		hud.toast("%s 더 친해졌어요 %s" % [Josa.wa(npc.display_name), friendship.hearts_text(npc.npc_id)], 3.5)
+		parts.append("%s 더 친해졌어요 %s" % [Josa.wa(npc.display_name), friendship.hearts_text(npc.npc_id)])
 	elif up < 0:
-		hud.toast("%s의 호감이 조금 내려갔어요" % npc.display_name, 3.0)
+		parts.append("%s의 호감이 조금 내려갔어요" % npc.display_name)
+	if not parts.is_empty():
+		hud.toast("\n".join(parts), 3.5 if before == "" else 4.5 + 1.5 * (parts.size() - 1))
 
 
 func _give_tool_talk(npc: Npc, tool: String, lines: Array, toast: String) -> void:
@@ -1150,13 +1164,6 @@ func _update_npc_schedules(snap := false) -> void:
 	if quests == null:
 		return
 	get_tree().call_group("npc", "update_schedule", clock.minutes, quests.completed, snap)
-
-
-func _talk_random(npc: Npc) -> void:
-	var pool: Array = _npc_text(npc.npc_id, "chat")
-	if pool.is_empty():
-		pool = ["…"]
-	dialogue.show_lines([pool[randi() % pool.size()]], npc.display_name)
 
 
 func _open_panel(builder: Callable) -> void:
