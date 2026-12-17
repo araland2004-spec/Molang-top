@@ -256,6 +256,11 @@ var _stair_up := {}     # Vector2i -> 올라가는 방향 (Vector2i)
 const NAV_SNAP := 1.5   # 이만큼(m) 안에 걷는 칸이 없으면 길 없음 (집 안 등)
 
 
+## 막는 물체가 바뀌었어요(짙은 탁기가 걷힘) → 다음에 길을 찾을 때 그래프를 다시 만들어요
+func forget_nav() -> void:
+	_nav = null
+
+
 ## 칸 k 의 한쪽 면(d 방향)으로 드나들 때의 높이. 계단 옆면은 못 드나듦(-999)
 func _side_height(k: Vector2i, d: Vector2i) -> int:
 	var h: int = walkable_heights[k]

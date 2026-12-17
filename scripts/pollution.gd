@@ -171,6 +171,27 @@ func _build_visual() -> void:
 	_refresh_visual()
 
 
+## 물이던 칸에 땅길이 드러났어요(생명체 물길) → 탁한 물빛 대신 땅 위 안개로.
+## 예전엔 안개가 물 높이에 남아 땅 밑에 가려져서, 땅길만 맑아 보이는데 걸음은 무거웠어요 (2026-12-18)
+func water_became_land(list: Array) -> void:
+	if not is_on():
+		return
+	var moved := {}
+	for k: Vector2i in list:
+		if not water.has(k) or not level.walkable_heights.has(k):
+			continue
+		water.erase(k)
+		_total_water -= float(start[k])
+		_total_air += float(start[k])
+		var h := float(level.walkable_heights[k]) + 0.45
+		moved[k] = h - float(heights[k])
+		heights[k] = h
+	for i in _inst.size():
+		if moved.has(_inst[i][0]):
+			_mm.set_instance_transform(i, _mm.get_instance_transform(i).translated(Vector3(0, moved[_inst[i][0]], 0)))
+	_dirty = true
+
+
 func _refresh_visual() -> void:
 	_dirty = false
 	_rebuild_walls()
@@ -471,6 +492,9 @@ func _rebuild_walls() -> void:
 		cs.shape = box
 		cs.position = Vector3(k.x + 0.5, float(level.walkable_heights.get(k, 0)) + 1.5, k.y + 0.5)
 		_wall_body.add_child(cs)
+	# 예전엔 벽이 걷혀도 길 찾기는 처음 벽을 그대로 기억해서, 생명체가 그 너머로는 걸어오지 못하고
+	# 9m 넘게 벌어질 때마다 순간 이동만 했어요 (2026-12-18)
+	level.forget_nav.call_deferred()
 
 
 # ---------------- 푸른 땅 넓히기 ----------------

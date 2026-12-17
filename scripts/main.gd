@@ -1711,6 +1711,10 @@ func load_game() -> bool:
 		if (site as BuildSite).restore(state):
 			_setup_built_plots(site as BuildSite)
 	farm.refresh()
+	# 열린 물길의 땅길을 흙·푸른 땅보다 먼저 놓아요 — 예전엔 맨 나중이라, 땅길에 깔아 둔 흙은 이어하기 때마다
+	# 사라지고(가방으로도 안 돌아옴) 푸르러진 땅길은 맨흙으로 돌아갔어요 (2026-12-18)
+	for cr in get_tree().get_nodes_in_group("creature_crossing"):
+		cr.call("restore", state)
 	ground_tools.from_dict(data.get("ground", {}))
 	activities.from_dict(data.get("activities", {}))
 	var plots: Dictionary = data.get("plots", {})
@@ -1721,8 +1725,6 @@ func load_game() -> bool:
 	verdance.from_dict(data.get("verdance", {}))
 	if pollution:
 		pollution.from_dict(data.get("pollution", {}))   # 예전 저장엔 없음 → 처음 오염
-	for cr in get_tree().get_nodes_in_group("creature_crossing"):
-		cr.call("restore", state)
 	_morning = data.get("morning", {})   # 예전 저장엔 없음 → 아침 이야기를 다시 골라요
 	indoors = bool(data.get("indoors", false))
 	hp = clampi(int(data.get("hp", _max_hp())), 1, _max_hp())

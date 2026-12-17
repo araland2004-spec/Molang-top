@@ -105,6 +105,9 @@ func interact(state: GameState) -> String:
 		return ""
 	var h := helper()
 	_busy = true
+	# 열린 것으로 먼저 기록해요 — 예전엔 연출(1.4초)이 끝나야 기록해서, 여는 30분 사이 새벽 2시가 되거나 바로
+	# 저장하고 나가면 '건널 수 있어요' 라고 했던 물길이 이어하기 뒤 다시 막혀 있었어요 (2026-12-18)
+	state.crossings[crossing_id] = true
 	var nm := String(h.data.display_name).split(" (")[0]
 	# 생명체가 물가로 가서 물을 머금고(부풀었다가) 돌아와요 — 생물학적 기능 표현, 마법 효과 없음
 	h.set_physics_process(false)
@@ -144,6 +147,7 @@ func _open(state: GameState, animate: bool) -> void:
 		var y := ty if ty != -999 else -1
 		g.set_cell_item(Vector3i(k.x, y, k.y), item)
 	level.rebuild_colliders()
+	get_tree().call_group("pollution", "water_became_land", cells)
 	if animate:
 		Sfx.play("soil_land")
 

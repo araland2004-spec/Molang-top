@@ -53,6 +53,7 @@ var _wet_mat: StandardMaterial3D
 var _mound: MeshInstance3D
 var _pop := 0.0
 var _swapping := false
+var _loading := false   # 저장에서 되돌리는 중 (핌 연출 없이)
 var _state: GameState
 var _bugs: Node3D
 var _t := 0.0
@@ -571,7 +572,7 @@ func _set_stage(s: int) -> void:
 	if stage == Stage.BLOOM:
 		bloom_age = 0.0
 		_set_pest(false)
-		if is_inside_tree() and _state:
+		if is_inside_tree() and _state and not _loading:
 			Fx.burst(get_parent(), global_position + Vector3(0, 0.5, 0), "sparkle", 0.7)
 			Sfx.play("bloom")
 	_mound.visible = stage == Stage.SEEDED
@@ -909,7 +910,9 @@ func interact(state: GameState) -> String:
 			var id := state.selected_seed_id()
 			var d := state.get_def(id)
 			if d and not has_weed and in_plant_season(d) and state.take_seed(id) and plant(d):
-				return "%s 심었어요 — 물을 주세요" % Josa.eul(_short(d.display_name))
+				# 비 오는 날엔 심자마자 젖어요 — 예전엔 비가 와도 '물을 주세요' 라고 했어요 (2026-12-18)
+				var tip := "비가 와서 오늘은 물을 안 줘도 돼요" if _raining() else "물을 주세요"
+				return "%s 심었어요 — %s" % [Josa.eul(_short(d.display_name)), tip]
 	return ""
 
 
@@ -976,7 +979,9 @@ func from_dict(d: Dictionary) -> void:
 	var st := int(d.get("stage", Stage.EMPTY))
 	if planted == null:
 		st = Stage.EMPTY
+	_loading = true   # 예전엔 이어할 때마다 피어 있던 꽃 수만큼 '꽃 핌' 소리·반짝이가 한꺼번에 났어요 (2026-12-18)
 	_set_stage(st)
+	_loading = false
 	# 예전 저장(실제 초)은 게임 속 분으로 바꿔요 (1초 = 2.5분, 기본 하루 길이 기준)
 	_timer = float(d["timer_min"]) if d.has("timer_min") else float(d.get("timer", 0.0)) * LEGACY_SEC_TO_MIN
 	moisture = float(d.get("moisture", 0.0))
