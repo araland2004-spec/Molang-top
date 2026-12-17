@@ -485,6 +485,10 @@ func set_hud_visible(on: bool) -> void:
 			(c as Control).visible = on
 
 
+## 수첩이나 일시정지 메뉴가 화면을 덮고 있는지 (main.gd set_pause 가 정해요) — 그동안 알림 시간을 멈춰요
+var covered := false
+
+
 func is_touch() -> bool:
 	return _touch
 
@@ -627,11 +631,15 @@ func _process(delta: float) -> void:
 	# 글상자(새해 돌아보기·아침 이야기 등)가 열려 있는 동안은 알림 시간을 멈춰요 — 예전엔 글상자 뒤에 가려진 채
 	# 시간이 흘러, 아침 알림(날짜·비·밤사이 시든 꽃·짓기 완성)을 읽기도 전에 사라졌어요 (2026-12-12)
 	var dlg := get_tree().get_first_node_in_group("dialogue_box")
-	var hold := dlg != null and bool(dlg.call("is_open"))
+	# 수첩·일시정지 메뉴도 알림을 가려요 — 예전엔 그 뒤에서 시간이 흘러, 다른 창을 보느라 저절로 멈췄다 돌아오거나
+	# 아침에 바로 수첩을 열면 아침 소식이 이미 사라져 있었어요 (2026-12-18)
+	var hold := (dlg != null and bool(dlg.call("is_open"))) or covered
 	if _toast_t > 0.0 and not hold:
 		_toast_t -= delta
 		_toast_panel.modulate.a = clampf(_toast_t / 0.5, 0.0, 1.0)
 		_news_seen += delta
+	elif _toast_t > 0.0 and covered:
+		_toast_panel.modulate.a = 1.0   # 메뉴를 연 채 생긴 알림(저장 실패)은 그대로 보이게
 	elif not hold and not _news.is_empty():
 		var n: Array = _news.pop_front()
 		toast(String(n[0]), float(n[1]))

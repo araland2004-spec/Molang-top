@@ -240,6 +240,8 @@ func set_pause(reason: String, on: bool) -> void:
 	else:
 		_pause_reasons.erase(reason)
 	get_tree().paused = not _pause_reasons.is_empty()
+	if hud:
+		hud.covered = _pause_reasons.has("notebook") or _pause_reasons.has("menu")
 
 
 # ---------------- 타이틀 · 시작 ----------------
@@ -377,7 +379,8 @@ func _show_next_done() -> void:
 	if _done_queue.is_empty():
 		var nxt := quests.current()
 		if not nxt.is_empty():
-			hud.toast("새 할 일: %s" % nxt.get("title", ""), 3.5)
+			# 방금 한 일의 알림 뒤에 — 예전엔 바로 덮어서 '삽과 괭이를 받았어요 — 핫바 1·2 번' 같은 글이 안 보였어요 (2026-12-18)
+			hud.toast_news("새 할 일: %s" % nxt.get("title", ""), 3.5)
 		return
 	var q: Dictionary = _done_queue.pop_front()
 	dialogue.show_lines(q.get("on_complete", []), "%s — 완료" % q.get("title", ""), _show_next_done)

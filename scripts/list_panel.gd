@@ -102,6 +102,7 @@ func open(builder: Callable) -> void:
 	_builder = builder
 	_root.visible = true
 	_last_row = ""
+	_scroll_want = 0   # 새로 연 창은 맨 위부터
 	_redraw()
 
 
@@ -159,6 +160,8 @@ func _redraw() -> void:
 		if keep >= 0:
 			keep_id = String(fo.get_meta("row_id", ""))
 	var new_buttons: Array[Button] = []
+	if not _restoring_scroll:
+		_scroll_want = _scroll.scroll_vertical if _rows.get_child_count() > 0 and _last_row != "" else 0
 	var data: Dictionary = _builder.call()
 	_title.text = String(data.get("title", ""))
 	_sub.text = String(data.get("sub", ""))
@@ -194,8 +197,37 @@ func _redraw() -> void:
 			new_buttons.append(b)
 		_rows.add_child(h)
 	_fit_width(rows)
+	_scroll.follow_focus = false   # 아직 자리가 안 잡힌 새 버튼을 따라 목록이 튀지 않게 (_restore_scroll 이 다시 켜요)
 	_focus_after_redraw(new_buttons, keep, keep_id)
 	_fit_scroll.call_deferred()
+	_restore_scroll()
+
+
+## 누르기 전에 보던 자리 (줄을 다시 만드는 동안 스크롤이 0 으로 돌아가서 기억해 둬요)
+var _scroll_want := 0
+var _restoring_scroll := false
+var _scroll_gen := 0
+
+
+## 다시 그려도 보던 자리 그대로 — 예전엔 아래쪽 줄을 한 번 누를 때마다 목록이 맨 위로 튀어서, 마우스로 이어 누르면
+## 그 자리에 온 다른 줄(종자 사기 등)이 눌리고, 게임패드로는 고른 줄이 화면 밖에 있었어요 (2026-12-18)
+func _restore_scroll() -> void:
+	_restoring_scroll = true
+	_scroll_gen += 1
+	var gen := _scroll_gen
+	# 줄 배치가 끝나야 스크롤 길이를 알아요 (줄 바꿈한 글은 한 번 더 걸려요). 자리를 되돌린 다음 프레임에야
+	# 줄들이 실제로 옮겨져서, 고른 줄이 보이는지는 맨 나중에 봐요
+	for i in 3:
+		await get_tree().process_frame
+		if gen != _scroll_gen or not is_inside_tree():
+			return   # 그사이 또 다시 그렸으면 나중 것이 이어서 해요
+		if i < 2:
+			_scroll.scroll_vertical = _scroll_want
+	var fo := get_viewport().gui_get_focus_owner()
+	if fo and _rows.is_ancestor_of(fo):
+		_scroll.ensure_control_visible(fo)
+	_scroll.follow_focus = true
+	_restoring_scroll = false
 
 
 ## 창이 화면 너비를 넘지 않게: 글이 길면(폰 세로 화면 등) 줄을 바꿔요 (2026-12-10 고침 —
