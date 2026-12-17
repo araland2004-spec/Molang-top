@@ -202,7 +202,7 @@ func refresh() -> void:
 		UI.set_label(bubble_l, _nobody(), bubble_l.get_theme_font_size("font_size"))
 	else:
 		var p := Save.farm_pending()
-		UI.set_label(bubble_l, ("젤리 %s 받기!" % main._cur_text(p)) if p > 0 else ("모으는 중 · 시간당 %s" % main._cur_text(rate)), bubble_l.get_theme_font_size("font_size"))
+		UI.set_label(bubble_l, ("젤리 %s 받기!" % main._cur_text(p)) if p > 0 else ("모으는 중 · " + Save.farm_rate_label(main._cur_text(rate))), bubble_l.get_theme_font_size("font_size"))
 
 
 func _nobody() -> String:
@@ -215,7 +215,7 @@ func _process(dt: float) -> void:
 	_t += dt
 	# 가득 차면 통통 (받을 게 있으면 살짝 숨쉬기)
 	var rate := Save.farm_rate()
-	var full := rate > 0 and Save.farm_pending() >= int(rate * Save.farm_cap_h())
+	var full := rate > 0 and Save.farm_pending() >= maxi(1, int(Save.farm_rate_f() * Save.farm_cap_h()))
 	var some := rate > 0 and Save.farm_pending() > 0
 	var k := 1.0
 	if full:
@@ -713,7 +713,7 @@ func _refresh3() -> void:
 	var rate := Save.farm_rate()
 	if is_instance_valid(farm_line):      # 글자 줄 + 작은 받기 버튼
 		var p := Save.farm_pending()
-		var t := _nobody() if rate <= 0 else ("모으는 중 · 시간당 %s" % main._cur_text(rate))
+		var t := _nobody() if rate <= 0 else ("모으는 중 · " + Save.farm_rate_label(main._cur_text(rate)))
 		if bubble_l.text != t:
 			bubble_l.text = t
 			farm_line.reset_size()
@@ -725,7 +725,7 @@ func _refresh3() -> void:
 		UI.set_label(bubble_l, _nobody(), bubble_l.get_theme_font_size("font_size"))
 	else:
 		var p := Save.farm_pending()
-		UI.set_label(bubble_l, ("젤리 %s 받기!" % main._cur_text(p)) if p > 0 else ("모으는 중 · 시간당 %s" % main._cur_text(rate)), bubble_l.get_theme_font_size("font_size"))
+		UI.set_label(bubble_l, ("젤리 %s 받기!" % main._cur_text(p)) if p > 0 else ("모으는 중 · " + Save.farm_rate_label(main._cur_text(rate))), bubble_l.get_theme_font_size("font_size"))
 
 
 ## 미션을 해냈으면: 체크 → 줄 긋기 → 사라짐 → 보석 받기 → 다음 미션 나타남 (홈이 보이고 창이 없을 때만)

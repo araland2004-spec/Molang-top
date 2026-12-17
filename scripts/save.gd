@@ -1337,6 +1337,15 @@ func farm_rate_f() -> float:
 	return r / 24.0 * (1.0 + up / 100.0)
 
 
+## 섬 수입 글자 「시간당 N」. 새 경제 초반엔 시간당이 1보다 작아서(친구 셋 = 하루 2.7) 「시간당 1」로 올려 보이면 9배쯤 부풀어요 → 그땐 「하루 2.7」
+## hour_txt = 부르는 쪽이 꾸민 시간당 숫자 글자, mid = 「시간당」과 숫자 사이 말 (「젤리 」 같은)
+func farm_rate_label(hour_txt: String, mid: String = "") -> String:
+	var f := farm_rate_f()
+	if econ2() and f > 0.0 and f < 1.0:
+		return "하루 %s%s" % [mid, day_text(f * 24.0)]
+	return "시간당 %s%s" % [mid, hour_txt]
+
+
 ## 시간당 젤리: 각성한 몰랑이마다 레벨 × (2 + 숫자 단계)
 func farm_rate() -> int:
 	if econ2():

@@ -1337,6 +1337,10 @@ func _daily_view(v:VBoxContainer):
 		list.add_child(_rank_row(i+1,str(r.name),int(r.score),r.me,"",str(r.get("avatar",""))))
 	list.add_child(DArt.caption(ru.d,21))
 	list.add_child(DArt.caption("하루 한 번  ·  %d일 연속  ·  7일마다 %s %d개"%[L.streak(),Save.rw_name(),Save.rw_n(Save.econ_i("daily","streak_gem",30))],22,Mol.MINT))
+	# 줄 수가 적을 땐 목록 칸을 내용만큼 키워요 — 210 고정이면 2명일 때 맨 아래 「하루 한 번 · N일 연속」 줄이 반쯤 잘려 보였어요 (많으면 430 에서 멈추고 스크롤)
+	var sc:=list.get_parent() as ScrollContainer
+	(func():
+		if is_instance_valid(sc) and is_instance_valid(list): sc.custom_minimum_size.y=clampf(list.get_combined_minimum_size().y+4,210,430)).call_deferred()
 
 
 func _friend_view(v: VBoxContainer) -> void:
