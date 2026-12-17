@@ -113,7 +113,7 @@ static func open(main: Node, need: int, what: String, back := Callable()) -> voi
 	qb.pressed.connect(func(): menus.open_quests())
 
 	if Save.farm_rate() > 0:
-		v.add_child(menus._wrap("섬은 시간당 젤리 %s 씩 모아요 (최대 %d시간)" % [GC.big_text(Save.farm_rate()), int(Save.farm_cap_h())], 20, MOL.TEXT_SUB))
+		v.add_child(menus._wrap("섬은 %s 씩 모아요 (최대 %d시간)" % [Save.farm_rate_label(GC.big_text(Save.farm_rate()), "젤리 "), int(Save.farm_cap_h())], 20, MOL.TEXT_SUB))
 	else:
 		v.add_child(menus._wrap("몰랑이를 데려오면 섬이 젤리를 모아요", 20, MOL.TEXT_SUB))
 

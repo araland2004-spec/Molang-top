@@ -11,8 +11,8 @@ extends RefCounted
 static func text(jelly: int) -> String:
 	if not Save.feat("result_idle_line", true) or jelly <= 0:
 		return ""
-	var rate := Save.farm_rate()
-	if rate <= 0:
+	var rate := Save.farm_rate_f()      # 올림한 정수(시간당 1)로 나누면 새 경제 초반에 「2시간치」처럼 몇 배 짧게 나와요
+	if rate <= 0.0:
 		return ""
 	var mins := int(round(jelly * 60.0 / rate))
 	if mins < 1:
@@ -27,6 +27,8 @@ static func text(jelly: int) -> String:
 static func dur(mins: int) -> String:
 	if mins < 60:
 		return "%d분" % mins
+	if mins >= 48 * 60:
+		return "%d일" % int(round(mins / 1440.0))
 	var m10 := int(round(mins / 10.0)) * 10
 	var h := m10 / 60
 	var m := m10 % 60

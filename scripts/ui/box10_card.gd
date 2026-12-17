@@ -34,10 +34,14 @@ static func open(main:Node,res:Array,n:int,price:int):
 	A.pic(c,A.S.shop_texture(0),90,31,118,123)
 	A.label(c,"상자 %d개 결과"%res.size(),206,53,320,90,44)
 	var dups:=0
+	var few:=res.size()<=6 and Save.feat("box_few",true)
 	for i in res.size():
 		var entry:Dictionary=res[i]
 		var fresh:=bool(entry.new)
 		if not fresh: dups+=1
+		if few:
+			_big_cell(c,entry,i,res.size())
+			continue
 		var x:=27+(i%5)*119
 		var y:=210+int(i/5.0)*212
 		var cell:=A.panel(c,x,y,109,113,34)
@@ -51,6 +55,27 @@ static func open(main:Node,res:Array,n:int,price:int):
 	if dups and Save.econ2(): A.label(c,"솜털이 %d마리가 가족이 됐어요"%dups if back==0 else "가족이 다 찼어요  ·  젤리 +%d"%back,30,602,580,45,25,A.GOLD)
 	elif dups: A.label(c,"중복 %d마리  ·  젤리 +%d"%[dups,res.reduce(func(a,x): return a+int(x.get("back",0)),0)],30,602,580,45,25,A.GOLD)
 	_actions(main,c,n,price)
+
+## 2~6개일 때: 칸을 크게, 줄마다 가운데로, 이름까지 (하루 선물 상자는 보통 이만큼) [자동 결정 2026-12-18 · 스위치 box_few]
+static func _big_cell(c:Control,entry:Dictionary,i:int,n:int):
+	var cols:=2 if n in [2,4] else 3
+	var rows:=ceili(float(n)/cols)
+	var row:=i/cols
+	var in_row:=mini(cols,n-row*cols)
+	var sz:=Vector2(168,168) if rows==1 else Vector2(150,118)
+	var step:=sz.x+(34.0 if cols==2 else 24.0)
+	var x:=320.0-(in_row*step-(step-sz.x))*.5+(i%cols)*step
+	var y:=246.0 if rows==1 else 174.0+row*213.0
+	var fresh:=bool(entry.new)
+	var cell:=A.panel(c,x,y,sz.x,sz.y,34)
+	A.pic(cell,A.D.texture("b:"+str(entry.id)),8,5,sz.x-16,sz.y-10)
+	var m:=Save.box_mol(entry.id)
+	A.label(c,str(m.get("n","몰랑이")),x-12,y+sz.y+2,sz.x+24,36,24)
+	A.badge(c,"새 발견" if fresh else ("솜털이 +1" if int(entry.get("fam",0))>0 else "중복"),x+sz.x*.5-66,y+sz.y+38,132,42,fresh)
+	if fresh: A.spark(c,x+12,y-4,13)
+	cell.pivot_offset=cell.size*.5
+	cell.scale=Vector2.ONE*.7
+	cell.create_tween().tween_property(cell,"scale",Vector2.ONE,.26).set_delay(i*.07).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 static func open1(main:Node,r:Dictionary,n:int,price:int):
 	var c:=A.popup(main.menus)

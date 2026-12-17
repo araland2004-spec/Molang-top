@@ -389,7 +389,7 @@ func quest_claim() -> Dictionary:
 ## 미션: 하루(KST) 3개 — 판 미션 2개(겹치지 않게) + 섬 미션 1개(각성 몰랑이가 없으면 판 미션). 진행 = 오늘 처음 본 때부터 센 횟수(cnt) 차이.
 ## 저장 d["dm"] = {day, ids, base{kind: 그때 cnt}, got[id]} · d["att"] = {last: 받은 날, n: 받은 날 수}. 키가 없으면 새로 만들어요(예전 저장 호환).
 const DM_DEF := {
-	"per_day": 3, "all_gem": 10, "jelly_hours": 0.5,
+	"per_day": 3, "all_gem": 10, "jelly_hours": 0.5, "farm_hours": 4.0,
 	"play": [
 		{"id": "endless1", "t": "무한 모드 1판 끝내기", "kind": "endless", "need": 1, "jelly": 40},
 		{"id": "endless2", "t": "무한 모드 2판 끝내기", "kind": "endless", "need": 2, "jelly": 70},
@@ -429,6 +429,15 @@ func _cnt(kind: String) -> int:
 	return int(c.get(kind, 0))
 
 
+## 오늘 「섬에서 젤리 N번 받기」를 할 수 있나: 새 경제 초반엔 젤리 하나가 모이는 데 9시간도 걸려서, 하루에 못 깨면 선물 상자(미션 3개)까지 막혀요
+## → 한 번에 4시간 안(economy.json mission farm_hours)에 모일 때만 뽑아요. 아니면 판 미션이 나와요 [자동 결정 2026-12-18]
+func _farm_mission_ok(need: int) -> bool:
+	var f := farm_rate_f()
+	if f <= 0.0:
+		return false
+	return not econ2() or need / f <= float(dm_cfg("farm_hours"))
+
+
 ## 오늘 미션 상태 (날이 바뀌었거나 없으면 새로 뽑아요 — 같은 날엔 늘 같은 3개)
 func dm_state() -> Dictionary:
 	var day := kst_day()
@@ -441,7 +450,8 @@ func dm_state() -> Dictionary:
 	var ids: Array = []
 	var kinds := {}
 	var n := int(dm_cfg("per_day"))
-	var isle_n := 1 if farm_rate() > 0 else 0
+	var isle: Array = (dm_cfg("isle") as Array).filter(func(x): return _farm_mission_ok(int(x.get("need", 1))))
+	var isle_n := 0 if isle.is_empty() else 1
 	while ids.size() < n - isle_n and not play.is_empty():
 		var m: Dictionary = play.pop_at(rng.randi() % play.size())
 		if kinds.has(m["kind"]):
@@ -449,9 +459,7 @@ func dm_state() -> Dictionary:
 		kinds[m["kind"]] = true
 		ids.append(m["id"])
 	if isle_n > 0:
-		var isle: Array = dm_cfg("isle")
-		if not isle.is_empty():
-			ids.append(isle[rng.randi() % isle.size()]["id"])
+		ids.append(isle[rng.randi() % isle.size()]["id"])
 	var base := {}
 	for id in ids:
 		var m := _dm_find(id)
@@ -1337,6 +1345,15 @@ func farm_rate_f() -> float:
 	return r / 24.0 * (1.0 + up / 100.0)
 
 
+## 섬 수입 글자 「시간당 N」. 새 경제 초반엔 시간당이 1보다 작아서(친구 셋 = 하루 2.7) 「시간당 1」로 올려 보이면 9배쯤 부풀어요 → 그땐 「하루 2.7」
+## hour_txt = 부르는 쪽이 꾸민 시간당 숫자 글자, mid = 「시간당」과 숫자 사이 말 (「젤리 」 같은)
+func farm_rate_label(hour_txt: String, mid: String = "") -> String:
+	var f := farm_rate_f()
+	if econ2() and f > 0.0 and f < 1.0:
+		return "하루 %s%s" % [mid, day_text(f * 24.0)]
+	return "시간당 %s%s" % [mid, hour_txt]
+
+
 ## 시간당 젤리: 각성한 몰랑이마다 레벨 × (2 + 숫자 단계)
 func farm_rate() -> int:
 	if econ2():
@@ -1371,18 +1388,32 @@ func farm_gain_text(t: int, lv: int) -> String:
 
 
 func farm_pending() -> int:
+	return int(_farm_sum())
+
+
+## 모인 젤리(소수까지) = 지난번에 1이 못 돼 남은 몫 + 지난 시간만큼
+## 새 경제 초반엔 시간당 0.1~1 이라, 받거나 레벨을 올릴 때마다 버리면 하루치가 거의 다 사라져요 → 저장 키 "farm_f"(0~1, 없으면 0)에 남겨요
+func _farm_sum() -> float:
 	var rate := farm_rate_f()
 	if rate <= 0.0:
-		return 0
+		return 0.0
 	var now := Time.get_unix_time_from_system()
 	var t0 := float(d.get("farm_t", now))
 	var h := clampf((now - t0) / 3600.0, 0.0, farm_cap_h())
-	return int(rate * h)
+	return rate * h + (clampf(float(d.get("farm_f", 0.0)), 0.0, 1.0) if econ2() else 0.0)
+
+
+## 모인 젤리를 꺼내고 시계를 다시 (소수는 남겨 둠)
+func _farm_take() -> int:
+	var v := _farm_sum()
+	d["farm_t"] = Time.get_unix_time_from_system()
+	if econ2():
+		d["farm_f"] = v - floorf(v)
+	return int(v)
 
 
 func farm_collect() -> int:
-	var n := farm_pending()
-	d["farm_t"] = Time.get_unix_time_from_system()
+	var n := _farm_take()
 	if n > 0:
 		add_jelly(n)
 		bump("farm")
@@ -1391,11 +1422,7 @@ func farm_collect() -> int:
 
 
 func farm_collect_silent() -> void:
-	if farm_rate() <= 0:
-		d["farm_t"] = Time.get_unix_time_from_system()
-		return
-	var n := farm_pending()
-	d["farm_t"] = Time.get_unix_time_from_system()
+	var n := _farm_take()
 	if n > 0:
 		d["jelly"] = int(d["jelly"]) + n
 

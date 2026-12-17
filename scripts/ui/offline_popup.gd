@@ -169,7 +169,7 @@ static func _body_v1(v: VBoxContainer, menus: Node, n: int, away: float, full: b
 	hb.add_child(big)
 	(func(): if is_instance_valid(ic): MOL.bob(ic, 4.0, 1.4)).call_deferred()
 
-	var cap_txt := ("가득 찼어요 · 섬은 %d시간까지만 모아요" % int(cap_h)) if full else ("시간당 %s · 섬은 %d시간까지 모아요" % [GC.big_text(Save.farm_rate()), int(cap_h)])
+	var cap_txt := ("가득 찼어요 · 섬은 %d시간까지만 모아요" % int(cap_h)) if full else ("%s · 섬은 %d시간까지 모아요" % [Save.farm_rate_label(GC.big_text(Save.farm_rate())), int(cap_h)])
 	v.add_child(menus._wrap(cap_txt, 20, MOL.TEXT_SUB))
 
 

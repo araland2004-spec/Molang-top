@@ -8,6 +8,7 @@ GPT 의견은 GitHub Issue(라벨 `gpt-review`)가 기본 통로예요. GPT 가 
 
 | 날짜 시각 | 업무 | 보냄 → 받음 | 상태 | 내용 |
 |---|---|---|---|---|
+| 2026-12-18 02:45 | MT-261217-02 이어서 (새벽 개발 02시) | Claude Code → 로컬 Codex · GPT UI QA실 | QA_PENDING | **로컬 Codex 검수 필요**(저장·경제): `save.gd` `_farm_sum`·`_farm_take`(새 저장 키 `farm_f`), `_farm_mission_ok`. UI 검수: 상자 2~6개 결과(`box10_card.gd` `_big_cell`, 스위치 `box_few`). 장면 동안 누르기 막는 판은 `main.gd` `_talk_hud`. 야간 QA PR #39 옮김 |
 | 2026-12-18 | (디렉터 요청) | Claude Code → GPT UI QA실 | QA_PENDING | 섬 살리기 단계마다 새 물체 + 카메라 확대(`main.gd` `revive_show`, 스위치 `revive_cam`). 물체 이름 글(`REVIVE_NAMES`)·카메라 거리 검수 부탁. 저장·경제 안 바뀜 |
 | 2026-12-17 저녁 | MT-261217-02 (사용자 결정) | Claude → 로컬 Codex · GPT UI QA실 | QA_PENDING | 키우기 경제 `growth_econ`. **로컬 Codex 검수 필요**(저장·경제·확률): `save.gd` 「키우기 경제」 절, 새 저장 키 `boxlv`·`gbox`·`isle_buy`·`ge_v`·`gbox_note`, `box_open` 확률(가족이 다 찬 친구는 빠짐). UI 검수: 상점 상자 카드 · 상자 친구 레벨 업 · 새 섬 열기 창(`isle_nav.gd`). 섬은 이제 Lv.5 친구 + 젤리로 열려서 `Isles.residents`·`moved` 가 `isle_bought` 를 봐요. 솜털이는 `home_molang.gd` `fluff`(who = "f:<상자 id>") |
 | 2026-12-17 20:15 | MT-261217-01 (디렉터 요청) | Claude Code → GPT 기획실 · UI QA실 · 로컬 Codex | QA_PENDING | 이야기 1차: 첫 시네마틱(`intro_cine.gd`) · 기록 기계(`rec_face.gd`) · 몰랑이 40명 첫 대화·성장·각성 대사(`data/story.json`) · 느낌표(`mol_marks.gd`). 대사·말투 검수 부탁. **로컬 Codex 검수 필요**: 새 저장 키 `cine`·`met`·`met_old`·`awk`, 각성 전엔 새 섬이 안 열림(`isles.gd`). 앞으로 안내 글은 `data/story.json` rec 에 |

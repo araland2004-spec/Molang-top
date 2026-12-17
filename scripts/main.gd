@@ -2576,7 +2576,20 @@ func _close_out(m, c: Dictionary) -> void:      # m 은 그사이 섬이 다시 
 
 
 ## 이야기하는 동안 홈 버튼들은 쉬어요 (몰랑이와 말풍선만 보이게)
+var _scene_block: CanvasLayer      # 장면 동안 누르기를 막는 투명 판
 func _talk_hud(show: bool) -> void:
+	# 버튼은 투명해질 뿐이라 그대로 두면 안 보이는 아래 탭·플레이 버튼이 눌려 장면 위로 상점이 열렸어요 → 말풍선(layer 7) 아래에 투명 판
+	if not show and not is_instance_valid(_scene_block):
+		_scene_block = CanvasLayer.new()
+		_scene_block.layer = 6
+		var stop := Control.new()
+		stop.set_anchors_preset(Control.PRESET_FULL_RECT)
+		stop.mouse_filter = Control.MOUSE_FILTER_STOP
+		_scene_block.add_child(stop)
+		add_child(_scene_block)
+	elif show and is_instance_valid(_scene_block):
+		_scene_block.queue_free()
+		_scene_block = null
 	for c in hud_layer.get_children():
 		if c is CanvasItem:
 			c.create_tween().tween_property(c, "modulate:a", 1.0 if show else 0.0, 0.2)
@@ -2903,7 +2916,7 @@ func _paint_farm() -> void:
 	if not Save.d.has("farm_t"):
 		Save.d["farm_t"] = Time.get_unix_time_from_system()
 	var p := Save.farm_pending()
-	farm_btn.text = ("몰랑이 농장 · 젤리 %d 받기" % p) if p > 0 else ("몰랑이 농장 · 시간당 %d" % rate)
+	farm_btn.text = ("몰랑이 농장 · 젤리 %d 받기" % p) if p > 0 else ("몰랑이 농장 · " + Save.farm_rate_label(str(rate)))
 
 
 func set_page(tab: String) -> void:
@@ -3311,7 +3324,7 @@ func _build_hud() -> void:
 			_toast("몰랑이들이 젤리 %d개를 벌어 왔어요!" % n)
 			Save.buzz(30)
 		else:
-			_toast("아직 모인 젤리가 없어요 · 시간당 %d개" % Save.farm_rate())
+			_toast("아직 모인 젤리가 없어요 · %s개" % Save.farm_rate_label(str(Save.farm_rate())))
 		hud_t = 0
 		_paint_farm())
 	hud_blocks.append(farm_btn)     # 아래 묶음 맨 위(오늘의 판 위)에 붙여요
