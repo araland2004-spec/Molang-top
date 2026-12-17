@@ -625,14 +625,16 @@ void MolPhys::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("pair_push", "ax", "ay", "bx", "by", "p", "flags"), &MolPhys::pair_push);
 	ClassDB::bind_method(D_METHOD("vel_a", "x", "y", "px", "py", "vx", "vy", "h", "cx", "cy", "visc"), &MolPhys::vel_a);
 	ClassDB::bind_method(D_METHOD("vel_b", "vx", "vy", "mx", "my", "mx_out", "my_out", "jg", "vmax"), &MolPhys::vel_b);
-	ClassDB::bind_method(D_METHOD("bead_move", "x", "y", "vx", "vy", "gx", "gy", "damp", "h"), &MolPhys::bead_move);
-	ClassDB::bind_method(D_METHOD("bead_shape", "x", "y", "p", "flags"), &MolPhys::bead_shape);
-	ClassDB::bind_method(D_METHOD("bead_begin", "pts", "info", "near", "pop_max", "fric"), &MolPhys::bead_begin);
-	ClassDB::bind_method(D_METHOD("bead_hit", "i", "j", "fa", "fb"), &MolPhys::bead_hit);
-	ClassDB::bind_method(D_METHOD("bead_deep", "i", "j", "flags"), &MolPhys::bead_deep);
-	ClassDB::bind_method(D_METHOD("bead_wake", "i"), &MolPhys::bead_wake);
-	ClassDB::bind_method(D_METHOD("bead_end"), &MolPhys::bead_end);
 	ClassDB::bind_method(D_METHOD("outline", "x", "y", "g"), &MolPhys::outline);
+	ClassDB::bind_method(D_METHOD("bead_open", "pts", "info", "prm"), &MolPhys::bead_open);
+	ClassDB::bind_method(D_METHOD("bead_shapes", "last", "gp"), &MolPhys::bead_shapes);
+	ClassDB::bind_method(D_METHOD("bead_near", "limit"), &MolPhys::bead_near);
+	ClassDB::bind_method(D_METHOD("bead_get", "i"), &MolPhys::bead_get);
+	ClassDB::bind_method(D_METHOD("bead_put", "i", "x", "y", "px", "py", "rest"), &MolPhys::bead_put);
+	ClassDB::bind_method(D_METHOD("bead_contacts", "last", "skip"), &MolPhys::bead_contacts);
+	ClassDB::bind_method(D_METHOD("bead_speed", "gp", "visc"), &MolPhys::bead_speed);
+	ClassDB::bind_method(D_METHOD("bead_close", "out"), &MolPhys::bead_close);
+	ClassDB::bind_method(D_METHOD("light_uv", "pts"), &MolPhys::light_uv);
 	ClassDB::bind_method(D_METHOD("bead_pair", "ax", "ay", "apx", "apy", "bx", "by", "bpx", "bpy", "p"), &MolPhys::bead_pair);
 }
 
@@ -988,42 +990,14 @@ Array MolPhys::vel_b(const PackedFloat64Array &vx, const PackedFloat64Array &vy,
 
 namespace godot {
 
-// game_core.gd substep 의 움직이기(중력·속도) · 돌려줌: [x, y, px, py, vx, vy]
-Array MolPhys::bead_move(const PackedFloat64Array &x, const PackedFloat64Array &y, const PackedFloat64Array &vx, const PackedFloat64Array &vy,
-		double gx, double gy, double damp, double h) const {
-	Pts xy(x, y);
-	PackedFloat64Array ovx = vx, ovy = vy;
-	double *VX = ovx.ptrw();
-	double *VY = ovy.ptrw();
-	for (int i = 0; i < xy.n; i++) {
-		VY[i] += gy;
-		VX[i] += gx;
-		VX[i] *= damp;
-		VY[i] *= damp;
-		xy.X[i] += VX[i] * h;
-		xy.Y[i] += VY[i] * h;
-	}
-	Array out;
-	out.resize(6);
-	out[0] = xy.x;
-	out[1] = xy.y;
-	out[2] = x;      // 이전 자리 = 움직이기 전 자리
-	out[3] = y;
-	out[4] = ovx;
-	out[5] = ovy;
-	return out;
-}
+// bead_phys.gd _shape + _walls_light 의 값
+struct BeadP {
+	double skin, skin_out, press, fold_at, fold_k, W, H, chamfer, top_room, near, pop, fric, deep_k, floor_fric, sensor_y, wake;
+};
 
-// bead_phys.gd _shape (+ flags 1 이면 바로 이어서 _walls_light)
-// p: 0 L(여유까지 곱한 이웃 거리), 1 A(목표 넓이), 2 R(b.r × s × q), 3 age, 4 skin, 5 press, 6 smooth, 7 구슬 반지름, 8 W, 9 H, 10 chamfer, 11 top_room, 12 fold_at, 13 fold_k(없으면 끔)
-// flags: 1 _walls_light 도, 2 entering · 돌려줌: [x, y, cx, cy, touch]
-Array MolPhys::bead_shape(const PackedFloat64Array &px_, const PackedFloat64Array &py_, const PackedFloat64Array &p, int flags) const {
-	const double *P = p.ptr();
-	Pts xy(px_, py_);
-	double *x = xy.X;
-	double *y = xy.Y;
-	const int n = xy.n;
-	const double L = P[0], A = P[1], R = P[2], age = P[3], skin = P[4], press = P[5], smooth = P[6];
+// bead_phys.gd _shape: 껍질(이웃 거리) → 넓이 압력 → 접힌 곳 펴기 → 둘레 고르기
+static void bead_shape1(double *x, double *y, int n, double L, double A, double R, double age, double sm, const BeadP &q, std::vector<double> &ox, std::vector<double> &oy,
+		double &out_cx, double &out_cy) {
 	for (int i = 0; i < n; i++) {
 		int j = (i + 1 == n) ? 0 : i + 1;
 		double dx = x[j] - x[i];
@@ -1032,7 +1006,7 @@ Array MolPhys::bead_shape(const PackedFloat64Array &px_, const PackedFloat64Arra
 		if (d < 1e-6) {
 			d = 1e-6;
 		}
-		double c = (d - L) / d * 0.5 * skin;
+		double c = (d - L) / d * 0.5 * (d > L ? q.skin_out : q.skin);
 		x[i] += dx * c;
 		y[i] += dy * c;
 		x[j] -= dx * c;
@@ -1049,8 +1023,9 @@ Array MolPhys::bead_shape(const PackedFloat64Array &px_, const PackedFloat64Arra
 		gg += gx * gx + gy * gy;
 	}
 	area *= 0.5;
-	double lam = (A - area) / (gg != 0.0 ? gg : 1.0) * press;
-	std::vector<double> ox(x, x + n), oy(y, y + n);
+	double lam = (A - area) / (gg != 0.0 ? gg : 1.0) * q.press;
+	ox.assign(x, x + n);
+	oy.assign(y, y + n);
 	for (int i = 0; i < n; i++) {
 		int j = (i + 1 == n) ? 0 : i + 1;
 		int k = (i == 0) ? n - 1 : i - 1;
@@ -1064,19 +1039,15 @@ Array MolPhys::bead_shape(const PackedFloat64Array &px_, const PackedFloat64Arra
 	}
 	cx /= n;
 	cy /= n;
-	const double fold_at = p.size() > 13 ? P[12] : 0.0, fold_k = p.size() > 13 ? P[13] : 0.0;
-	if (fold_k > 0.0) { // 뾰족하게 접힌 곳만 펴요 [2026-12-17]
+	if (q.fold_k > 0.0) { // 뾰족하게 접힌 곳만 펴요 [2026-12-17]
 		for (int i = 0; i < n; i++) {
 			int j = (i + 1 == n) ? 0 : i + 1;
 			int k = (i == 0) ? n - 1 : i - 1;
 			double mx = (x[k] + x[j]) * 0.5 - x[i];
 			double my = (y[k] + y[j]) * 0.5 - y[i];
-			double bend = std::sqrt(mx * mx + my * my) / L - fold_at;
+			double bend = std::sqrt(mx * mx + my * my) / L - q.fold_at;
 			if (bend > 0.0) {
-				double f = bend * fold_k;
-				if (f > 0.4) {
-					f = 0.4;
-				}
+				double f = minf(0.4, bend * q.fold_k);
 				mx *= f;
 				my *= f;
 				x[i] += mx;
@@ -1096,8 +1067,8 @@ Array MolPhys::bead_shape(const PackedFloat64Array &px_, const PackedFloat64Arra
 		for (int i = 0; i < n; i++) {
 			int j = (i + 1 == n) ? 0 : i + 1;
 			int k = (i == 0) ? n - 1 : i - 1;
-			x[i] += ((ox[k] + ox[j]) * 0.5 - ox[i]) * smooth;
-			y[i] += ((oy[k] + oy[j]) * 0.5 - oy[i]) * smooth;
+			x[i] += ((ox[k] + ox[j]) * 0.5 - ox[i]) * sm;
+			y[i] += ((oy[k] + oy[j]) * 0.5 - oy[i]) * sm;
 			double ex = x[i] - cx;
 			double ey = y[i] - cy;
 			double d = std::sqrt(ex * ex + ey * ey);
@@ -1111,48 +1082,43 @@ Array MolPhys::bead_shape(const PackedFloat64Array &px_, const PackedFloat64Arra
 			}
 		}
 	}
+	out_cx = cx;
+	out_cy = cy;
+}
+
+// bead_phys.gd _walls_light
+static bool bead_walls1(double *x, double *y, int n, double r, bool entering, const BeadP &q) {
 	bool touch = false;
-	if (flags & 1) {
-		const double r = P[7], BW = P[8], BH = P[9], ch = P[10], top_room = P[11];
-		const bool entering = flags & 2;
-		const double s2 = std::sqrt(2.0);
-		for (int i = 0; i < n; i++) {
-			if (y[i] > BH - r) {
-				y[i] = BH - r;
-				touch = true;
-			}
-			double dl = ch - (x[i] + BH - y[i]) + r * s2;
-			if (dl > 0) {
-				x[i] += dl / 2;
-				y[i] -= dl / 2;
-				touch = true;
-			}
-			double dr = ch - (BW - x[i] + BH - y[i]) + r * s2;
-			if (dr > 0) {
-				x[i] -= dr / 2;
-				y[i] -= dr / 2;
-				touch = true;
-			}
-			if (y[i] < r - top_room) {
-				y[i] = r - top_room;
-			}
-			if (!entering) {
-				if (x[i] < r) {
-					x[i] = r;
-				} else if (x[i] > BW - r) {
-					x[i] = BW - r;
-				}
+	const double s2 = std::sqrt(2.0);
+	for (int i = 0; i < n; i++) {
+		if (y[i] > q.H - r) {
+			y[i] = q.H - r;
+			touch = true;
+		}
+		double dl = q.chamfer - (x[i] + q.H - y[i]) + r * s2;
+		if (dl > 0) {
+			x[i] += dl / 2;
+			y[i] -= dl / 2;
+			touch = true;
+		}
+		double dr = q.chamfer - (q.W - x[i] + q.H - y[i]) + r * s2;
+		if (dr > 0) {
+			x[i] -= dr / 2;
+			y[i] -= dr / 2;
+			touch = true;
+		}
+		if (y[i] < r - q.top_room) {
+			y[i] = r - q.top_room;
+		}
+		if (!entering) {
+			if (x[i] < r) {
+				x[i] = r;
+			} else if (x[i] > q.W - r) {
+				x[i] = q.W - r;
 			}
 		}
 	}
-	Array out;
-	out.resize(5);
-	out[0] = xy.x;
-	out[1] = xy.y;
-	out[2] = cx;
-	out[3] = cy;
-	out[4] = touch;
-	return out;
+	return touch;
 }
 
 // 구슬 쌍 밀어내기 한 번 (bead_phys.gd _pair 의 식). 0 안 닿음 · 1 가까이만 · 2 밀어냄
@@ -1271,120 +1237,365 @@ Array MolPhys::bead_pair(const PackedFloat64Array &pax, const PackedFloat64Array
 	return out;
 }
 
-// bead_phys.gd _contacts: 판 위 숫자를 모두 C++ 에 올려 두고(bead_begin) 쌍마다 밀어낸 뒤(bead_hit · bead_deep) 한 번에 돌려줘요(bead_end)
-// — 쌍마다 배열 8개를 주고받던 값이 계산보다 비쌌어요.
-// pts: 숫자마다 x, y, px, py · info: 숫자마다 8개 x0 x1 y0 y1 구슬 반지름 cx cy w
-// 돌려줌: 상자(+구슬 반지름)가 겹치는 쌍 [i, j, i, j, …] (i < j, GDScript 두 겹 반복과 같은 순서)
-PackedInt32Array MolPhys::bead_begin(const Array &pts, const PackedFloat64Array &info, double near, double pop_max, double fric) {
+// ── bead_phys.gd _solve_nat: 판 위 숫자를 서브스텝마다 한 번만 올려 두고(bead_open) 모양·벽(bead_shapes) → 모든 쌍의 부딪힘(bead_contacts)을
+// 되풀이한 뒤 한 번에 돌려줘요(bead_close). 쌍마다 GDScript 와 주고받던 값이 계산보다 비쌌어요 [2026-12-17 버벅임]
+// pts: 숫자마다 x, y, px, py, vx, vy
+// info: 숫자마다 19개 — 0 구슬 반지름 1 L 2 목표 넓이 3 R 4 age 5 smooth 6 밀리는 몫(w × punch) 7 w 8 깃발(1 rest 2 launch 4 launch_up 8 entering)
+//       9 빠르기 10 r×s 11 r 12 load 13 id 14 같은 숫자 번호(−1 돌, 1000 ×2 별) 15 s 16·17 이번에 더할 속도 18 옆으로 옮길 거리(_slide)
+// prm: 0 skin 1 skin_out 2 press 3 fold_at 4 fold_k 5 W 6 H 7 chamfer 8 top_room 9 near 10 pop_max 11 fric 12 deep_k 13 floor_fric 14 sensor_y 15 WAKE_SPD 16 damp 17 h
+static const int BK = 19;
+static BeadP bead_prm(const std::vector<double> &p) {
+	return BeadP{ p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15] };
+}
+
+void MolPhys::bead_open(const Array &pts, const PackedFloat64Array &info, const PackedFloat64Array &prm) {
 	bd_info.assign(info.ptr(), info.ptr() + info.size());
-	bd_near = near;
-	bd_pop = pop_max;
-	bd_fric = fric;
-	const int N = (int)(info.size() / 8);
-	if ((int)bd.size() < N) {
-		bd.resize(N);
+	bd_prm.assign(prm.ptr(), prm.ptr() + prm.size());
+	bd_n = (int)(info.size() / BK);
+	if ((int)bd.size() < bd_n) {
+		bd.resize(bd_n);
 	}
-	bd_n = N;
-	for (int i = 0; i < N; i++) {
+	for (int i = 0; i < bd_n; i++) {
 		Body &o = bd[i];
-		o.dirty = false;
-		for (int q = 0; q < 4; q++) {
-			const PackedFloat64Array a = pts[i * 4 + q];
+		for (int q = 0; q < 6; q++) {
+			const PackedFloat64Array a = pts[i * 6 + q];
 			o.v[q].assign(a.ptr(), a.ptr() + a.size());
 		}
-	}
-	std::vector<int32_t> v;
-	const double *B = bd_info.data();
-	for (int i = 0; i < N; i++) {
-		const double *a = B + i * 8;
-		for (int j = i + 1; j < N; j++) {
-			const double *b = B + j * 8;
-			double m = a[4] + b[4];
-			if (a[1] + m < b[0] || b[1] + m < a[0] || a[3] + m < b[2] || b[3] + m < a[2]) {
-				continue;
+		o.bits = 0;
+		o.load = 0.0;
+		const double *I = bd_info.data() + i * BK;
+		o.rest = (int)I[8] & 1;
+		if (!o.rest) {      // 움직이기 (game_core.gd substep 첫머리)
+			const double damp = bd_prm[16], h = bd_prm[17];
+			o.v[2] = o.v[0];
+			o.v[3] = o.v[1];
+			for (size_t k = 0; k < o.v[0].size(); k++) {
+				o.v[5][k] = (o.v[5][k] + I[17]) * damp;
+				o.v[4][k] = (o.v[4][k] + I[16]) * damp;
+				o.v[0][k] += o.v[4][k] * h + I[18];
+				o.v[1][k] += o.v[5][k] * h;
 			}
-			v.push_back(i);
-			v.push_back(j);
 		}
+		double cx = 0.0, cy = 0.0;
+		const int n = (int)o.v[0].size();
+		for (int k = 0; k < n; k++) {
+			cx += o.v[0][k];
+			cy += o.v[1][k];
+		}
+		o.cx = cx / n;
+		o.cy = cy / n;
+		o.fit();
 	}
-	PackedInt32Array out;
-	out.resize((int64_t)v.size());
-	if (!v.empty()) {
-		memcpy(out.ptrw(), v.data(), v.size() * sizeof(int32_t));
+}
+
+// 진짜 벽 한 번 (game_core.gd walls) · g = gauge 2 + press 2
+void MolPhys::bead_wall(int i, double *g) {
+	const BeadP q = bead_prm(bd_prm);
+	Body &o = bd[i];
+	const double *I = bd_info.data() + i * BK;
+	World wd{ bars, pegs };
+	WallIn wi;
+	wi.cx = o.cx;
+	wi.r = I[11];
+	wi.s = I[15];
+	wi.age = I[4];
+	wi.id = (int64_t)I[13];
+	wi.chamfer = q.chamfer;
+	wi.sensor_y = q.sensor_y;
+	wi.H = q.H;
+	wi.wr = I[0];
+	wi.top_room = q.top_room;
+	wi.floor_fric = q.floor_fric;
+	wi.gauge[0] = g[0];
+	wi.gauge[1] = g[1];
+	wi.press[0] = g[2];
+	wi.press[1] = g[3];
+	wi.row = false;
+	wi.lane = false;
+	wi.entering = (int)I[8] & 8;
+	wi.touch = false;
+	::walls(o.v[0].data(), o.v[1].data(), (int)o.v[0].size(), o.v[2].data(), o.v[3].data(), o.v[4].data(), o.v[5].data(), wi, wd);
+	g[0] = wi.gauge[0];
+	g[1] = wi.gauge[1];
+	g[2] = wi.press[0];
+	g[3] = wi.press[1];
+	if (wi.touch) {
+		o.bits |= 1;
+	}
+}
+
+// gp: 반원 gauge 2 · press 2 → 바뀐 값 (last 일 때만 진짜 벽 — 반원 센서·막대·기둥 포함)
+PackedFloat64Array MolPhys::bead_shapes(bool last, const PackedFloat64Array &gp) {
+	const BeadP q = bead_prm(bd_prm);
+	double g[4] = { gp[0], gp[1], gp[2], gp[3] };
+	for (int i = 0; i < bd_n; i++) {
+		Body &o = bd[i];
+		if (o.rest) {
+			continue;
+		}
+		const double *I = bd_info.data() + i * BK;
+		const int n = (int)o.v[0].size();
+		double *x = o.v[0].data(), *y = o.v[1].data();
+		bead_shape1(x, y, n, I[1], I[2], I[3], I[4], I[5], q, bd_ox, bd_oy, o.cx, o.cy);
+		const bool entering = (int)I[8] & 8;
+		if (last) {
+			bead_wall(i, g);
+		} else if (bead_walls1(x, y, n, I[0], entering, q)) {
+			o.bits |= 1;
+		}
+		o.fit();
+	}
+	PackedFloat64Array out;
+	out.resize(4);
+	for (int k = 0; k < 4; k++) {
+		out[k] = g[k];
 	}
 	return out;
 }
 
-int MolPhys::bead_hit(int i, int j, double fa, double fb) {
-	Body &a = bd[i];
-	Body &b = bd[j];
-	const double *A = bd_info.data() + i * 8;
-	const double *B = bd_info.data() + j * 8;
-	BeadIn in{ A[4], B[4], fa, fb, bd_near, bd_pop, bd_fric, A[5], A[6], B[5], B[6], A, B };
-	int hit = bead_push(a.v[0].data(), a.v[1].data(), a.v[2].data(), a.v[3].data(), (int)a.v[0].size(),
-			b.v[0].data(), b.v[1].data(), b.v[2].data(), b.v[3].data(), (int)b.v[0].size(), in, bd_jl);
-	if (hit == 2) {
-		a.dirty = true;
-		b.dirty = true;
+// 위쪽(대기줄 근처, y0 − 구슬 < limit)에 있는 숫자 번호
+PackedInt32Array MolPhys::bead_near(double limit) const {
+	PackedInt32Array out;
+	for (int i = 0; i < bd_n; i++) {
+		if (bd[i].y0 - bd_info[i * BK] < limit) {
+			out.push_back(i);
+		}
 	}
-	return hit;
+	return out;
 }
 
-// 깊이 겹친 쌍의 받침 검사: points_into(a, b) → points_into(b, a) → 옮긴 만큼 이전 자리도 (bead_phys.gd _shift_prev)
-// flags: pair_into 와 같음 · 돌려줌: 1 h1 · 2 h2 · 4 A.touch · 8 B.touch · 16 A.hit · 32 B.hit
-int MolPhys::bead_deep(int i, int j, int flags) {
-	Body &a = bd[i];
-	Body &b = bd[j];
-	std::vector<double> s[4] = { a.v[0], a.v[1], b.v[0], b.v[1] };
-	Pen A, B;
-	const double *IA = bd_info.data() + i * 8;
-	const double *IB = bd_info.data() + j * 8;
-	A.x = a.v[0].data(); A.y = a.v[1].data(); A.px = a.v[2].data(); A.py = a.v[3].data(); A.n = (int)a.v[0].size();
-	A.w = IA[7]; A.cx = IA[5]; A.cy = IA[6]; A.x0 = IA[0]; A.x1 = IA[1]; A.y0 = IA[2]; A.y1 = IA[3];
-	A.launch = flags & 1; A.launch_up = flags & 2; A.row = flags & 4; A.rest = flags & 8;
-	B.x = b.v[0].data(); B.y = b.v[1].data(); B.px = b.v[2].data(); B.py = b.v[3].data(); B.n = (int)b.v[0].size();
-	B.w = IB[7]; B.cx = IB[5]; B.cy = IB[6]; B.x0 = IB[0]; B.x1 = IB[1]; B.y0 = IB[2]; B.y1 = IB[3];
-	B.launch = flags & 16; B.launch_up = flags & 32; B.row = flags & 64; B.rest = flags & 128;
-	bool h1 = points_into(A, B);
-	bool h2 = points_into(B, A);
-	if (h1 || h2) {
-		for (int q = 0; q < 2; q++) {
-			for (int k = 0; k < A.n; k++) {
-				a.v[q + 2][k] += a.v[q][k] - s[q][k];
+static PackedFloat64Array pack(const std::vector<double> &v) {
+	PackedFloat64Array a;
+	a.resize((int64_t)v.size());
+	if (!v.empty()) {
+		memcpy(a.ptrw(), v.data(), v.size() * sizeof(double));
+	}
+	return a;
+}
+
+Array MolPhys::bead_get(int i) const {
+	const Body &o = bd[i];
+	Array out;
+	for (int q = 0; q < 4; q++) {
+		out.push_back(pack(o.v[q]));
+	}
+	out.push_back(o.cx);
+	out.push_back(o.cy);
+	return out;
+}
+
+void MolPhys::bead_put(int i, const PackedFloat64Array &x, const PackedFloat64Array &y, const PackedFloat64Array &px, const PackedFloat64Array &py, bool rest) {
+	Body &o = bd[i];
+	o.rest = rest;
+	const PackedFloat64Array *a[4] = { &x, &y, &px, &py };
+	for (int q = 0; q < 4; q++) {
+		o.v[q].assign(a[q]->ptr(), a[q]->ptr() + a[q]->size());
+	}
+	o.fit();
+}
+
+// 모든 쌍 (bead_phys.gd _contact). skip = 떼는 중인 짝 [i, j, …]
+// 돌려줌: GDScript 가 봐야 할 쌍만 [i, j, 깃발, …] — 1 같은 숫자가 닿음(합치기 판정) · 2 깊이 겹쳐 빼냄(낀 짝 세기)
+PackedInt32Array MolPhys::bead_contacts(bool last, const PackedInt32Array &skip) {
+	const BeadP q = bead_prm(bd_prm);
+	PackedInt32Array out;
+	const int ns = (int)skip.size();
+	for (int i = 0; i < bd_n; i++) {
+		Body &a = bd[i];
+		const double *A = bd_info.data() + i * BK;
+		for (int j = i + 1; j < bd_n; j++) {
+			Body &b = bd[j];
+			const double *B = bd_info.data() + j * BK;
+			const double m = A[0] + B[0];
+			if (a.x1 + m < b.x0 || b.x1 + m < a.x0 || a.y1 + m < b.y0 || b.y1 + m < a.y0 || (a.rest && b.rest)) {
+				continue;
 			}
-			for (int k = 0; k < B.n; k++) {
-				b.v[q + 2][k] += b.v[q][k] - s[q + 2][k];
+			bool sk = false;
+			for (int k = 0; k < ns; k += 2) {
+				if ((skip[k] == i && skip[k + 1] == j) || (skip[k] == j && skip[k + 1] == i)) {
+					sk = true;
+					break;
+				}
+			}
+			if (sk) {
+				continue;
+			}
+			if (a.rest != b.rest) {
+				const double *M = a.rest ? B : A;
+				if (M[9] > q.wake || ((int)M[8] & 2)) {
+					Body &r = a.rest ? a : b;
+					r.rest = false;
+					r.bits |= 4;
+					r.v[2] = r.v[0];
+					r.v[3] = r.v[1];
+				}
+			}
+			const double wa = a.rest ? 0.0 : A[6];
+			const double wb = b.rest ? 0.0 : B[6];
+			if (wa + wb <= 0.0) {
+				continue;
+			}
+			const double abox[4] = { a.x0, a.x1, a.y0, a.y1 };
+			const double bbox[4] = { b.x0, b.x1, b.y0, b.y1 };
+			BeadIn in{ A[0], B[0], wa / (wa + wb), wb / (wa + wb), q.near, q.pop, q.fric, a.cx, a.cy, b.cx, b.cy, abox, bbox };
+			int res = bead_push(a.v[0].data(), a.v[1].data(), a.v[2].data(), a.v[3].data(), (int)a.v[0].size(),
+					b.v[0].data(), b.v[1].data(), b.v[2].data(), b.v[3].data(), (int)b.v[0].size(), in, bd_jl);
+			int ev = 0;
+			const double ovx = minf(a.x1, b.x1) - maxf(a.x0, b.x0);
+			const double ovy = minf(a.y1, b.y1) - maxf(a.y0, b.y0);
+			const double dlim = q.deep_k * minf(A[10], B[10]);
+			if (last && ovx > dlim && ovy > dlim) {
+				for (int k = 0; k < 2; k++) {
+					bd_s[k] = a.v[k];
+					bd_s[k + 2] = b.v[k];
+				}
+				Pen P, Q;
+				P.x = a.v[0].data(); P.y = a.v[1].data(); P.px = a.v[2].data(); P.py = a.v[3].data(); P.n = (int)a.v[0].size();
+				P.w = A[7]; P.cx = a.cx; P.cy = a.cy; P.x0 = a.x0; P.x1 = a.x1; P.y0 = a.y0; P.y1 = a.y1;
+				P.launch = (int)A[8] & 2; P.launch_up = (int)A[8] & 4; P.row = false; P.rest = a.rest;
+				Q.x = b.v[0].data(); Q.y = b.v[1].data(); Q.px = b.v[2].data(); Q.py = b.v[3].data(); Q.n = (int)b.v[0].size();
+				Q.w = B[7]; Q.cx = b.cx; Q.cy = b.cy; Q.x0 = b.x0; Q.x1 = b.x1; Q.y0 = b.y0; Q.y1 = b.y1;
+				Q.launch = (int)B[8] & 2; Q.launch_up = (int)B[8] & 4; Q.row = false; Q.rest = b.rest;
+				const bool h1 = points_into(P, Q);
+				const bool h2 = points_into(Q, P);
+				if (h1 || h2) {      // 몸 안에서 꺼낸 건 자리만 옮김 (속도로 남기면 퍽 튀어 나가요)
+					for (int k = 0; k < 2; k++) {
+						for (int c = 0; c < P.n; c++) {
+							a.v[k + 2][c] += a.v[k][c] - bd_s[k][c];
+						}
+						for (int c = 0; c < Q.n; c++) {
+							b.v[k + 2][c] += b.v[k][c] - bd_s[k + 2][c];
+						}
+					}
+					ev |= 2;
+					res = 2;
+				}
+			}
+			if (res == 0) {
+				continue;
+			}
+			if (res == 2) {
+				a.bits |= 3;
+				b.bits |= 3;
+				if (last) {
+					const bool up = a.cy < b.cy;
+					(up ? b : a).load += (up ? A[11] * A[11] + A[12] * 0.6 : B[11] * B[11] + B[12] * 0.6);
+				}
+			}
+			const double ta = A[14], tb = B[14];
+			if (ta >= 0.0 && tb >= 0.0 && (ta == 1000.0 ? tb != 1000.0 : (tb == 1000.0 || ta == tb))) {
+				ev |= 1;
+			}
+			if (ev) {
+				out.push_back(i);
+				out.push_back(j);
+				out.push_back(ev);
 			}
 		}
-		a.dirty = true;
-		b.dirty = true;
 	}
-	return (h1 ? 1 : 0) | (h2 ? 2 : 0) | (A.touch ? 4 : 0) | (B.touch ? 8 : 0) | (A.hit ? 16 : 0) | (B.hit ? 32 : 0);
+	return out;
 }
 
-// game_core.gd _wake 처럼 이전 자리 = 지금 자리 (쌍을 도는 중에 깨어난 숫자)
-void MolPhys::bead_wake(int i) {
-	Body &o = bd[i];
-	o.v[2] = o.v[0];
-	o.v[3] = o.v[1];
-	o.dirty = true;
-}
-
-// 바뀐 숫자만: [번호, x, y, px, py, 번호, …]
-Array MolPhys::bead_end() {
-	Array out;
+// 되풀이가 끝난 뒤: 벽 한 번 더 + 자리 차이 → 속도 (game_core.gd substep 끝, vel_a 와 같은 식). visc = 숫자마다 잔물결 고르기
+// 돌려줌: 숫자마다 10개 — 깃발(1 touch 2 hit 4 깨어남) · load_next 더할 값 · cx cy · x0 x1 y0 y1 · 평균 속도 mx my — 그 뒤에 gauge 2 · press 2
+PackedFloat64Array MolPhys::bead_speed(const PackedFloat64Array &gp, const PackedFloat64Array &visc) {
+	double g[4] = { gp[0], gp[1], gp[2], gp[3] };
+	const double h = bd_prm[17];
+	bd_mean.assign(bd_n * 2, 0.0);
+	PackedFloat64Array out;
+	out.resize(bd_n * 10 + 4);
+	double *O = out.ptrw();
 	for (int i = 0; i < bd_n; i++) {
-		const Body &o = bd[i];
-		if (!o.dirty) {
+		Body &o = bd[i];
+		double mx = 0.0, my = 0.0;
+		if (!o.rest) {
+			bead_wall(i, g);
+			const int n = (int)o.v[0].size();
+			bd_ox.resize(n);
+			bd_oy.resize(n);
+			for (int k = 0; k < n; k++) {
+				double ux = (o.v[0][k] - o.v[2][k]) / h;
+				double uy = (o.v[1][k] - o.v[3][k]) / h;
+				if (std::isnan(ux) || std::isnan(uy)) {
+					ux = 0;
+					uy = 0;
+					o.v[0][k] = o.cx;
+					o.v[1][k] = o.cy;
+				}
+				bd_ox[k] = ux;
+				bd_oy[k] = uy;
+				mx += ux;
+				my += uy;
+			}
+			mx /= n;
+			my /= n;
+			const double v = visc[i];
+			for (int c = 0; c < n; c++) {
+				int j = (c + 1 == n) ? 0 : c + 1;
+				int k = (c == 0) ? n - 1 : c - 1;
+				o.v[4][c] = bd_ox[c] + v * ((bd_ox[k] + bd_ox[j]) / 2 - bd_ox[c]);
+				o.v[5][c] = bd_oy[c] + v * ((bd_oy[k] + bd_oy[j]) / 2 - bd_oy[c]);
+			}
+			o.fit();
+		}
+		bd_mean[i * 2] = mx;
+		bd_mean[i * 2 + 1] = my;
+		const double r[10] = { (double)o.bits, o.load, o.cx, o.cy, o.x0, o.x1, o.y0, o.y1, mx, my };
+		memcpy(O + i * 10, r, sizeof(r));
+	}
+	memcpy(O + bd_n * 10, g, sizeof(g));
+	return out;
+}
+
+// 속도 마무리(vel_b) 뒤 돌려주기. in = 숫자마다 4개: mx_out my_out 흔들림 남기기(jg) 최고 속도(0 이면 멈춤 → 쉼)
+// 돌려줌: 숫자마다 [x, y, px, py, vx, vy]. 내내 쉰 숫자는 바뀐 게 없어서 null
+Array MolPhys::bead_close(const PackedFloat64Array &in) {
+	Array out;
+	out.resize(bd_n * 6);
+	for (int i = 0; i < bd_n; i++) {
+		Body &o = bd[i];
+		if (o.rest) {
 			continue;
 		}
-		out.push_back(i);
-		for (int q = 0; q < 4; q++) {
-			PackedFloat64Array a;
-			a.resize((int64_t)o.v[q].size());
-			memcpy(a.ptrw(), o.v[q].data(), o.v[q].size() * sizeof(double));
-			out.push_back(a);
+		const double *I = in.ptr() + i * 4;
+		const double mx = bd_mean[i * 2], my = bd_mean[i * 2 + 1], vmax = I[3];
+		for (size_t k = 0; k < o.v[0].size(); k++) {
+			double wx = I[0] + (o.v[4][k] - mx) * I[2];
+			double wy = I[1] + (o.v[5][k] - my) * I[2];
+			const double sp = wx * wx + wy * wy;
+			if (sp > vmax * vmax) {
+				const double f = vmax / std::sqrt(sp);
+				wx *= f;
+				wy *= f;
+			}
+			o.v[4][k] = wx;
+			o.v[5][k] = wy;
 		}
+		for (int q = 0; q < 6; q++) {
+			out[i * 6 + q] = pack(o.v[q]);
+		}
+	}
+	return out;
+}
+
+// 그리기용: 둘레 점을 감싸는 네모에 맞춘 그림 좌표 (game_core.gd draw_blob 의 uv_light)
+PackedVector2Array MolPhys::light_uv(const PackedVector2Array &pts) const {
+	const int64_t n = pts.size();
+	PackedVector2Array out;
+	if (n == 0) {
+		return out;
+	}
+	const Vector2 *p = pts.ptr();
+	Vector2 lo = p[0], hi = p[0];
+	for (int64_t i = 1; i < n; i++) {
+		lo = lo.min(p[i]);
+		hi = hi.max(p[i]);
+	}
+	const Vector2 sp = (hi - lo).max(Vector2(1, 1));
+	out.resize(n);
+	Vector2 *o = out.ptrw();
+	for (int64_t i = 0; i < n; i++) {
+		o[i] = (p[i] - lo) / sp;
 	}
 	return out;
 }

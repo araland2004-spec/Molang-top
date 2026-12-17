@@ -41,6 +41,7 @@ var heavy_blobs := 14          # 숫자가 이보다 많으면 가벼운 계산 
 const CHAMFER := 80.0
 const MERGE_SUBSTEPS := 10
 const GRAV := 1100.0
+const DAMP := 0.9994
 const SUB := 3
 const H_STEP := 1.0 / (60.0 * SUB)
 const QMAX := 4
@@ -191,6 +192,7 @@ class Blob:
 	var anchor := Vector2(-999, -999)   # 쉬기 판정: 이 자리에서 크게 안 벗어나면 「제자리 떨림」으로 봄
 	var woke := 0.0          # 막 깨어난 뒤 잠깐: 모양 되돌리기가 튀어 오르는 속도로 바뀌지 않게
 	var still := 0.0
+	var mean := Vector2.ZERO   # 평균 속도 (bead_phys 가 C++ 에서 받아 둠)
 	var spd := 0.0
 	var spd_avg := 100.0
 	var id := 0
@@ -242,6 +244,7 @@ class Blob:
 	var tri_idx := PackedInt32Array()   # 그리기용 삼각형 번호 (매 프레임 한 번만 나눠서 그대로 그려요, 12-13)
 	var shiny := false       # 반짝이 몰랑이 (금빛 테두리·반짝임)
 	var a0 := 0.0            # 처음 점들을 둘러 놓은 시작 각 (돌아간 각도 = 지금 점 각 - 처음 각)
+	var pop_a := 0.18    # 「퐁」 크기
 	var pop_t := 0.0     # 새로 합쳐진 젤리의 「퐁」(그림만 1→1.18→1)
 	var rx := PackedFloat64Array()
 	var ry := PackedFloat64Array()
@@ -1004,7 +1007,7 @@ func _nat_setup() -> void:
 		# 확장이 없거나 구슬 함수가 없는 예전 확장이면 null → 지금까지처럼 GDScript
 		if use_native and Save.feat("native_phys", true) and Save.feat("bead_native", true) and ClassDB.class_exists("MolPhys"):
 			nat = ClassDB.instantiate("MolPhys")
-			if nat and not nat.has_method("bead_begin"):
+			if nat and not nat.has_method("bead_open"):
 				nat = null
 		bead_phys.nat = nat
 		nat_outline = nat != null and nat.has_method("outline")
@@ -1195,7 +1198,8 @@ func points_into(A: Blob, B: Blob, resolve: bool) -> bool:
 func collide() -> void:
 	var N := blobs.size()
 	for i in N:
-		bounds(blobs[i])
+		if bead_phys == null or bead_phys.nat == null or blobs[i].row or blobs[i].lane:      # 판 위 숫자의 상자는 C++ 가 돌려줘요
+			bounds(blobs[i])
 	# [2026-12-16 막 던질 때 끊김] 구슬 물리(+ lane_free)에선 판 위 숫자가 낀 쌍을 아래에서 모두 건너뛰어요 → 윗줄 칸(lane)을 탄 숫자가 없으면 아예 안 돌아요(결과 같음)
 	var skip_free: bool = bead_phys != null and lane_free
 	if skip_free:
@@ -1228,10 +1232,10 @@ func collide() -> void:
 			if a.row and b.row and not row_boing.is_empty() and a.t != b.t and not (a.wild or b.wild):
 				var lf: Blob = a if a.tx <= b.tx else b
 				var rt: Blob = b if lf == a else a
-				var gap := minf(lf.x1 - rt.x0, 12.0)
+				var gap := minf(lf.x1 - rt.x0, 30.0)
 				if gap > 0.0:
-					_move_x(lf, 0.0 if lf == sel else -gap * 0.2)
-					_move_x(rt, 0.0 if rt == sel else gap * 0.2)
+					_move_x(lf, 0.0 if lf == sel else -gap * (0.3 if rt != sel else 0.6))
+					_move_x(rt, 0.0 if rt == sel else gap * (0.3 if lf != sel else 0.6))
 				continue
 			if a.rest != b.rest:
 				var mover: Blob = b if a.rest else a
@@ -1589,11 +1593,15 @@ func substep(h: float) -> void:
 		for k in touches.keys():
 			if tick - touches[k][1] > 8:
 				touches.erase(k)
-	var damp := 0.9994
+	var damp := DAMP
+	# 구슬 물리 + C++: 판 위 숫자는 움직이기부터 속도 정리까지 한꺼번에 (숫자마다 오가던 값이 계산보다 비쌌어요) [2026-12-17 버벅임]
+	var batch: bool = bead_phys != null and bead_phys.nat != null and warps.is_empty() and glues.is_empty()
+	var gv := {}
+	var vo := PackedFloat64Array()
 	var jiggle := P_JIG      # data/physics.json (스위치 soft_phys)
 	var VISC := P_VISC
 	var CONTACT := P_CONTACT
-	var VMAX := 1400.0
+	var VMAX: float = bead_phys.vmax if bead_phys else 1400.0      # 구슬 물리: 한 서브스텝에 구슬 두께보다 멀리 가면 옆 숫자를 뚫고 지나가요 (흔들기)
 	# 쉬는 숫자 깨우기: 숫자가 늘거나 줄면(합치기·던지기·뿅망치) · 흔들기·기울이기 중엔 모두 깨움
 	# (새로 던진 숫자는 부딪힐 때 깨우니, 줄어들 때만 — 받치던 숫자가 사라지면 위가 떨어져야 해요)
 	var shrunk := blobs.size() < rest_count
@@ -1614,6 +1622,8 @@ func substep(h: float) -> void:
 			continue
 		var n: int = b.n
 		var g := 0.0 if (b.row or b.lane) else GRAV * (1 + minf(0.8, b.load / (b.r * b.r) * 0.06) + maxf(0, (b.r - 40) / 60.0) * 0.7)
+		if b.af < 1.0 and bead_phys and not b.row and not b.lane and b.lane_v == 0.0:      # 납작한 알약 → 제 크기로 서서히 (확 부풀며 앞서 던진 숫자를 덮던 것)
+			b.af = minf(1.0, b.af + h * 2.5)
 		if b.fly:
 			g /= throw_slow * throw_slow
 		if b.row:
@@ -1624,11 +1634,10 @@ func substep(h: float) -> void:
 		# 기울이면 아래로 당기는 힘도 그만큼 줄어요 (진짜 판을 기울인 것처럼 → 옆으로 와르르)
 		var gy := (g * tilt_cos + (shake_ay if g != 0.0 else 0.0)) * h
 		var bead_free: bool = bead_phys != null and not (b.row or b.lane)
-		if nat and bead_free:      # 구슬 물리: 움직이기만 (껍질·압력·벽은 bead_phys.solve 에서)
-			var rm: Array = nat.bead_move(b.x, b.y, b.vx, b.vy, gx, gy, damp, h)
-			b.x = rm[0]; b.y = rm[1]; b.px = rm[2]; b.py = rm[3]; b.vx = rm[4]; b.vy = rm[5]
+		if batch and bead_free:
+			gv[b] = Vector2(gx, gy)
 			continue
-		if nat and b.bead <= 0.0 and not (pull_round and b == sel):      # 잡아당긴 숫자 모양(pull_round)은 GDScript 쪽 계산으로
+		if nat and not bead_free and b.bead <= 0.0 and not (pull_round and b == sel):      # 잡아당긴 숫자 모양(pull_round)은 GDScript 쪽 계산으로
 			_body_step_nat(b, gx, gy, damp, h)
 			continue
 		var vx: PackedFloat64Array = b.vx
@@ -1650,7 +1659,7 @@ func substep(h: float) -> void:
 		walls(b)
 	collide()
 	if bead_phys:
-		bead_phys.solve(self, h)
+		bead_phys.solve(self, h, gv if batch else null)
 	# 겹침 정리 두 번째: 숫자가 많을 땐 한 번만 (꽉 찬 판에서 프레임이 뚝뚝 끊기던 가장 큰 원인 중 하나)
 	elif blobs.size() <= heavy_blobs:
 		for b: Blob in blobs:
@@ -1665,9 +1674,11 @@ func substep(h: float) -> void:
 	if glues.size():
 		glue_blobs(h)
 	for b: Blob in blobs:
+		var packed: bool = batch and not (b.row or b.lane)      # 점들이 아직 C++ 에 있는 숫자 (bead_phys._free 와 같은 순서)
 		if b.rest:
+			if packed: vo.append_array([0.0, 0.0, 0.0, 0.0])
 			continue
-		walls(b)
+		if not packed: walls(b)
 		var n: int = b.n
 		var x: PackedFloat64Array
 		var y: PackedFloat64Array
@@ -1676,7 +1687,9 @@ func substep(h: float) -> void:
 		var mx := 0.0
 		var my := 0.0
 		var v := VISC * 0.5 if b.wob > 0 else VISC
-		if nat:
+		if packed:
+			mx = b.mean.x; my = b.mean.y
+		elif nat:
 			var ra: Array = nat.vel_a(b.x, b.y, b.px, b.py, b.vx, b.vy, h, b.cx, b.cy, v)
 			x = ra[0]; y = ra[1]; vx = ra[2]; vy = ra[3]; mx = ra[4]; my = ra[5]
 		else:
@@ -1750,6 +1763,12 @@ func substep(h: float) -> void:
 		if b.woke > 0:
 			b.woke -= h
 			vmax = 260.0       # 막 깨어난 숫자는 모양이 돌아오는 힘으로 튀어 오르지 않게
+		if packed:
+			if b.still > REST_AFTER and blobs.size() >= REST_MIN:
+				b.rest = true
+				vmax = 0.0
+			vo.append_array([mx_out, my_out, jg, vmax])
+			continue
 		if nat:
 			b.x = x; b.y = y
 			var rb: Array = nat.vel_b(vx, vy, mx, my, mx_out, my_out, jg, vmax)
@@ -1768,6 +1787,8 @@ func substep(h: float) -> void:
 			b.rest = true
 			vx.fill(0.0); vy.fill(0.0)
 			b.vx = vx; b.vy = vy
+	if batch:
+		bead_phys.finish(vo)
 	if pending.size():
 		resolve_merges()
 
@@ -1817,6 +1838,146 @@ func blend_shape(nb: Blob, a: Blob, b: Blob, amt := 1.0) -> void:
 	nb.vx = vx; nb.vy = vy
 
 
+## 녹아 붙기 [사용자 요청 2026-12-17 「더 물렁하게 · 겹치는 숫자 없게」]: 합쳐진 숫자가 두 몸을 이은 둘레 그대로 태어나요.
+## 둘이 있던 자리만 쓰니 옆 숫자를 품거나 덮지 않고, 물방울처럼 하나로 모여들어요. 못 이으면 빈 배열 → 예전처럼 작게 태어나 자라기
+func _melt(a: Blob, b: Blob) -> PackedVector2Array:
+	for grow in [1.5, 3.0, 5.0]:
+		var out := Geometry2D.merge_polygons(_rim(a, a.bead + grow), _rim(b, b.bead + grow))
+		var solid: Array = out.filter(func(p): return not Geometry2D.is_polygon_clockwise(p))
+		if solid.size() == 1 and solid[0].size() > 4:
+			return _melt_clip(solid[0], a, b)
+	return PackedVector2Array()
+
+
+## 이어 붙인 둘레에서 옆 숫자들이 차지한 자리를 도려내요 (오목한 목에 낀 작은 숫자)
+func _melt_clip(poly: PackedVector2Array, a: Blob, b: Blob) -> PackedVector2Array:
+	var box := Rect2(poly[0], Vector2.ZERO)
+	for v in poly: box = box.expand(v)
+	for o: Blob in blobs:
+		if o == a or o == b or o.dead or o.row or o.lane or o.bead <= 0.0 or not box.intersects(Rect2(o.x0 - o.bead, o.y0 - o.bead, o.x1 - o.x0 + 2 * o.bead, o.y1 - o.y0 + 2 * o.bead)):
+			continue
+		var best := poly
+		var ba := 0.0
+		for q in Geometry2D.clip_polygons(poly, _rim(o, o.bead)):
+			if Geometry2D.is_polygon_clockwise(q):      # 두 몸 사이에 둘러싸인 숫자 → 이어 붙이지 말고 아래쪽 몸에서 태어나 자라요 (속에 갇히지 않게)
+				return _rim(a, a.bead) if a.cy > b.cy else _rim(b, b.bead)
+			var ar := 0.0
+			for i in q.size(): ar += q[i].cross(q[(i + 1) % q.size()])
+			if absf(ar) > ba: ba = absf(ar); best = q
+		poly = best
+		if Geometry2D.is_point_in_polygon(Vector2(o.cx, o.cy), poly):
+			return _rim(a, a.bead) if a.cy > b.cy else _rim(b, b.bead)
+	return poly
+
+
+func _rim(b: Blob, g: float) -> PackedVector2Array:
+	var p := PackedVector2Array()
+	for i in b.n:
+		p.append(Vector2(b.x[i], b.y[i]))
+	if Geometry2D.is_polygon_clockwise(p):
+		p.reverse()
+	var big := Geometry2D.offset_polygon(p, g, Geometry2D.JOIN_ROUND)
+	var best := p
+	var ba := -1.0
+	for q in big:
+		var r := Rect2(q[0], Vector2.ZERO)
+		for v in q: r = r.expand(v)
+		if r.get_area() > ba: ba = r.get_area(); best = q
+	return best
+
+
+## 둘레 poly 를 같은 간격 점 n 개로 나눠 새 숫자의 점으로 (구슬 반지름만큼 안쪽). 점 순서·시작 각은 make_blob 과 같게 → 글자 각도가 맞아요
+func _melt_in(nb: Blob, poly: PackedVector2Array, face := INF) -> void:
+	var c := Vector2.ZERO
+	var ar := 0.0
+	var m := poly.size()
+	for i in m:
+		var q := poly[i].cross(poly[(i + 1) % m])
+		ar += q; c += (poly[i] + poly[(i + 1) % m]) * q
+	c /= 3.0 * ar
+	# 같은 방향(각도가 커지는 쪽)으로 돌며 시작 점은 시작 각에 가장 가까운 곳
+	if ar < 0.0:
+		poly.reverse()
+	var a0 := nb.a0 if face == INF else face
+	var dir := Vector2(cos(a0), sin(a0))
+	var s0 := 0
+	var bd := -2.0
+	for i in m:
+		var d := (poly[i] - c).normalized().dot(dir)
+		if d > bd: bd = d; s0 = i
+	var per := 0.0
+	for i in m: per += poly[i].distance_to(poly[(i + 1) % m])
+	var stp := per / nb.n
+	var pts := PackedVector2Array()
+	var i := s0
+	var at := 0.0      # 변 i 에서 나아간 거리
+	for k in nb.n:
+		pts.append(poly[i].lerp(poly[(i + 1) % m], at / maxf(1e-6, poly[i].distance_to(poly[(i + 1) % m]))))
+		var left := stp
+		while left > 0.0:
+			var l := poly[i].distance_to(poly[(i + 1) % m]) - at
+			if left < l:
+				at += left; break
+			left -= l; at = 0.0; i = (i + 1) % m
+	nb.bead = bead_phys.rb(nb)
+	pts = _inset(pts, nb.bead)
+	var x := nb.x; var y := nb.y
+	for k in nb.n:
+		x[k] = pts[k].x; y[k] = pts[k].y
+	nb.x = x; nb.y = y; nb.px = x.duplicate(); nb.py = y.duplicate()
+	nb.cx = c.x; nb.cy = c.y
+	nb.wob = 1.1
+
+
+## 깊이 맞물려 안 떨어지는 짝 (흔들기·기울이기로 파고든 것): 작은 쪽에서 겹친 부분만 도려내고 다시 부풀게 해요 → 바로 안 겹쳐요.
+## 거의 통째로 속에 들어가 있으면 가장 가까운 바깥에서 작게 다시 자라요 [사용자 요청 2026-12-17 「겹치는 숫자 없게」]
+func unlap(sm: Blob, bg: Blob) -> void:
+	var me := _rim(sm, sm.bead)
+	var other := _rim(bg, bg.bead + 0.5)
+	var best := PackedVector2Array()
+	var ba := 0.0
+	for q in Geometry2D.clip_polygons(me, other):
+		if Geometry2D.is_polygon_clockwise(q): continue
+		var ar := _poly_area(q)
+		if ar > ba: ba = ar; best = q
+	var v := blob_motion(sm)
+	var face := atan2(sm.y[0] - sm.cy, sm.x[0] - sm.cx)
+	var wob := sm.wob
+	if ba > 0.3 * _poly_area(me):
+		_melt_in(sm, best, face)
+	else:
+		var c := Vector2(sm.cx, sm.cy)
+		var to := c
+		var bd := 1e9
+		for i in other.size():
+			var p := Geometry2D.get_closest_point_to_segment(c, other[i], other[(i + 1) % other.size()])
+			if p.x < 14.0 or p.x > W - 14.0 or p.y > H - 14.0: continue      # 벽에 붙은 쪽으로는 안 나가요
+			var d := p.distance_to(c) + (0.0 if p.y < c.y else 12.0)      # 되도록 위쪽으로
+			if d < bd: bd = d; to = p
+		var dir := (to - Vector2(bg.cx, bg.cy)).normalized()
+		sm.s = 0.45
+		sm.bead = bead_phys.rb(sm)
+		var r := sm.r * sm.s
+		var at := to + dir * (r + 1.0)
+		at = Vector2(clampf(at.x, r, W - r), minf(at.y, H - r))
+		var ring := PackedVector2Array()
+		for i in 16: ring.append(at + Vector2.from_angle(TAU * i / 16.0) * r)
+		_melt_in(sm, ring, face)
+	sm.wob = wob
+	var vx := sm.vx; var vy := sm.vy; var px := sm.px; var py := sm.py
+	for i in sm.n:
+		vx[i] = v.x; vy[i] = v.y
+	sm.vx = vx; sm.vy = vy; sm.px = px; sm.py = py
+	sm.rest = false; sm.still = 0.0; sm.woke = 0.3
+	bounds(sm)
+
+
+func _poly_area(q: PackedVector2Array) -> float:
+	var ar := 0.0
+	for i in q.size(): ar += q[i].cross(q[(i + 1) % q.size()])
+	return absf(ar) * 0.5
+
+
 func resolve_merges() -> void:
 	for pair in pending:
 		var a: Blob = pair[0]
@@ -1842,9 +2003,14 @@ func resolve_merges() -> void:
 				combo = maxi(combo, held_combo); combo_t = 1
 			held_shot = 0; held_combo = 0
 		var fit := _room_s(nt, X, Y, a, b) if bead_phys and bead_phys.fit_merge and home == null else 0.94
-		var nb := make_blob(nt, X, Y, (va.x + vb.x) / 2, (va.y + vb.y) / 2, fit)
-		blend_shape(nb, a, b, clampf((fit - 0.5) / 0.44, 0.0, 1.0))
+		var melt := _melt(a, b) if bead_phys and bead_phys.melt and home == null else PackedVector2Array()
+		var nb := make_blob(nt, X, Y, (va.x + vb.x) / 2, (va.y + vb.y) / 2, 0.97 if melt.size() else fit)
+		if melt.size():
+			_melt_in(nb, melt)
+		else:
+			blend_shape(nb, a, b, clampf((fit - 0.5) / 0.44, 0.0, 1.0))
 		nb.pop_t = 0.28
+		if melt.size(): nb.pop_a = 0.03      # 녹아 붙는 움직임이 있으니 「퐁」은 아주 조금 (커지면서 옆 숫자를 덮었어요)
 		# 반짝이: 합칠 때 아주 가끔 (반짝이끼리 합치면 더 잘 나와요)
 		nb.shiny = randf() < shiny_p * (6.0 if (a.shiny or b.shiny) else 1.0)
 		if nb.shiny:
@@ -2071,7 +2237,18 @@ func tick_row(dt: float) -> void:
 		busy -= dt
 		return
 	if n < QMAX:
+		# 가장자리에 걸친 채 던져진 숫자가 아직 비켜나지 않은 쪽에서는 새 숫자가 안 나와요 (겹쳐 나오지 않게). 순서를 정하는 난수는 그 뒤에
+		var jam := [false, false]
+		if bead_phys:
+			for o: Blob in blobs:
+				if not o.row and o.y0 - o.bead < shelf_bot + 6.0:
+					if o.x0 - o.bead < 50.0: jam[0] = true
+					if o.x1 + o.bead > W - 50.0: jam[1] = true
+			if jam[0] and jam[1]:
+				return
 		var left := _rf() < 0.5
+		if jam[0]: left = false
+		elif jam[1]: left = true
 		var t := pick()
 		if mode == "stage" and stages[stage_idx].get("row") and n >= 2 and randf() < (0.45 if stage_idx < 12 else 0.2):
 			var far: Array = queue.slice(1) if left else queue.slice(0, n - 1)
@@ -2122,6 +2299,8 @@ func grab(lx: float) -> bool:
 	var best_d := 1e9
 	var found = null
 	for q: Blob in queue:
+		if throw_slow > 1.0 and (q.cx < 4.0 or q.cx > W - 4.0):
+			continue      # 아직 반 넘게 화면 밖인 숫자는 못 잡아요 (판 안으로 순간 이동하며 앞서 던진 숫자에 겹치던 것)
 		var d: float = absf(q.cx - lx)
 		if d < best_d:
 			best_d = d; found = q
@@ -2262,20 +2441,17 @@ func shoot(q: Blob, p: float) -> String:
 		sp /= throw_slow
 		if bead_phys == null and vy_dir > 0.0:      # 느린 만큼 묵직하게 → 쌓인 숫자를 미는 힘은 예전과 같게 (구슬 물리는 punch 가 맡아요)
 			q.w = q.n / pow(q.r, 1.25) / throw_slow
-	if q.entering:      # 아직 들어오는 중인 숫자를 잡아 던졌으면 벽에 걸리지 않게 판 안으로
-		var out := maxf(0.0, -q.x0) - maxf(0.0, q.x1 - W)
-		if out != 0.0:
-			var ex := q.x; var epx := q.px
-			for i in q.n:
-				ex[i] += out; epx[i] += out
-			q.x = ex; q.px = epx
 	var vx := sin(aim) * sp
 	var vy := cos(aim) * sp
+	bounds(q)
+	var edge: bool = bead_phys != null and (q.x0 < 0.0 or q.x1 > W)      # 화면 가장자리에 걸친 채 던짐 → 날아가며 미끄러져 들어와요 (한 번에 옮기면 앞서 던진 숫자에 겹쳐요)
+	if edge:
+		vx = absf(vx) if q.x0 < 0.0 else -absf(vx)
 	var avx := q.vx; var avy := q.vy
 	for i in q.n:
 		avx[i] = vx; avy[i] = vy
 	q.vx = avx; q.vy = avy
-	q.row = false; q.af = 1; q.launch = true; q.launch_up = vy < 0; q.land_snd = true
+	q.row = false; q.af = clampf(q.af, 0.45, 1.0) if bead_phys else 1.0; q.launch = true; q.launch_up = vy < 0; q.land_snd = true
 	if vy < 0 and bead_phys and lane_free:
 		# 칸 없이 물리로: 천장과 대기줄 사이에 눌려 옆으로 미끄러져요. 미끄러지는 속도만 예전 윗줄처럼 유지(bead_phys.solve 가 lane_v 를 봄)
 		var dir2 := signf(vx) if absf(vx) > sp * 0.12 else (-1.0 if q.cx < W / 2 else 1.0)
@@ -2284,8 +2460,13 @@ func shoot(q: Blob, p: float) -> String:
 		q.fly = false
 		var dir := signf(vx) if absf(vx) > sp * 0.12 else (-1.0 if q.cx < W / 2 else 1.0)
 		q.lane = true; q.lane_t = 0; q.lane_v = dir * (22 + p * 75)
-	q.entering = false; q.age = 0; q.above_t = 0
+	q.entering = edge; q.age = 0; q.above_t = 0
 	queue = queue.filter(func(o): return o != q)
+	if bead_phys:      # 연타: 바로 앞에 던진 숫자와 닿은 채면 속도 변화 없이 얼른 떼어요
+		bounds(q)
+		for o: Blob in blobs:
+			if o != q and not (o.row or o.lane or o.dead) and o.t != q.t and o.x0 - o.bead < q.x1 and o.x1 + o.bead > q.x0 and o.y0 - o.bead < q.y1 and o.y1 + o.bead > q.y0:
+				bead_phys.part(q, o, tick)
 	if q.t > max_tier:
 		max_tier = q.t
 	if limited():
@@ -2726,7 +2907,7 @@ func blob_points(b: Blob) -> PackedVector2Array:
 		pts[k] = a.lerp(c, 0.75).lerp(c.lerp(e, 0.75), 0.75); k += 1
 	if b.pop_t > 0:
 		var q := 1.0 - b.pop_t / 0.28
-		var kk := 1.0 + 0.18 * sin(q * PI) if q < 0.6 else 1.0 + 0.18 * sin(0.6 * PI) * (1.0 - (q - 0.6) / 0.4)
+		var kk := 1.0 + b.pop_a * sin(q * PI) if q < 0.6 else 1.0 + b.pop_a * sin(0.6 * PI) * (1.0 - (q - 0.6) / 0.4)
 		var cc := Vector2(b.cx, b.cy)
 		for i in pts.size():
 			pts[i] = cc + (pts[i] - cc) * kk
@@ -2811,14 +2992,17 @@ func draw_blob(b: Blob) -> void:
 		draw_circle(Vector2(b.cx, b.cy), b.r * b.s, col)
 	elif skin == "basic" and not (b.rock or b.wild or b.over or b.sleep):
 		# 같은 삼각형 안에서만 빛을 입혀 찌그러진 몸 밖으로 하이라이트가 새지 않게 한다.
-		var bounds := Rect2(poly[0], Vector2.ZERO)
-		for point in poly:
-			bounds = bounds.expand(point)
-		var uv_light := PackedVector2Array()
-		uv_light.resize(poly.size())
-		var span := bounds.size.max(Vector2.ONE)
-		for i in poly.size():
-			uv_light[i] = (poly[i] - bounds.position) / span
+		var uv_light: PackedVector2Array
+		if nat_outline and nat.has_method("light_uv"):
+			uv_light = nat.light_uv(poly)
+		else:
+			var bounds := Rect2(poly[0], Vector2.ZERO)
+			for point in poly:
+				bounds = bounds.expand(point)
+			uv_light.resize(poly.size())
+			var span := bounds.size.max(Vector2.ONE)
+			for i in poly.size():
+				uv_light[i] = (poly[i] - bounds.position) / span
 		if wear == "cat" and not (b.row or b.lane):
 			SkinArt.ears(self, Vector2(b.cx, b.cy), b.r * b.s, blob_angle(b), col)
 		RenderingServer.canvas_item_add_triangle_array(ci, b.tri_idx, poly, PackedColorArray([col]))

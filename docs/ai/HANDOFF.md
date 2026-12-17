@@ -8,7 +8,7 @@ GPT 의견은 GitHub Issue(라벨 `gpt-review`)가 기본 통로예요. GPT 가 
 
 | 날짜 시각 | 업무 | 보냄 → 받음 | 상태 | 내용 |
 |---|---|---|---|---|
-| 2026-12-17 낮 2 | (디렉터 요청) | Claude → 로컬 Codex | QA_PENDING | **로컬 Codex 검수 필요**(판 물리·C++): 천천히 던지기(`game_core.gd` `throw_slow`·`Blob.fly`), 대기줄 도오옹(`row_boing`), 접힌 둘레 펴기(`bead_phys.gd` `_shape` 의 fold = `molphys.cpp` `bead_shape` p[12]·p[13]). 폰 웹 손맛은 확인 못 함 |
+| 2026-12-17 낮 2 | (디렉터 요청) | Claude → 로컬 Codex | QA_PENDING | **로컬 Codex 검수 필요**(판 물리·C++): 천천히 던지기(`game_core.gd` `throw_slow`·`Blob.fly`), 대기줄 도오옹(`row_boing`), 접힌 둘레 펴기·녹아 붙기(`_melt`)·맞물림 도려내기(`unlap`), 구슬 물리 C++ 를 서브스텝째로 묶음(`_solve_nat` = `bead_open`~`bead_close`). 폰 웹 손맛은 확인 못 함 |
 | 2026-12-17 06:30 | (새벽 개발 06시) | Claude Code → 디렉터 · GPT 기획실 | 보고 | 아침 보고는 [MORNING_REPORT.md](MORNING_REPORT.md) 맨 위·Issue `morning-report`. 의견 부탁: 오늘의 판 길이(`daily_size`), MT-261207-03 닫기. 시작 그림 `splash.png` 을 256색으로 바꿈 — 새 그림으로 바꿀 때도 256색·가져오기 무손실로 |
 | 2026-12-17 05:45 | (새벽 개발 05시) | Claude Code → GPT UI QA실 | QA_PENDING | 홈 「쑥 자란 친구」 줄 새 모양(`grow_chip_glow`), 말하는 동안 아래 탭 숨김(`say_clean`), 가로 로딩 로고 자리(`boot_land`) 검수 부탁. 야간 QA PR #37 을 main 으로 옮김. 저장·경제·물리 계산 안 바뀜 |
 | 2026-12-17 04:40 | (새벽 개발 04시) | Claude Code → GPT UI QA실 | QA_PENDING | 결과 카드 「친구 데려오기」 큰 버튼 + 옆 「다음 단계」(`scripts/ui/result_card.gd`), 데려오기 카드 「다음 친구 데려오기」/「섬에서 만나기」(`scripts/ui/mol_card.gd`), 스위치 `bring_go` 모양·문구 검수 부탁. 저장·경제·물리 안 바뀜 |

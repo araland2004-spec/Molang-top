@@ -12,6 +12,7 @@ extends RefCounted
 ## 줄(대기줄·위로 던진 숫자 lane)은 예전 계산 그대로 — 판 위로 떨어진 숫자끼리만 구슬로 계산해요.
 
 var iters := 2          # 한 서브스텝 안에서 껍질·압력·부딪힘을 몇 번 맞출지 (많을수록 단단·정확, 무거움)
+var skin_out := 0.4      # 둘레가 제 길이보다 늘어날 때 당기는 세기 (줄처럼 안 늘어나야 구슬 사이가 벌어져 파고들지 않아요). skin 은 줄어들 때만
 var skin := 0.12        # 껍질(이웃 구슬 거리) 세기 0~1
 var press := 0.4         # 넓이 압력 세기 0~1 (sobosuba 처럼 1 보다 작으면 세게 눌릴 때 잠깐 작아졌다 돌아와요)
 var bead_k := 0.5       # 구슬 반지름 = bead_k × 둘레 점 간격(원래 크기 기준). 0.5 = 이웃 구슬끼리 딱 붙음
@@ -42,22 +43,29 @@ var pop_max := 1.5      # [12-15 「퍽퍽 튐」] 한 서브스텝에 밀어낸
 var near := 1.35        # 같은 숫자 합치기 판정 거리 = 닿는 거리 × near (구슬은 딱 붙기 전에 서로 밀어내서, 닿았다고 보는 폭을 조금 넓게)
 
 ## C++ 확장(MolPhys, native/src/molphys.cpp) — game_core._nat_setup 이 넣어 줘요. null 이면 아래 GDScript 로 계산 [2026-12-16 막 던질 때 끊김]
-## _shape · _walls_light · _pair 의 식을 바꾸면 molphys.cpp 의 bead_shape · bead_pair 도 같이 바꿔야 해요(결과가 비트까지 같아야 함).
+## _shape · _walls_light · _pair · _contact 의 식을 바꾸면 molphys.cpp 의 bead_shape1 · bead_walls1 · bead_push · bead_contacts 도 같이 바꿔야 해요.
 var nat = null
-var _ps := PackedFloat64Array()      # bead_shape 에 넘기는 값
+var _pq2 := PackedFloat64Array()     # bead_open 에 넘기는 값
+var _gp := PackedFloat64Array()      # 반원 gauge 2 · press 2
 var _pq := PackedFloat64Array()      # bead_pair 에 넘기는 값
-var _bx := PackedFloat64Array()      # bead_begin 에 넘기는 값 (숫자마다 x0 x1 y0 y1 구슬 반지름 cx cy w)
-var _pts := []                       # bead_begin 에 넘기는 점들 (숫자마다 x y px py)
+var _bx := PackedFloat64Array()      # bead_open 에 넘기는 값 (숫자마다 19개, molphys.cpp 참고)
+var _pts := []                       # bead_open 에 넘기는 점들 (숫자마다 x y px py vx vy)
 
 ## 낀 짝 떼기 (스위치 features.json `unstick`, 사용자 요청 2026-12-16 「가만히 있을 때 튀는 버그」)
 ## 작은 숫자가 큰 숫자 속으로 파고든 채 끼면 「깊이 겹침 빼내기」가 밀어내고 구슬 고리가 도로 밀어 넣기를 되풀이해서 팍팍 튀었어요.
 ## → [끼는 순간 35가지를 10초씩 돌려 비교: 튄 프레임 2,857 → 429] 같은 짝이 stuck_n 번 넘게 빼내지면 그 둘만 잠깐 부딪힘 계산을 바꿔서, 속에 든 점을 가장 가까운 바깥으로 조금씩(stuck_step) 속도 없이 밀어내요(_soft_pair). 다 떨어지면 평소대로.
 ## 다른 짝과 평소 부딪힘 계산은 그대로예요(낀 적이 없는 판은 예전과 비트까지 같아요).
 var unstick := true
+const CUT_AFTER := 10     # 떼기 시작한 지 이 서브스텝(약 0.07초) 뒤에도 깊이 맞물려 있으면 도려내기
+var _free: Array = []     # 지금 C++ 에 올라가 있는 숫자들 (같은 순서)
+var _mv := {}             # _slide 가 옆으로 옮길 거리
+var _vi := PackedFloat64Array()
 ## ── 겹침 고침 [사용자 요청 2026-12-16 「플레이할 때 여전히 막 겹침」] 스위치 features.json `no_overlap` (끄면 예전 값·예전 계산) ──
 ## 원인(봇 측정): 오래 가는 겹침의 8할이 「합쳐진 숫자가 제 크기로 옆 숫자 속에 태어난 것」에서 시작. 한번 맞물리면 구슬이 안쪽에서 서로를 붙잡아 안 떨어짐.
 ## ① 빈자리만큼 작게 태어나 자라기(game_core._room_s) ② 맞물린 짝을 바로 찾아(deep_k·stuck_n) 바깥 점은 제대로 밀고(out_step) 몸째로도 떼기(push_k) ③ iters 3
 var fit_merge := false
+var vmax := 1400.0         # 최고 속도 (판 단위/초)
+var melt := false          # 합쳐질 때 두 몸을 이은 모양 그대로 태어나기 (game_core._melt)
 var deep_k := 0.6         # 두 몸 상자가 이만큼(작은 쪽 반지름 배수) 겹치면 속에 들어간 점을 찾아봐요
 var note_t := 0.9         # 던진 뒤 이 시간(초) 동안은 낀 것으로 안 봄
 var out_step := 0.25      # 떼는 동안 바깥에서 닿은 점을 한 번에 미는 최대 거리
@@ -73,13 +81,15 @@ var _deep := {}           # 짝 → [횟수, 마지막 tick]
 var _loose := {}          # 떼는 중인 짝 → [a, b, 시작 tick]
 
 func _init() -> void:
-	_ps.resize(14)
+	_pq2.resize(18)
+	_gp.resize(4)
 	_pq.resize(19)
 
 
 func setup(cfg: Dictionary) -> void:
 	iters = int(cfg.get("iters", iters))
 	skin = float(cfg.get("skin", skin))
+	skin_out = float(cfg.get("skin_out", skin))
 	press = float(cfg.get("press", press))
 	bead_k = float(cfg.get("bead_k", bead_k))
 	fric = float(cfg.get("fric", fric))
@@ -88,6 +98,8 @@ func setup(cfg: Dictionary) -> void:
 	fold_at = float(cfg.get("fold_at", fold_at))
 	fold_k = float(cfg.get("fold_k", fold_k))
 	near = float(cfg.get("near", near))
+	vmax = float(cfg.get("vmax", vmax))
+	melt = bool(cfg.get("melt", melt))
 	pop_max = float(cfg.get("pop_max", pop_max))
 	slack = float(cfg.get("slack", slack))
 	time_scale = float(cfg.get("time_scale", time_scale))
@@ -132,27 +144,36 @@ static func free_blob(b) -> bool:
 
 
 ## core.substep 이 점을 움직인(중력·속도) 다음 부름. 껍질·압력·구슬 부딪힘·벽을 iters 번 맞춰요.
-func solve(core, h: float) -> void:
+## gv = 숫자 → Vector2(이번 서브스텝에 더할 속도). 있으면 C++ 로 한꺼번에(움직이기까지) 하고 속도 정리는 game_core 가 이어서 finish 로
+func solve(core, h: float, gv = null) -> void:
 	var free: Array = []
+	_mv.clear()
 	for b in core.blobs:
 		if free_blob(b):
 			free.append(b)
 			if b.bead <= 0.0:
 				_adopt(b)      # 막 판 위로 나온 숫자(던짐·합쳐짐·이어 하기): 그 자리에서 바로 구슬 고리로 (천천히 바꾸면 잠깐 홀쭉해 보였어요)
 			b.bead = rb(b)
+			if b.entering:      # 가장자리에 걸친 채 던져진 숫자: 속도 없이 안쪽으로 조금씩
+				var lo: float = b.bead - b.x0
+				var hi: float = b.x1 + b.bead - core.W
+				if lo > 0.0 or hi > 0.0:
+					_shift(b, minf(lo, 1.5) if lo > 0.0 else -minf(hi, 1.5), 0.0, true)
+				else:
+					b.entering = false
 			if b.lane_v != 0.0:
-				_slide(core, b, h)
+				var dx := _slide(core, b, h)
+				if gv == null: _shift(b, dx, 0.0, false)      # 속도는 자리 차이로 계산돼서, 자리를 옮겨 옆 속도를 맞춰요
+				else: _mv[b] = dx
 		elif b.bead > 0.0:
 			b.bead = 0.0
+	if gv != null:
+		_solve_nat(core, free, h, gv)
+		return
 	for it in iters:
 		var last: bool = it == iters - 1
 		for b in free:
 			if b.rest:
-				continue
-			if nat:
-				_shape_nat(core, b, not last)
-				if last:
-					core.walls(b)
 				continue
 			_shape(b)
 			if last:
@@ -170,16 +191,16 @@ func solve(core, h: float) -> void:
 
 ## 위로 던진 숫자: 천장과 대기줄 사이에 눌린 채 옆으로 미끄러져요(예전 「윗줄」 느낌, 하지만 칸이 아니라 대기줄 숫자와 부딪히며).
 ## 옆 속도만 lane_v 로 맞춰 주고, 눌려 있는 동안은 넓이를 조금 줄여요(대기줄 알약처럼). 대기줄 끝·벽을 지나 내려가거나 3.5초가 지나면 끝
-func _slide(core, b, h: float) -> void:
+func _slide(core, b, h: float) -> float:
 	b.lane_t += h
 	var up: bool = b.min_y < core.shelf_bot
 	var at_wall: bool = (b.x0 < b.bead + 3.0) if b.lane_v < 0.0 else (b.x1 > core.W - b.bead - 3.0)
 	if (b.lane_t > 0.25 and not up) or (at_wall and b.lane_t > 0.45) or b.lane_t > slide_max:
-		b.lane_v = 0.0; b.af = 1.0
-		return
+		b.lane_v = 0.0      # 넓이(af)는 game_core 가 서서히 되돌려요
+		return 0.0
 	b.af = lerpf(b.af, slide_area, minf(1.0, h * 10.0))
 	var mv: Vector2 = core.blob_motion(b)
-	_shift(b, (b.lane_v - mv.x) * (1.0 - exp(-7.0 * h)) * h, 0.0, false)      # 속도는 자리 차이로 계산돼서, 자리를 옮겨 옆 속도를 맞춰요
+	return (b.lane_v - mv.x) * (1.0 - exp(-7.0 * h)) * h
 
 
 ## 둘레 점(몸 바깥선)을 구슬 가운데 자리로: 가운데를 기준으로 kq 배 줄여요. 그리는 바깥선은 그대로(점 + 구슬 반지름)
@@ -194,6 +215,38 @@ func _adopt(b) -> void:
 	for i in n:
 		cx += x[i]; cy += y[i]
 	cx /= n; cy /= n
+	# 대기줄 알약은 둘레 점이 모서리에 몰려 있어서 그대로 풀면 별처럼 찌그러져요 → 같은 간격으로 다시 나눠요 (첫 점은 그대로 → 글자 각도 유지)
+	var per := 0.0
+	var longest := 0.0
+	for i in n:
+		var d := Vector2(x[(i + 1) % n] - x[i], y[(i + 1) % n] - y[i]).length()
+		per += d; longest = maxf(longest, d)
+	if longest > per / n * 1.6:
+		var ox := x.duplicate()
+		var oy := y.duplicate()
+		var mx := 0.0
+		var my := 0.0
+		for i in n:
+			mx += x[i] - px[i]; my += y[i] - py[i]
+		mx /= n; my /= n
+		var e := 0
+		var at := 0.0
+		for i in n:
+			var A := Vector2(ox[e], oy[e])
+			var B := Vector2(ox[(e + 1) % n], oy[(e + 1) % n])
+			var p := A.lerp(B, at / maxf(1e-6, A.distance_to(B)))
+			x[i] = p.x; y[i] = p.y
+			px[i] = x[i] - mx; py[i] = y[i] - my
+			var left := per / n
+			while left > 0.0:
+				var l := Vector2(ox[e], oy[e]).distance_to(Vector2(ox[(e + 1) % n], oy[(e + 1) % n])) - at
+				if left < l:
+					at += left; break
+				left -= l; at = 0.0; e = (e + 1) % n
+		cx = 0.0; cy = 0.0
+		for i in n:
+			cx += x[i]; cy += y[i]
+		cx /= n; cy /= n
 	var q := kq(b)
 	for i in n:
 		var vx := x[i] - px[i]
@@ -204,15 +257,112 @@ func _adopt(b) -> void:
 	b.x = x; b.y = y; b.px = px; b.py = py
 
 
-## _shape (+ light 면 이어서 _walls_light) 를 C++ 로
-func _shape_nat(core, b, light: bool) -> void:
-	var q := kq(b)
-	_ps[0] = b.L * b.s * q * slack; _ps[1] = b.A0 * b.s * b.s * b.af * q * q; _ps[2] = b.r * b.s * q; _ps[3] = b.age
-	_ps[4] = skin; _ps[5] = press; _ps[6] = _smooth(b); _ps[7] = b.bead; _ps[8] = core.W; _ps[9] = core.H; _ps[10] = core.chamfer; _ps[11] = top_room; _ps[12] = fold_at; _ps[13] = fold_k
-	var r: Array = nat.bead_shape(b.x, b.y, _ps, (1 if light else 0) | (2 if b.entering else 0))
-	b.x = r[0]; b.y = r[1]; b.cx = r[2]; b.cy = r[3]
-	if r[4]:
-		b.touch = true
+## solve 의 되풀이를 C++ 로: 판 위 숫자를 한 번만 올려 두고, GDScript 가 꼭 해야 하는 것(대기줄에 닿기 · 합치기 판정 · 낀 짝 떼기)만 꺼내서 해요.
+## 계산 식은 아래 GDScript(_shape · _walls_light · _contact)와 같고, 합치기로 정해진 숫자도 그 서브스텝 끝까지는 부딪혀요(GDScript 는 바로 그만 봄)
+func _solve_nat(core, free: Array, h: float, gv: Dictionary) -> void:
+	var N := free.size()
+	_free = free
+	if N == 0:
+		return
+	_pts.resize(N * 6)
+	_bx.resize(N * 19)
+	for i in N:
+		var b = free[i]
+		var q := kq(b)
+		var k := i * 6
+		_pts[k] = b.x; _pts[k + 1] = b.y; _pts[k + 2] = b.px; _pts[k + 3] = b.py; _pts[k + 4] = b.vx; _pts[k + 5] = b.vy
+		k = i * 19
+		_bx[k] = b.bead; _bx[k + 1] = b.L * b.s * q * slack; _bx[k + 2] = b.A0 * b.s * b.s * b.af * q * q; _bx[k + 3] = b.r * b.s * q
+		_bx[k + 4] = b.age; _bx[k + 5] = _smooth(b); _bx[k + 6] = b.w * _punch(b); _bx[k + 7] = b.w
+		_bx[k + 8] = (1 if b.rest else 0) | (2 if b.launch else 0) | (4 if b.launch_up else 0) | (8 if b.entering else 0)
+		_bx[k + 9] = b.spd; _bx[k + 10] = b.r * b.s; _bx[k + 11] = b.r; _bx[k + 12] = b.load; _bx[k + 13] = b.id
+		_bx[k + 14] = -1 if b.rock else (1000 if b.wild else b.t); _bx[k + 15] = b.s
+		var g: Vector2 = gv.get(b, Vector2.ZERO)
+		_bx[k + 16] = g.x; _bx[k + 17] = g.y; _bx[k + 18] = _mv.get(b, 0.0)
+	_pq2[0] = skin; _pq2[1] = skin_out; _pq2[2] = press; _pq2[3] = fold_at; _pq2[4] = fold_k; _pq2[5] = core.W; _pq2[6] = core.H; _pq2[7] = core.chamfer
+	_pq2[8] = top_room; _pq2[9] = near; _pq2[10] = pop_max; _pq2[11] = fric; _pq2[12] = deep_k; _pq2[13] = floor_fric; _pq2[14] = core.sensor_y; _pq2[15] = core.WAKE_SPD; _pq2[16] = core.DAMP; _pq2[17] = h
+	nat.bead_open(_pts, _bx, _pq2)
+	_pts.clear()
+	_gp[0] = core.gauge[0]; _gp[1] = core.gauge[1]; _gp[2] = core.press[0]; _gp[3] = core.press[1]
+	if core.lane_free:
+		for r in core.queue:
+			core.bounds(r)
+	for it in iters:
+		var last: bool = it == iters - 1
+		_gp = nat.bead_shapes(last, _gp)
+		if core.lane_free:
+			var up: PackedInt32Array = nat.bead_near(core.shelf_bot + 16.0)
+			if not up.is_empty():
+				var top: Array = []
+				for i in up:
+					_pull(core, i, free[i])
+					top.append(free[i])
+				_row_contacts(core, top)
+				for i in up:
+					var b = free[i]
+					nat.bead_put(i, b.x, b.y, b.px, b.py, b.rest)
+		var skip := PackedInt32Array()
+		if not _loose.is_empty():
+			for k in _loose:
+				var ia := free.find(_loose[k][0])
+				var ib := free.find(_loose[k][1])
+				if ia >= 0 and ib >= 0:
+					skip.append(ia); skip.append(ib)
+		var ev: PackedInt32Array = nat.bead_contacts(last, skip)
+		for k in range(0, ev.size(), 3):
+			var a = free[ev[k]]
+			var b = free[ev[k + 1]]
+			if a.flag or b.flag:
+				continue
+			if ev[k + 2] & 2:
+				_note_deep(core, a, b)
+			if ev[k + 2] & 1:
+				core._note_touch(a, b)
+		if not _loose.is_empty():
+			var ids := {}
+			for k in _loose:
+				for o in [_loose[k][0], _loose[k][1]]:
+					var i := free.find(o)
+					if i >= 0: ids[i] = o
+			for i in ids: _pull(core, i, ids[i])
+			_unstick(core)
+			for i in ids: nat.bead_put(i, ids[i].x, ids[i].y, ids[i].px, ids[i].py, ids[i].rest)
+	_vi.resize(N)
+	for i in N:
+		_vi[i] = core.P_VISC * (0.5 if free[i].wob > 0 else 1.0)
+	var o: PackedFloat64Array = nat.bead_speed(_gp, _vi)      # 벽 한 번 더 + 속도
+	core.gauge[0] = o[N * 10]; core.gauge[1] = o[N * 10 + 1]; core.press[0] = o[N * 10 + 2]; core.press[1] = o[N * 10 + 3]
+	for i in N:
+		var b = free[i]
+		var k := i * 10
+		var f := int(o[k])
+		if f & 4:      # 쉬다가 부딪혀 깨어남 (core._wake)
+			b.rest = false; b.still = 0.0; b.woke = 0.3
+		if f & 1: b.touch = true
+		if f & 2: b.hit = true
+		b.load_next += o[k + 1]
+		b.cx = o[k + 2]; b.cy = o[k + 3]; b.x0 = o[k + 4]; b.x1 = o[k + 5]; b.y0 = o[k + 6]; b.y1 = o[k + 7]; b.min_y = o[k + 6]
+		b.mean = Vector2(o[k + 8], o[k + 9])
+
+
+## game_core 가 숫자마다 정한 [내보낼 평균 속도 x y · 흔들림 남기기 · 최고 속도]로 마무리하고 점들을 돌려받아요
+func finish(vo: PackedFloat64Array) -> void:
+	if _free.is_empty():
+		return
+	var o: Array = nat.bead_close(vo)
+	for i in _free.size():
+		var b = _free[i]
+		var k := i * 6
+		if o[k] != null:
+			b.x = o[k]; b.y = o[k + 1]; b.px = o[k + 2]; b.py = o[k + 3]; b.vx = o[k + 4]; b.vy = o[k + 5]
+	_free = []
+
+
+## C++ 에 올려 둔 숫자를 잠깐 꺼내 와요
+func _pull(core, i: int, b) -> void:
+	var o: Array = nat.bead_get(i)
+	b.x = o[0]; b.y = o[1]; b.px = o[2]; b.py = o[3]; b.cx = o[4]; b.cy = o[5]
+	core.bounds(b)
 
 
 ## 둘레를 고르는 세기: 공중에선 물방울처럼 동그래지게 세게, 닿아 있으면 물렁하게 (smooth)
@@ -235,7 +385,7 @@ func _shape(b) -> void:
 		var d := sqrt(dx * dx + dy * dy)
 		if d < 1e-6:
 			d = 1e-6
-		var c := (d - L) / d * 0.5 * skin
+		var c := (d - L) / d * 0.5 * (skin_out if d > L else skin)
 		x[i] += dx * c; y[i] += dy * c; x[j] -= dx * c; y[j] -= dy * c
 	var area := 0.0
 	var gg := 0.0
@@ -357,6 +507,22 @@ func _row_contacts(core, free: Array) -> void:
 			var m := ra + rr
 			if a.x1 + m < r.x0 or r.x1 + m < a.x0 or a.y1 + m < r.y0 or r.y1 + m < a.y0:
 				continue
+			# 가장자리에서 막 던진 숫자 뒤로 들어오는 새 숫자: 들어오는 쪽이 잠깐 물러서요
+			if a.fly and (r.entering or (r.boing >= 0.0 and r.slow_in and r.boing < 1.0)):
+				var left: bool = r.cx < core.W * 0.5
+				var pen: float = (r.x1 - (a.x0 - ra)) if left else (a.x1 + ra - r.x0)
+				if pen > 0.0 and a.y0 - ra < r.y1 and a.y1 + ra > r.y0:
+					_shift(r, -minf(pen, 4.0) if left else minf(pen, 4.0), 0.0, true)
+					core.bounds(r)
+				if core._note_touch(a, r):
+					break
+				continue
+			# 던져진 숫자 위에서 대기줄 숫자가 합쳐져 커지면: 날던 숫자를 아래로 비켜 줘요 (속도는 그대로)
+			if a.fly and not a.launch_up and a.cy > r.cy - 4.0 and a.lane_v == 0.0:
+				var deep: float = r.y1 - (a.y0 - ra)
+				var side: float = minf(a.x1, r.x1) - maxf(a.x0, r.x0)
+				if deep > 0.0 and side > 0.35 * (a.x1 - a.x0):
+					_shift(a, 0.0, minf(deep * 0.12, 1.2), true)
 			# 대기줄보다 위에 있는 숫자(위로 던져 미끄러지는 중 · 위에 얹힘): 알약 윗면을 바닥처럼 — 점마다 윗면 위로 올려요.
 			# (구슬끼리 미는 방식만으론 천장과 알약 사이에 납작하게 눌린 몸이 알약을 뚫고 지나갔어요)
 			if a.cy < r.cy - 2.0 and (a.launch_up or not a.launch):
@@ -440,6 +606,12 @@ func _note_deep(core, a, b) -> void:
 			if core.tick - _deep[q][1] > stuck_gap: _deep.erase(q)
 
 
+## 이 짝을 지금부터 속도 없이 살살 떼요 (다 떨어지면 저절로 풀림)
+func part(a, b, tick: int) -> void:
+	if unstick and fit_merge:
+		_loose[_key(a, b)] = [a, b, tick]
+
+
 func _unstick(core) -> void:
 	for k in _loose.keys():
 		var a = _loose[k][0]
@@ -451,6 +623,10 @@ func _unstick(core) -> void:
 			if o.rest: core._wake(o)
 		if _soft_pair(a, b) < 1.0:
 			_loose.erase(k)
+			continue
+		if melt and core.tick - _loose[k][2] > CUT_AFTER and _ad > 0.25 * minf(a.r * a.s, b.r * b.s):      # 살살 밀어서 안 떨어지게 깊이 맞물림 → 겹친 부분을 도려내요
+			core.unlap(a if a.r <= b.r else b, b if a.r <= b.r else a)
+			_loose[k][2] = core.tick
 			continue
 		# 작은 쪽이 거의 통째로 속에 들어가 있으면 점마다 나가려는 쪽이 달라 제자리 → 한 방향으로 통째로 밀어요
 		var sm = a if a.r <= b.r else b
@@ -529,33 +705,6 @@ func _contacts_all(core, free: Array, last: bool) -> void:
 	var N := free.size()
 	for b in free:
 		core.bounds(b)
-	if nat:      # 숫자들을 한 번에 C++ 로 올리고 상자가 가까운 쌍만 돌아요(순서는 아래 두 겹 반복과 같음) [2026-12-16]
-		_bx.resize(N * 8)
-		_pts.resize(N * 4)
-		for i in N:
-			var b = free[i]
-			var k := i * 8
-			_bx[k] = b.x0; _bx[k + 1] = b.x1; _bx[k + 2] = b.y0; _bx[k + 3] = b.y1; _bx[k + 4] = b.bead; _bx[k + 5] = b.cx; _bx[k + 6] = b.cy; _bx[k + 7] = b.w
-			k = i * 4
-			_pts[k] = b.x; _pts[k + 1] = b.y; _pts[k + 2] = b.px; _pts[k + 3] = b.py
-		var cand: PackedInt32Array = nat.bead_begin(_pts, _bx, near, pop_max, fric)
-		_pts.clear()
-		var done := -1      # 이 숫자는 합치기로 정해져서(break) 나머지 쌍은 안 봄
-		for c in range(0, cand.size(), 2):
-			var ii := cand[c]
-			if ii == done:
-				continue
-			var a = free[ii]
-			var b = free[cand[c + 1]]
-			if a.flag or b.flag or (a.rest and b.rest):
-				continue
-			if _contact(core, a, b, a.bead, b.bead, last, ii, cand[c + 1]):
-				done = ii
-		var o: Array = nat.bead_end()
-		for c in range(0, o.size(), 5):
-			var b = free[o[c]]
-			b.x = o[c + 1]; b.y = o[c + 2]; b.px = o[c + 3]; b.py = o[c + 4]
-		return
 	for ii in N:
 		var a = free[ii]
 		if a.flag:
@@ -576,44 +725,25 @@ func _contacts_all(core, free: Array, last: bool) -> void:
 
 
 ## 상자가 가까운 한 쌍 → true 면 a 의 나머지 쌍은 그만 봄(합치기로 정해짐)
-## ia·ib = C++ 에 올린 번호(bead_begin ~ bead_end 사이, 이때 a.x 등은 옛 값이라 여기서 읽으면 안 돼요) · -1 이면 GDScript
-func _contact(core, a, b, ra: float, rbb: float, last: bool, ia := -1, ib := -1) -> bool:
+func _contact(core, a, b, ra: float, rbb: float, last: bool) -> bool:
 	if not _loose.is_empty() and _loose.has(_key(a, b)):
 		return false      # 떼는 중인 짝은 서로 안 부딪혀요 (_unstick)
 	if a.rest != b.rest:
 		var mover = b if a.rest else a
 		if mover.spd > core.WAKE_SPD or mover.launch:
-			if ia >= 0:
-				nat.bead_wake(ia if a.rest else ib)      # 이전 자리도 C++ 쪽에서 같이 (_wake 가 a.px = a.x 로 하는 것)
 			core._wake(a if a.rest else b)
 	var wa: float = 0.0 if a.rest else a.w * _punch(a)
 	var wb: float = 0.0 if b.rest else b.w * _punch(b)
 	if wa + wb <= 0.0:
 		return false
-	var res: int = nat.bead_hit(ia, ib, wa / (wa + wb), wb / (wa + wb)) if ia >= 0 else _pair(a, b, ra, rbb, wa / (wa + wb), wb / (wa + wb))
+	var res: int = _pair(a, b, ra, rbb, wa / (wa + wb), wb / (wa + wb))
 	# 받침: 구슬이 다른 몸 「안쪽」까지 들어가 버리면(합쳐져 커진 몸이 겹쳐 생기는 경우 등) 둘레 구슬과 멀어서 위 검사로는 못 찾아요
 	# → 마지막 회차에만 예전 「점이 몸 안에 있나」 검사로 바깥 둘레까지 밀어내요(드묾·몸 상자가 겹칠 때만)
-	# [2026-12-16 끊김] 이 검사는 무거워서(점마다 다각형 검사) 붙어 있는 모든 쌍에 매번 하면 꽉 찬 판에서 느려져요
-	# → 두 몸의 상자가 「깊이」 겹칠 때만(가로·세로 모두 작은 쪽 지름의 0.3 넘게), 그리고 서브스텝 두 번에 한 번만
+	# 무거워서 두 몸의 상자가 「깊이」 겹칠 때만(가로·세로 모두 작은 쪽 반지름의 deep_k 배 넘게)
 	var ovx: float = minf(a.x1, b.x1) - maxf(a.x0, b.x0)
 	var ovy: float = minf(a.y1, b.y1) - maxf(a.y0, b.y0)
 	var dlim: float = deep_k * minf(a.r * a.s, b.r * b.s)
-	if last and ovx > dlim and ovy > dlim and (core.tick + a.id + b.id) % 2 == 0 and ia >= 0:
-		var hb: int = nat.bead_deep(ia, ib, (1 if a.launch else 0) | (2 if a.launch_up else 0) | (8 if a.rest else 0) \
-			| (16 if b.launch else 0) | (32 if b.launch_up else 0) | (128 if b.rest else 0))
-		if hb & 4:
-			a.touch = true
-		if hb & 8:
-			b.touch = true
-		if hb & 16:
-			a.hit = true
-		if hb & 32:
-			b.hit = true
-		if hb & 3:
-			_note_deep(core, a, b)
-		if (hb & 3) and res == 0:
-			res = 2
-	elif last and ovx > dlim and ovy > dlim and (core.tick + a.id + b.id) % 2 == 0:
+	if last and ovx > dlim and ovy > dlim:
 		var sax: PackedFloat64Array = a.x.duplicate(); var say: PackedFloat64Array = a.y.duplicate()
 		var sbx: PackedFloat64Array = b.x.duplicate(); var sby: PackedFloat64Array = b.y.duplicate()
 		var h1: bool = core.points_into(a, b, true)

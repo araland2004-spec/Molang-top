@@ -13,12 +13,14 @@
 | `pair_push` | `collide` 안 겹침 밀어내기 (`_center_inside`) |
 | `bounds` | `bounds` |
 | `vel_a` · `vel_b` | `substep` 끝 속도 정리 두 묶음 |
-| `bead_move` · `bead_shape` · `bead_pair` | 무한 구슬 물리 `bead_phys.gd`: 움직이기 · `_shape`+`_walls_light` · `_pair` (스위치 `bead_native`) [2026-12-16] |
-| `bead_begin` → `bead_hit`·`bead_deep`·`bead_wake` → `bead_end` | `bead_phys.gd` `_contacts`·`_contact`: 숫자를 한 번에 올려 두고 쌍마다 계산. 그 사이엔 GDScript 쪽 `b.x` 가 옛 값 |
+| `bead_open` → (`bead_shapes` → `bead_contacts`) × iters → `bead_speed` → `bead_close` | 무한 구슬 물리 `bead_phys.gd` `_solve_nat`·`finish`: 판 위 숫자를 서브스텝마다 한 번만 올려 두고 움직이기·모양·벽·모든 쌍의 부딪힘·속도 정리까지. GDScript 는 합치기 판정·낀 짝·대기줄만 (`bead_near`·`bead_get`·`bead_put` 으로 잠깐 꺼냄) [2026-12-17] |
+| `bead_pair` | `_pair`: 판 위 숫자 ↔ 대기줄 한 쌍 |
+| `light_uv` | 그리기 빛 그림 좌표 (`draw_blob`) |
 | `outline` | 그리기 둘레 점 `blob_points` + `_inset` |
 
 ## 꼭 지킬 것
 - **손맛 값(data/physics.json, 스위치 soft_phys)** [12-11]: `body_step` 의 p[22] shape_k · p[23] shape_free · p[24] pressure · p[25] flat(physics.json flat × 숫자마다 퍼진 정도 Blob.fl, 없으면 0 = 동그란 그대로) 를 GDScript 가 넘겨요(없으면 예전). jiggle·visc·contact 는 GDScript 에서 계산해 `vel_a`·`vel_b` 에 넘기니 C++ 를 안 고쳐도 돼요.
+- **구슬 물리(무한)는 2026-12-17 부터 식은 같지만 비트까지 같지는 않아요** — C++ 쪽은 합치기로 정해진 숫자도 그 서브스텝 끝까지 부딪혀요. 아래 「비트까지 같음」은 스테이지·오늘의 판(`body_step` 등)만이에요.
 - **결과가 GDScript 와 비트까지 같아요.** 식의 계산 순서를 그대로 옮겼어요(같은 난수로 두 코드를 나란히 돌려 매 프레임 모든 점이 같은지 비교함). `game_core.gd` 의 위 함수를 바꾸면 `molphys.cpp` 도 같이 바꿔야 해요.
 - `Vector2(...).length()` 는 Godot 에서 32비트 float 로 계산돼서 C++ 에서도 float 로 계산해요(`v2len`).
 - 확장을 못 불러오면(안드로이드·데스크톱·확장 없는 빌드) `game_core.nat` 이 null 이라 예전 GDScript 로 계산해요. 스위치 `data/features.json` `native_phys` 를 false 로 하면 늘 GDScript.
