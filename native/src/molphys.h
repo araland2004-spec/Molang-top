@@ -43,6 +43,7 @@ class MolPhys : public RefCounted {
 	std::vector<int> bd_jl;
 	void bead_wall(int i, double *g);
 	int bd_n = 0;
+	int bd_tick = 0;
 
 protected:
 	static void _bind_methods();

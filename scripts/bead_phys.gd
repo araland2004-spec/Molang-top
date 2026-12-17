@@ -56,6 +56,7 @@ var _pts := []                       # bead_open 에 넘기는 점들 (숫자마
 ## → [끼는 순간 35가지를 10초씩 돌려 비교: 튄 프레임 2,857 → 429] 같은 짝이 stuck_n 번 넘게 빼내지면 그 둘만 잠깐 부딪힘 계산을 바꿔서, 속에 든 점을 가장 가까운 바깥으로 조금씩(stuck_step) 속도 없이 밀어내요(_soft_pair). 다 떨어지면 평소대로.
 ## 다른 짝과 평소 부딪힘 계산은 그대로예요(낀 적이 없는 판은 예전과 비트까지 같아요).
 var unstick := true
+var _knots: Array = []     # 둘레가 꼬인 숫자 (이번 서브스텝)
 const CUT_AFTER := 10     # 떼기 시작한 지 이 서브스텝(약 0.07초) 뒤에도 깊이 맞물려 있으면 도려내기
 var _free: Array = []     # 지금 C++ 에 올라가 있는 숫자들 (같은 순서)
 var _mv := {}             # _slide 가 옆으로 옮길 거리
@@ -338,6 +339,7 @@ func _solve_nat(core, free: Array, h: float, gv: Dictionary) -> void:
 		var f := int(o[k])
 		if f & 4:      # 쉬다가 부딪혀 깨어남 (core._wake)
 			b.rest = false; b.still = 0.0; b.woke = 0.3
+		if f & 8: _knots.append(b)
 		if f & 1: b.touch = true
 		if f & 2: b.hit = true
 		b.load_next += o[k + 1]
@@ -346,7 +348,7 @@ func _solve_nat(core, free: Array, h: float, gv: Dictionary) -> void:
 
 
 ## game_core 가 숫자마다 정한 [내보낼 평균 속도 x y · 흔들림 남기기 · 최고 속도]로 마무리하고 점들을 돌려받아요
-func finish(vo: PackedFloat64Array) -> void:
+func finish(core, vo: PackedFloat64Array) -> void:
 	if _free.is_empty():
 		return
 	var o: Array = nat.bead_close(vo)
@@ -356,6 +358,9 @@ func finish(vo: PackedFloat64Array) -> void:
 		if o[k] != null:
 			b.x = o[k]; b.y = o[k + 1]; b.px = o[k + 2]; b.py = o[k + 3]; b.vx = o[k + 4]; b.vy = o[k + 5]
 	_free = []
+	for b in _knots:
+		if not b.dead and not b.flag: core.unknot(b)
+	_knots.clear()
 
 
 ## C++ 에 올려 둔 숫자를 잠깐 꺼내 와요
@@ -590,6 +595,8 @@ static func _key(a, b) -> int:
 
 ## 「깊이 겹침 빼내기」가 일어난 짝을 세요 (던진 숫자가 파고드는 중은 빼고)
 func _note_deep(core, a, b) -> void:
+	if pairs_up(a, b):
+		return      # 합쳐질 사이는 떼지 않아요 (떼는 동안은 부딪힘을 안 봐서 합쳐지지도 못하고 겹친 채 남았어요)
 	if not unstick or ((a.launch or b.launch) and (not fit_merge or minf(a.age, b.age) < punch_t)) or (a.shot > 0 and a.age < note_t) or (b.shot > 0 and b.age < note_t):
 		return
 	var k := _key(a, b)
@@ -606,9 +613,16 @@ func _note_deep(core, a, b) -> void:
 			if core.tick - _deep[q][1] > stuck_gap: _deep.erase(q)
 
 
+## 닿으면 합쳐질 사이인가 (game_core._note_touch 와 같은 조건)
+static func pairs_up(a, b) -> bool:
+	if a.rock or b.rock or (a.wild and b.wild):
+		return false
+	return a.wild or b.wild or a.t == b.t
+
+
 ## 이 짝을 지금부터 속도 없이 살살 떼요 (다 떨어지면 저절로 풀림)
 func part(a, b, tick: int) -> void:
-	if unstick and fit_merge:
+	if unstick and fit_merge and not pairs_up(a, b):
 		_loose[_key(a, b)] = [a, b, tick]
 
 

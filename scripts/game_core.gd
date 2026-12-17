@@ -1788,7 +1788,11 @@ func substep(h: float) -> void:
 			vx.fill(0.0); vy.fill(0.0)
 			b.vx = vx; b.vy = vy
 	if batch:
-		bead_phys.finish(vo)
+		bead_phys.finish(self, vo)
+	elif bead_phys and tick % 4 == 0:      # C++ 이 없을 때: 꼬인 둘레 찾기 (삼각형으로 못 나누면 꼬인 것)
+		for b: Blob in blobs:
+			if not b.row and not b.rest and b.bead > 0.0 and not b.flag and Geometry2D.triangulate_polygon(_pts2(b)).is_empty():
+				unknot(b)
 	if pending.size():
 		resolve_merges()
 
@@ -1970,6 +1974,27 @@ func unlap(sm: Blob, bg: Blob) -> void:
 	sm.vx = vx; sm.vy = vy; sm.px = px; sm.py = py
 	sm.rest = false; sm.still = 0.0; sm.woke = 0.3
 	bounds(sm)
+
+
+func _pts2(b: Blob) -> PackedVector2Array:
+	var p := PackedVector2Array()
+	for i in b.n: p.append(Vector2(b.x[i], b.y[i]))
+	return p
+
+
+## 제 몸 안에서 꼬인 둘레를 바깥 둘레로 펴요. 움직이던 속도는 그대로
+func unknot(b: Blob) -> void:
+	var v := blob_motion(b)
+	var face := atan2(b.y[0] - b.cy, b.x[0] - b.cx)
+	var wob := b.wob
+	_melt_in(b, _rim(b, b.bead), face)
+	b.wob = wob
+	var vx := b.vx; var vy := b.vy
+	for i in b.n:
+		vx[i] = v.x; vy[i] = v.y
+	b.vx = vx; b.vy = vy
+	b.rest = false; b.still = 0.0
+	bounds(b)
 
 
 func _poly_area(q: PackedVector2Array) -> float:

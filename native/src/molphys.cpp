@@ -1496,11 +1496,39 @@ PackedInt32Array MolPhys::bead_contacts(bool last, const PackedInt32Array &skip)
 	return out;
 }
 
+// 둘레가 스스로 엇갈렸나 (고리처럼 꼬이면 저절로 안 풀려요 → game_core.unknot 이 바깥 둘레로 펴요)
+static bool bead_knot(const std::vector<double> &x, const std::vector<double> &y) {
+	const int n = (int)x.size();
+	for (int i = 0; i + 2 < n; i++) {
+		const double ax = x[i], ay = y[i], bx = x[i + 1], by = y[i + 1];
+		const double lx = minf(ax, bx), hx = maxf(ax, bx), ly = minf(ay, by), hy = maxf(ay, by);
+		for (int j = i + 2; j < n; j++) {
+			const int k = (j + 1 == n) ? 0 : j + 1;
+			if (k == i) {
+				continue;
+			}
+			const double cx = x[j], cy = y[j], dx = x[k], dy = y[k];
+			if (maxf(cx, dx) < lx || minf(cx, dx) > hx || maxf(cy, dy) < ly || minf(cy, dy) > hy) {
+				continue;
+			}
+			const double s1 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+			const double s2 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax);
+			const double s3 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx);
+			const double s4 = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx);
+			if (s1 * s2 < 0.0 && s3 * s4 < 0.0) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 // 되풀이가 끝난 뒤: 벽 한 번 더 + 자리 차이 → 속도 (game_core.gd substep 끝, vel_a 와 같은 식). visc = 숫자마다 잔물결 고르기
-// 돌려줌: 숫자마다 10개 — 깃발(1 touch 2 hit 4 깨어남) · load_next 더할 값 · cx cy · x0 x1 y0 y1 · 평균 속도 mx my — 그 뒤에 gauge 2 · press 2
+// 돌려줌: 숫자마다 10개 — 깃발(1 touch 2 hit 4 깨어남 8 둘레가 꼬임) · load_next 더할 값 · cx cy · x0 x1 y0 y1 · 평균 속도 mx my — 그 뒤에 gauge 2 · press 2
 PackedFloat64Array MolPhys::bead_speed(const PackedFloat64Array &gp, const PackedFloat64Array &visc) {
 	double g[4] = { gp[0], gp[1], gp[2], gp[3] };
 	const double h = bd_prm[17];
+	bd_tick++;
 	bd_mean.assign(bd_n * 2, 0.0);
 	PackedFloat64Array out;
 	out.resize(bd_n * 10 + 4);
@@ -1535,6 +1563,9 @@ PackedFloat64Array MolPhys::bead_speed(const PackedFloat64Array &gp, const Packe
 				int k = (c == 0) ? n - 1 : c - 1;
 				o.v[4][c] = bd_ox[c] + v * ((bd_ox[k] + bd_ox[j]) / 2 - bd_ox[c]);
 				o.v[5][c] = bd_oy[c] + v * ((bd_oy[k] + bd_oy[j]) / 2 - bd_oy[c]);
+			}
+			if ((bd_tick + i) % 2 == 0 && bead_knot(o.v[0], o.v[1])) {
+				o.bits |= 8;
 			}
 			o.fit();
 		}
