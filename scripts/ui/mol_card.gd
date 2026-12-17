@@ -3,11 +3,13 @@ extends RefCounted
 ## 모양은 예전 축하 카드(lvup_card.gd)를 기준으로, 정보와 만든 횟수 막대는 예전 도감 상세(home_menus.open_dex_detail)에서.
 ## 레벨 업해도 창이 바뀌지 않고 그 자리에서 숫자·막대가 바뀌며, 몰랑이 뒤로 노란 빛살과 색종이가 나왔다 사라져요.
 ## 버튼: 한 번 누르면 1업 · 꾹 누르면(HOLD_AFTER 초 뒤부터) 젤리나 만든 횟수가 모자랄 때까지 계속. 분화 레벨(새 섬이 열림)에선 멈추고 홈으로.
+## 상자 친구도 같은 팝업(bid = 상자 몰랑이 id) + 양옆 화살표로 이웃 친구 + 다음 2배 레벨 안내 (스위치 `friend_card`) [자동 결정 2026-12-18 03시]
 
 const A := preload("res://scripts/ui/social_art.gd")
 const FX := preload("res://scripts/ui/lvup_card.gd")
 const HOLD_AFTER := 0.45      # 이만큼 누르고 있으면 계속 올리기 시작 (초)
 const HOLD_GAP := 0.32        # 계속 올릴 때 사이 (초)
+const ITEM_N := {"x2": "×2 별", "shake": "흔들기", "hammer": "뿅망치", "undo": "되돌리기", "tilt": "기울이기"}
 const FX_TIME := 1.5          # 마지막 레벨 업 뒤 빛살이 남는 시간
 
 
@@ -28,9 +30,25 @@ static func open(main: Node, t: int, back := Callable(), greet := false) -> void
 	A.place(c, card, 0, 0, 640, 985)
 
 
+static func friend_on() -> bool:
+	return on() and Save.econ2() and Save.feat("friend_card")
+
+
+## 상자 친구 카드 (friend_on 일 때만)
+static func open_box(main: Node, id: String) -> void:
+	var menus = main.menus
+	var c: Control = A.popup(menus, func(): menus.open_dex_back("box"), 985)
+	var card := Card.new()
+	card.main = main
+	card.bid = id
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	A.place(c, card, 0, 0, 640, 985)
+
+
 class Card extends Control:
 	var main: Node
 	var t := 1
+	var bid := ""                # 상자 친구면 그 id ("" = 숫자 몰랑이 t)
 	var body: Control             # 레벨마다 다시 그리는 글·막대
 	var rays: Control
 	var confetti: Control
@@ -59,7 +77,7 @@ class Card extends Control:
 		rays = FX.Rays.new()
 		rays.modulate.a = 0.0
 		A.place(stage, rays, 0, -8, 614, 366)
-		icon = A.pic(stage, A.D.texture("t:%d" % t), 143, 22, 328, 292)
+		icon = A.pic(stage, A.D.texture(_key()), 143, 22, 328, 292)
 		icon.pivot_offset = Vector2(164, 270)
 		confetti = Control.new()
 		confetti.mouse_filter = MOUSE_FILTER_IGNORE
@@ -71,6 +89,53 @@ class Card extends Control:
 		btn.button_up.connect(func(): held = -1.0)
 		btn.pressed.connect(func():
 			if not repeated: _step(false))
+		if friend_on() and not greet and _others().size() > 1:
+			for dir in [-1, 1]:
+				var b: Button = A.button(self, "", 22 if dir < 0 else 526, 246, 92, 92, _go.bind(dir), false)
+				b.accessibility_name = "이전 친구" if dir < 0 else "다음 친구"
+				b.name = "Prev" if dir < 0 else "Next"
+				b.draw.connect(func():
+					var pts := PackedVector2Array([Vector2(46 - dir * 9, 28), Vector2(46 + dir * 10, 46), Vector2(46 - dir * 9, 64)])
+					b.draw_polyline(pts, Color.WHITE, 8, true)
+					for q in pts: b.draw_circle(q, 4, Color.WHITE, true, -1, true))
+		_paint()
+
+	func friend_on() -> bool:      # 바깥 함수는 안쪽 클래스에서 바로 못 불러요
+		return main.menus.MolCard.friend_on()
+
+	func _key() -> String:
+		return "b:" + bid if bid != "" else "t:%d" % t
+
+	## 화살표로 넘겨 볼 친구들: 만나 본 숫자 또는 모은 상자 친구 (도감 순서)
+	func _others() -> Array:
+		if bid != "":
+			return Save.BOX_MOLS.filter(func(m): return int(Save.boxmol().get(m["id"], 0)) > 0).map(func(m): return str(m["id"]))
+		return range(Save.DEX_FROM, Save.DEX_TO + 1).filter(func(k): return int(Save.dex().get(str(k), {}).get("n", 0)) > 0)
+
+	## 창은 그대로 두고 이웃 친구로
+	func _go(dir: int) -> void:
+		if held >= 0.0 or main.menus.sheet == null or not main.menus.sheet.is_ancestor_of(self):
+			return      # 레벨 업 버튼을 누르고 있는 동안(두 손가락) · 닫히는 중
+		var L := _others()
+		var i := L.find(bid if bid != "" else t)
+		if L.size() < 2 or i < 0:
+			return
+		Snd.sfx("ui_tab")
+		if bid != "": bid = L[posmod(i + dir, L.size())]
+		else: t = L[posmod(i + dir, L.size())]
+		fx_t = 0.0
+		rays.modulate.a = 0.0
+		for x in confetti.get_children():
+			x.queue_free()
+		awoke = false
+		meter_v = -1.0
+		if icon.has_meta("tw"):
+			(icon.get_meta("tw") as Tween).kill()
+		icon.texture = A.D.texture(_key())
+		icon.scale = Vector2(0.9, 0.9)
+		var tw := icon.create_tween()
+		icon.set_meta("tw", tw)
+		tw.tween_property(icon, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		_paint()
 
 	func _process(d: float) -> void:
@@ -99,6 +164,8 @@ class Card extends Control:
 		if greet and awoke:
 			if not holding: _leave()
 			return false
+		if bid != "":
+			return _step_box(holding)
 		var lv := Save.mol_lv(t)
 		var why: String = Save.mol_block(t)
 		if why != "":
@@ -135,6 +202,22 @@ class Card extends Control:
 		if greet: opened = Time.get_ticks_msec() + 400      # 데려온 순간을 볼 틈 — 두 번 누르기가 바로 다음으로 넘기지 않게 (섬을 다시 짓는 시간은 빼고)
 		return true
 
+	func _step_box(holding: bool) -> bool:
+		var id := bid
+		var lv := Save.friend_lv(id)
+		if not Save.box_lvup(id):
+			Snd.sfx("ui_error")
+			if lv < Save.MOL_LV_MAX and not holding and main.JellyShort.on():
+				var m := main
+				main.JellyShort.open(main, Save.friend_cost(id, lv), "%s 레벨 업" % Save.box_mol(id)["n"], func(): m.menus.MolCard.open_box(m, id))
+			return false
+		Save.buzz(40)
+		main.sfx_tone("ui_reward", 660, 1320, 0.12, 0.12)
+		main.refresh_ui()
+		_celebrate()
+		_paint()
+		return true
+
 	## 데려온 뒤: 기다리는 친구가 더 있으면 그 아이 카드로, 없으면 홈으로 (태어나는 장면이 이어져요)
 	func _leave() -> void:
 		Snd.sfx("ui_tab")
@@ -168,7 +251,7 @@ class Card extends Control:
 			A.laurels(head, 38, 130)
 			A.label(head, ("데려왔어요!" if Save.Grow.on() else "각성!") if awoke else "레벨 업!", 176, 24, 288, 96, 58)
 		else:
-			A.label(head, Save.mol_label(t), 90, 24, 460, 96, 54)
+			A.label(head, str(Save.box_mol(bid)["n"]) if bid != "" else Save.mol_label(t), 90, 24, 460, 96, 54)
 
 	func _paint() -> void:
 		_paint_head()
@@ -178,6 +261,9 @@ class Card extends Control:
 		body.mouse_filter = MOUSE_FILTER_IGNORE
 		A.place(self, body, 0, 0, 640, 985)
 		move_child(btn, -1)
+		if bid != "":
+			_paint_box()
+			return
 		var lv := Save.mol_lv(t)
 		var e: Dictionary = Save.dex().get(str(t), {})
 		var made := int(e.get("n", 0))
@@ -219,7 +305,7 @@ class Card extends Control:
 		if lv == 0 and not Save.species_known(t):
 			A.label(body, ("데려오면 어떤 동물로 자랄지 알 수 있어요" if Save.Grow.on() else "각성하면 어떤 동물로 자랄지 알 수 있어요"), 35, 646, 570, 40, 28)
 		else:
-			A.label(body, "지금  " + Save.mol_abil_text(t, lv), 35, 646, 570, 40, 28)
+			A.label(body, _abil("지금", lv), 35, 646, 570, 40, 28)
 		var g := Save.farm_day_text(t, lv)
 		if lv == 0 and Save.Grow.on():      # 데려오기 전엔 할 일만
 			A.label(body, "%s 만들 때마다 한 칸씩 차요" % Mol.josa(main.menus.num_name(t), "을", "를"), 35, 694, 570, 42, 29, A.MINT)
@@ -227,7 +313,7 @@ class Card extends Control:
 		elif top:
 			A.label(body, "하루 젤리 +" + g, 35, 688, 570, 40, 28, A.GOLD)
 		else:
-			A.label(body, "다음  " + Save.mol_abil_text(t, lv + 1), 35, 686, 570, 40, 28, A.MINT)
+			A.label(body, _abil("다음", lv + 1), 35, 686, 570, 40, 28, A.MINT)
 			A.label(body, "하루 젤리 %s  →  +%s%s" % ["0" if lv == 0 else "+" + g, Save.farm_day_text(t, lv + 1), "  2배!" if Save.econ2() and lv + 1 in [5, 10] else ""], 35, 728, 570, 40, 28, A.GOLD)
 		if Save.Grow.on() and lv == 0:
 			pass
@@ -268,7 +354,60 @@ class Card extends Control:
 		else:
 			A.pic(btn_l, main._jelly_icon(), x0, 24, 52, 52)
 			A.label(btn_l, txt, x0 + 58, 0, w, 100, 40, A.INK)
-		var foot := why if why != "" else ("홈에 데려와서 키워요" if lv == 0 and Save.Grow.on() else "꾹 누르면 계속 올라가요")
+		var foot := why if why != "" else ("홈에 데려와서 키워요" if lv == 0 and Save.Grow.on() else _hold_text(lv))
 		if top: foot = "다 키웠어요!"
 		if foot2 != "": foot = foot2
 		A.label(body, foot, 35, 922 if not top else 830, 570, 40, 24 if not top else 34, Color("#d8ccff") if why == "" or foot2 != "" else A.GOLD)
+
+	## 능력 한 줄. 아직 안 연 아이템의 능력은 판에서 안 나오니 그렇게 적어요 (예전엔 「뿅망치 +1」이라 쓰고 아무것도 안 줬어요)
+	func _abil(head_txt: String, lv: int) -> String:
+		var a: Array = Save.MOL_ABIL.get(t, [])
+		var k := str(a[0]) if a.size() > 0 else ""
+		if friend_on() and ITEM_N.has(k) and not Save.endless_open(k):
+			return "%s  %s 연 뒤 +1 (%s%% 확률)" % [head_txt, Mol.josa(ITEM_N[k], "을", "를"), str(snappedf(float(a[1]) * lv, 0.01)).trim_suffix(".0")]
+		return head_txt + "  " + Save.mol_abil_text(t, lv)
+
+	## 버튼 아래 글: 다음에 젤리가 2배로 뛰는 레벨까지 (friend_day 의 5·10)
+	func _hold_text(lv: int) -> String:
+		if not friend_on():
+			return "꾹 누르면 계속 올라가요"
+		var to := 5 if lv < 5 else 10
+		if lv + 1 == to:
+			return "꾹 누르면 계속 올라가요"
+		return "Lv.%d%s 되면 하루 젤리 2배!  ·  꾹 누르면 계속" % [to, "가" if to == 5 else "이"]
+
+	## 상자 친구: 알약 · 가진 젤리 · 솜털이 가족 · 하루 젤리 · 자란 정도
+	func _paint_box() -> void:
+		var lv := Save.friend_lv(bid)
+		var top := lv >= Save.MOL_LV_MAX
+		var pill: Control = A.panel(body, 95, 480, 450, 84, 42)
+		if top:
+			A.label(pill, "Lv.%d  ·  최고 레벨" % lv, 15, 0, 420, 84, 40, A.MINT)
+		else:
+			A.label(pill, "Lv.%d" % lv, 18, 0, 160, 84, 39)
+			A.label(pill, "→", 180, 0, 80, 84, 46, A.MINT)
+			A.label(pill, "Lv.%d" % (lv + 1), 258, 0, 174, 84, 50, A.MINT)
+		var cost := 0 if top else Save.friend_cost(bid, lv)
+		var ok := int(Save.d["jelly"]) >= cost
+		if not top:
+			A.label(body, "가진 젤리  %s" % main._comma(int(Save.d["jelly"])), 45, 582, 550, 54, 30, A.MINT if ok else Color("#d8ccff"))
+		A.label(body, "%s  ·  솜털이 가족 %d / %d" % [Save.RARITY[int(Save.box_mol(bid)["r"])], Save.family(bid), int(Save._gv("family_max"))], 35, 650, 570, 40, 28)
+		var g := Save.day_text(Save.friend_day(bid, lv))
+		A.label(body, ("하루 젤리 +" + g) if top else "하루 젤리 +%s  →  +%s%s" % [g, Save.day_text(Save.friend_day(bid, lv + 1)), "  2배!" if lv + 1 in [5, 10] else ""], 35, 702, 570, 40, 28, A.GOLD)
+		if Save.Grow.box_on():
+			A.label(body, Save.Grow.text(bid), 35, 754, 570, 38, 27, A.GOLD if Save.Grow.ready(bid) else Color("#ffd9f0"))
+		if is_instance_valid(btn_l):
+			btn_l.queue_free()
+		btn.visible = not top
+		btn.disabled = not ok and not main.JellyShort.on()
+		btn.modulate.a = 1.0 if ok else 0.7
+		btn_l = Control.new()
+		btn_l.mouse_filter = MOUSE_FILTER_IGNORE
+		A.place(btn, btn_l, 0, 0, 550, 100)
+		var txt: String = "레벨 업  ·  " + main._comma(cost)
+		btn.accessibility_name = txt
+		var w := Mol.font("b").get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x + 12
+		var x0 := (550 - w - 58) * 0.5
+		A.pic(btn_l, main._jelly_icon(), x0, 24, 52, 52)
+		A.label(btn_l, txt, x0 + 58, 0, w, 100, 40, A.INK)
+		A.label(body, "다 키웠어요!" if top else (_hold_text(lv) if ok else "젤리가 모자라요"), 35, 830 if top else 922, 570, 40, 34 if top else 24, Color("#d8ccff") if ok and not top else A.GOLD)

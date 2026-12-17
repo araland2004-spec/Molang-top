@@ -6,6 +6,8 @@ const MolIcon := preload("res://scripts/ui/mol_icon.gd")
 const LvupCard := preload("res://scripts/ui/lvup_card.gd")
 const Mark := preload("res://scripts/ui/act_mark.gd")      # 할 일 표시: 빨간 점·딱지 (스위치 act_mark)
 const RecFace := preload("res://scripts/ui/rec_face.gd")      # 기록 기계 얼굴 (스위치 story)
+var dex_sc:ScrollContainer      # 도감 상자 탭 목록과 보던 자리
+var dex_y:=0
 const MolCard := preload("res://scripts/ui/mol_card.gd")      # 숫자 몰랑이 카드 (스위치 lvup_one)
 const Box10Card := preload("res://scripts/ui/box10_card.gd")      # 상자 10개 결과 카드 (스위치 box10_card)
 const NameFilter := preload("res://scripts/name_filter.gd")
@@ -942,6 +944,7 @@ func open_dex(tab := "") -> void:
 		sc.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 		v.add_child(sc)
 		sc.add_child(grid)
+		dex_sc=sc
 		for m in Save.BOX_MOLS:
 			if box_filter!="all" and (not (m.has("season") or int(m.r)==3) if box_filter=="3" else int(m.r)!=int(box_filter)): continue
 			var n:=int(Save.boxmol().get(m.id,0))
@@ -1020,7 +1023,19 @@ func _detail_header(v:VBoxContainer,title:String,tab:String):
 	head.add_child(x)
 	v.add_child(head)
 
+## 친구 카드를 닫고 도감으로: 보던 자리까지 다시 내려 줘요 (예전엔 맨 위로 돌아가서 아래쪽 친구를 키울 때마다 다시 내려야 했어요)
+func open_dex_back(tab:String) -> void:
+	open_dex(tab)
+	var sc:=dex_sc
+	if tab!="box" or dex_y<=0 or not is_instance_valid(sc): return
+	await main.get_tree().process_frame
+	if is_instance_valid(sc): sc.scroll_vertical=dex_y
+
 func show_box_character(m:Dictionary,n:int):
+	if n>0 and MolCard.friend_on():
+		if is_instance_valid(dex_sc): dex_y=dex_sc.scroll_vertical
+		MolCard.open_box(main,str(m.id))
+		return
 	var v:=_collection_page()
 	_detail_header(v,m.n,"box")
 	var lv_on:=Save.econ2() and n>0
