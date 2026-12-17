@@ -121,7 +121,8 @@ func _paint() -> void:
 		btn.modulate = Color(0.75, 0.75, 0.85)
 		return
 	var r: Dictionary = R.steps()[R.step()]
-	UI.set_label(look, str(r.get("look", "")), 28)
+	var lk: String = main.revive_look(R.step())      # 이번 단계를 채우면 생기는 것 (없으면 data 의 글)
+	UI.set_label(look, lk if lk != "" else str(r.get("look", "")), 28)
 	bar.value = float(R.poured()) / maxf(1.0, R.cost())
 	UI.set_label(num, "젤리 %s / %s" % [main._comma(R.poured()), main._comma(R.cost())], 27)
 	var k := str(r.get("item", ""))
@@ -220,7 +221,9 @@ func _pour() -> void:
 	rw.create_tween().tween_property(rw, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	main.sfx_tone("ui_reward", 660, 1320, 0.16, 0.12)
 	Save.buzz(40)
-	main.revive_show()
+	_wait = 99.0      # 카메라가 새 물체를 보여 주고 돌아올 때까지
+	await main.revive_show()
+	_wait = 0.25
 
 
 ## 젤리 방울이 배양관으로 날아가요

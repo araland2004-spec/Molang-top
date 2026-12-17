@@ -120,6 +120,7 @@ static var d1_fill := 1.0           # 배양관 물 높이 0~1
 static var d1_mush := 1.0           # 버섯 불 0~1
 static var d1_merge := true         # 같은 재질 덩어리 합쳐 그리기 (스위치 home_merge)
 const D1_FAR_LAYER := 1 << 10      # 먼 바위만 비추는 층: main.gd 의 그림자 없는 해(sun_far)가 비춰요
+static var d1_decor_steps := 0      # 섬 살리기 단계 수 (> 0 이면 단계마다 가까이 모인 꾸밈 한 묶음씩 — 카메라가 그 묶음을 비춰요) [사용자 요청 2026-12-18]
 static var d1_decor_min := 4        # 첫 몰랑이 때부터 보이는 개수
 ## 자리로 정하기 어려운 구조물은 이름으로 단계를 정해요 (이름 앞부분 → 단계)
 const D1_STAGE_BY_NAME := {"SC_broken_shell": 1, "SC_tube": 1, "Culture_Brace": 1, "SC_sponge_rock": 1, "Return_Pipe": 1,
@@ -212,6 +213,27 @@ static func _d1_assign_stage(model: Node3D) -> void:
 	_d1_assign_walk(model, model.transform)
 	var list := d1_decor_nodes(model, false)      # 가까운 순으로 번호 매기기
 	list.sort_custom(func(a, b): return float(a.get_meta("d1_decor_d")) < float(b.get_meta("d1_decor_d")))
+	if d1_decor_steps > 0:
+		# 단계 묶음: 아직 안 쓴 것 중 연구소 앞에서 가장 가까운 것부터, 그 둘레의 가까운 것들을 한 묶음으로
+		var out: Array = list.slice(0, d1_decor_min)
+		var rest: Array = list.slice(d1_decor_min)
+		for k in range(1, d1_decor_steps + 1):
+			var n := d1_decor_count_at(list.size(), float(k) / d1_decor_steps) - out.size()
+			var grp: Array = []
+			var ctr := Vector2.ZERO
+			while grp.size() < n and not rest.is_empty():
+				var bi := 0
+				if not grp.is_empty():
+					for i in rest.size():
+						if (rest[i].get_meta("d1_decor_p") as Vector2).distance_to(ctr) < (rest[bi].get_meta("d1_decor_p") as Vector2).distance_to(ctr):
+							bi = i
+				grp.append(rest[bi])
+				rest.remove_at(bi)
+				ctr = Vector2.ZERO
+				for g in grp:
+					ctr += g.get_meta("d1_decor_p") / float(grp.size())
+			out.append_array(grp)
+		list = out + rest
 	for i in list.size():
 		list[i].set_meta("d1_decor_i", i)
 
@@ -236,7 +258,13 @@ static func d1_decor_nodes(root: Node, sorted := true) -> Array:
 static func d1_decor_count(total: int) -> int:
 	if not d1_decor_on:
 		return total
-	return clampi(maxi(d1_decor_min, int(ceil(float(total) * d1_decor_frac))), 0, total)
+	return d1_decor_count_at(total, d1_decor_frac)
+
+
+static func d1_decor_count_at(total: int, frac: float) -> int:
+	if d1_decor_steps > 0:      # 처음 d1_decor_min 개 + 단계마다 고르게 (첫 단계부터 새것이 생겨요)
+		return clampi(d1_decor_min + int(ceil(float(total - d1_decor_min) * frac - 0.0001)), 0, total)
+	return clampi(maxi(d1_decor_min, int(ceil(float(total) * frac))), 0, total)
 
 
 static func _d1_assign_walk(n: Node, t: Transform3D) -> void:
@@ -266,6 +294,7 @@ static func _d1_assign_walk(n: Node, t: Transform3D) -> void:
 			if c is MeshInstance3D and (c as MeshInstance3D).mesh:
 				dp = ct * (c as MeshInstance3D).mesh.get_aabb().get_center()
 			c.set_meta("d1_decor_d", Vector2(dp.x, dp.z).distance_to(D1_DECOR_FROM))
+			c.set_meta("d1_decor_p", Vector2(dp.x, dp.z))
 			c.set_meta("d1_scale", (c as Node3D).scale)
 		if s > 0:
 			c.set_meta("d1_stage", s)

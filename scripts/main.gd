@@ -602,7 +602,51 @@ func revive_fill(v: float) -> void:
 		SHOW.d1_set_liquid(r, v)
 
 
-## 단계가 오른 뒤: 섬을 다시 짓지 않고 그 자리에서 이끼가 퍼지고 · 버섯이 밝아지고 · 덩굴이 자라요
+## 단계가 오른 뒤: 섬을 다시 짓지 않고 그 자리에서 새 물체가 생겨요.
+## [사용자 요청 2026-12-18] 이끼·불빛만으로는 티가 안 나서: 단계마다 새 물체 한 묶음이 생기고, 카메라가 그 물체로 다가가 보여 준 뒤 섬 전체로 돌아와요 (스위치 revive_cam)
+const REVIVE_NAMES := [["SC_coral_shrub", "산호"], ["SC_sponge_rock", "구멍 바위"], ["VineRopeCard", "큰 덩굴"], ["SC_tube_vine", "배양관 덩굴"], ["VineLeaves", "덩굴잎"], ["Citrus_Cluster", "버섯 송이"], ["SC_mushroom", "버섯"],
+	["RootCascade", "늘어진 뿌리"], ["RootFan", "뿌리"], ["D1_Lip", "이끼 방석"], ["Pipe_Moss", "파이프 이끼"], ["Edge_Moss", "이끼 풀"], ["River_Stone", "조약돌"]]
+
+
+## 물체들의 이름 (눈에 띄는 것부터 둘까지): 「산호 · 버섯」
+func _revive_names(nodes: Array) -> String:
+	var out: Array = []
+	for e in REVIVE_NAMES:
+		for n in nodes:
+			if str(n.name).begins_with(e[0]) and not out.has(e[1]):
+				out.append(e[1])
+	return " · ".join(out.slice(0, 2))
+
+
+## i 번째 단계(0부터)를 채우면 생기는 것 — 붓기 창에 미리 보여 줘요. 모르면 ""
+func revive_look(i: int) -> String:
+	var r := _d1_root()
+	var n: int = Save.Revive.steps().size()
+	if r == null or SHOW.d1_decor_steps <= 0 or i >= n:
+		return ""
+	var list: Array = SHOW.d1_decor_nodes(decor_root)
+	var nodes: Array = list.slice(SHOW.d1_decor_count_at(list.size(), float(i) / n), SHOW.d1_decor_count_at(list.size(), float(i + 1) / n))
+	for v in SHOW.d1_vine_nodes(r):
+		if int(v.get_meta("d1_vine")) == i + 1:
+			nodes.append(v)
+	var nm := _revive_names(nodes)
+	return "" if nm == "" else "%s 생겨요" % Mol.josa(nm, "이", "가")
+
+
+func _node_box(n: Node3D) -> AABB:
+	var box := AABB(n.global_position, Vector3.ZERO)
+	var first := true
+	for m in n.find_children("*", "MeshInstance3D", true, false) + [n]:
+		if m is MeshInstance3D and (m as MeshInstance3D).mesh:
+			var a: AABB = (m as MeshInstance3D).global_transform * (m as MeshInstance3D).mesh.get_aabb()
+			box = a if first else box.merge(a)
+			first = false
+	return box
+
+
+var _focus_flat := false
+
+
 func revive_show() -> void:
 	var r := _d1_root()
 	var g0: float = SHOW.d1_grow
@@ -616,18 +660,93 @@ func revive_show() -> void:
 	if r == null:
 		return
 	SHOW.d1_apply_stage(r)
-	_d1_decor_pop(0.15)
 	SHOW.d1_set_mush(r, m0)
 	var tw := create_tween().set_parallel(true)
 	tw.tween_method(func(v: float):
 		if is_instance_valid(r): SHOW.d1_set_grow(r, v), g0, SHOW.d1_grow, 1.6).set_trans(Tween.TRANS_SINE)
 	tw.tween_method(func(v: float):
 		if is_instance_valid(r): SHOW.d1_set_mush(r, v), m0, SHOW.d1_mush, 1.2).set_delay(0.3)
+	if SHOW.d1_decor_steps <= 0 or focusing:      # 스위치 끔: 예전처럼 제자리에서만
+		_d1_decor_pop(0.15)
+		for v in had:
+			if not had[v] and (v as Node3D).visible:
+				var base0: Vector3 = v.get_meta("d1_scale", v.scale)
+				(v as Node3D).scale = base0 * 0.02
+				tw.tween_property(v, "scale", base0, 1.3).set_delay(0.3).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+		return
+	# 이번에 생기는 것들: 꾸밈 한 묶음 + (그 단계의) 덩굴
+	var stops: Array = []
+	var list: Array = SHOW.d1_decor_nodes(decor_root)
+	var now: int = SHOW.d1_decor_count(list.size())
+	var seen := mini(int(Save.d.get("d1_decor_seen", now)), now)
+	Save.d["d1_decor_seen"] = now
+	Save.save()
+	if now > seen:
+		SHOW.d1_batch_decor(r, seen)      # 새것만 따로 두고, 다 나온 뒤 다시 합쳐요
+		var grp: Array = []
+		for i in range(seen, now):
+			(list[i] as Node3D).visible = true
+			grp.append(list[i])
+		stops.append(grp)
+	var vines: Array = []
 	for v in had:
 		if not had[v] and (v as Node3D).visible:
-			var base: Vector3 = v.get_meta("d1_scale", v.scale)
-			(v as Node3D).scale = base * 0.02
-			tw.tween_property(v, "scale", base, 1.3).set_delay(0.3).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+			vines.append(v)
+	if not vines.is_empty():
+		stops.append(vines)
+	for grp in stops:
+		for n in grp:
+			(n as Node3D).scale = (n.get_meta("d1_scale", n.scale) as Vector3) * 0.01
+	if stops.is_empty():
+		return
+	focusing = true
+	_focus_zoom = zoom
+	var v0 := [pivot, zoom, yaw, pitch]
+	var near0: float = cam.near
+	_talk_hud(false)
+	var from := v0
+	var pt := deg_to_rad(-42.0)      # 앞의 계단·기둥 너머로 내려다봐요
+	_focus_flat = true
+	for grp in stops:
+		var box := _node_box(grp[0])
+		for n in grp:
+			box = box.merge(_node_box(n))
+		var c := box.get_center()
+		var rad := maxf(0.7, box.size.length() * 0.5)
+		var z := clampf(rad * 2.6 + 4.5, 6.0, 14.0)
+		c.y += 0.9      # 물체가 화면 가운데쯤 오게 (제목 글 아래)
+		var v1 := [c, z, _clear_yaw(c, pt, z * _dist_k()), pt]
+		await _cam_tween(from, v1, 0.8).finished
+		cam.near = maxf(0.05, z * _dist_k() - rad - 3.0)      # 사이를 가리는 기둥·계단은 잘라 내요
+		var nm := _revive_names(grp)
+		if marks: marks.title("새로 생겼어요!", nm)
+		else: _toast("%s 새로 생겼어요!" % Mol.josa(nm, "이", "가"))
+		for i in grp.size():
+			var n := grp[i] as Node3D
+			if not is_instance_valid(n):
+				continue
+			var base: Vector3 = n.get_meta("d1_scale", n.scale)
+			n.create_tween().tween_property(n, "scale", base, 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			var fx := Node3D.new()
+			mol_root.add_child(fx)
+			var nb := _node_box(n)
+			fx.global_position = Vector3(nb.get_center().x, nb.position.y, nb.get_center().z)
+			HomeMolang.Parts.burst(fx, clampf(nb.size.y * 0.5, 0.2, 0.7))
+			get_tree().create_timer(1.5).timeout.connect(fx.queue_free)
+			sfx_tone("decor_pop", 640 + i * 90, 960 + i * 130, 0.16, 0.06)
+			Save.buzz(15)
+			await get_tree().create_timer(0.22).timeout
+		var v2 := [c, z * 0.9, v1[2] + 0.12, pt]      # 살짝 돌며 다가가요
+		await _cam_tween(v1, v2, 1.5).finished
+		cam.near = near0
+		from = v2
+	await _cam_tween(from, v0, 0.8).finished
+	focusing = false
+	_focus_flat = false
+	_update_camera()
+	_talk_hud(true)
+	if is_instance_valid(r):
+		SHOW.d1_batch_decor(r)
 
 
 ## 새로 나타난 꾸밈은 땅에서 쏙 올라와요 (이미 본 개수는 저장의 d1_decor_seen)
@@ -706,6 +825,7 @@ func _show_kind(id: String) -> String:
 				SHOW.d1_step = Save.Revive.step()
 				SHOW.d1_fill = Save.Revive.level()
 				SHOW.d1_vines = Save.Revive.vines()
+			SHOW.d1_decor_steps = Save.Revive.steps().size() if Save.Revive.on() and Save.feat("revive_cam", true) else 0
 			SHOW.d1_merge = Save.feat("home_merge", true)
 			SHOW.d1_decor_on = Save.feat("d1_decor_grow", true)
 			SHOW.d1_decor_frac = _d1_decor_frac()
@@ -1940,6 +2060,8 @@ func _update_camera() -> void:
 		# 블렌더 화면 그대로 (섬이 화면 아래쪽, 뒤 배경이 위쪽). 몰랑이에게 다가갈 때는 다가간 만큼만 시선을 내려요 —
 		# 공개·분화 연출의 시작과 끝에서 화면이 위아래로 튀고, 끝난 뒤 몇 초 동안 섬이 올라간 채 있던 것 [2026-12-17 야간 QA]
 		cam.v_offset *= clampf((_focus_zoom - zoom) / maxf(1.0, _focus_zoom - 7.5), 0.0, 1.0) if focusing else 0.0
+	if _focus_flat and focusing:      # 새로 생긴 물체를 화면 한가운데에
+		cam.v_offset = 0.0
 	fill.rotation_degrees = Vector3(-18, rad_to_deg(yaw) + 20.0, 0)
 	_place_isles()
 
