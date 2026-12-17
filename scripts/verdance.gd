@@ -125,6 +125,8 @@ func add_harvest(pos: Vector3, amount := 1.0) -> int:
 func _is_land(c: Vector2i) -> bool:
 	if ground == null:
 		return false
+	if _changing.has(c):
+		return true   # 색이 바뀌는 중이라 잠깐 빈 칸 — 예전엔 꽃을 잇달아 거두면 겹치는 칸의 푸르름이 안 쌓였어요 (2026-12-18)
 	var it := ground.get_cell_item(_top(c))
 	if it < 0:
 		return false

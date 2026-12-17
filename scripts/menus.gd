@@ -456,3 +456,7 @@ func _input(event: InputEvent) -> void:
 		elif _pause_root.visible:
 			resume_pressed.emit()
 			get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("pause_menu") and _pause_root.visible:
+		# 연 버튼(게임패드 Menu · P)으로 닫기도 — 예전엔 다시 눌러도 그대로라 B 나 '계속하기' 로만 닫혔어요 (2026-12-18)
+		resume_pressed.emit()
+		get_viewport().set_input_as_handled()

@@ -103,6 +103,7 @@ func build_colliders() -> void:
 	var min_c := Vector2i(1 << 20, 1 << 20)
 	var max_c := Vector2i(-(1 << 20), -(1 << 20))
 	var seen := {}
+	var prev := walkable_heights   # 다시 만들 때: 바뀌기 바로 전의 걷는 높이
 	for c in ground.get_used_cells():
 		var k := Vector2i(c.x, c.z)
 		if seen.has(k):
@@ -120,6 +121,12 @@ func build_colliders() -> void:
 			columns[k] = ty
 		elif _is_walkable(nm):
 			columns[k] = ty + 1
+	# 흙을 깔거나 땅이 푸르러지는 연출 중인 칸은 맨 위 블록이 잠깐 비어 있어요 → 전 높이 그대로 (게임 중 땅은 낮아지지 않아요).
+	# 예전엔 그 순간 물길이 열리면 그 칸이 '빈 칸' 으로 잡혀, 다시 이어할 때까지 보이지 않는 벽이 됐어요 (2026-12-18)
+	for k in prev:
+		if int(columns.get(k, -999)) < int(prev[k]):
+			columns[k] = prev[k]
+			stairs.erase(k)
 	walkable_heights = columns
 
 	# 걷는 기둥: 같은 높이끼리 줄 단위로 이어 붙여요 (모양 수 줄이기)

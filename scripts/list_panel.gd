@@ -101,6 +101,7 @@ func _process(_delta: float) -> void:
 func open(builder: Callable) -> void:
 	_builder = builder
 	_root.visible = true
+	_last_row = ""
 	_redraw()
 
 
@@ -111,9 +112,40 @@ func close() -> void:
 	closed.emit()
 
 
+## 마지막으로 누른 줄과 그 시각 — 줄이 사라져 다른 줄이 그 자리에 왔을 때 바로 이어진 누름(연타·더블클릭)을 막으려고
+var _last_row := ""
+var _last_ms := 0
+const REPEAT_GUARD_MS := 400
+
+
+## 어느 줄인지 알아보는 이름: 개수처럼 누를 때마다 바뀌는 숫자는 빼요
+static func _row_id(text: String) -> String:
+	var out := ""
+	for ch in text:
+		if not ch in "0123456789":
+			out += ch
+	return out
+
+
+## 줄 버튼을 눌렀어요. 방금 다른 줄을 누른 직후면 넘어가요 — 예전엔 '모두 팔기' 를 두 번 누르면(더블클릭도)
+## 첫 줄이 사라진 자리에 올라온 다음 재료까지 통째로 팔렸어요 (2026-12-18)
+func _press_row(id: String, cb: Callable) -> void:
+	var now := Time.get_ticks_msec()
+	if _last_row != "" and id != _last_row and now - _last_ms < REPEAT_GUARD_MS:
+		return
+	_last_row = id
+	_last_ms = now
+	Sfx.play("click")
+	if cb.is_valid():
+		cb.call()
+	if is_open():   # 고른 일이 창을 닫았으면 다시 그리지 않아요
+		_redraw()
+
+
 func _redraw() -> void:
 	# 다시 그린 뒤에도 같은 줄에 포커스가 남게 (게임패드·키보드로 연달아 사기)
 	var keep := -1
+	var keep_id := ""
 	# 닫기 키 안내를 지금 입력 장치에 맞춰요 (키보드 Esc · 게임패드 B · 폰은 글자만)
 	_write_close_text()
 	var fo := get_viewport().gui_get_focus_owner()
@@ -124,6 +156,8 @@ func _redraw() -> void:
 				old_buttons.append(c)
 	if fo:
 		keep = old_buttons.find(fo)
+		if keep >= 0:
+			keep_id = String(fo.get_meta("row_id", ""))
 	var new_buttons: Array[Button] = []
 	var data: Dictionary = _builder.call()
 	_title.text = String(data.get("title", ""))
@@ -153,16 +187,14 @@ func _redraw() -> void:
 			b.custom_minimum_size = Vector2(110, 42)
 			b.disabled = not bool(r.get("enabled", true))
 			var cb: Callable = r.get("do", Callable())
-			b.pressed.connect(func():
-				Sfx.play("click")
-				if cb.is_valid():
-					cb.call()
-				_redraw())
+			var rid := _row_id(String(r.get("text", "")))
+			b.set_meta("row_id", rid)
+			b.pressed.connect(func(): _press_row(rid, cb))
 			h.add_child(b)
 			new_buttons.append(b)
 		_rows.add_child(h)
 	_fit_width(rows)
-	_focus_after_redraw(new_buttons, keep)
+	_focus_after_redraw(new_buttons, keep, keep_id)
 	_fit_scroll.call_deferred()
 
 
@@ -217,8 +249,15 @@ func _fit_scroll() -> void:
 	_recenter.call_deferred()
 
 
-## 게임패드·키보드용 포커스: 예전 자리 → 누를 수 있는 첫 버튼 → 닫기
-func _focus_after_redraw(buttons: Array[Button], keep: int) -> void:
+## 게임패드·키보드용 포커스: 누르던 그 줄(이제 못 누르더라도) → 예전 자리 → 누를 수 있는 첫 버튼 → 닫기.
+## 예전엔 종자를 연달아 사다 코인이 모자라지면 포커스가 맨 윗줄로 튀어, 다음 누름에 다른 종자를 사고
+## 코인이 다 떨어지면 '모두 팔기' 로 넘어가 아끼던 재료까지 팔렸어요 (조리대·게시판도 같음, 2026-12-18)
+func _focus_after_redraw(buttons: Array[Button], keep: int, keep_id := "") -> void:
+	if keep_id != "":
+		for b in buttons:
+			if String(b.get_meta("row_id", "")) == keep_id:
+				b.grab_focus()
+				return
 	if keep >= 0 and keep < buttons.size() and not buttons[keep].disabled:
 		buttons[keep].grab_focus()
 		return
@@ -265,10 +304,7 @@ func _button(t: String, primary: bool) -> Button:
 	fst.draw_center = false
 	fst.border_color = Color(0.2, 0.36, 0.3)
 	fst.set_border_width_all(3)
-	fst.expand_margin_left = 2
-	fst.expand_margin_right = 2
-	fst.expand_margin_top = 2
-	fst.expand_margin_bottom = 2
+	# 테두리는 버튼 안쪽으로 — 바깥으로 2px 넓히면 목록 오른쪽 끝에서 잘려 한쪽이 안 보였어요 (2026-12-18)
 	b.add_theme_stylebox_override("focus", fst)
 	var fc := Color(1, 1, 1) if primary else INK
 	b.add_theme_color_override("font_color", fc)
