@@ -1360,12 +1360,24 @@ func _daily_view(v:VBoxContainer):
 	for i in rows.size():
 		var r:Dictionary=rows[i]
 		list.add_child(_rank_row(i+1,str(r.name),int(r.score),r.me,"",str(r.get("avatar",""))))
-	list.add_child(DArt.caption(ru.d,21))
-	list.add_child(DArt.caption("하루 한 번  ·  %d일 연속  ·  7일마다 %s %d개"%[L.streak(),Save.rw_name(),Save.rw_n(Save.econ_i("daily","streak_gem",30))],22,Mol.MINT))
-	# 줄 수가 적을 땐 목록 칸을 내용만큼 키워요 — 210 고정이면 2명일 때 맨 아래 「하루 한 번 · N일 연속」 줄이 반쯤 잘려 보였어요 (많으면 430 에서 멈추고 스크롤)
+	# 규칙·연속 두 줄은 목록 안에 있으면 5명부터 첫 줄이 반쯤 잘려 보여서 목록 아래에 늘 보이게 (스위치 rank_foot) [자동 결정 2026-12-18 06시]
+	var foot:VBoxContainer=inner if Save.feat("rank_foot",true) else list
+	foot.add_child(DArt.caption(ru.d,21))
+	foot.add_child(DArt.caption("하루 한 번  ·  %d일 연속  ·  7일마다 %s %d개"%[L.streak(),Save.rw_name(),Save.rw_n(Save.econ_i("daily","streak_gem",30))],22,Mol.MINT))
+	# 줄 수가 적을 땐 목록 칸을 내용만큼만. 많으면 430 안에서 줄이 반쯤 잘리지 않는 높이에 멈추고 스크롤
 	var sc:=list.get_parent() as ScrollContainer
 	(func():
-		if is_instance_valid(sc) and is_instance_valid(list): sc.custom_minimum_size.y=clampf(list.get_combined_minimum_size().y+4,210,430)).call_deferred()
+		if not is_instance_valid(sc) or not is_instance_valid(list): return
+		if foot==list:
+			sc.custom_minimum_size.y=clampf(list.get_combined_minimum_size().y+4,210,430)
+			return
+		var sep:=float(list.get_theme_constant("separation"))
+		var y:=0.0
+		for c in list.get_children():
+			var hh:float=(c as Control).get_combined_minimum_size().y
+			if y+hh>430: break
+			y+=hh+sep
+		sc.custom_minimum_size.y=maxf(60,y-sep+2)).call_deferred()
 
 
 func _friend_view(v: VBoxContainer) -> void:

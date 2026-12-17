@@ -250,9 +250,10 @@ func _paint_under(r: Rect2, k: float, a: float, bob: float, w: float, h: float) 
 	var ps := _pill_size(txt, k)
 	var ah := h * 1.2
 	var y0 := r.end.y + 8 * k
-	for i in 9:
-		var x := lerpf(r.position.x + w + 6 * k, r.end.x - w - 6 * k, i / 8.0)
-		var pr := Rect2(Vector2(clampf(x - ps.x * 0.5, 10 * k, draw.size.x - ps.x - 10 * k), y0 + ah + 16 * k), ps)
+	# 글꼴이 바뀌면 옆 퀘스트 줄이 몇 픽셀 커져요(특수 글자가 한 번 나온 뒤) → 글 알약만 조금씩 더 내려 보며 자리 찾기 [2026-12-18 06시]
+	for j in 36:
+		var x := lerpf(r.position.x + w + 6 * k, r.end.x - w - 6 * k, (j % 9) / 8.0)
+		var pr := Rect2(Vector2(clampf(x - ps.x * 0.5, 10 * k, draw.size.x - ps.x - 10 * k), y0 + ah + (16 + (j / 9) * 10) * k), ps)
 		if _hits(Rect2(x - w, y0, w * 2, ah + 8 * k)) or (txt != "" and _hits(pr)):
 			continue
 		var tip := Vector2(x, y0 + bob * 0.5)
