@@ -281,10 +281,12 @@ func _nav_build() -> void:
 	var ml := ground.mesh_library
 	for k in walkable_heights:
 		var cell := Vector3i(k.x, top_y(k.x, k.y), k.y)
-		var nm := ml.get_item_name(ground.get_cell_item(cell))
+		# 흙을 깔거나 땅이 푸르러지는 연출 중엔 그 칸이 잠깐 비어 있어요(-1) — 예전엔 그때 길을 찾으면 오류가 쏟아졌어요 (2026-12-18)
+		var it := ground.get_cell_item(cell)
+		var nm := ml.get_item_name(it) if it >= 0 else ""
 		if nm.begins_with("Stairs_"):
 			var basis := ground.get_basis_with_orthogonal_index(ground.get_cell_item_orientation(cell))
-			var up := basis * stair_up_local(ml, ground.get_cell_item(cell))
+			var up := basis * stair_up_local(ml, it)
 			_stair_up[k] = Vector2i(roundi(up.x), roundi(up.z))
 	var space := get_world_3d().direct_space_state
 	var probe := SphereShape3D.new()

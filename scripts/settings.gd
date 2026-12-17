@@ -45,9 +45,11 @@ static func apply(window: Window) -> void:
 	# 폰에서는 글자·버튼이 너무 작아서 기본 1.6배
 	window.content_scale_factor = (1.6 if touch else 1.0) * ui_scale
 	if OS.get_name() != "Web" and not touch:
-		var want := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
-		if DisplayServer.window_get_mode() != want:
-			DisplayServer.window_set_mode(want)
+		# 전체화면 ↔ 창이 실제로 바뀔 때만 — 예전엔 창을 최대화해 두고 소리 같은 다른 설정을 바꾸거나
+		# '저장하고 타이틀로' 만 눌러도 창이 처음 크기로 줄었어요 (2026-12-18)
+		var now_full := DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
+		if now_full != fullscreen:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
 	# 다른 창에서 게임패드를 쓸 때 이 게임이 같이 움직이지 않게 (멈추지 않기로 했으면 그대로 받아요)
 	Input.ignore_joypad_on_unfocused_application = pause_when_away
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))

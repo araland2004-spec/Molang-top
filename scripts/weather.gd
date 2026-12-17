@@ -5,6 +5,8 @@ extends Node3D
 ## - 비: 심은 바깥 화단이 젖어 있고(flower_plot 이 is_raining() 을 봐요), 카메라 둘레에 빗줄기, 하늘이 어두워요.
 ## - 저장: main.gd 의 "weather" (없으면 그날 시드로 다시 정함 → 예전 저장도 그대로 읽힘)
 
+signal changed
+
 const RULES_PATH := "res://data/rules/weather_rules.tres"
 const NAMES := {"sunny": "맑음", "cloudy": "흐림", "rain": "비"}
 
@@ -74,6 +76,7 @@ func roll(year: int, day_index: int, season: int) -> String:
 func set_today(w: String) -> void:
 	today = w if NAMES.has(w) else "sunny"
 	_rain.emitting = today == "rain"
+	changed.emit()
 
 
 func is_raining() -> bool:

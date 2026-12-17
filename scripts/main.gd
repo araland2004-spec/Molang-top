@@ -526,7 +526,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("prev_seed"):
 		var keys := state.owned_keys()
 		if not keys.is_empty():
-			var i := keys.find(state.selected)
+			var i := maxi(0, keys.find(state.selected))   # 손이 비었으면(마지막 비료를 쓴 뒤) 맨 뒤 것부터
 			state.select(keys[(i - 1 + keys.size()) % keys.size()])
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var k := (event as InputEventKey).physical_keycode
@@ -573,18 +573,24 @@ func _update_focus() -> void:
 			best_score = score
 			best = node
 	_focus = best
+	# 곁에 있지만 지금은 할 일이 없는 대상(가득 찬 물뿌리개로 온 물 뜨는 곳 등)은 낚시·땅 다루기를 막지 않아요 —
+	# 예전엔 물 뜨는 곳 둘레에선 낚시도, 젖은 이끼 흙 퍼 담기도 안 되는 칸이 있었어요 (2026-12-18)
+	var idle := best != null and not (best is FlowerPlot) and not bool(best.call("can_interact", state))
 	# 도구·흙을 들고 있으면 앞 칸에 할 수 있는 일 (사람·종자·문 같은 대상이 우선)
 	_ground_pv = {}
 	if ground_tools and not indoors:
 		var pv := ground_tools.preview()
-		if not pv.is_empty() and (best == null or (best is FlowerPlot and _cell_of(best) != pv["cell"] and (pv.get("ok", false) or not bool(best.call("can_interact", state))))):
+		if not pv.is_empty() and (best == null or (idle and bool(pv.get("ok", false))) or (best is FlowerPlot and _cell_of(best) != pv["cell"] and (pv.get("ok", false) or not bool(best.call("can_interact", state))))):
 			_ground_pv = pv
 			_focus = null
 			best = null
 		ground_tools.update_highlight(_ground_pv)
 	_fish_pv = {}
-	if best == null and _ground_pv.is_empty() and activities:
+	if (best == null or idle) and _ground_pv.is_empty() and activities:
 		_fish_pv = activities.fish_preview()
+		if not _fish_pv.is_empty():
+			_focus = null
+			best = null
 	# 둘레가 탁하면 '맑게 하기' (도구로 못 하는 칸 안내보다 먼저)
 	_purify_pv = {}
 	if best == null and _fish_pv.is_empty() and not indoors and pollution and (_ground_pv.is_empty() or not bool(_ground_pv.get("ok", false))) \
@@ -594,6 +600,7 @@ func _update_focus() -> void:
 		hud.set_prompt("릴 감기 (「!」 가 뜨면)", true)
 	elif not _fish_pv.is_empty():
 		hud.set_prompt(String(_fish_pv["text"]), true)
+		hud.set_marker(Vector3(_fish_pv["cell"].x + 0.5, -0.6, _fish_pv["cell"].y + 0.5))
 	elif not _purify_pv.is_empty():
 		hud.set_prompt(String(_purify_pv["text"]), not bool(_purify_pv.get("deep", false)))
 	elif best is FlowerPlot and state.selected_item() != "" and (best as FlowerPlot).can_use_item(state.selected_item()):

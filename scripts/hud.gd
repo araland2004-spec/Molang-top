@@ -270,6 +270,11 @@ func setup(state: GameState, clock: GameClock, player: Player, rig: CameraRig) -
 
 	_clock.minute_changed.connect(func(_m): _refresh_clock())
 	_clock.day_started.connect(func(_d): _refresh_clock())
+	# 날씨는 날짜보다 나중에 정해져요 — 예전엔 아침 이야기 글상자가 떠서 시간이 멈춰 있는 동안
+	# 날짜 옆에 어제 날씨가 남아 있었어요 (이어하기 때도, 2026-12-18)
+	var wthr := get_tree().get_first_node_in_group("weather")
+	if wthr:
+		wthr.connect("changed", _refresh_clock)
 	_refresh_clock()
 
 
@@ -421,7 +426,7 @@ func set_prompt(text: String, enabled: bool, progress := -1.0) -> void:
 	if progress >= 0.0:
 		_prompt_bar.value = progress
 	_prompt_panel.visible = on
-	_marker_on = on
+	_marker_on = false   # 대상이 있으면 바로 뒤에 set_marker() 가 켜요 — 예전엔 낚시·맑게 하기 때 마지막 대상 위에 세모가 남았어요 (2026-12-18)
 	_button.visible = on and _touch
 	_button.disabled = not enabled
 	_prompt_raw = text
@@ -486,6 +491,7 @@ func is_touch() -> bool:
 
 func set_marker(world_pos: Vector3) -> void:
 	_marker_pos = world_pos
+	_marker_on = true
 
 
 ## 저절로 일어난 소식: 다른 알림이 떠 있으면 끝날 때까지 기다렸다가 보여 줘요.
