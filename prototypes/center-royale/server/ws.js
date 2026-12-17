@@ -5,6 +5,7 @@
 const crypto = require('crypto');
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const MAX_PAYLOAD = 64 * 1024;
+const MAX_QUEUE = 1024 * 1024; // 못 보내고 쌓인 게 1MB 넘으면(약 20~30초치) 끊음 — 느린 연결 하나가 서버 메모리를 계속 먹지 않게. 클라는 다시 연결함
 
 function encode(op, payload) {
   const len = payload.length;
@@ -25,7 +26,14 @@ class Conn {
     socket.on('close', () => this._closed());
     socket.on('error', () => this._closed());
   }
-  send(str) { if (!this.open) return; try { this.socket.write(encode(1, Buffer.from(str))); } catch (e) { this._closed(); } }
+  send(str) { this.sendFrame(encode(1, Buffer.from(str))); }
+  // 이미 만들어 둔 프레임 보내기 (방 전체에 같은 내용을 보낼 때 한 번만 만들게)
+  sendFrame(f) {
+    if (!this.open) return;
+    if (this.socket.writableLength > MAX_QUEUE) { this._closed(); return; }
+    try { this.socket.write(f); } catch (e) { this._closed(); }
+  }
+  get queued() { return this.socket.writableLength; }
   ping() { if (!this.open) return; try { this.socket.write(encode(9, Buffer.alloc(0))); } catch (e) { this._closed(); } } // 브라우저가 알아서 pong 을 돌려줌 → seen 갱신
   close() { if (!this.open) return; try { this.socket.write(encode(8, Buffer.alloc(0))); this.socket.end(); } catch (e) { /* 무시 */ } this._closed(); }
   _closed() { if (!this.open) return; this.open = false; try { this.socket.destroy(); } catch (e) { /* 무시 */ } if (this.onclose) this.onclose(); }
@@ -57,4 +65,5 @@ function accept(req, socket) {
   socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + acc + '\r\n\r\n');
   return new Conn(socket);
 }
-module.exports = { accept };
+const textFrame = str => encode(1, Buffer.from(str));
+module.exports = { accept, textFrame };

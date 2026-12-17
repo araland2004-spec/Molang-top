@@ -1,0 +1,7 @@
+{
+  "name": "center-royale",
+  "private": true,
+  "description": "누가 펫이야? 센터 로얄 — 온라인 서버 (설치할 패키지 없음)",
+  "scripts": { "start": "node server/server.js" },
+  "engines": { "node": ">=18" }
+}

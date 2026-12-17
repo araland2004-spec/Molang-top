@@ -9,11 +9,11 @@ function loadRules(file = path.join(__dirname, '..', 'index.html')) {
   const html = fs.readFileSync(file, 'utf8');
   const m = html.match(/<script id="rules">([\s\S]*?)<\/script>/);
   if (!m) throw new Error('index.html 에 <script id="rules"> 블록이 없어요');
-  const ctx = { console, Math, Set, Map, JSON };
-  ctx.globalThis = ctx;
-  vm.createContext(ctx);
-  vm.runInContext(m[1], ctx, { filename: 'index.html#rules' });
-  if (!ctx.CenterRoyaleRules) throw new Error('규칙 블록이 CenterRoyaleRules 를 만들지 않았어요');
-  return ctx.CenterRoyaleRules;
+  // 별도 vm 컨텍스트(createContext)로 돌리면 Math 같은 전역을 쓸 때마다 컨텍스트를 거쳐서 몇 배 느려요
+  // → 함수로 감싸서 이 프로세스의 전역으로 실행하고, 규칙이 붙이는 이름(CenterRoyaleRules)만 scope 로 받음
+  const scope = {};
+  vm.runInThisContext('(function (globalThis) {' + m[1] + '\n})', { filename: 'index.html#rules' })(scope);
+  if (!scope.CenterRoyaleRules) throw new Error('규칙 블록이 CenterRoyaleRules 를 만들지 않았어요');
+  return scope.CenterRoyaleRules;
 }
 module.exports = { loadRules };

@@ -141,7 +141,9 @@ function create() {
   // ------------------------------------------------------------ 이동 · 충돌
   function collide(p) {
     for (const o of colliders) {
-      const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), m = o.r + p.r;
+      const dx = p.x - o.x, dz = p.z - o.z, m = o.r + p.r;
+      if (dx >= m || dx <= -m || dz >= m || dz <= -m) continue; // 멀리 있는 건 거리 계산 없이 넘김 (결과는 같고 서버 판이 훨씬 가벼움)
+      const d = Math.hypot(dx, dz);
       if (d < m && d > 0.001) { p.x = o.x + dx / d * m; p.z = o.z + dz / d * m; }
     }
     const d = Math.hypot(p.x, p.z), mx = ISL - 2;
@@ -151,8 +153,9 @@ function create() {
     const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz) || 1;
     let vx = dx / d, vz = dz / d;
     for (const o of colliders) {
-      const ox = p.x - o.x, oz = p.z - o.z, od = Math.hypot(ox, oz);
-      const reach = o.r + 2.4;
+      const ox = p.x - o.x, oz = p.z - o.z, reach = o.r + 2.4;
+      if (ox >= reach || ox <= -reach || oz >= reach || oz <= -reach) continue;
+      const od = Math.hypot(ox, oz);
       if (od < reach && od > 0.01) { const w = 1 - (od - o.r) / 2.4; vx += (ox / od * 1.1 - oz / od * 0.7) * w; vz += (oz / od * 1.1 + ox / od * 0.7) * w; }
     }
     const n = norm(vx, vz); return { x: n.x, z: n.y, d };
@@ -1713,7 +1716,7 @@ function playHudRects() {
   return r;
 }
 function drawWorldLabels() {
-  const me = humanP(), taken = playHudRects();
+  const me = humanP(), taken = playHudRects(), names = []; // names: 센터 이름표 + 사람 이름 자리
   for (const c of G.centers) {
     if (!c.alive) continue;
     const s = toScreen(c.x, 7.2, c.z); if (!s.vis) continue;
@@ -1722,7 +1725,7 @@ function drawWorldLabels() {
     // HUD 칸·먼저 그린 센터 이름표와 겹치면 그 아래로 내림 (위에서부터 차례로)
     taken.sort((a, b) => a.y - b.y);
     for (const r of taken) if (s.x + w / 2 > r.x && s.x - w / 2 < r.x + r.w && s.y - h / 2 < r.y + r.h && s.y - h / 2 + hh > r.y) s.y = r.y + r.h + h / 2 + 3 * U;
-    taken.push({ x: s.x - w / 2, y: s.y - h / 2, w, h: hh });
+    taken.push({ x: s.x - w / 2, y: s.y - h / 2, w, h: hh }); names.push(taken[taken.length - 1]);
     ctx.save(); ctx.globalAlpha = 0.95;
     ctx.fillStyle = full ? 'rgba(224,49,49,0.92)' : me.center === c ? 'rgba(43,138,62,0.92)' : 'rgba(28,126,214,0.92)';
     rr(s.x - w / 2, s.y - h / 2, w, h, h / 2); ctx.fill();
@@ -1730,10 +1733,19 @@ function drawWorldLabels() {
     if (me.alive && me.center !== c) txt(`${d}m`, s.x, s.y + h * 0.5 + 9 * U, 11 * U, '#fff', 'center', 900);
     ctx.restore();
   }
+  // 사람 이름: 센터 안에 모여 있으면 이름끼리(와 센터 이름표) 겹쳐 못 읽어서 서로 비켜 놓음 (내 이름 먼저)
+  const named = []; LBL.minY = 0; LBL.maxY = 1e9;
   for (const p of G.players) {
     if (!p.alive || p.battle) continue;
     const d = Math.hypot(p.x - camera.position.x, p.z - camera.position.z); if (d > 45) continue;
     const s = toScreen(p.x, 2.0, p.z); if (!s.vis) continue;
+    named.push({ p, s });
+  }
+  ctx.font = `900 ${12 * U}px ${FONT}`;
+  for (const n of named) n.w = ctx.measureText(n.p.human ? '나' : n.p.name).width + 4 * U;
+  named.sort((a, b) => (b.p.human ? 1 : 0) - (a.p.human ? 1 : 0) || a.p.id - b.p.id); // 순서를 고정해서 걸어도 자리가 덜 바뀜
+  for (const { p, s, w } of named) {
+    const up = p.stun > 0 ? 14 * U : 0, pl = placeLabel(names, s.x - w / 2, s.y - 7 * U - up, w, 14 * U + up); s.x += pl.dx; s.y = pl.y + 7 * U + up;
     txtO(p.human ? '나' : p.name, s.x, s.y, 12 * U, p.human ? '#d6336c' : p.remote ? '#1971c2' : '#3a2e2a', '#fff');
     if (p.stun > 0) txtO('기절', s.x, s.y - 14 * U, 11 * U, '#5c7cfa', '#fff');
   }
@@ -1924,33 +1936,35 @@ function drawBattleHUD() {
     txt(`${my.trainer.name}: ${CMD_TXT[c.type]}`, bxx + bw / 2, byy + bh / 2 - 2 * U, 19 * U, shade(col, -0.25), 'center', 900);
   }
   drawBattleControls(b, my);
+  // 가로 화면은 오른쪽이 조작 칸이라, 큰 글자는 배틀이 보이는 왼쪽 영역 가운데에 (전엔 화면 한가운데라 조작 칸에 걸쳤음)
+  const midX = (b.ctrl.land ? b.ctrl.x : W) / 2;
   if (b.intro > 0) {
     ctx.fillStyle = 'rgba(30,20,40,0.35)'; ctx.fillRect(0, 0, W, H);
     const role = b.humanRole === 'pet' ? '펫' : '트레이너';
     const partner = b.humanRole === 'pet' ? my.trainer : my.petP;
-    txtO(`즉석 팀! 너는 ${role}!`, W / 2, H * 0.34, 30 * U, b.humanRole === 'pet' ? '#f08c00' : '#1c7ed6', '#fff');
-    txtO(partner && !partner.human ? `${b.humanRole === 'pet' ? '트레이너' : '펫'}: ${partner.name}` : '혼자 싸워요', W / 2, H * 0.34 + 40 * U, 16 * U, '#fff', 'rgba(40,30,50,0.85)');
+    txtO(`즉석 팀! 너는 ${role}!`, midX, H * 0.34, 30 * U, b.humanRole === 'pet' ? '#f08c00' : '#1c7ed6', '#fff');
+    txtO(partner && !partner.human ? `${b.humanRole === 'pet' ? '트레이너' : '펫'}: ${partner.name}` : '혼자 싸워요', midX, H * 0.34 + 40 * U, 16 * U, '#fff', 'rgba(40,30,50,0.85)');
     // 처음 하는 사람이 '뭘로 이기는지' 알 수 있게: 승리 조건 + 내 역할의 할 일
-    txtO('펫끼리 싸워요 · 상대 펫 체력을 0으로!', W / 2, H * 0.34 + 68 * U, 15 * U, '#ffd43b', 'rgba(40,30,50,0.85)');
-    txtO(`${b.limit}초가 끝나면 체력이 더 많이 남은 쪽이 이겨요`, W / 2, H * 0.34 + 90 * U, 12 * U, '#fff', 'rgba(40,30,50,0.85)');
+    txtO('펫끼리 싸워요 · 상대 펫 체력을 0으로!', midX, H * 0.34 + 68 * U, 15 * U, '#ffd43b', 'rgba(40,30,50,0.85)');
+    txtO(`${b.limit}초가 끝나면 체력이 더 많이 남은 쪽이 이겨요`, midX, H * 0.34 + 90 * U, 12 * U, '#fff', 'rgba(40,30,50,0.85)');
     if (b.humanRole === 'pet') {
-      txtO('물기로 공격 · 노란 줄(필살)은 구르기로 피하기', W / 2, H * 0.34 + 112 * U, 12 * U, '#fff', 'rgba(40,30,50,0.85)');
-      txtO(my.trainer ? '트레이너 말대로 하면 데미지 1.5배' : '트레이너 없이 혼자 · 게이지가 차면 필살(L)', W / 2, H * 0.34 + 130 * U, 12 * U, '#fff', 'rgba(40,30,50,0.85)');
+      txtO('물기로 공격 · 노란 줄(필살)은 구르기로 피하기', midX, H * 0.34 + 112 * U, 12 * U, '#fff', 'rgba(40,30,50,0.85)');
+      txtO(my.trainer ? '트레이너 말대로 하면 데미지 1.5배' : '트레이너 없이 혼자 · 게이지가 차면 필살(L)', midX, H * 0.34 + 130 * U, 12 * U, '#fff', 'rgba(40,30,50,0.85)');
     } else {
-      txtO('「공격!」 지시를 따르면 데미지 1.5배 · 게이지가 차면 「필살기!」', W / 2, H * 0.34 + 112 * U, 12 * U, '#fff', 'rgba(40,30,50,0.85)');
-      txtO('펫이 딴짓할 수도 있어요 · 회복 젤리로 버티기', W / 2, H * 0.34 + 130 * U, 12 * U, '#fff', 'rgba(40,30,50,0.85)');
+      txtO('「공격!」 지시를 따르면 데미지 1.5배 · 게이지가 차면 「필살기!」', midX, H * 0.34 + 112 * U, 12 * U, '#fff', 'rgba(40,30,50,0.85)');
+      txtO('펫이 딴짓할 수도 있어요 · 회복 젤리로 버티기', midX, H * 0.34 + 130 * U, 12 * U, '#fff', 'rgba(40,30,50,0.85)');
     }
-    txtO(b.intro > 0.6 ? '준비…' : '시작!', W / 2, H * 0.34 + 168 * U, 28 * U, '#fff', '#e8590c');
+    txtO(b.intro > 0.6 ? '준비…' : '시작!', midX, H * 0.34 + 168 * U, 28 * U, '#fff', '#e8590c');
   }
   if (b.over) {
     ctx.fillStyle = 'rgba(30,20,40,0.3)'; ctx.fillRect(0, 0, W, H);
     const won = b.winner === b.mySide;
-    txtO(won ? '승리!' : '패배…', W / 2, H * 0.38, 44 * U, won ? '#ffd43b' : '#a5d8ff', 'rgba(50,30,30,0.9)');
-    txtO(b.mySide === 0 ? (won ? `${b.c.name} 자리 차지!` : '기절… 잠깐 못 움직여요') : (won ? '자리를 지켰어요!' : '센터에서 밀려나요…'), W / 2, H * 0.38 + 48 * U, 16 * U, '#fff', 'rgba(40,30,50,0.85)');
+    txtO(won ? '승리!' : '패배…', midX, H * 0.38, 44 * U, won ? '#ffd43b' : '#a5d8ff', 'rgba(50,30,30,0.9)');
+    txtO(b.mySide === 0 ? (won ? `${b.c.name} 자리 차지!` : '기절… 잠깐 못 움직여요') : (won ? '자리를 지켰어요!' : '센터에서 밀려나요…'), midX, H * 0.38 + 48 * U, 16 * U, '#fff', 'rgba(40,30,50,0.85)');
     // 판정 이유: 체력 0 이었는지, 시간 끝 체력 비교였는지
     const mp = my.pet, ep = en.pet, pct = f => Math.round(Math.max(0, f.hp) / f.maxHp * 100);
     const why = mp.hp > 0 && ep.hp > 0 ? `시간 끝 · 남은 체력 비교 (우리 ${pct(mp)}% · 상대 ${pct(ep)}%)` : won ? '상대 펫 체력 0!' : '우리 펫 체력 0…';
-    txtO(why, W / 2, H * 0.38 + 74 * U, 13 * U, '#ffe8a3', 'rgba(40,30,50,0.85)');
+    txtO(why, midX, H * 0.38 + 74 * U, 13 * U, '#ffe8a3', 'rgba(40,30,50,0.85)');
   }
 }
 function drawBattleControls(b, my) {

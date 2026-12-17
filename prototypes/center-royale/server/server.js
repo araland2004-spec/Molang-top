@@ -22,19 +22,27 @@
 //    'hello' 에 quick(빠른 시작: 기다리는 공개 방 중 사람 많은 곳, 없으면 새 방) / create(새 공개 방) / pick(목록에서 고른 방, 없어졌으면 'gone')
 //    ?room=이름 으로 만든 방은 초대 방이라 목록에 안 나옴. 'leave' 로 방을 나오면 다시 둘러보기
 //  - 응답 없는 연결 정리: 10초마다 WebSocket ping, 30초 동안 아무것도 안 오면 닫음 (목록에 유령 방이 안 남게)
-// 아직 안 하는 일 (README 로드맵 하위 항목): 배포(5단계)
+//  - (5단계 배포 준비) 환경 변수 PORT·HOST·MAX_ROOMS·MAX_CONNS·DEBUG, 종료 신호(SIGTERM)에 깔끔히 끝내기, 잘못된 요청에 안 죽기,
+//    느린 연결은 스냅샷을 건너뛰고 너무 밀리면 끊기, index.html 만 내려주고 gzip 으로
+// 아직 안 하는 일 (README 로드맵 하위 항목): 실제 서버에 올리기(5단계)
 'use strict';
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { accept } = require('./ws');
+const zlib = require('zlib');
+const { accept, textFrame } = require('./ws');
 const { loadRules } = require('./rules-loader');
 
 const PORT = +process.env.PORT || 8787;
+const HOST = process.env.HOST || undefined; // 안 정하면 모든 주소에서 받음
 const MAX = 16;
 const SIM_HZ = 30, SIM_DT = 1 / SIM_HZ, SS_HZ = 15;
-const MAX_ROOMS = +process.env.MAX_ROOMS || 40; // 방마다 규칙 판을 돌리니 한없이 만들지 않게
+const MAX_ROOMS = +process.env.MAX_ROOMS || 40; // 방마다 규칙 판을 돌리니 한없이 만들지 않게 (방 하나에 얼마나 드는지는 README 「배포」)
+const MAX_CONNS = +process.env.MAX_CONNS || 400; // 붙을 수 있는 연결 수 (넘으면 503)
+const DEBUG = !!process.env.DEBUG; // /health 에 초대 방 이름까지 보이기 (인터넷에 올릴 땐 켜지 않기)
+const MSG_PER_SEC = 400; // 한 연결이 1초에 이보다 많이 보내면 끊음 (보통은 30개쯤)
+const SS_SKIP = 64 * 1024; // 이만큼 밀린 연결에는 스냅샷을 건너뜀 (다음 것이 최신이라 괜찮음)
 const DEAD_SEC = 30; // 이만큼 아무 응답이 없으면 끊긴 연결로 봄
 const GHOST_SEC = 60; // 4단계 재접속: 끊긴 사람 자리를 이만큼 기억 (그동안은 봇이 조종)
 const RULES = loadRules(); // index.html 을 고치면 서버를 다시 켜야 반영돼요
@@ -51,7 +59,8 @@ function room(name, pub = false) {
   return r;
 }
 const send = (c, m) => c.conn.send(JSON.stringify(m));
-const bcast = (r, m) => { const s = JSON.stringify(m); for (const c of r.clients) c.conn.send(s); };
+const bcast = (r, m) => { const f = textFrame(JSON.stringify(m)); for (const c of r.clients) c.conn.sendFrame(f); };
+const bcastSnap = (r, m) => { const f = textFrame(JSON.stringify(m)); for (const c of r.clients) if (c.conn.queued < SS_SKIP) c.conn.sendFrame(f); };
 function lobbyMsg(r) {
   return { t: 'lobby', room: r.name, state: r.state, host: r.host && r.host.id, max: MAX, round: r.round,
     players: r.clients.map(c => ({ id: c.id, name: c.name, slot: c.slot })) };
@@ -121,7 +130,7 @@ function simTick(r) {
   if (r.evq.length) flushEvents(r);
   if (G.state === 'end' && !r.endAt) endRound(r, now);
   r.ssT -= 1 / SIM_HZ;
-  if (r.ssT <= 0) { r.ssT = G.state === 'end' ? 1 : 1 / SS_HZ; bcast(r, ssMsg(r)); }
+  if (r.ssT <= 0) { r.ssT = G.state === 'end' ? 1 : 1 / SS_HZ; if (r.clients.length) bcastSnap(r, ssMsg(r)); }
 }
 // 2-4: 서버 판 끝 → 방 상태 'end', 확정 결과를 모두에게 한 번 (클라 화면의 결과보다 이게 기준)
 function endRound(r, now) {
@@ -264,22 +273,51 @@ setInterval(() => sweepGhosts(Date.now()), 1000);
 // 30Hz 규칙 sim
 setInterval(() => { for (const r of rooms.values()) if (r.sim) { try { simTick(r); } catch (e) { console.error('sim 오류', r.name, e); r.sim = null; } } }, 1000 / SIM_HZ);
 
-// 같은 폴더의 index.html 도 같이 내려줌 (폰에서 바로 열 수 있게)
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.md': 'text/plain; charset=utf-8' };
+// index.html 도 같이 내려줌 (폰에서 바로 열 수 있게). 그 파일 하나만 — 나머지(서버 코드·문서)는 안 보여 줌
+const PAGE = path.join(ROOT, 'index.html');
+let page = null; // { mtime, raw, gz, etag }
+function loadPage() {
+  const mtime = fs.statSync(PAGE).mtimeMs;
+  if (!page || page.mtime !== mtime) { const raw = fs.readFileSync(PAGE); page = { mtime, raw, gz: zlib.gzipSync(raw), etag: '"' + crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16) + '"' }; }
+  return page;
+}
+function health() {
+  const m = process.memoryUsage(), u = process.cpuUsage();
+  return { ok: true, up: Math.round(process.uptime()), cpuSec: Math.round((u.user + u.system) / 1e6), rssMB: Math.round(m.rss / 1048576), conns: conns.size, maxRooms: MAX_ROOMS,
+    rooms: [...rooms.values()].map(r => ({ name: r.pub || DEBUG ? r.name : '(초대 방)', n: r.clients.length, pub: !!r.pub, ghosts: r.ghosts.size, state: r.state, sim: r.sim ? { st: r.sim.G.state, t: Math.round(r.sim.G.t), phase: r.sim.G.phase, alive: r.sim.G.players.filter(p => p.alive).length, battles: r.sim.G.battles.length, ev: r.evN, result: r.pub || DEBUG ? r.result || null : null } : null })) };
+}
 const server = http.createServer((req, res) => {
-  let p = decodeURIComponent((req.url || '/').split('?')[0]);
-  if (p === '/') p = '/index.html';
-  if (p === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, rooms: [...rooms.values()].map(r => ({ name: r.name, n: r.clients.length, pub: !!r.pub, ghosts: r.ghosts.size, state: r.state, sim: r.sim ? { st: r.sim.G.state, t: Math.round(r.sim.G.t), phase: r.sim.G.phase, alive: r.sim.G.players.filter(p => p.alive).length, battles: r.sim.G.battles.length, ev: r.evN, result: r.result || null } : null })) })); return; }
-  const f = path.join(ROOT, path.normalize(p));
-  if (!f.startsWith(ROOT) || f.includes(path.sep + 'server' + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { res.writeHead(404); res.end('not found'); return; }
-  res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache' });
-  fs.createReadStream(f).pipe(res);
+  try {
+    const p = (req.url || '/').split('?')[0]; // 주소를 풀지(decode) 않음 — 예전엔 「/%zz」 같은 잘못된 주소 하나에 서버가 통째로 꺼졌음
+    if (p === '/health') { res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(health())); return; }
+    if (p !== '/' && p !== '/index.html') { res.writeHead(404, { 'content-type': 'text/plain' }); res.end('not found'); return; }
+    const f = loadPage(), h = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', etag: f.etag, vary: 'accept-encoding' };
+    if (req.headers['if-none-match'] === f.etag) { res.writeHead(304, h); res.end(); return; }
+    const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || ''), body = gz ? f.gz : f.raw;
+    if (gz) h['content-encoding'] = 'gzip';
+    h['content-length'] = body.length; res.writeHead(200, h); res.end(req.method === 'HEAD' ? undefined : body);
+  } catch (e) { console.error('요청 오류', e); if (!res.headersSent) res.writeHead(500); res.end(); }
 });
 server.on('upgrade', (req, socket) => {
+  if (closing || conns.size >= MAX_CONNS) { socket.on('error', () => {}); socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n'); return; }
   const conn = accept(req, socket); if (!conn) return;
-  const c = { id: nextCid++, conn, room: null, name: '', slot: -1, inRound: false, spec: false, browse: false };
+  const c = { id: nextCid++, conn, room: null, name: '', slot: -1, inRound: false, spec: false, browse: false, msgT: 0, msgN: 0 };
   conns.add(c);
-  conn.onmessage = raw => onMessage(c, raw);
+  conn.onmessage = raw => {
+    const now = Date.now(); if (now - c.msgT >= 1000) { c.msgT = now; c.msgN = 0; }
+    if (++c.msgN > MSG_PER_SEC) { conn.close(); return; }
+    try { onMessage(c, raw); } catch (e) { console.error('메시지 오류', e); } // 이상한 메시지 하나에 모두의 판이 꺼지지 않게
+  };
   conn.onclose = () => onClose(c);
 });
-server.listen(PORT, () => console.log(`센터 로얄 서버: http://localhost:${PORT}/?online  (ws 같은 주소)`));
+// 호스팅이 새 버전을 올리거나 멈출 때: 새 연결을 안 받고, 붙어 있는 사람은 끊어 줌 (클라는 봇과 혼자 이어 감)
+let closing = false;
+function shutdown(sig) {
+  if (closing) return; closing = true;
+  console.log(`${sig} 받음 → 서버를 끝내요 (연결 ${conns.size}개)`);
+  server.close();
+  for (const c of [...conns]) c.conn.close();
+  setTimeout(() => process.exit(0), 500);
+}
+process.on('SIGTERM', () => shutdown('SIGTERM')); process.on('SIGINT', () => shutdown('SIGINT'));
+server.listen(PORT, HOST, () => console.log(`센터 로얄 서버: http://localhost:${PORT}/?online  (ws 같은 주소 · 방 ${MAX_ROOMS}개 · 연결 ${MAX_CONNS}개까지)`));
