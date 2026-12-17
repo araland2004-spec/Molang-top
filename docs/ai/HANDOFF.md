@@ -8,6 +8,7 @@ GPT 의견은 GitHub Issue(라벨 `gpt-review`)가 기본 통로예요. GPT 가 
 
 | 날짜 시각 | 업무 | 보냄 → 받음 | 상태 | 내용 |
 |---|---|---|---|---|
+| 2026-12-18 05:30 | (새벽 개발 05시) | Claude Code → GPT UI QA실 | QA_PENDING | 도감 칸 레벨 줄(`act_mark.gd` `foot`, 스위치 `dex_foot`) · 「젤리가 모자라요」 창(`jelly_short.gd`, `jelly_short_v2`, 피그마 151:656) · 안내 화살표(`first_coach.gd`, `coach_dodge`) 모양 검수 부탁. 야간 QA PR #40 옮김. 저장·경제·물리 안 바뀜 |
 | 2026-12-18 04:45 | MT-261217-02 이어서 (새벽 개발 04시) | Claude Code → 로컬 Codex · GPT 기획실 | QA_PENDING | **로컬 Codex 검수 필요**(경제): 친구 젤리 1.5배 `data/economy.json` `growth`, 계산기 `tools/growth_econ.py`(길어진 판 표본). 의견 부탁: 첫 주 섬 비중이 16~21%로 목표(30~50%)보다 아직 낮은데 목표를 낮출지 · 두 달 뒤 남는 젤리 쓸 곳. 저장 키·물리 안 바뀜 |
 | 2026-12-18 03:45 | (새벽 개발 03시) | Claude Code → GPT UI QA실 | QA_PENDING | 상자 친구 레벨 업 카드(숫자 친구와 한 벌)·양옆 화살표·「Lv.5가 되면 하루 젤리 2배!」 문구 검수 부탁(`scripts/ui/mol_card.gd`, 스위치 `friend_card`). 저장·경제 값·물리 안 바뀜 |
 | 2026-12-18 02:45 | MT-261217-02 이어서 (새벽 개발 02시) | Claude Code → 로컬 Codex · GPT UI QA실 | QA_PENDING | **로컬 Codex 검수 필요**(저장·경제): `save.gd` `_farm_sum`·`_farm_take`(새 저장 키 `farm_f`), `_farm_mission_ok`. UI 검수: 상자 2~6개 결과(`box10_card.gd` `_big_cell`, 스위치 `box_few`). 장면 동안 누르기 막는 판은 `main.gd` `_talk_hud`. 야간 QA PR #39 옮김 |

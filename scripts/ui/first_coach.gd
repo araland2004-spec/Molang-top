@@ -166,10 +166,10 @@ func _paint() -> void:
 	_round_rect(r.grow(5 * k), 20 * k, Color(1, 1, 1, 0.9 * a), 3 * k)
 	# 화살표: 버튼 위(아래 탭·아래쪽 버튼) 또는 아래(창 안 버튼)에서 통통
 	var up := ctr.y > draw.size.y * 0.35 and not modal      # true = 버튼 위에서 아래로 가리킴 (창 안은 아래에서 위로)
-	var bob := absf(sin(_t * 4.2)) * 14 * k
+	var bob := absf(sin(_t * 4.2)) * (7 if up else 14) * k      # 아래 탭 위에선 조금만 튀어요 — 바로 위 섬 이름(「중층 · 연구소」)을 덮지 않게
 	var w := 30 * k
 	var h := 34 * k
-	var tail := 1.5      # 화살표 꼬리 길이 (h 의 배수) — 짧게 해서 버튼 위 글을 덜 가려요
+	var tail := 1.2 if up else 1.5      # 화살표 꼬리 길이 (h 의 배수) — 짧게 해서 버튼 위 글을 덜 가려요
 	# [자동 결정 2026-12-11 05시] 화면 위쪽 버튼(섬 「젤리 받기」)은 아래에서 가리키면 화살표·글 알약이
 	# 버튼 바로 아래 글 줄(모으는 중 · 시간당 N)을 가려서 → 옆에서 가리키고 글 알약은 아래 글 줄들 밑으로 (스위치 coach_side, 끄면 예전)
 	var side: bool = not up and not modal and main.get_node("/root/Save").feat("coach_side", true)
@@ -207,6 +207,13 @@ func _paint_side(r: Rect2, ctr: Vector2, k: float, a: float, bob: float, w: floa
 		sx = -1.0
 	elif r.end.x + need > draw.size.x and draw.size.x - r.end.x < r.position.x:
 		sx = -1.0
+	if main.get_node("/root/Save").feat("coach_dodge", true):      # 옆자리에 다른 버튼이 있으면(큰 목표 칸 옆 광고 선물) 버튼 아래 빈 곳에서 [자동 결정 2026-12-18 05시]
+		var reach := need + 4 * k      # 통통 튀는 거리까지 넣은 화살표 길이
+		var ar := Rect2(r.end.x if sx > 0 else r.position.x - reach, ctr.y - w, reach, w * 2)
+		var p0 := _pill_size(TEXT.get(key, ""), k)
+		var pq := Rect2(Vector2(clampf(ctr.x - p0.x * 0.5, 10 * k, draw.size.x - p0.x - 10 * k), r.end.y + 12 * k), p0)      # 글 알약이 다른 줄에 밀려 멀리 떨어질 때도
+		if (_hits(ar) or _hits(pq)) and _paint_under(r, k, a, bob, w, h):
+			return
 	var tip := Vector2((r.end.x + 10 * k + bob) if sx > 0 else (r.position.x - 10 * k - bob), ctr.y)
 	var pts := PackedVector2Array([tip, tip + Vector2(h * sx, -w), tip + Vector2(h * sx, -w * 0.38),
 		tip + Vector2(h * tail * sx, -w * 0.38), tip + Vector2(h * tail * sx, w * 0.38), tip + Vector2(h * sx, w * 0.38), tip + Vector2(h * sx, w)])
@@ -220,6 +227,41 @@ func _paint_side(r: Rect2, ctr: Vector2, k: float, a: float, bob: float, w: floa
 	if is_instance_valid(main.birth_card) and _screen_rect(main.birth_card).intersects(pr):      # 탄생 창이 같은 자리에 떠 있는 동안은 글 알약을 쉬어요 [2026-12-17 야간 QA]
 		return
 	_pill(pr, txt, k, a)
+
+
+## 홈의 다른 버튼·글 줄(작은 것)과 겹치나
+func _hits(q: Rect2) -> bool:
+	var scr := draw.size.x * draw.size.y
+	var bs: Array = main.hud_blocks.duplicate()
+	if main.island_home and main.island_home.ads:
+		bs.append_array([main.island_home.ads.reward, main.island_home.ads.remove])
+	for b in bs:
+		if not is_instance_valid(b) or b == target or not b.is_visible_in_tree() or b.is_ancestor_of(target) or target.is_ancestor_of(b):
+			continue
+		var br := _screen_rect(b)
+		if br.size.x * br.size.y <= scr * 0.2 and br.intersects(q):
+			return true
+	return false
+
+
+## 버튼 아래에서 위로 가리키기: 아래쪽 변을 왼쪽부터 훑어 화살표와 글 알약이 다른 것과 안 겹치는 자리를 찾아요. 없으면 false
+func _paint_under(r: Rect2, k: float, a: float, bob: float, w: float, h: float) -> bool:
+	var txt: String = TEXT.get(key, "")
+	var ps := _pill_size(txt, k)
+	var ah := h * 1.2
+	var y0 := r.end.y + 8 * k
+	for i in 9:
+		var x := lerpf(r.position.x + w + 6 * k, r.end.x - w - 6 * k, i / 8.0)
+		var pr := Rect2(Vector2(clampf(x - ps.x * 0.5, 10 * k, draw.size.x - ps.x - 10 * k), y0 + ah + 16 * k), ps)
+		if _hits(Rect2(x - w, y0, w * 2, ah + 8 * k)) or (txt != "" and _hits(pr)):
+			continue
+		var tip := Vector2(x, y0 + bob * 0.5)
+		_arrow(PackedVector2Array([tip, tip + Vector2(-w, h * 0.8), tip + Vector2(-w * 0.38, h * 0.8), tip + Vector2(-w * 0.38, ah),
+			tip + Vector2(w * 0.38, ah), tip + Vector2(w * 0.38, h * 0.8), tip + Vector2(w, h * 0.8)]), k, a)
+		if txt != "":
+			_pill(pr, txt, k, a)
+		return true
+	return false
 
 
 ## 글 알약이 홈 글 줄·버튼(main.hud_blocks 의 작은 것)과 겹치면 그 밑으로 내려요

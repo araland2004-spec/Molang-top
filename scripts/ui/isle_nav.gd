@@ -159,6 +159,13 @@ func _how(e: Dictionary) -> String:
 	return (("%s Lv.%d 로 키워 각성시키면\n젤리로 열 수 있어요" if Save.Story.awake_on() else "%s Lv.%d 로 키우면 젤리로 열 수 있어요") if Save.econ2() else "%s Lv.%d 로 키우면 열려요") % [who, ISLES.evolve_lv()]
 
 
+## 말풍선(기록 기계)이 떠 있는 동안 섬 이름은 숨겨요 — 말풍선 위로 글자 윗부분만 삐져나왔어요. 아래 탭과 같은 때(스위치 say_clean)
+func _process(_dt: float) -> void:
+	if name_l and main and main.menus:
+		var sh = main.menus.sheet
+		name_l.modulate.a = 0.0 if is_instance_valid(sh) and sh.has_meta("say") else 1.0
+
+
 func refresh() -> void:
 	main.isle_peek_refresh()      # 옆 섬 끝 엿보기 (스위치 isle_peek) — 이웃이 그대로면 아무것도 안 해요
 	_ids = ISLES.unlocked(Save)

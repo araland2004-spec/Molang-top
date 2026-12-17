@@ -63,6 +63,27 @@ static func tag(c: Control, txt: String, hot: bool) -> void:
 	_pulse(p, 1.05)
 
 
+## 도감 칸 아래 레벨 줄: 「Lv.3 ▲」(민트 = 지금 올릴 수 있음) · 「Lv.3」(어두운 줄) · 「Lv.12 최고」(노랑 글) — 「데려오기」 바와 같은 자리라 얼굴·귀를 안 가려요 (스위치 dex_foot) [자동 결정 2026-12-18 05시]
+static func foot(c: Control, lv: int, top: bool, up: bool) -> void:
+	for ch in c.get_children():      # 그림은 줄 위로
+		if ch is TextureRect:
+			ch.offset_top = 6
+			ch.offset_bottom = -36
+	var p := Panel.new()
+	p.name = "LvFoot"
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("panel", Mol.sb(Color("#19dcb6") if up else Color("#1a1245"), Color("#baffef") if up else Color("#b79df0"), 14, Vector2.ZERO, 2))
+	c.add_child(p)
+	p.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	p.offset_left = 12; p.offset_right = -12; p.offset_top = -36; p.offset_bottom = -9
+	var l := Mol.lbl("Lv.%d%s" % [lv, " 최고" if top else (" ▲" if up else "")], 20, Color("#062934") if up else (Color("#ffe592") if top else Color.WHITE), "b")
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(l)
+	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
 static func _pin(c: Control, d: Control, w: float, h: float, dx: float, dy: float) -> void:
 	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	d.z_index = 1

@@ -930,6 +930,7 @@ func open_dex(tab := "") -> void:
 		v.add_child(DArt.tabs(BOX_FILTERS,box_filter,func(k): box_filter=k; open_dex("box")))
 	else:
 		v.add_child(DArt.tabs(DEX_FILTERS,dex_filter,func(k): dex_filter=k; open_dex("num")))
+	var foot:bool=Save.econ2() and Mark.on() and Save.feat("dex_foot",true)      # 레벨은 칸 아래 줄로
 	var grid:=GridContainer.new()
 	grid.columns=3 if box else 4
 	grid.add_theme_constant_override("h_separation",10)
@@ -950,7 +951,8 @@ func open_dex(tab := "") -> void:
 			var n:=int(Save.boxmol().get(m.id,0))
 			var cell:=DArt.tile("b:"+str(m.id),n>0,true,"")
 			cell.accessibility_name=str(m.n) if n>0 else "미발견"
-			if n>0 and Save.econ2() and Save.box_lv_block(str(m.id))=="": Mark.tag(cell,"Lv.%d ▲"%Save.friend_lv(str(m.id)),false)
+			if n>0 and foot: Mark.foot(cell,Save.friend_lv(str(m.id)),Save.friend_lv(str(m.id))>=Save.MOL_LV_MAX,Save.box_lv_block(str(m.id))=="")
+			elif n>0 and Save.econ2() and Save.box_lv_block(str(m.id))=="": Mark.tag(cell,"Lv.%d ▲"%Save.friend_lv(str(m.id)),false)
 			cell.pressed.connect(show_box_character.bind(m,n))
 			grid.add_child(cell)
 		var go:=DArt.button("상자 열기",true,88,35)
@@ -970,7 +972,10 @@ func open_dex(tab := "") -> void:
 			elif int(e.get("s",0))>0: badge+=" ★"
 			var cell:=DArt.tile("t:%d"%t,owned,false,badge)
 			cell.accessibility_name=badge if owned else "미발견"
-			if can_up: Mark.tag(cell,("데려오기!" if Save.Grow.on() else "각성 가능!") if Save.mol_lv(t)==0 else ("Lv.%d ▲"%Save.mol_lv(t) if Save.econ2() else "레벨 업 가능!"),Save.mol_lv(t)==0)
+			if foot and owned and Save.mol_lv(t)>0:
+				Mark.foot(cell,Save.mol_lv(t),Save.mol_lv(t)>=Save.MOL_LV_MAX,can_up)
+				_corner_num(cell)
+			elif can_up: Mark.tag(cell,("데려오기!" if Save.Grow.on() else "각성 가능!") if Save.mol_lv(t)==0 else ("Lv.%d ▲"%Save.mol_lv(t) if Save.econ2() else "레벨 업 가능!"),Save.mol_lv(t)==0)
 			cell.pressed.connect(open_dex_detail.bind(t,e))
 			if Save.Grow.on() and Save.mol_lv(t)==0: _meet_bar(cell,t,int(e.get("n",0)))
 			grid.add_child(cell)
@@ -998,7 +1003,12 @@ func _meet_bar(cell:Button,t:int,made:int) -> void:
 	l.add_theme_color_override("font_outline_color",Color("#191344"))
 	p.add_child(l)
 	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for c in cell.get_children():      # 숫자 이름표는 바와 겹쳐서 왼쪽 위로
+	_corner_num(cell)
+
+
+## 칸의 숫자 이름표를 왼쪽 위로 (아래는 바·레벨 줄 자리)
+func _corner_num(cell:Button) -> void:
+	for c in cell.get_children():      # 숫자 이름표만 (바·줄 안의 글은 그대로)
 		if c is Label:
 			c.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 			var y:=28.0 if cell.has_node("ActTag") else 6.0      # 「데려오기!」 딱지가 붙은 칸은 그 아래로 (숫자가 딱지에 가려지던 것)
