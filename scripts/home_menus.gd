@@ -5,6 +5,7 @@ const GameCore := preload("res://scripts/game_core.gd")
 const MolIcon := preload("res://scripts/ui/mol_icon.gd")
 const LvupCard := preload("res://scripts/ui/lvup_card.gd")
 const Mark := preload("res://scripts/ui/act_mark.gd")      # 할 일 표시: 빨간 점·딱지 (스위치 act_mark)
+const RecFace := preload("res://scripts/ui/rec_face.gd")      # 기록 기계 얼굴 (스위치 story)
 const MolCard := preload("res://scripts/ui/mol_card.gd")      # 숫자 몰랑이 카드 (스위치 lvup_one)
 const Box10Card := preload("res://scripts/ui/box10_card.gd")      # 상자 10개 결과 카드 (스위치 box10_card)
 const NameFilter := preload("res://scripts/name_filter.gd")
@@ -507,7 +508,12 @@ func say(lines: Array, done: Callable, go := "") -> void:
 	if main.empty_hint:
 		main.empty_hint.visible = false
 	var p := PanelContainer.new()
+	var rec: bool = Save.Story.on()      # 기록 기계가 말해요 (스위치 story · 끄면 예전 새싹 몰랑이)
 	var st := Mol.jelly_sheet(Vector2(26,24))
+	if rec:      # 오래된 기계 화면: 짙은 청록 판 + 민트 테두리, 모서리는 덜 둥글게
+		st.bg_color = Color("#10283a")
+		st.border_color = Color("#7ef0c8")
+		st.set_corner_radius_all(26)
 	st.shadow_color = Color(0, 0, 0, 0.35)
 	st.shadow_size = 24
 	p.add_theme_stylebox_override("panel", st)
@@ -525,11 +531,17 @@ func say(lines: Array, done: Callable, go := "") -> void:
 	hb.add_theme_constant_override("separation", 20)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(hb)
-	var av := TextureRect.new()      # 피그마 16: 말풍선 안 노란 새싹 몰랑이
-	av.texture = load("res://assets/ui/hd/chr_sun.png")
-	av.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	av.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	av.custom_minimum_size = Vector2(110, 110)
+	var av: Control
+	if rec:
+		av = RecFace.new()
+		av.custom_minimum_size = Vector2(150, 150)
+	else:
+		var old_av := TextureRect.new()      # 피그마 16: 말풍선 안 노란 새싹 몰랑이
+		old_av.texture = load("res://assets/ui/hd/chr_sun.png")
+		old_av.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		old_av.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		av = old_av
+		av.custom_minimum_size = Vector2(110, 110)
 	av.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	av.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	hb.add_child(av)
@@ -538,7 +550,23 @@ func say(lines: Array, done: Callable, go := "") -> void:
 	v.add_theme_constant_override("separation", 6)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(v)
-	var tl := Mol.lbl("", 27, Mol.CREAM, "b")
+	var wave: Control
+	if rec:      # 이름표 + 소리 물결
+		var nr := HBoxContainer.new()
+		nr.add_theme_constant_override("separation", 14)
+		nr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(nr)
+		nr.add_child(Mol.lbl("● " + str(Save.Story.data().get("rec_name", "기록 기계")), 22, Mol.MINT, "b"))
+		wave = RecFace.Wave.new()
+		wave.custom_minimum_size = Vector2(96, 24)
+		wave.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		wave.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		nr.add_child(wave)
+	var speak := func(b: bool):
+		if rec and is_instance_valid(av) and is_instance_valid(wave):
+			av.set("talking", b)
+			wave.set("talking", b)
+	var tl := Mol.lbl("", 27, Color("#dffaf0") if rec else Mol.CREAM, "b")
 	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tl.custom_minimum_size = Vector2(100, 110)
 	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -577,6 +605,7 @@ func say(lines: Array, done: Callable, go := "") -> void:
 		row.add_child(gob)
 	var last := func() -> bool: return int(state["i"]) >= lines.size() - 1
 	var reveal := func():
+		speak.call(false)
 		# 마지막 줄 글자가 다 나오면 「눌러서 계속」 대신 버튼 (같은 손가락이 바로 누르지 않게 조금 뒤에)
 		if not choice or not last.call() or state["end"]:
 			return
@@ -593,7 +622,12 @@ func say(lines: Array, done: Callable, go := "") -> void:
 		tw.tween_property(tl, "visible_ratio", 1.0, str(lines[state["i"]]).length() * 0.035)
 		tw.finished.connect(reveal)
 		state["tw"] = tw
-		main.sfx_tone("ui_tap", 620 + state["i"] * 40, 760 + state["i"] * 40, 0.06, 0.05)
+		speak.call(true)
+		if rec:      # 삑, 삐빅
+			main.sfx_tone("rec_beep", 1320, 1320, 0.05, 0.035)
+			get_tree().create_timer(0.09).timeout.connect(func(): if is_instance_valid(main) and not state["end"]: main.sfx_tone("rec_beep", 990, 990, 0.04, 0.03))
+		else:
+			main.sfx_tone("ui_tap", 620 + state["i"] * 40, 760 + state["i"] * 40, 0.06, 0.05)
 	if lines.size() >= 3 and Save.feat("say_choice", true):
 		var sk := Button.new()
 		sk.text = "건너뛰기"
@@ -660,6 +694,11 @@ func say(lines: Array, done: Callable, go := "") -> void:
 	show_line.call()
 
 
+## 기록 기계가 하는 말 (스위치 story, 글 data/story.json rec). 끄면 예전 글
+func _rec(key: String, old: Array, vals := {}) -> Array:
+	return Save.Story.rec(key, old, vals)
+
+
 func _dock_for_say() -> void:
 	if is_instance_valid(main) and is_instance_valid(main.shared_dock):
 		main.shared_dock.modulate.a = 0.0 if is_instance_valid(sheet) and sheet.has_meta("say") else 1.0
@@ -678,16 +717,16 @@ func run_onboarding() -> bool:
 		return false
 	Save.d["onb"] = "name"
 	Save.save()
-	say(["안녕! 나는 몰랑이야.", "같은 숫자 몰랑이를 던져서 합치면 더 큰 몰랑이가 돼.", "같은 숫자를 여러 번 만들면 친구를 이 섬에 데려올 수 있어!" if Save.Grow.on() else "새 숫자를 만들 때마다 친구들이 이 섬에 놀러 와!", "먼저 랭킹에 보일 이름을 지어 줄래?"], func():
+	say(_rec("boot", ["안녕! 나는 몰랑이야.", "같은 숫자 몰랑이를 던져서 합치면 더 큰 몰랑이가 돼.", "같은 숫자를 여러 번 만들면 친구를 이 섬에 데려올 수 있어!" if Save.Grow.on() else "새 숫자를 만들 때마다 친구들이 이 섬에 놀러 와!", "먼저 랭킹에 보일 이름을 지어 줄래?"]), func():
 		ask_name("내 이름 (랭킹에 보여요)", "몰랑", func(nm: String):
 			Save.home()["name"] = nm.left(10)
 			Save.d["onb"] = "done"
 			Save.d["quest"] = 0
 			Save.save()
 			main.refresh_names()
-			say(["「%s」, 반가워!" % Save.home()["name"],
+			say(_rec("named", ["「%s」, 반가워!" % Save.home()["name"],
 				"섬을 손가락으로 밀면 살짝 돌고, 두 손가락으로 벌리면 커져.",
-				"몰랑이를 누르면 좋아해!"], func(): quest_intro(0,true)),true))
+				"몰랑이를 누르면 좋아해!"], {"name": Save.home()["name"]}), func(): quest_intro(0,true)),true))
 	return true
 
 
@@ -698,40 +737,40 @@ func quest_greet() -> bool:
 		return false
 	if main.island_home and main.island_home.row3():      # 홈 v3: 미션 줄이 줄 긋고 바로 받아요 (창 없이)
 		return false
-	say(["퀘스트를 깼어요! 「%s」" % Save.quest_cur()["t"], "퀘스트 창에서 %s를 받아요." % ("젤리" if Save.gem_off() else "보석 보상")], func(): open_quests())
+	say(_rec("q_done", ["퀘스트를 깼어요! 「%s」" % Save.quest_cur()["t"], "퀘스트 창에서 %s를 받아요." % ("젤리" if Save.gem_off() else "보석 보상")], {"t": Save.quest_cur()["t"]}), func(): open_quests())
 	return true
 
 
 ## ask = true: 퀘스트를 받은 뒤 이어지는 안내 — 판에 바로 들어가지 않고 「하러 가기 / 나중에」로 물어요 (창의 「하러 가기」는 바로)
 func quest_intro(i: int, ask := false) -> void:
 	if i >= Save.QUESTS.size():
-		say(["지금 준비된 퀘스트는 여기까지예요!", "오늘의 판에서 순위를 올려 봐요." if Save.league.daily_only() else "오늘의 판과 주간 리그에서 순위를 올려 봐요."], func(): pass)
+		say(_rec("q_end", ["지금 준비된 퀘스트는 여기까지예요!", "오늘의 판에서 순위를 올려 봐요." if Save.league.daily_only() else "오늘의 판과 주간 리그에서 순위를 올려 봐요."]), func(): pass)
 		return
 	var q: Dictionary = Save.QUESTS[i]
 	match str(q["kind"]):
 		"prog":
-			say(["퀘스트: %s!" % q["t"], "스테이지는 판마다 목표가 있는 퍼즐이에요.", "깨면 젤리를 받아요. 젤리는 섬을 살리는 데 써요!" if Save.Revive.on() else "깨면 젤리와 무한 모드에서 쓸 아이템을 받아요."], func(): main._go_game("stage:%d" % mini(int(Save.d["prog"]), 196)), "스테이지 하러 가기" if ask else "")
+			say(_rec("q_prog", ["퀘스트: %s!" % q["t"], "스테이지는 판마다 목표가 있는 퍼즐이에요.", "깨면 젤리를 받아요. 젤리는 섬을 살리는 데 써요!" if Save.Revive.on() else "깨면 젤리와 무한 모드에서 쓸 아이템을 받아요."], {"t": q["t"]}), func(): main._go_game("stage:%d" % mini(int(Save.d["prog"]), 196)), "스테이지 하러 가기" if ask else "")
 		"endless":
-			say(["이번엔 무한 모드예요!", "양쪽 반원이 다 눌리기 전까지 계속 점수를 쌓아요.",
-				"섬을 살릴수록 원이 조금씩 올라가서 더 오래 할 수 있어요." if Save.Revive.on() else "무한 모드 이번 주 최고 점수로 「주간 리그」 순위가 정해져요."], func(): main._go_game("endless"), "무한 모드 하러 가기" if ask else "")
+			say(_rec("q_endless", ["이번엔 무한 모드예요!", "양쪽 반원이 다 눌리기 전까지 계속 점수를 쌓아요.",
+				"섬을 살릴수록 원이 조금씩 올라가서 더 오래 할 수 있어요." if Save.Revive.on() else "무한 모드 이번 주 최고 점수로 「주간 리그」 순위가 정해져요."]), func(): main._go_game("endless"), "무한 모드 하러 가기" if ask else "")
 		"daily":
-			say(["오늘의 판은 하루에 딱 한 번!", "모두 같은 순서로 몰랑이가 나와서, 실력으로 겨뤄요.", "날마다 규칙이 바뀌어요. 랭킹에서 오늘 순위를 볼 수 있어요."], func(): main.open_daily_or_rank(), "오늘의 판 하러 가기" if ask else "")
+			say(_rec("q_daily", ["오늘의 판은 하루에 딱 한 번!", "모두 같은 순서로 몰랑이가 나와서, 실력으로 겨뤄요.", "날마다 규칙이 바뀌어요. 랭킹에서 오늘 순위를 볼 수 있어요."]), func(): main.open_daily_or_rank(), "오늘의 판 하러 가기" if ask else "")
 		"dex":
-			say(["몰랑이 도감을 채워 봐요!", "같은 숫자를 만들 때마다 바가 한 칸씩 차요.", "다 차면 홈에 데려와서 키워요."] if Save.Grow.on() else ["몰랑이 도감을 채워 봐요!", "판에서 처음 만든 숫자와 상자에서 새로 나온 몰랑이를 모두 세요.", "큰 숫자일수록 젤리를 많이 줘요."], func(): open_dex())
+			say(_rec("q_dex", ["몰랑이 도감을 채워 봐요!", "같은 숫자를 만들 때마다 바가 한 칸씩 차요.", "다 차면 홈에 데려와서 키워요."] if Save.Grow.on() else ["몰랑이 도감을 채워 봐요!", "판에서 처음 만든 숫자와 상자에서 새로 나온 몰랑이를 모두 세요.", "큰 숫자일수록 젤리를 많이 줘요."]), func(): open_dex())
 		# 아래 종류는 예전엔 「하러 가기」를 눌러도 창만 닫히고 아무 일도 없었어요 (12-06 6시)
 		"box":
-			say(["상점에서 몰랑이 상자를 열어 봐요!", "상자에서는 숫자 몰랑이와 다른 특별한 몰랑이가 나와요."], func():
+			say(_rec("q_box", ["상점에서 몰랑이 상자를 열어 봐요!", "상자에서는 숫자 몰랑이와 다른 특별한 몰랑이가 나와요."]), func():
 				main.shop_tab = "rec"
 				main._open_shop())
 		"revive":
 			main.open_revive()
 		"awake", "lvsum":
-			say(["도감에서 몰랑이를 눌러 봐요!", "많이 만들면 데려오고, 더 만들면 레벨을 올릴 수 있어요." if Save.Grow.on() else "많이 만든 몰랑이는 각성하고, 젤리로 레벨을 올릴 수 있어요."], func(): open_dex())
+			say(_rec("q_awake", ["도감에서 몰랑이를 눌러 봐요!", "많이 만들면 데려오고, 더 만들면 레벨을 올릴 수 있어요." if Save.Grow.on() else "많이 만든 몰랑이는 각성하고, 젤리로 레벨을 올릴 수 있어요."]), func(): open_dex())
 		"farm":
 			if Save.farm_rate() > 0:
-				say([("데려온" if Save.Grow.on() else "각성한") + " 몰랑이들이 농장에서 젤리를 모아 와요.", ("홈 섬 위 「젤리 모으기」 막대를 눌러서 받아요." if Save.feat("farm_bar", true) else "홈에 「몰랑이 농장」 버튼이 보이면 눌러서 받아요.")], func(): pass)
+				say(_rec("q_farm", [("데려온" if Save.Grow.on() else "각성한") + " 몰랑이들이 농장에서 젤리를 모아 와요.", ("홈 섬 위 「젤리 모으기」 막대를 눌러서 받아요." if Save.feat("farm_bar", true) else "홈에 「몰랑이 농장」 버튼이 보이면 눌러서 받아요.")]), func(): pass)
 			else:
-				say(["먼저 몰랑이를 데려와 봐요!", "데려온 몰랑이가 섬에서 젤리를 모아 와요."] if Save.Grow.on() else ["먼저 도감에서 몰랑이를 각성해 봐요!", "각성한 몰랑이가 농장에서 젤리를 모아 와요."], func(): open_dex())
+				say(_rec("q_farm0", ["먼저 몰랑이를 데려와 봐요!", "데려온 몰랑이가 섬에서 젤리를 모아 와요."] if Save.Grow.on() else ["먼저 도감에서 몰랑이를 각성해 봐요!", "각성한 몰랑이가 농장에서 젤리를 모아 와요."]), func(): open_dex())
 		_:
 			pass
 
@@ -746,7 +785,7 @@ func _after_claim(q: Dictionary) -> void:
 				"스테이지는 하루 %d번인데, 보석 %d개로 1번 더 들어갈 수 있어요." % [Save.STAGE_DAILY, Save.STAGE_ENTRY_GEM]])
 		else:
 			lines.append("보석은 상점에서 젤리로 바꾸거나, 자리 비운 보상을 2배로 받을 때 써요.")
-	say(lines, func(): quest_intro(Save.quest_idx(), true))
+	say(_rec("claim_first" if q["id"] == "stage5" and Save.Revive.on() and Save.box_on() else "claim", lines, {"rw": Save.rw_name(), "n": int(q.get("got", 0))}) if Save.gem_off() else lines, func(): quest_intro(Save.quest_idx(), true))
 
 
 func open_quests() -> void:
@@ -1377,8 +1416,8 @@ func show_shiny_news() -> bool:
 		return false
 	Save.d.erase("shiny_news")
 	Save.save()
-	say(["스테이지 %d단계를 깼구나! 이제부터 판에서 반짝이 몰랑이가 나타나." % Save.SHINY_STAGE,"합칠 때 가끔 금빛 테두리 몰랑이가 생겨.",
-		"반짝이가 끼어서 합치면 두 배가 아니라 네 배로 뛰어! 32랑 32가 128이 되는 거지.", "도감에도 반짝이는 따로 모여."], func(): pass)
+	say(_rec("shiny", ["스테이지 %d단계를 깼구나! 이제부터 판에서 반짝이 몰랑이가 나타나." % Save.SHINY_STAGE,"합칠 때 가끔 금빛 테두리 몰랑이가 생겨.",
+		"반짝이가 끼어서 합치면 두 배가 아니라 네 배로 뛰어! 32랑 32가 128이 되는 거지.", "도감에도 반짝이는 따로 모여."], {"n": Save.SHINY_STAGE}), func(): pass)
 	return true
 
 
@@ -1502,7 +1541,9 @@ func open_settings() -> void:
 		open_settings(),"vol_bgm")
 	Social.option(c,684,4,"음악 선택",open_music)
 	Social.button(c,"처음부터 새로 하기",32,786,576,82,_ask_reset,false,32).modulate=Color("#ddd6f3")
-	Social.button(c,"도트 화면 "+("켜짐" if main.pixel_on() else "꺼짐"),34,884,190,57,func():
+	if Save.Story.on() and not main.pixel_on():      # 도트 화면은 없애기로 해서(12-16 사용자 결정) 켜 둔 사람에게만 보여요
+		Social.button(c,"처음 이야기",34,884,190,57,main.replay_cine,false,23)
+	else: Social.button(c,"도트 화면 "+("켜짐" if main.pixel_on() else "꺼짐"),34,884,190,57,func():
 		Save.d["pixel_art"]=not main.pixel_on()
 		Save.save()
 		main.apply_pixel_art()

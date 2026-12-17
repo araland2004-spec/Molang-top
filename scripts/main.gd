@@ -129,6 +129,10 @@ func _ready() -> void:
 	ui_root.get_parent().move_child(island_home, ui_root.get_index())
 	island_home.setup(self)
 	hud_blocks.append(island_home)
+	if Save.Story.on():
+		marks = preload("res://scripts/ui/mol_marks.gd").new()
+		add_child(marks)
+		marks.setup(self)
 	spawn_molangs()
 	refresh_names()
 	_restore_view()
@@ -140,6 +144,8 @@ func _ready() -> void:
 		var coach = preload("res://scripts/ui/first_coach.gd").new()
 		add_child(coach)
 		coach.setup(self)
+	if Save.Story.cine_due():      # 맨 처음 한 번: 산호가 연구소를 깨고 몰랑이가 팡 (스위치 intro_cine)
+		cine = preload("res://scripts/ui/intro_cine.gd").open(self)
 	if Save.home_popup == "stage":
 		Save.home_popup = ""
 		open_stage_popup.call_deferred(mini(int(Save.d.get("prog", 0)), maxi(0, Save.data.get("stages", []).size() - 1)), "")      # 다 깨면 마지막 단계 (PR #4 옮김 — 199 면 50단계 다 깬 뒤 범위 밖)
@@ -147,7 +153,22 @@ func _ready() -> void:
 		_greet.call_deferred()
 
 
+var hud_layer: CanvasLayer      # 홈 버튼들이 있는 층
+var marks: CanvasLayer          # 몰랑이 머리 위 표시 (scripts/ui/mol_marks.gd)
+var cine: CanvasLayer      # 떠 있는 첫 영상
+
+
+## 설정 「처음 이야기 다시 보기」
+func replay_cine() -> void:
+	if is_instance_valid(cine):
+		return
+	menus.close_sheet()
+	cine = preload("res://scripts/ui/intro_cine.gd").open(self)
+
+
 func _greet() -> void:
+	if is_instance_valid(cine):
+		await cine.done
 	await get_tree().create_timer(0.4).timeout
 	var fm: String = await Save.league.process_pending()      # 친구 초대 링크로 들어왔으면 친구 추가
 	if fm != "":
@@ -158,7 +179,7 @@ func _greet() -> void:
 		var gn: Dictionary = Save.d["gem_note"]
 		Save.d.erase("gem_note")
 		Save.save()
-		menus.say(["이제 보석은 쓰지 않아요.", "가지고 있던 보석 %s개를 젤리 %s개로 바꿔 넣었어요!" % [_comma(int(gn.get("n", 0))), _comma(int(gn.get("j", 0)))]], func(): pass)
+		menus.say(Save.Story.rec("gem", ["이제 보석은 쓰지 않아요.", "가지고 있던 보석 %s개를 젤리 %s개로 바꿔 넣었어요!" % [_comma(int(gn.get("n", 0))), _comma(int(gn.get("j", 0)))]], {"n": _comma(int(gn.get("n", 0))), "j": _comma(int(gn.get("j", 0)))}), func(): pass)
 		return
 	var came: int = Save.Grow.bring_ready()      # 바가 다 찬 아이가 있으면 바로 데려오기 카드
 	if came > 0 and menus.MolCard.on():
@@ -1396,6 +1417,7 @@ func spawn_molangs() -> void:
 	if empty_hint:
 		empty_hint.visible = Save.dex_count() + Save.boxmol_count() <= (0 if Save.Grow.on() else 1) and not focusing
 	_d1_birth_check()
+	_talk_marks()
 	_d1_decor_pop()
 
 
@@ -1474,6 +1496,10 @@ func _d1_birth_run(n: int) -> void:
 func _d1_birth_one(m: Node3D, popup := true) -> void:
 	var at := D1_BIRTH_AT
 	var home := m.position
+	var fc := _front_cells() if Save.Story.on() else []
+	if not fc.is_empty():      # 태어난 아이는 화면에 보이는 자리로 내려앉아요
+		var f: Vector2i = fc[randi() % fc.size()]
+		home = Vector3(f.x, ground_y(f.x, f.y), f.y)
 	# 1) 부서진 틈이 빛나요: 빛 + 반짝이 가루
 	var fx := Node3D.new()
 	fx.position = at
@@ -1560,7 +1586,11 @@ func _d1_birth_one(m: Node3D, popup := true) -> void:
 			m.scale = Vector3.ONE
 			m.held = false
 			sfx_tone("mol_land", 660, 990, 0.18, 0.06)
-			if popup:
+			if not popup:
+				pass      # 한꺼번에 여럿: 머리 위 「…」로 기다려요 (한 마리씩 눌러서 첫 대화)
+			elif not m.shiny and Save.Story.on() and not Save.Story.met(m.gkey()):
+				if _home_clear(): await _first_talk(m)
+			else:
 				await _d1_birth_popup(m)
 	get_tree().create_timer(1.2).timeout.connect(fx.queue_free)
 
@@ -2278,7 +2308,7 @@ func _clear_yaw(p: Vector3, pt: float, dist: float, from := INF) -> float:
 ## 홈에 왔을 때 반짝이는 아이가 있으면: 그 아이가 앞에 오게 섬을 돌리고 그 자리에서 기다리게 해요
 func _show_ready() -> bool:
 	for m in molangs:
-		if is_instance_valid(m) and m.can_reveal():
+		if is_instance_valid(m) and m.mark() in ["up", "awake"]:
 			m.hold_still(40.0)
 			idle_t = -14.0      # 그동안은 섬이 저절로 안 돌아요
 			var y1 := _clear_yaw(m.global_position, pitch, 20.0, atan2(m.global_position.x, m.global_position.z))      # 섬 앞쪽으로
@@ -2322,6 +2352,9 @@ func _hide_front(m: Node3D, v0: Array, v1: Array, skip: Node3D = null) -> Array:
 var focusing := false
 var _focus_zoom := 0.0      # 연출을 시작할 때의 카메라 거리
 func _reveal(m: Node3D) -> void:
+	if Save.Story.on():
+		await _reveal_story(m)
+		return
 	var gs: int = Save.Grow.reveal(m.gkey())
 	if gs <= 0:
 		return
@@ -2355,6 +2388,155 @@ func _reveal(m: Node3D) -> void:
 			if is_instance_valid(n): n.visible = true)
 	tw.tween_method(go.bind(v1, v0), 0.0, 1.0, 0.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_callback(func(): focusing = false)
+
+
+# ───────────────────────── 몰랑이와 이야기 (스위치 story · 글 data/story.json) [사용자 결정 2026-12-17] ─────────────────────────
+const MolTalk := preload("res://scripts/ui/mol_talk.gd")
+
+
+## 카메라가 몰랑이에게 다가가요. 돌려받은 것을 _close_out 에 넘기면 제자리로
+func _close_in(m: Node3D, sec := 0.55) -> Dictionary:
+	focusing = true
+	_focus_zoom = zoom
+	if empty_hint: empty_hint.hide()
+	m.hold_still(600.0)
+	m.busy = true
+	m._check_ready()
+	_talk_hud(false)
+	var v0 := [pivot, zoom, yaw, pitch]
+	var near0: float = cam.near
+	var p: Vector3 = m.global_position
+	var y1 := _clear_yaw(p, deg_to_rad(-22.0), 4.5 * _dist_k())
+	var v1 := [p + Vector3(0, 0.6, 0), 4.5, y1, deg_to_rad(-22.0)]      # 아래 말풍선 자리만큼 몰랑이를 위로
+	var hid := _hide_front(m, v0, v1)
+	await _cam_tween(v0, v1, sec).finished
+	cam.near = maxf(0.05, 4.5 * _dist_k() - 1.9)
+	if is_instance_valid(m):
+		m.face_cam()
+	return {"v0": v0, "v1": v1, "near": near0, "hid": hid}
+
+
+func _close_out(m, c: Dictionary) -> void:      # m 은 그사이 섬이 다시 지어져 없어졌을 수도 있어요
+	cam.near = c["near"]
+	for n in c["hid"]:
+		if is_instance_valid(n): n.visible = true
+	if is_instance_valid(m):
+		m.busy = false
+		m.hold_still(1.5)
+	await _cam_tween(c["v1"], c["v0"], 0.6).finished
+	focusing = false
+	_update_camera()      # 섬마다 정해진 시점으로 한 번 더 맞춰요
+	_talk_hud(true)
+	_talk_marks()
+
+
+## 이야기하는 동안 홈 버튼들은 쉬어요 (몰랑이와 말풍선만 보이게)
+func _talk_hud(show: bool) -> void:
+	for c in hud_layer.get_children():
+		if c is CanvasItem:
+			c.create_tween().tween_property(c, "modulate:a", 1.0 if show else 0.0, 0.2)
+
+
+## 새로 태어난(또는 아직 말을 안 나눈) 아이의 첫인사
+func _first_talk(m: Node3D) -> void:
+	var k = m.gkey()
+	var c := await _close_in(m)
+	if is_instance_valid(m):
+		if m.m3d: m.m3d.react(14, 1.6)
+		m.squash = 1.0
+	Save.Story.mark_met(k)
+	marks.title("새 몰랑이!" if not Save.Story.met_before(k) else "첫 대화", Save.Story.title(k))
+	await MolTalk.talk(self, k, Save.Story.lines(k, "birth"))
+	if is_instance_valid(m) and m.m3d: m.m3d.react(11, 1.4)
+	await _close_out(m, c)
+
+
+## 귀 · 꼬리(상자 몰랑이는 제 모습 · 다 큼): 다가가서 한마디 → 뽁 → 한마디
+func _reveal_story(m: Node3D) -> void:
+	var k = m.gkey()
+	if focusing or not Save.Grow.ready(k):
+		return
+	var s: int = Save.Grow.stage(k) + 1
+	var ln: Array = Save.Story.lines(k, ["ear", "tail"][s - 1] if not (k is String) else "g%d" % s)
+	var c := await _close_in(m)
+	if ln.size() > 1:
+		await MolTalk.talk(self, k, [ln[0]])
+	if is_instance_valid(m) and Save.Grow.reveal(k) > 0:
+		m.reveal(s)
+		Save.buzz(45)
+		sfx_tone("jg_awaken", 520, 1560, 0.32, 0.1)
+		marks.burst(cam.unproject_position(m.head_pos()), Color("#ffd84a"))
+		marks.title(["귀가 나왔어요!", "꼬리가 나왔어요!"][s - 1] if not (k is String) else ["제 모습이 나왔어요!", "다 자랐어요!"][s - 1])
+		await get_tree().create_timer(1.9).timeout
+		if is_instance_valid(m): m.face_cam()
+	if not ln.is_empty():
+		await MolTalk.talk(self, k, [ln[-1]])
+	await _close_out(m, c)
+
+
+## 각성: 빛나는 아이를 누르면 다가가서 대화 → 빛에 감싸여 팡 → 한마디 → 새 섬으로 (스위치 awake_tap)
+func _awaken(m: Node3D) -> void:
+	var k = m.gkey()
+	if focusing or not Save.Story.awake_ready(k):
+		return
+	var ln: Array = Save.Story.lines(k, "awake")
+	var c := await _close_in(m)
+	if ln.size() > 1:
+		await MolTalk.talk(self, k, ln.slice(0, -1))
+	if is_instance_valid(m):
+		Save.Story.awaken(int(k))
+		m._check_ready()
+		m.awaken_fx()
+		sfx_tone("jg_awaken", 390, 1560, 0.8, 0.1)
+		await get_tree().create_timer(0.75).timeout
+		Save.buzz(70)
+		sfx_tone("ui_reward", 660, 1320, 0.14, 0.12)
+		marks.burst(cam.unproject_position(m.head_pos()), Color("#b78cff"))
+		marks.title("각성!", Save.mol_label(int(k)) + " 몰랑이")
+		await get_tree().create_timer(1.3).timeout
+	if not ln.is_empty():
+		await MolTalk.talk(self, k, [ln[-1]])
+	await _close_out(m, c)
+	refresh_ui()
+	# 이 아이의 새 섬으로 (다른 섬 소식이 밀려 있어도 이 아이가 먼저)
+	var to: String = ISLES.isle_of(int(k))
+	if to == "" or not ISLES.on(Save) or not Save.feat("evolve_cam"):
+		check_isle_news()
+		return
+	var seen = Save.d.get("isle_seen", [])
+	var opened: bool = not (seen is Array and seen.has(to))
+	ISLES.mark_seen(Save, to)
+	ISLES.mark_moved(Save, int(k))
+	Save.save()
+	_follow_evolve(int(k), opened)
+
+
+## 지금 시점에서 화면 가운데쯤에 보이는 칸들 (위 버튼·아래 탭에 안 가리는 곳)
+func _front_cells() -> Array:
+	var out: Array = []
+	var vs := get_viewport().get_visible_rect().size
+	for c in walk_cells:
+		var p := Vector3(c.x, ground_y(c.x, c.y), c.y)
+		if cam.is_position_behind(p):
+			continue
+		var q := cam.unproject_position(p) / vs
+		if absf(q.x - 0.5) * vs.x < minf(vs.x * 0.32, 300.0) and q.y > 0.46 and q.y < 0.76:
+			out.append(c)
+	return out
+
+
+## 「…」는 한 섬에 셋까지만 — 예전부터 있던 아이가 많을 때 화면이 어지럽지 않게
+func _talk_marks() -> void:
+	var left := 3
+	var front := _front_cells()
+	for m in molangs:
+		if not is_instance_valid(m):
+			continue
+		m.mute_talk = false
+		m.front_cells = front
+		if m.mark() == "talk":
+			m.mute_talk = left <= 0
+			left -= 1
 
 
 ## 분화: 카메라가 그 몰랑이를 붙잡고 새 섬까지 따라가요 (스위치 evolve_cam) [사용자 요청 2026-12-16]
@@ -2416,7 +2598,7 @@ func _follow_evolve(t: int, opened: bool) -> void:
 		var y1 := _clear_yaw(old.global_position, deg_to_rad(-34.0), 7.5 * _dist_k())
 		var v1 := [old.global_position + Vector3(0, 0.75, 0), 7.5, y1, deg_to_rad(-34.0)]
 		var hid := _hide_front(old, base, v1)
-		_toast("%s 몰랑이가 분화해요!" % who)
+		_toast("%s 몰랑이가 새 섬으로 떠나요!" % who if Save.Story.awake_on() else "%s 몰랑이가 분화해요!" % who)
 		await _cam_tween(base, v1, 0.6).finished
 		if is_instance_valid(old):
 			old.squash = 1.0
@@ -2497,12 +2679,14 @@ func _on_tap(pos: Vector2) -> void:
 		if cam.is_position_behind(w):
 			continue
 		var d := cam.unproject_position(w).distance_to(pos)
-		if m.can_reveal():
-			d = maxf(0.0, d - 60.0)      # 반짝이는 아이는 「톡!」 글 근처를 눌러도 되게
+		if marks and m.mark() != "":
+			d = minf(d, (marks.at_of(m) as Vector2).distance_to(pos))      # 느낌표를 눌러도 돼요
+		if m.mark() != "":
+			d = maxf(0.0, d - 60.0)      # 표시(느낌표 · 「…」)가 있는 아이는 그 근처를 눌러도 되게
 		if d < best_d:
 			best_d = d
 			best = m
-	if best == null or (not best.can_reveal() and best_d > 40.0):
+	if best == null or (best.mark() == "" and best_d > 40.0):
 		if _on_tube(pos):
 			Snd.sfx("ui_open")
 			open_revive()
@@ -2512,6 +2696,13 @@ func _on_tap(pos: Vector2) -> void:
 	if best.can_reveal():
 		_reveal(best)
 		return
+	match best.mark():
+		"awake":
+			_awaken(best)
+			return
+		"talk":
+			_first_talk(best)
+			return
 	best.poke()
 	Save.buzz(10)
 	sfx_tone("mol_poke", 700 + best.t * 30, 980 + best.t * 30, 0.08, 0.06)
@@ -2801,6 +2992,7 @@ func face(sz: float) -> Control:
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 2
+	hud_layer = layer
 	add_child(layer)
 	ui_root = Control.new()
 	ui_root.set_anchors_preset(Control.PRESET_FULL_RECT)

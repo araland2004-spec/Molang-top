@@ -49,6 +49,29 @@ static func ready_list(isle := "") -> Array:
 	return here + away
 
 
+## 이 줄이 알려 주는 아이들: [k, "up" 다 자람 · "awake" 각성 준비 · "talk" 새로 온 아이의 첫 대화]. 지금 보는 섬이 먼저 (이야기 · 스위치 story)
+static func call_list(isle := "") -> Array:
+	var out := ready_list(isle).map(func(k): return [k, "up"])
+	if not Save.Story.on():
+		return out
+	var here := []
+	var away := []
+	for t in range(Save.DEX_FROM, Save.DEX_TO + 1):
+		if Save.Story.awake_ready(t) and not Save.Grow.ready(t):
+			(here if home_of(t) == isle else away).append([t, "awake"])
+	var born: Array = Save.d.get("born", []) if Save.d.get("born") is Array else []
+	var all: Array = range(Save.DEX_FROM, Save.DEX_TO + 1).filter(func(t): return Save.dex_has(t))
+	all = all + Save.BOX_MOLS.map(func(m): return str(m["id"])).filter(func(id): return int(Save.boxmol().get(id, 0)) > 0)
+	for k in all:
+		if Save.Story.met(k) or Save.Story.met_before(k) or Save.Grow.ready(k):
+			continue
+		var h := home_of(k)
+		if h == "" and not born.has(Save.Story.key_of(k)):
+			continue      # 곧 태어나는 장면이 나와요
+		(here if h == isle else away).append([k, "talk"])
+	return out + here + away
+
+
 static func who(k) -> String:
 	return str(Save.box_mol(k).get("n", "몰랑이")) if k is String else Save.mol_label(k)
 
@@ -101,35 +124,50 @@ func _process(dt: float) -> void:
 
 
 func refresh() -> void:
-	var list := ready_list(main.isle)
+	var list := call_list(main.isle)
 	visible = not list.is_empty() and not _busy and main._home_clear() and str(Save.d.get("onb", "")) == "done"
 	if not visible:
 		return
-	var k = list[0]
-	var key := "%s:%d" % [k, list.size()]
+	var k = list[0][0]
+	var kind := str(list[0][1])
+	var key := "%s:%s:%d" % [k, kind, list.size()]
 	if key == _key:
 		return
 	_key = key
 	var txt := "%s 쑥 자랐어요!" % Mol.josa(who(k), "이", "가") if list.size() == 1 else "쑥 자란 친구 %d마리!" % list.size()
+	if kind == "awake":
+		txt = "%s 빛나고 있어요!" % Mol.josa(who(k), "이", "가")
+	elif kind == "talk":
+		txt = "%s 말을 걸어요" % Mol.josa(who(k), "이", "가")
+	elif list.size() > 1:
+		var ups := list.filter(func(e): return e[1] == "up").size()
+		txt = "%s 쑥 자랐어요!" % Mol.josa(who(k), "이", "가") if ups == 1 else "쑥 자란 친구 %d마리!" % ups
 	pic.texture = DArt.texture(("b:" + k) if k is String else "t:%d" % k)
 	UI.set_label(lab, txt, int(lab.get_meta("fs")))
 	accessibility_name = txt + " 보러 가기"
 
 
 func _go() -> void:
-	var list := ready_list(main.isle)
+	var list := call_list(main.isle)
 	if _busy or list.is_empty() or not main._home_clear():
 		return
 	_busy = true
 	visible = false
-	var k = list[0]
+	var k = list[0][0]
+	var kind := str(list[0][1])
 	var to := home_of(k)
 	if to != main.isle:
 		Snd.sfx("ui_tab")
 		var ids := ISLES.unlocked(Save)
 		await main.switch_isle(to, signi(ids.find(to) - ids.find(main.isle)))
 		await get_tree().create_timer(0.7).timeout      # 안개가 걷힌 뒤에
-	if main.isle == to and main._home_clear():
+	if kind != "up" and main.isle == to and main._home_clear():
+		for m in main.molangs:
+			if is_instance_valid(m) and m.visible and not m.shiny and str(m.gkey()) == str(k):
+				if kind == "awake": main._awaken(m)
+				else: main._first_talk(m)
+				break
+	elif main.isle == to and main._home_clear():
 		for q in ready_list(to):      # 아직 안 나온 아이(탄생 연출 전)는 건너뛰고 다음 아이
 			var m := _find(q)
 			if m:

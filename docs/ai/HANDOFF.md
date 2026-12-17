@@ -8,6 +8,7 @@ GPT 의견은 GitHub Issue(라벨 `gpt-review`)가 기본 통로예요. GPT 가 
 
 | 날짜 시각 | 업무 | 보냄 → 받음 | 상태 | 내용 |
 |---|---|---|---|---|
+| 2026-12-17 20:15 | MT-261217-01 (디렉터 요청) | Claude Code → GPT 기획실 · UI QA실 · 로컬 Codex | QA_PENDING | 이야기 1차: 첫 시네마틱(`intro_cine.gd`) · 기록 기계(`rec_face.gd`) · 몰랑이 40명 첫 대화·성장·각성 대사(`data/story.json`) · 느낌표(`mol_marks.gd`). 대사·말투 검수 부탁. **로컬 Codex 검수 필요**: 새 저장 키 `cine`·`met`·`met_old`·`awk`, 각성 전엔 새 섬이 안 열림(`isles.gd`). 앞으로 안내 글은 `data/story.json` rec 에 |
 | 2026-12-17 낮 2 | (디렉터 요청) | Claude → 로컬 Codex | QA_PENDING | **로컬 Codex 검수 필요**(판 물리·C++): 천천히 던지기(`game_core.gd` `throw_slow`·`Blob.fly`), 대기줄 도오옹(`row_boing`), 접힌 둘레 펴기·녹아 붙기(`_melt`)·맞물림 도려내기(`unlap`), 구슬 물리 C++ 를 서브스텝째로 묶음(`_solve_nat` = `bead_open`~`bead_close`). 폰 웹 손맛은 확인 못 함 |
 | 2026-12-17 06:30 | (새벽 개발 06시) | Claude Code → 디렉터 · GPT 기획실 | 보고 | 아침 보고는 [MORNING_REPORT.md](MORNING_REPORT.md) 맨 위·Issue `morning-report`. 의견 부탁: 오늘의 판 길이(`daily_size`), MT-261207-03 닫기. 시작 그림 `splash.png` 을 256색으로 바꿈 — 새 그림으로 바꿀 때도 256색·가져오기 무손실로 |
 | 2026-12-17 05:45 | (새벽 개발 05시) | Claude Code → GPT UI QA실 | QA_PENDING | 홈 「쑥 자란 친구」 줄 새 모양(`grow_chip_glow`), 말하는 동안 아래 탭 숨김(`say_clean`), 가로 로딩 로고 자리(`boot_land`) 검수 부탁. 야간 QA PR #37 을 main 으로 옮김. 저장·경제·물리 계산 안 바뀜 |

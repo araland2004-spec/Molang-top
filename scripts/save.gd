@@ -30,6 +30,7 @@ var DEFAULTS := {}
 const Skins := preload("res://scripts/skins.gd")      # 몰랑이 스킨 · 플레이 화면
 const Revive := preload("res://scripts/revive.gd")      # 배양관에 젤리를 부어 섬 살리기
 const Grow := preload("res://scripts/grow.gd")      # 만들면 바가 차고 → 데려오면 자란다
+const Story := preload("res://scripts/story.gd")      # 기록 기계 · 몰랑이 대사 · 각성
 var monet: Node      # 광고·결제
 var league: Node     # 오늘의 판 · 주간 리그 랭킹
 
@@ -54,6 +55,7 @@ func _ready() -> void:
 	_load_seasons()
 	_migrate_gem()
 	Grow.migrate()
+	Story.migrate()
 	Revive.migrate()
 	league = preload("res://scripts/league.gd").new()
 	add_child(league)
@@ -113,6 +115,8 @@ func reset_all() -> void:
 	d = DEFAULTS.duplicate(true)
 	if iap is Dictionary:
 		d["iap"] = iap
+	for k in ["met", "met_old", "awk"]:      # 이야기도 처음부터 (첫 영상은 "cine" 이 없으면 다시 나와요)
+		d[k] = []
 	d["meet_v"] = 1      # 새로 시작한 저장은 「예전 저장」이 아니에요 (다음에 켤 때 몰랑이가 저절로 오지 않게)
 	d["stage_rev"] = int(data.get("stageRev", {}).get("rev", 1))
 	Revive.migrate()
