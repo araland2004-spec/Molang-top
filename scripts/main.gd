@@ -2903,7 +2903,7 @@ func _paint_farm() -> void:
 	if not Save.d.has("farm_t"):
 		Save.d["farm_t"] = Time.get_unix_time_from_system()
 	var p := Save.farm_pending()
-	farm_btn.text = ("몰랑이 농장 · 젤리 %d 받기" % p) if p > 0 else ("몰랑이 농장 · 시간당 %d" % rate)
+	farm_btn.text = ("몰랑이 농장 · 젤리 %d 받기" % p) if p > 0 else ("몰랑이 농장 · " + Save.farm_rate_label(str(rate)))
 
 
 func set_page(tab: String) -> void:
@@ -3311,7 +3311,7 @@ func _build_hud() -> void:
 			_toast("몰랑이들이 젤리 %d개를 벌어 왔어요!" % n)
 			Save.buzz(30)
 		else:
-			_toast("아직 모인 젤리가 없어요 · 시간당 %d개" % Save.farm_rate())
+			_toast("아직 모인 젤리가 없어요 · %s개" % Save.farm_rate_label(str(Save.farm_rate())))
 		hud_t = 0
 		_paint_farm())
 	hud_blocks.append(farm_btn)     # 아래 묶음 맨 위(오늘의 판 위)에 붙여요

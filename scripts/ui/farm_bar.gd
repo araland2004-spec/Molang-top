@@ -102,7 +102,7 @@ func refresh() -> void:
 		Save.d["farm_t"] = Time.get_unix_time_from_system()
 	var p: int = Save.farm_pending()
 	var cap_h: float = Save.farm_cap_h()
-	var cap := int(rate * cap_h)
+	var cap := int(Save.farm_rate_f() * cap_h)      # 받는 양(farm_pending)과 같은 식 — 올림한 시간당으로 세면 초반에 상한이 부풀어 보여요
 	var now := Time.get_unix_time_from_system()
 	var el := clampf(now - float(Save.d.get("farm_t", now)), 0.0, cap_h * 3600.0)
 	var left := cap_h * 3600.0 - el
@@ -111,7 +111,7 @@ func refresh() -> void:
 	if full:
 		sub_lbl.text = "가득 찼어요! 받아야 다시 모여요"
 	else:
-		sub_lbl.text = "시간당 %s · 가득까지 %s" % [_n(rate), _hm(left)]
+		sub_lbl.text = "%s · 가득까지 %s" % [Save.farm_rate_label(_n(rate)), _hm(left)]
 	bar.value = clampf(el / (cap_h * 3600.0), 0.0, 1.0) * 1000.0
 	get_lbl.modulate.a = 1.0 if p > 0 else 0.45
 	if full and not _busy:
@@ -135,7 +135,7 @@ func _collect() -> void:
 	var n: int = Save.farm_collect()
 	if n <= 0:
 		if main and main.has_method("_toast"):
-			main._toast("아직 모인 젤리가 없어요 · 시간당 %s개" % _n(Save.farm_rate()))
+			main._toast("아직 모인 젤리가 없어요 · %s개" % Save.farm_rate_label(_n(Save.farm_rate())))
 		refresh()
 		return
 	give_fx(n)
