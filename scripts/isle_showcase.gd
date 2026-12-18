@@ -1042,13 +1042,14 @@ static func lake_backdrop(root: Node, on: bool) -> void:
 ## 보이는 것만 내보낸 모델(assets/forest_e4/forest_e4.glb)을 그대로 쓰되:
 ##  · 같은 모델(블록·바위·낙엽·나뭇잎 뭉치)은 한 덩어리(MultiMesh)로 묶어 깔고
 ##  · 블렌더 재질의 색 섞기·오려내기는 모델 파일에 안 실려서 data/forest_e4.json 의 값으로 다시 입혀요 (shaders/forest_mat.gdshader)
-##  · 멀리 있는 것(중경 숲 띠·흰 산호 원경·빛줄기)은 "ForestBack" 아래에 모아, 다른 섬에서 엿보일 때는 숨겨요
+##  · 멀리 있는 것(중경 숲 띠·흰 산호 원경·빛줄기)과 천장 블록은 "ForestBack" 아래에 모아, 다른 섬에서 엿보일 때는 숨겨요
 ## 블록 한 칸(블렌더 0.62) = 1. 게임 칸 (x, z) = (8 − j, 12 − i) (격자 자료의 [i, j, k]), 윗면 높이 = k + 1.
 const FOREST_GLB := "res://assets/forest_e4/forest_e4.glb"
 const FOREST_S := 1.0 / 0.62
 const FOREST_VIEW := {"yaw": 1.5708, "pitch": -0.21, "pivot": Vector3(-5.6, 6.2, 0.5), "dist": 26.0}      # 블렌더 카메라(E4_Portrait)에 맞춘 시점
 const FOREST_WALK_X := -5      # 몰랑이는 앞쪽 뜰에서만 (이보다 뒤는 숲 속)
 const FOREST_BACK_X := -9.0    # 이보다 뒤에 있는 것은 원경으로 쳐요
+const FOREST_TOP_Y := 14.0     # 이보다 위에 있는 것(천장 블록)도 원경과 같이 — 엿보일 때 위층 홈 섬 바닥을 뚫고 올라와 홈을 덮었어요
 const FOREST_LOOK := {"sun": 1.35, "sun_color": Color(1.0, 0.83, 0.60), "amb": 0.72, "amb_color": Color(1.0, 0.78, 0.60), "fill": 0.2, "exposure": 1.0, "glow": 0.08,
 	"fog": Color(1.0, 0.82, 0.62), "fog_density": 0.0015, "fog_top": Color(0.99, 0.92, 0.82), "fog_bottom": Color(0.95, 0.74, 0.50),
 	"card_glow": 0.15, "beam": 0.10, "beam_color": Color(1.0, 0.86, 0.6), "back_bright": 1.0}
@@ -1126,7 +1127,8 @@ static func _forest_fix(root: Node3D, model: Node3D) -> void:
 		if m0 and not made.has(m0):
 			made[m0] = _forest_mat(m0, m0.resource_name)
 		var t := model.transform * mi.transform      # 섬 기준 자리
-		var far := t.origin.x < FOREST_BACK_X
+		var mn := m0.resource_name if m0 else ""
+		var far := t.origin.x < FOREST_BACK_X or t.origin.y > FOREST_TOP_Y or mn.contains("Sunbeams") or _forest_unlit(mn)
 		var key := "%d:%d:%d" % [mi.mesh.get_instance_id(), m0.get_instance_id() if m0 else 0, 1 if far else 0]
 		if not groups.has(key):
 			groups[key] = [mi.mesh, made.get(m0), [], far]
@@ -1150,6 +1152,11 @@ static func _forest_fix(root: Node3D, model: Node3D) -> void:
 		gi += 1
 
 
+## 빛을 안 받는 원경 그림 재질
+static func _forest_unlit(nm: String) -> bool:
+	return nm.contains("Forest layer") or nm.contains("Far bridge") or nm.contains("White coral")
+
+
 ## 블렌더 재질 → 고닷 재질 (색 섞기·오려내기는 data/forest_e4.json mats 와 재질 이름으로)
 static func _forest_mat(m: BaseMaterial3D, nm: String) -> Material:
 	var sm := ShaderMaterial.new()
@@ -1159,7 +1166,7 @@ static func _forest_mat(m: BaseMaterial3D, nm: String) -> Material:
 		sm.set_shader_parameter("color", FOREST_LOOK["beam_color"])
 		sm.set_shader_parameter("strength", float(FOREST_LOOK["beam"]))
 		return sm
-	var unlit := nm.contains("Forest layer") or nm.contains("Far bridge") or nm.contains("White coral")
+	var unlit := _forest_unlit(nm)
 	var key := 0
 	if nm.contains("Autumn") or nm.contains("Amber leaves") or nm.contains("Forest layer"):
 		key = 1
