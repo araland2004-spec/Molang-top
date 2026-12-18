@@ -600,10 +600,18 @@ func _update_focus() -> void:
 			_focus = null
 			best = null
 	# 둘레가 탁하면 '맑게 하기' (도구로 못 하는 칸 안내보다 먼저)
+	# 곁의 대상에게 지금 할 일이 없을 때도(곡괭이 없이 선 광석·도구 없이 만난 포자뭉치·가득 찬 채 온 물 뜨는 곳) —
+	# 예전엔 그 안내만 떠서 '맑게 하려면 Space' 라는 글과 달리 아무리 눌러도 맑게 할 수 없었어요 (2026-12-19)
 	_purify_pv = {}
-	if best == null and _fish_pv.is_empty() and not indoors and pollution and (_ground_pv.is_empty() or not bool(_ground_pv.get("ok", false))) \
+	if (best == null or idle) and _fish_pv.is_empty() and not indoors and pollution and (_ground_pv.is_empty() or not bool(_ground_pv.get("ok", false))) \
 			and not (activities and activities.is_fishing()):
 		_purify_pv = pollution.prompt_at(player.global_position, state.selected_item() == pollution.rules.incense_item)
+		if best != null and not _purify_pv.is_empty():
+			if bool(_purify_pv.get("deep", false)):
+				_purify_pv = {}   # 혼자 못 맑히는 짙은 탁기뿐이면 대상 안내가 더 쓸모 있어요
+			else:
+				_focus = null
+				best = null
 	if activities and activities.is_fishing():
 		hud.set_prompt("릴 감기 (「!」 가 뜨면)", true)
 	elif not _fish_pv.is_empty():
@@ -612,7 +620,7 @@ func _update_focus() -> void:
 	elif not _purify_pv.is_empty():
 		hud.set_prompt(String(_purify_pv["text"]), not bool(_purify_pv.get("deep", false)))
 	elif best is FlowerPlot and state.selected_item() != "" and (best as FlowerPlot).can_use_item(state.selected_item()):
-		hud.set_prompt("쓰기: %s" % state.item_name(state.selected_item()), true)
+		hud.set_prompt("쓰기: %s%s" % [state.item_name(state.selected_item()), (best as FlowerPlot).item_note(state.selected_item())], true)
 		hud.set_marker(best.global_position)
 	elif not _ground_pv.is_empty() and bool(_ground_pv.get("ok", false)):
 		hud.set_prompt(String(_ground_pv["text"]), true)
@@ -786,16 +794,23 @@ func _hit_resource(node: ResourceNode) -> void:
 	var drops: Dictionary = res.get("drops", {})
 	var ev: String = {"forage": "foraged", "debris": "cleared", "ore": "mined"}[kind]
 	quests.report(ev, {"item": String(drops.keys()[0]) if not drops.is_empty() else ""})
-	# 마른 꼬투리는 가끔 종자가 들어 있어요
-	if drops.has("seedpod") and randf() < 0.4:
-		var pool := [&"basic_a", &"basic_b", &"basic_c"]
-		var sid: StringName = pool[randi() % pool.size()]
-		state.take_item("seedpod")
-		state.add_seeds(sid, 1)
-		var sd := state.get_def(sid)
+	var pod := open_seedpod() if drops.has("seedpod") else ""
+	if pod != "":
 		# 얻은 것 글 아래에 이어서 — 예전엔 덮어서, 잔해에서 같이 나온 조약돌·섬유·옛 조각이 안 보였어요 (2026-12-19)
-		hud.toast("%s\n꼬투리 안에 종자가 있었어요 — %s" % [String(res.get("msg", "")), sd.display_name.split(" (")[0] if sd else String(sid)], 4.5)
-		quests.report("seed_got", {"seed": String(sid)})
+		hud.toast("%s\n%s" % [String(res.get("msg", "")), pod], 4.5)
+
+
+## 막 얻은 마른 꼬투리 하나를 열어 봐요 — 가끔 종자가 들어 있어요(꼬투리 대신 종자). 없으면 ""
+## 낚시로 건진 꼬투리도 같이 (예전엔 줍거나 잔해에서 나온 것만 열어 봐서, 낚은 꼬투리엔 종자가 들어 있는 일이 없었어요 2026-12-19)
+func open_seedpod() -> String:
+	if randf() >= 0.4 or not state.take_item("seedpod"):
+		return ""
+	var pool := [&"basic_a", &"basic_b", &"basic_c"]
+	var sid: StringName = pool[randi() % pool.size()]
+	state.add_seeds(sid, 1)
+	quests.report("seed_got", {"seed": String(sid)})
+	var sd := state.get_def(sid)
+	return "꼬투리 안에 종자가 있었어요 — %s" % (sd.display_name.split(" (")[0] if sd else String(sid))
 
 
 # ---------------- 맑게 하기 (주민 모두의 능력 — 2026-12-09 사용자 요청) ----------------
@@ -1212,9 +1227,10 @@ func _open_store() -> void:
 						quests.report("bought", {"seed": id})})
 		# 희귀 종자 소진 시 재도전 가능. 새로운 종자는 첫 탐험에서만 발견한다.
 		if state.discovered.has(&"special_a"):
+			var can_swap := int(state.flowers.get(&"basic_a", 0)) >= 1 and int(state.flowers.get(&"basic_b", 0)) >= 1
 			rows.append({"text": "낯선 청록 종자 교환",
-				"sub": "기본 꽃 A 1송이 + 기본 꽃 B 1송이",
-				"button": "교환", "enabled": int(state.flowers.get(&"basic_a", 0)) >= 1 and int(state.flowers.get(&"basic_b", 0)) >= 1,
+				"sub": "기본 꽃 A 1송이 + 기본 꽃 B 1송이" + (orders.use_note({"f:basic_a": 1, "f:basic_b": 1}) if can_swap else ""),
+				"button": "교환", "enabled": can_swap,
 				"do": func():
 					if int(state.flowers.get(&"basic_a", 0)) >= 1 and int(state.flowers.get(&"basic_b", 0)) >= 1:
 						state._take_flowers(&"basic_a", 1)
@@ -1276,7 +1292,7 @@ func _shop_upgrade_rows(rows: Array) -> void:
 			cost += " + %s %d" % [state.item_name(String(iid)), int(up.materials[iid])]
 		var why := shop_stock.block_reason(state, up, done)
 		rows.append({"text": "가게 늘리기: %s" % up.display_name,
-			"sub": "%s · %s%s" % [up.description, cost, (" — " + why) if why != "" else ""],
+			"sub": "%s · %s%s" % [up.description, cost, (" — " + why) if why != "" else orders.use_note(_material_uses(up.materials))],
 			"button": "부탁", "enabled": why == "",
 			"do": func():
 				if shop_stock.place_order(state, up, StoryEvents.abs_day(clock), _quests_done()):
@@ -1301,7 +1317,7 @@ func _open_farm_panel() -> void:
 				cost.append("%s %d/%d" % [state.item_name(String(id)), state.item_count(String(id)), int(st.materials[id])])
 			var why := farm.block_reason()
 			rows.append({"text": "%d칸으로 넓히기" % st.cell_count(),
-				"sub": "%s — %s" % [", ".join(cost), why if why != "" else "바로 넓어져요. 올해 목표 칸도 같이 늘어요"],
+				"sub": "%s — %s" % [", ".join(cost), why if why != "" else "바로 넓어져요. 올해 목표 칸도 같이 늘어요" + orders.use_note(_material_uses(st.materials))],
 				"button": "넓히기", "enabled": why == "",
 				"do": func():
 					if farm.expand():
@@ -1343,7 +1359,7 @@ func _open_build_panel(site: BuildSite) -> void:
 			rows.append({"text": "%s %d" % [state.item_name(String(iid)), need], "sub": "가진 것 %d%s" % [have, "" if have >= need else " — 모자라요"]})
 		rows.append({"text": "걸리는 날", "sub": "의뢰하고 %d일 뒤 아침에 완성" % pj.days})
 		var why := site.order_block_reason(state, _quests_done())
-		rows.append({"text": "의뢰하기", "sub": why if why != "" else "코인과 재료를 내고 마을 사람들에게 부탁해요",
+		rows.append({"text": "의뢰하기", "sub": why if why != "" else "코인과 재료를 내고 마을 사람들에게 부탁해요" + orders.use_note(_material_uses(pj.materials)),
 			"button": "의뢰", "enabled": why == "",
 			"do": func():
 				if site.place_order(state, StoryEvents.abs_day(clock)):
@@ -1353,6 +1369,14 @@ func _open_build_panel(site: BuildSite) -> void:
 					hud.toast("%s — %d일 뒤 아침에 완성돼요" % [pj.ordered_text, pj.days], 4.0)
 					quests.report("build_ordered", {"site": String(site.site_id)})})
 		return {"title": "마을 짓기 의뢰 · %s" % pj.display_name, "sub": pj.description, "rows": rows})
+
+
+## 재료 {아이템 id: 개수} → 주문 안내(DeliveryOrders.use_note)가 쓰는 적는 법 {"m:id": 개수}
+func _material_uses(mats: Dictionary) -> Dictionary:
+	var out := {}
+	for k in mats:
+		out["m:" + String(k)] = int(mats[k])
+	return out
 
 
 func _quests_done() -> Dictionary:

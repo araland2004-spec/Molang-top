@@ -343,6 +343,18 @@ func can_use_item(id: String) -> bool:
 	return true
 
 
+## 쓰기 전에 알려 줄 글 ("" = 없음). 좋은 흙·제철·푸른 땅이 겹쳐 이미 가장 빠르면(CareRules.max_growth_multiplier)
+## 비료를 줘도 더 빨라지지 않아요 — 예전엔 그래도 '사흘 동안 빨리 자라요' 라고만 했어요 (2026-12-19). 막지는 않아요
+func item_note(id: String) -> String:
+	return " · 지금은 이미 가장 빨라요" if id == "fertilizer" and _fert_wasted() else ""
+
+
+func _fert_wasted() -> bool:
+	if planted == null or _rules() == null or fert_left > 0.0:
+		return false
+	return growth_multiplier() >= _rules().max_growth_multiplier - 0.001
+
+
 ## 아이템 쓰기 → 안내 글 (못 쓰면 "")
 func use_item(id: String) -> String:
 	if not can_use_item(id):
@@ -350,8 +362,11 @@ func use_item(id: String) -> String:
 	var mins: float = ITEM_MINUTES[id]
 	match id:
 		"fertilizer":
+			var wasted := _fert_wasted()
 			fert_left = mins
 			Fx.burst(self, global_position + Vector3(0, 0.3, 0), "leaf", 0.8)
+			if wasted:
+				return "이끼 비료를 줬어요 — 이미 가장 빨라서 지금은 그대로예요"
 			return "이끼 비료를 줬어요 — 사흘 동안 빨리 자라요"
 		"herbicide":
 			herb_left = mins

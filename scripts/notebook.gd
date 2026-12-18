@@ -858,7 +858,8 @@ func _info(key: StringName) -> Dictionary:
 		if not parts.is_empty():
 			lines3.append("자람: %s [미정]" % " · ".join(parts))
 		lines3.append("수확하면: 꽃 %d · 종자 %d" % [d2.flowers_on_harvest, d2.seeds_on_harvest])
-		if d2.is_special:
+		# 생명체가 태어날 수 있고 아직 안 만났을 때만 — 예전엔 희귀 꽃에도 떠서, 아무것도 안 태어나는 꽃을 기다리게 했어요 (2026-12-19)
+		if _state.creature_born_from(d2.id, true) != null:
 			lines3.append("특별한 종자 — 무언가 태어날지도 몰라요.")
 	# 칸 이름에 '종자' 를 붙여요 — 예전엔 종자와 거둔 꽃이 둘 다 '꽃 A' 로 색까지 거의 같아서 구별이 안 됐어요 (2026-12-19)
 	return {"kind": "seed", "kind_text": "종자", "name": nm3, "short": nm3.split(" (")[0].replace("기본 꽃 ", "꽃 ") + " 종자",
