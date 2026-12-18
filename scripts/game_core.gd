@@ -1315,24 +1315,34 @@ func _move_x(b: Blob, dx: float) -> void:
 	b.x0 += dx; b.x1 += dx; b.cx += dx
 
 
-## 두 숫자가 닿았을 때: 같은 숫자(×2 별 포함)면 계속 닿아 있는지 세다가 MERGE_SUBSTEPS 만큼 닿으면 합치기 대기(pending) → true
+# 같은 쌍이 여러 번 검사돼도 한 번만 세요. 무한 모드는 물리 분할 횟수와 무관하게 같은 시간에 합쳐져요.
+var contact_step := 0.0
 func _note_touch(a: Blob, b: Blob) -> bool:
-	var wild_pair := (a.wild or b.wild) and not (a.wild and b.wild) and not (a.wild and a.row) and not (b.wild and b.row)
-	var same := not a.rock and not b.rock and ((a.t == b.t and not a.wild and not b.wild) or wild_pair) and maxi(0 if a.wild else a.t, 0 if b.wild else b.t) < TIER_MAX and not (a.sleep and b.sleep)
-	if not same:
+	if a.flag or b.flag or a.dead or b.dead or a.rock or b.rock or (a.sleep and b.sleep):
 		return false
-	var key := a.id * 1000000 + b.id
-	var e = touches.get(key)
-	if e == null or tick - e[1] > 8:
-		e = [tick, tick]
-	e[1] = tick
-	touches[key] = e
-	if tick - e[0] >= MERGE_SUBSTEPS:
-		touches.erase(key)
-		a.flag = true; b.flag = true
-		pending.append([a, b])
-		return true
-	return false
+	if a.wild or b.wild:
+		if a.wild == b.wild or (a.wild and a.row) or (b.wild and b.row): return false
+	elif a.t != b.t:
+		return false
+	if maxi(0 if a.wild else a.t, 0 if b.wild else b.t) >= TIER_MAX:
+		return false
+	var key := (mini(a.id,b.id) << 32) | maxi(a.id,b.id)
+	var record = touches.get(key)
+	if record == null or tick - record[1] > (3 if bead_phys else 8):
+		touches[key] = [tick,tick,0.0]
+		return false
+	if record[1] == tick: return false
+	record[1] = tick
+	record[2] += contact_step
+	if bead_phys:
+		if record[2] < 0.036: return false
+	elif tick - record[0] < MERGE_SUBSTEPS:
+		return false
+	touches.erase(key)
+	a.flag = true
+	b.flag = true
+	pending.append([a,b])
+	return true
 
 
 func _center_inside(s: Blob, B: Blob) -> bool:
@@ -1595,6 +1605,7 @@ func draw_glue(g: Array, held: bool) -> void:
 
 
 func substep(h: float) -> void:
+	contact_step = h
 	tick += 1
 	if tick % 120 == 0:
 		for k in touches.keys():
@@ -1852,12 +1863,20 @@ func blend_shape(nb: Blob, a: Blob, b: Blob, amt := 1.0) -> void:
 ## 녹아 붙기 [사용자 요청 2026-12-17 「더 물렁하게 · 겹치는 숫자 없게」]: 합쳐진 숫자가 두 몸을 이은 둘레 그대로 태어나요.
 ## 둘이 있던 자리만 쓰니 옆 숫자를 품거나 덮지 않고, 물방울처럼 하나로 모여들어요. 못 이으면 빈 배열 → 예전처럼 작게 태어나 자라기
 func _melt(a: Blob, b: Blob) -> PackedVector2Array:
-	for grow in [1.5, 3.0, 5.0]:
-		var out := Geometry2D.merge_polygons(_rim(a, a.bead + grow), _rim(b, b.bead + grow))
-		var solid: Array = out.filter(func(p): return not Geometry2D.is_polygon_clockwise(p))
-		if solid.size() == 1 and solid[0].size() > 4:
-			return _melt_clip(solid[0], a, b)
-	return PackedVector2Array()
+	# 접촉한 두 몸에 필요한 여유만 주고 외곽을 한 번 합쳐요.
+	var gap := INF
+	for i in a.n:
+		var point := Vector2(a.x[i], a.y[i])
+		for j in b.n:
+			gap = minf(gap, point.distance_squared_to(Vector2(b.x[j], b.y[j])))
+	var grow := clampf((sqrt(gap) - a.bead - b.bead) * 0.5 + 0.85, 0.45, 5.0)
+	var one := _rim(a, a.bead + grow)
+	var two := _rim(b, b.bead + grow)
+	var loops := Geometry2D.merge_polygons(one, two)
+	if loops.size() != 1 or loops[0].size() < 5:
+		# 두 몸 사이에 빈 구멍이 생기면 주변 친구를 가두지 않게 한쪽에서 자라요.
+		return _rim(a, a.bead) if a.cy > b.cy else _rim(b, b.bead)
+	return _melt_clip(loops[0], a, b)
 
 
 ## 이어 붙인 둘레에서 옆 숫자들이 차지한 자리를 도려내요 (오목한 목에 낀 작은 숫자)
@@ -2502,6 +2521,58 @@ func do_tilt() -> bool:
 	return true
 
 
+# 조준선과 실제 발사가 같은 방향을 써요. 가장자리에서는 바깥 방향만 반사합니다.
+func launch_direction(q: Blob) -> Vector2:
+	var dir := Vector2(sin(aim), cos(aim))
+	if bead_phys:
+		if q.x0 < 0: dir.x = absf(dir.x)
+		elif q.x1 > W: dir.x = -absf(dir.x)
+	return dir
+
+
+func _launch(q: Blob, strength: float) -> void:
+	bounds(q)
+	var p := clampf(strength, 0.0, 1.0)
+	var direction := launch_direction(q)
+	var speed := 30.0 + 540.0 * pow(p, 1.7)
+	if bead_phys:
+		speed = bead_phys.launch_speed(p)
+	var velocity := direction * (speed / throw_slow)
+	q.pow = p
+	q.fly = throw_slow > 1.0
+	q.fly_end = 0.0
+	q.hole = q.ga * 2.0
+	q.boing = -1.0
+	q.row = false
+	q.entering = bead_phys != null and (q.x0 < 0.0 or q.x1 > W)
+	q.launch = true
+	q.launch_up = direction.y < 0.0
+	q.land_snd = true
+	q.age = 0.0
+	q.above_t = 0.0
+	q.af = clampf(q.af, 0.45, 1.0) if bead_phys else 1.0
+	q.vx.fill(velocity.x)
+	q.vy.fill(velocity.y)
+	queue.erase(q)
+	if q.launch_up:
+		var side := signf(direction.x) if absf(direction.x) > 0.12 else (-1.0 if q.cx < W * 0.5 else 1.0)
+		q.lane_t = 0.0
+		if bead_phys and lane_free:
+			q.lane_v = side * (bead_phys.slide_v0 + p * bead_phys.slide_v1) / sqrt(throw_slow)
+		else:
+			q.fly = false
+			q.lane = true
+			q.lane_v = side * (22.0 + p * 75.0)
+	elif q.fly and not bead_phys:
+		q.w = q.n / pow(q.r, 1.25) / throw_slow
+	if bead_phys:
+		for o: Blob in blobs:
+			if o == q or o.row or o.lane or o.dead or o.flag: continue
+			if o.x0 - o.bead >= q.x1 or o.x1 + o.bead <= q.x0: continue
+			if o.y0 - o.bead >= q.y1 or o.y1 + o.bead <= q.y0: continue
+			bead_phys.part(q, o, tick)
+
+
 ## 쓴 아이템 이름을 돌려줌 (×2 별을 썼으면 "x2")
 func shoot(q: Blob, p: float) -> String:
 	var used := ""
@@ -2522,43 +2593,7 @@ func shoot(q: Blob, p: float) -> String:
 		q.wild = true; x2_left -= 1; x2_armed = false; used = "x2"
 		sfx("it_x2")
 		items_changed.emit()
-	var sp := 30 + pow(p, 1.7) * 540
-	if bead_phys:      # [사용자 요청 2026-12-15 「던지는 파워가 당기는 화살에 따라 더 달라지게」] 살살 = 툭 떨어짐 · 끝까지 = 훨씬 빠르게
-		sp = bead_phys.throw_v0 + pow(p, bead_phys.throw_exp) * bead_phys.throw_v1
-		q.pow = p
-	q.fly = throw_slow > 1.0
-	var vy_dir := cos(aim)
-	q.fly_end = 0.0; q.boing = -1.0; q.hole = 2.0 * q.ga
-	if q.fly:
-		sp /= throw_slow
-		if bead_phys == null and vy_dir > 0.0:      # 느린 만큼 묵직하게 → 쌓인 숫자를 미는 힘은 예전과 같게 (구슬 물리는 punch 가 맡아요)
-			q.w = q.n / pow(q.r, 1.25) / throw_slow
-	var vx := sin(aim) * sp
-	var vy := cos(aim) * sp
-	bounds(q)
-	var edge: bool = bead_phys != null and (q.x0 < 0.0 or q.x1 > W)      # 화면 가장자리에 걸친 채 던짐 → 날아가며 미끄러져 들어와요 (한 번에 옮기면 앞서 던진 숫자에 겹쳐요)
-	if edge:
-		vx = absf(vx) if q.x0 < 0.0 else -absf(vx)
-	var avx := q.vx; var avy := q.vy
-	for i in q.n:
-		avx[i] = vx; avy[i] = vy
-	q.vx = avx; q.vy = avy
-	q.row = false; q.af = clampf(q.af, 0.45, 1.0) if bead_phys else 1.0; q.launch = true; q.launch_up = vy < 0; q.land_snd = true
-	if vy < 0 and bead_phys and lane_free:
-		# 칸 없이 물리로: 천장과 대기줄 사이에 눌려 옆으로 미끄러져요. 미끄러지는 속도만 예전 윗줄처럼 유지(bead_phys.solve 가 lane_v 를 봄)
-		var dir2 := signf(vx) if absf(vx) > sp * 0.12 else (-1.0 if q.cx < W / 2 else 1.0)
-		q.lane_t = 0; q.lane_v = dir2 * (bead_phys.slide_v0 + p * bead_phys.slide_v1) / sqrt(throw_slow)
-	elif vy < 0:
-		q.fly = false
-		var dir := signf(vx) if absf(vx) > sp * 0.12 else (-1.0 if q.cx < W / 2 else 1.0)
-		q.lane = true; q.lane_t = 0; q.lane_v = dir * (22 + p * 75)
-	q.entering = edge; q.age = 0; q.above_t = 0
-	queue = queue.filter(func(o): return o != q)
-	if bead_phys:      # 연타: 바로 앞에 던진 숫자와 닿은 채면 속도 변화 없이 얼른 떼어요
-		bounds(q)
-		for o: Blob in blobs:
-			if o != q and not (o.row or o.lane or o.dead) and o.t != q.t and o.x0 - o.bead < q.x1 and o.x1 + o.bead > q.x0 and o.y0 - o.bead < q.y1 and o.y1 + o.bead > q.y0:
-				bead_phys.part(q, o, tick)
+	_launch(q, p)
 	if q.t > max_tier:
 		max_tier = q.t
 	if limited():
@@ -3082,6 +3117,8 @@ func draw_blob(b: Blob) -> void:
 	var ci := get_canvas_item()
 	if not b.tri_ok:
 		draw_circle(Vector2(b.cx, b.cy), b.r * b.s, col)
+	elif skin == "basic" and wear == "" and not (b.rock or b.wild or b.over or b.sleep):
+		RenderingServer.canvas_item_add_triangle_array(ci, b.tri_idx, poly, PackedColorArray([col]))
 	elif skin == "basic" and not (b.rock or b.wild or b.over or b.sleep):
 		# 같은 삼각형 안에서만 빛을 입혀 찌그러진 몸 밖으로 하이라이트가 새지 않게 한다.
 		var uv_light: PackedVector2Array
@@ -3138,6 +3175,8 @@ func draw_blob(b: Blob) -> void:
 		draw_polyline(loop, Color(1, 1, 1, 0.5 + 0.5 * sin(clock * 6.0 + b.id)), 2.0, true)
 	elif b.rock or b.wild or b.over:
 		draw_polyline(loop, EDGE, 2.6, true)
+	elif skin == "basic" and wear == "":
+		draw_polyline(loop, Color.WHITE if b == sel else col, 1.8 if b == sel else 0.75, true)
 	elif skin == "basic" or not b.tri_ok:
 		# 기본 숫자의 기존 얇은 경계 유지
 		# 대기줄에서만 같은 색끼리 붙어 한 덩이로 보이지 않게, 몸 색보다 조금 짙은 가는 선
@@ -3171,14 +3210,22 @@ func draw_blob(b: Blob) -> void:
 		draw_colored_polygon(star, Color.WHITE)
 		_text_center("×2", Vector2(b.cx, b.cy), maxf(10, R * 0.42), INK, num_font)
 		return
+	# 새 숫자가 옆에서 들어올 때 글자가 화면 경계에 잘리지 않게 해요.
+	var number_at := Vector2(b.cx,b.cy)
+	if b.entering:
+		var pad := num_size(R) * (0.32 * num_text(b.t).length() + 0.08)
+		var lo := maxf(0.0,b.x0) + pad
+		var hi := minf(W,b.x1) - pad
+		if hi < lo: return
+		number_at.x = clampf(b.cx,lo,hi)
 	var size := num_size(R)
 	# 자라는 동안(s < 1) 글자를 크기마다 새로 만들면 합칠 때마다 3~5ms 씩 걸려요 → 다 큰 크기 글자를 줄여서 [2026-12-18]
 	var full := num_size(b.r)
-	_text_center(num_text(b.t), Vector2(b.cx, b.cy + size * 0.05), full, INK, num_font, blob_angle(b), skin != "basic", size / full)
+	_text_center(num_text(b.t), number_at + Vector2(0, size * 0.05), full, INK, num_font, clampf(sin(blob_angle(b)) * 0.24, -0.24, 0.24) if skin == "basic" else blob_angle(b), skin != "basic", size / full)
 
 
 func num_size(R: float) -> float:
-	return minf(R * 0.85, 13 + R * 0.1) * num_scale      # physics.json num_text_scale
+	return minf(R * 0.83, 14.0 + R * 0.16) * num_scale      # physics.json num_text_scale
 
 
 ## 숫자 글자를 미리 만들어 두기: 판을 시작할 때(화면 크기가 바뀔 때) 한 화면에 한 크기씩, 안 보이게
@@ -3279,35 +3326,26 @@ func _text_center(s: String, at: Vector2, size: float, col: Color, font: Font, r
 
 
 func draw_arrow() -> void:
-	var q = sel
-	if q == null or over or pull <= 0:
-		return
-	var ux := sin(aim)
-	var uy := cos(aim)
-	var hx: float = q.cx
-	var hy: float = q.cy
-	var edge: float = q.r * q.s * (1 + pull * 0.12)
-	var from := edge + 6
-	var tip := from + 14 + pull * (95 if bead_phys else 57)      # 구슬 물리: 화살이 당긴 만큼 더 길게
-	var room := 1e9
-	if uy < -0.01: room = minf(room, (hy - 5) / -uy)
-	if ux > 0.01: room = minf(room, (W - 5 - hx) / ux)
-	if ux < -0.01: room = minf(room, (hx - 5) / -ux)
-	if tip > room:
-		tip = room
-		from = minf(from, maxf(0, tip - 26))
-	var neck := tip - 13
-	var col := INK if from < edge else Color("#12363C")
-	var aw := 4.0
-	if bead_phys:      # 세기가 눈에 보이게: 약하면 민트 가는 화살 → 세면 분홍 굵은 화살
-		col = Color("#7af0d0").lerp(Color("#ff5a8a"), pull)
-		aw = 4.0 + pull * 4.0
-	var o := Vector2(hx, hy)
-	draw_line(o + Vector2(ux, uy) * from, o + Vector2(ux, uy) * neck, col, aw, true)
-	draw_colored_polygon(PackedVector2Array([
-		o + Vector2(ux * tip, uy * tip),
-		o + Vector2(ux * neck - uy * (5 + aw), uy * neck + ux * (5 + aw)),
-		o + Vector2(ux * neck + uy * (5 + aw), uy * neck - ux * (5 + aw))]), col)
+	if sel == null or over or pull <= 0.0: return
+	var d := launch_direction(sel)
+	var center := Vector2(sel.cx, sel.cy)
+	var start: float = sel.r * sel.s + 5.0
+	var tip: float = start + 18.0 + 95.0 * pull
+	if absf(d.x) > 0.001: tip = minf(tip, ((W - 5.0 if d.x > 0 else 5.0) - center.x) / d.x)
+	if absf(d.y) > 0.001: tip = minf(tip, ((H - 5.0 if d.y > 0 else 5.0) - center.y) / d.y)
+	if tip < 8.0: return
+	var end := center + d * tip
+	var origin := center + d * minf(start, tip - 12.0)
+	var side := d.orthogonal() * (5.0 + pull * 2.0)
+	var back := end - d * (8.0 + 3.0 * pull)
+	var path := PackedVector2Array([back + side, end, back - side])
+	var width := 2.2 + pull * 1.7
+	for pass_id in 2:
+		var color := Color(0.02,0.04,0.08,0.68) if pass_id == 0 else Color.WHITE
+		var stroke := width + (2.0 if pass_id == 0 else 0.0)
+		draw_line(origin,end,color,stroke,true)
+		draw_polyline(path,color,stroke,true)
+		draw_circle(origin,stroke * 0.5,color,true,-1,true)
 
 
 const GlassBoard = preload("res://scripts/ui/glass_board.gd")

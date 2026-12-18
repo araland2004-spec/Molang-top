@@ -837,13 +837,16 @@ func _shift_prev(b, ox: PackedFloat64Array, oy: PackedFloat64Array) -> void:
 	b.px = px; b.py = py
 
 
-## 막 던진 숫자는 잠깐 묵직하게(밀리는 몫을 줄임) → 세게 던지면 쌓인 숫자 사이를 비집고 들어가요 (sobosuba 소개 「launch fast to push and squeeze through tight gaps」)
-## 살살 던지면(느리면) 거의 1 이라 옆 숫자를 안 건드려요. 던진 지 punch_t 초가 지나면 1
+# 약하게 밀 때는 세밀하게, 끝까지 당기면 빠르게. 당긴 비율이 유일한 입력이에요.
+func launch_speed(p: float) -> float:
+	return throw_v0 + throw_v1 * lerpf(p, pow(p, throw_exp), 0.7)
+
+
 func _punch(b) -> float:
-	if punch >= 1.0 or not fresh(b):
-		return 1.0
-	var k: float = clampf(pow(b.pow, 1.5) * 1.15, 0.0, 1.0) * (1.0 if b.fly else 1.0 - (b.age - b.fly_end) / punch_t)      # 당긴 세기(화살 길이)에 따라 — 살살이면 거의 0
-	return 1.0 - (1.0 - punch) * k
+	if not fresh(b): return 1.0
+	var power := smoothstep(0.12, 1.0, b.pow)
+	var fade := 1.0 if b.fly else 1.0 - smoothstep(0.0, punch_t, b.age - b.fly_end)
+	return lerpf(1.0, punch, power * fade)
 
 
 ## 막 던진 숫자인가: 나는 중이거나 닿은 지 punch_t 초 안 (천천히 던지기가 꺼져 있으면 fly_end 0 = 던진 때부터)
@@ -870,74 +873,47 @@ func _pair(a, b, ra: float, rbb: float, fa: float, fb: float, nr := -1.0) -> int
 	var bpx: PackedFloat64Array = b.px
 	var bpy: PackedFloat64Array = b.py
 	a.x = PackedFloat64Array(); a.y = PackedFloat64Array(); b.x = PackedFloat64Array(); b.y = PackedFloat64Array()
-	var dmin := ra + rbb
-	var d2min := dmin * dmin
-	var dn := dmin * (near if nr < 0.0 else nr)
-	var d2n := dn * dn
-	var x0: float = b.x0 - dn
-	var x1: float = b.x1 + dn
-	var y0: float = b.y0 - dn
-	var y1: float = b.y1 + dn
-	var hit := 0
-	var n: int = a.n
-	var m: int = b.n
-	# b 의 구슬 중 a 근처(a 의 상자 + 닿는 거리)에 있는 것만 골라 둬요 (옆으로 닿을 땐 몇 개뿐)
-	var ax0: float = a.x0 - dn
-	var ax1: float = a.x1 + dn
-	var ay0: float = a.y0 - dn
-	var ay1: float = a.y1 + dn
-	var jl := PackedInt32Array()
-	for j in m:
-		var qx := bx[j]
-		var qy := by[j]
-		if qx >= ax0 and qx <= ax1 and qy >= ay0 and qy <= ay1:
-			jl.append(j)
-	if jl.is_empty():
-		a.x = ax; a.y = ay; b.x = bx; b.y = by
-		return 0
-	for i in n:
-		var X := ax[i]
-		var Y := ay[i]
-		if X < x0 or X > x1 or Y < y0 or Y > y1:
-			continue
-		for j in jl:
-			var dx := X - bx[j]
-			var dy := Y - by[j]
+	# native/src/molphys.cpp bead_push와 동일한 위치 보정과 마찰 계산
+	var gap := ra + rbb
+	var reach := gap * maxf(1.0, near if nr < 0.0 else nr)
+	var candidates := PackedInt32Array()
+	for j in b.n:
+		if bx[j] < a.x0 - reach or bx[j] > a.x1 + reach: continue
+		if by[j] < a.y0 - reach or by[j] > a.y1 + reach: continue
+		candidates.append(j)
+	var state := 0
+	for i in a.n:
+		if ax[i] < b.x0 - reach or ax[i] > b.x1 + reach: continue
+		if ay[i] < b.y0 - reach or ay[i] > b.y1 + reach: continue
+		for j in candidates:
+			var dx := ax[i] - bx[j]
+			var dy := ay[i] - by[j]
 			var d2 := dx * dx + dy * dy
-			if d2 >= d2min:
-				if d2 < d2n and hit == 0:
-					hit = 1
-				continue
-			hit = 2
-			var d := sqrt(d2)
-			var nx: float
-			var ny: float
-			if d < 1e-4:
-				nx = a.cx - b.cx; ny = a.cy - b.cy
-				var l := sqrt(nx * nx + ny * ny)
-				if l < 1e-4:
-					nx = 0.0; ny = -1.0
-				else:
-					nx /= l; ny /= l
-				d = 0.0
-			else:
-				nx = dx / d; ny = dy / d
-			var pen := dmin - d
-			ax[i] += nx * pen * fa; ay[i] += ny * pen * fa
-			bx[j] -= nx * pen * fb; by[j] -= ny * pen * fb
-			if pen > pop_max:      # 깊은 겹침: 넘친 만큼은 이전 자리도 같이 옮겨 속도가 안 생기게
-				var ex := pen - pop_max
-				apx[i] += nx * ex * fa; apy[i] += ny * ex * fa
-				bpx[j] -= nx * ex * fb; bpy[j] -= ny * ex * fb
-			# 닿은 면 미끄럼 줄이기 (이번 스텝 상대 이동의 접선 성분)
-			if fric > 0.0:
-				var rx := (ax[i] - apx[i]) - (bx[j] - bpx[j])
-				var ry := (ay[i] - apy[i]) - (by[j] - bpy[j])
-				var tn := rx * -ny + ry * nx
-				var f := tn * fric
-				ax[i] -= -ny * f * fa; ay[i] -= nx * f * fa
-				bx[j] += -ny * f * fb; by[j] += nx * f * fb
-			X = ax[i]; Y = ay[i]
+			if d2 >= reach * reach: continue
+			if state == 0: state = 1
+			if d2 >= gap * gap: continue
+			state = 2
+			var distance := sqrt(d2)
+			var length := distance
+			if length < 1e-5:
+				dx = a.cx - b.cx; dy = a.cy - b.cy
+				length = sqrt(dx * dx + dy * dy)
+				if length < 1e-5:
+					dx = 0; dy = -1; length = 1
+			var nx := dx / length
+			var ny := dy / length
+			var vx := (ax[i] - apx[i]) - (bx[j] - bpx[j])
+			var vy := (ay[i] - apy[i]) - (by[j] - bpy[j])
+			var depth := gap - distance
+			var approach := maxf(0, -(vx * nx + vy * ny))
+			var impulse := minf(depth, minf(pop_max, approach + 0.12 * depth))
+			var drag := clampf((vy * nx - vx * ny) * fric, -depth * 0.25, depth * 0.25)
+			var px := nx * (depth - impulse) - ny * drag
+			var py := ny * (depth - impulse) + nx * drag
+			ax[i] += nx * depth * fa; ay[i] += ny * depth * fa
+			bx[j] -= nx * depth * fb; by[j] -= ny * depth * fb
+			apx[i] += px * fa; apy[i] += py * fa
+			bpx[j] -= px * fb; bpy[j] -= py * fb
 	a.x = ax; a.y = ay; b.x = bx; b.y = by
 	a.px = apx; a.py = apy; b.px = bpx; b.py = bpy
-	return hit
+	return state

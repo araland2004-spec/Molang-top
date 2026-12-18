@@ -1131,85 +1131,50 @@ struct BeadIn {
 
 static int bead_push(double *ax, double *ay, double *apx, double *apy, int n, double *bx, double *by, double *bpx, double *bpy, int m,
 		const BeadIn &q, std::vector<int> &jl) {
-	const double fa = q.fa, fb = q.fb, pop_max = q.pop_max, fric = q.fric;
-	const double dmin = q.ra + q.rb;
-	const double d2min = dmin * dmin;
-	const double dn = dmin * q.near;
-	const double d2n = dn * dn;
-	const double ax0 = q.abox[0] - dn, ax1 = q.abox[1] + dn, ay0 = q.abox[2] - dn, ay1 = q.abox[3] + dn;
-	const double x0 = q.bbox[0] - dn, x1 = q.bbox[1] + dn, y0 = q.bbox[2] - dn, y1 = q.bbox[3] + dn;
+	// 위치와 속도를 따로 풀어 깊이 겹친 두 몸에 가짜 반발력이 생기지 않게 한다.
+	const double gap = q.ra + q.rb, range = gap * maxf(1.0, q.near);
+	const double r2 = range * range;
 	jl.clear();
-	for (int j = 0; j < m; j++) {
-		if (bx[j] >= ax0 && bx[j] <= ax1 && by[j] >= ay0 && by[j] <= ay1) {
-			jl.push_back(j);
-		}
+	for (int j = 0; j < m; ++j) {
+		if (bx[j] < q.abox[0] - range || bx[j] > q.abox[1] + range) continue;
+		if (by[j] < q.abox[2] - range || by[j] > q.abox[3] + range) continue;
+		jl.push_back(j);
 	}
-	int hit = 0;
-	if (jl.empty()) {
-		return hit;
-	}
-	for (int i = 0; i < n; i++) {
-		double X = ax[i];
-		double Y = ay[i];
-		if (X < x0 || X > x1 || Y < y0 || Y > y1) {
-			continue;
-		}
+	if (jl.empty()) return 0;
+	int state = 0;
+	for (int i = 0; i < n; ++i) {
+		if (ax[i] < q.bbox[0] - range || ax[i] > q.bbox[1] + range) continue;
+		if (ay[i] < q.bbox[2] - range || ay[i] > q.bbox[3] + range) continue;
 		for (int j : jl) {
-			double dx = X - bx[j];
-			double dy = Y - by[j];
-			double d2 = dx * dx + dy * dy;
-			if (d2 >= d2min) {
-				if (d2 < d2n && hit == 0) {
-					hit = 1;
-				}
-				continue;
+			double dx = ax[i] - bx[j], dy = ay[i] - by[j];
+			const double d2 = dx * dx + dy * dy;
+			if (d2 >= r2) continue;
+			if (!state) state = 1;
+			if (d2 >= gap * gap) continue;
+			state = 2;
+			const double distance = std::sqrt(d2);
+			double length = distance;
+			if (length < 1e-5) {
+				dx = q.acx - q.bcx; dy = q.acy - q.bcy;
+				length = std::sqrt(dx * dx + dy * dy);
+				if (length < 1e-5) { dx = 0; dy = -1; length = 1; }
 			}
-			hit = 2;
-			double d = std::sqrt(d2);
-			double nx, ny;
-			if (d < 1e-4) {
-				nx = q.acx - q.bcx;
-				ny = q.acy - q.bcy;
-				double l = std::sqrt(nx * nx + ny * ny);
-				if (l < 1e-4) {
-					nx = 0.0;
-					ny = -1.0;
-				} else {
-					nx /= l;
-					ny /= l;
-				}
-				d = 0.0;
-			} else {
-				nx = dx / d;
-				ny = dy / d;
-			}
-			double pen = dmin - d;
-			ax[i] += nx * pen * fa;
-			ay[i] += ny * pen * fa;
-			bx[j] -= nx * pen * fb;
-			by[j] -= ny * pen * fb;
-			if (pen > pop_max) {      // 깊은 겹침: 넘친 만큼은 이전 자리도 같이 옮겨 속도가 안 생기게
-				double ex = pen - pop_max;
-				apx[i] += nx * ex * fa;
-				apy[i] += ny * ex * fa;
-				bpx[j] -= nx * ex * fb;
-				bpy[j] -= ny * ex * fb;
-			}
-			if (fric > 0.0) {
-				double rx = (ax[i] - apx[i]) - (bx[j] - bpx[j]);
-				double ry = (ay[i] - apy[i]) - (by[j] - bpy[j]);
-				double tn = rx * -ny + ry * nx;
-				double f = tn * fric;
-				ax[i] -= -ny * f * fa;
-				ay[i] -= nx * f * fa;
-				bx[j] += -ny * f * fb;
-				by[j] += nx * f * fb;
-			}
-			X = ax[i];
-			Y = ay[i];
+			const double nx = dx / length, ny = dy / length;
+			const double vx = (ax[i] - apx[i]) - (bx[j] - bpx[j]);
+			const double vy = (ay[i] - apy[i]) - (by[j] - bpy[j]);
+			const double depth = gap - distance;
+			const double approach = maxf(0, -(vx * nx + vy * ny));
+			const double impulse = minf(depth, minf(q.pop_max, approach + 0.12 * depth));
+			const double drag = clampf((vy * nx - vx * ny) * q.fric, -depth * 0.25, depth * 0.25);
+			const double px = nx * (depth - impulse) - ny * drag;
+			const double py = ny * (depth - impulse) + nx * drag;
+			ax[i] += nx * depth * q.fa; ay[i] += ny * depth * q.fa;
+			bx[j] -= nx * depth * q.fb; by[j] -= ny * depth * q.fb;
+			apx[i] += px * q.fa; apy[i] += py * q.fa;
+			bpx[j] -= px * q.fb; bpy[j] -= py * q.fb;
 		}
 	}
-	return hit;
+	return state;
 }
 
 // 한 쌍만 (판 위 숫자 ↔ 대기줄, bead_phys.gd _pair)

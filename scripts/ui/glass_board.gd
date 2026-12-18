@@ -40,6 +40,23 @@ func _draw():
 	if cut<0: return
 	var inner := contour(0)
 	var pts := inner.slice(0,8)
+	if theme == "":
+		draw_colored_polygon(pts, Color("#05070e"))
+		draw_polyline(inner,Color("#384159"),2.2*rim,true)
+		for i in 2:
+			var level := clampf(levels[i],0.0,1.0)
+			var direction := 1.0 if i == 0 else -1.0
+			var center := Vector2(width * i, sensor)
+			var hue := Color("#6beda9") if safe_mode else Color("#9e94ef").lerp(Color("#ff526e"),level)
+			var arch := PackedVector2Array()
+			for j in 33:
+				var angle := acos(10.0*level/21.0) * (float(j)/16.0 - 1.0)
+				arch.append(center + Vector2(direction * maxf(0.0,21.0*cos(angle)-10.0*level),(32.0 + 4.0*sin(level*PI))*sin(angle)))
+			draw_colored_polygon(arch,hue.darkened(0.56))
+			draw_polyline(arch,hue,1.6,true)
+			capsule(self,center.x,sensor,3.4,37,Color("#3b425e"))
+			if level > 0.0: capsule(self,center.x,sensor+37.0*(1.0-level),3.4,37.0*level,hue)
+		return
 	var colors := PackedColorArray()
 	var look:=SkinArt.board(theme)
 	for p in pts: colors.append(Color(look["top"]).lerp(Color(look["bot"]),p.y/height))

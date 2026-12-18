@@ -107,7 +107,7 @@ func _ready() -> void:
 	hud.setup(self)
 	tut.setup(self)
 	add_child(tut)
-	hint_lbl.add_theme_color_override("font_color",Mol.Cool.INK if board_look=="" else Color.WHITE)
+	hint_lbl.add_theme_color_override("font_color",Color.WHITE)
 	core.score_changed.connect(func(s):
 		if core.mode == "daily" and not core.over:
 			Save.league.note_daily(s)
@@ -688,10 +688,12 @@ func _cancel_drag() -> void:
 
 
 func _aim_at(pos: Vector2) -> void:
-	var dv := ((pos - drag_start) / (board_scale / board_zoom)).rotated(-board_area.rotation)
-	core.pull = clampf((dv.length() - 12.0) / 150.0, 0.0, 1.0)
-	if core.pull > 0.0:
-		core.aim = atan2(dv.x, dv.y)
+	var offset := (pos - drag_start).rotated(-board_area.rotation)
+	var distance := offset.length() * board_zoom / maxf(board_scale, 0.001)
+	var dead_zone := 9.0 if core.bead_phys else 12.0
+	var full := 146.0 if core.bead_phys else 162.0
+	core.pull = clampf(inverse_lerp(dead_zone, full, distance), 0.0, 1.0)
+	core.aim = atan2(offset.x, offset.y) if core.pull > 0 else 0.0
 
 
 func _gui_input(e: InputEvent) -> void:
