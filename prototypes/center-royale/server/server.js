@@ -24,6 +24,7 @@
 //  - 응답 없는 연결 정리: 10초마다 WebSocket ping, 30초 동안 아무것도 안 오면 닫음 (목록에 유령 방이 안 남게)
 //  - (5단계 배포 준비) 환경 변수 PORT·HOST·MAX_ROOMS·MAX_CONNS·DEBUG, 종료 신호(SIGTERM)에 깔끔히 끝내기, 잘못된 요청에 안 죽기,
 //    느린 연결은 스냅샷을 건너뛰고 너무 밀리면 끊기, index.html 만 내려주고 gzip 으로
+//  - (5단계 전송량) 스냅샷은 처음만 전체, 그다음은 달라진 것만 (sendSnaps · 규칙 코드의 makeSnapDelta). 클라가 'full' 을 보내면 전체를 다시
 // 아직 안 하는 일 (README 로드맵 하위 항목): 실제 서버에 올리기(5단계)
 'use strict';
 const http = require('http');
@@ -60,7 +61,6 @@ function room(name, pub = false) {
 }
 const send = (c, m) => c.conn.send(JSON.stringify(m));
 const bcast = (r, m) => { const f = textFrame(JSON.stringify(m)); for (const c of r.clients) c.conn.sendFrame(f); };
-const bcastSnap = (r, m) => { const f = textFrame(JSON.stringify(m)); for (const c of r.clients) if (c.conn.queued < SS_SKIP) c.conn.sendFrame(f); };
 function lobbyMsg(r) {
   return { t: 'lobby', room: r.name, state: r.state, host: r.host && r.host.id, max: MAX, round: r.round,
     players: r.clients.map(c => ({ id: c.id, name: c.name, slot: c.slot })) };
@@ -114,8 +114,8 @@ function startSim(r) {
   const G = sim.newGame({ seed: r.seed, fast: r.fast, people: r.clients.map(c => c.slot) });
   for (const c of r.clients) { const p = G.players[c.slot]; p.name = c.name; if (c.auto) p.ai = true; }
   if (!r.clients.some(c => c.slot === 0)) G.players[0].name = '하루'; // 0번 자리 기본 이름은 「나」 → 봇이면 클라(netAssignSlots)와 같게. 안 그러면 피드·토스트·확정 결과에 「나 탈락」이 모두에게 떴음
-  r.sim = sim; r.simLast = Date.now(); r.simAcc = 0; r.ssT = 0; r.endAt = 0;
-  r.evN = {}; r.evq = [];
+  r.sim = sim; r.simLast = Date.now(); r.simAcc = 0; r.tickN = 0; r.ssT = 0; r.endAt = 0;
+  r.evN = {}; r.evq = []; r.base = null; r.baseT = 0; r.snapN = 0;
   sim.on((type, d) => { r.evN[type] = (r.evN[type] || 0) + 1; r.evq.push([type, d]); }); // 2-4: 틱마다 자리별로 나눠 보냄
 }
 function botTakeover(r, c) {
@@ -126,11 +126,11 @@ function simTick(r) {
   const now = Date.now();
   r.simAcc = Math.min(0.25, r.simAcc + (now - r.simLast) / 1000); r.simLast = now; // 서버가 잠깐 멈춰도 한꺼번에 몰아 돌리지 않게
   const G = r.sim.G;
-  while (r.simAcc >= SIM_DT) { r.simAcc -= SIM_DT; r.sim.update(SIM_DT); for (const c of r.clients) if (c.inRound) { if (c.seq !== c.tickSeq) { c.tickSeq = c.seq; c.seqTicks = 0; } c.seqTicks++; } } // 4단계: 틱이 실제로 돌린 마지막 입력 번호와 그 입력으로 돈 틱 수 (틱 사이에 받은 입력은 아직 안 돌린 것 → 클라가 다시 돌림)
+  while (r.simAcc >= SIM_DT) { r.simAcc -= SIM_DT; r.sim.update(SIM_DT); r.tickN++; for (const c of r.clients) if (c.inRound) { if (c.seq !== c.tickSeq) { c.tickSeq = c.seq; c.seqTicks = 0; } c.seqTicks++; } } // 4단계: 틱이 실제로 돌린 마지막 입력 번호와 그 입력으로 돈 틱 수 (틱 사이에 받은 입력은 아직 안 돌린 것 → 클라가 다시 돌림)
   if (r.evq.length) flushEvents(r);
   if (G.state === 'end' && !r.endAt) endRound(r, now);
   r.ssT -= 1 / SIM_HZ;
-  if (r.ssT <= 0) { r.ssT = G.state === 'end' ? 1 : 1 / SS_HZ; if (r.clients.length) bcastSnap(r, ssMsg(r)); }
+  if (r.ssT <= 0) { r.ssT = G.state === 'end' ? 1 : 1 / SS_HZ; if (r.clients.length) sendSnaps(r); }
 }
 // 2-4: 서버 판 끝 → 방 상태 'end', 확정 결과를 모두에게 한 번 (클라 화면의 결과보다 이게 기준)
 function endRound(r, now) {
@@ -145,7 +145,7 @@ function endRound(r, now) {
 function joinAsSpectator(r, c) {
   c.spec = true;
   send(c, { t: 'start', spec: true, seed: r.seed, round: r.round, fast: r.fast, humans: r.clients.filter(k => k.inRound).map(k => ({ id: k.id, name: k.name, slot: k.slot })) });
-  send(c, ssMsg(r));
+  sendFull(r, c);
 }
 // 2-4 (첫 조각): 규칙 이벤트를 받을 사람에게만 — 토스트는 그 자리, 소리는 들을 자리들, 피드는 모두, 배틀 글자·이펙트는 그 배틀에 있는 사람
 // 배틀·펫 참조는 id(배틀 id · 편)로 바꿔 보냄. 'end' 는 클라가 스냅샷으로 앎
@@ -169,7 +169,28 @@ function flushEvents(r) {
 }
 // 2-3: 판 전체 스냅샷 (형식은 index.html 규칙 코드의 snapshot() — 클라가 applySnapshot() 으로 그대로 채움)
 // 4단계: a = 자리별 [자리, 틱이 마지막으로 돌린 입력 번호, 그 입력으로 돈 틱 수(1 이상)] → 클라가 남은 입력만 다시 돌려 예측을 맞춤
-function ssMsg(r) { return { t: 'ss', round: r.round, s: r.sim.snapshot(), a: r.clients.filter(c => c.inRound && c.tickSeq > 0).map(c => [c.slot, c.tickSeq, c.seqTicks]) }; }
+// 5단계 전송량 줄이기: 첫 번은 전체(s), 그다음은 바로 앞 스냅샷과 달라진 것(d)만. 번호 n 이 이어지는 사람에게만 d, 나머지(방금 들어옴·느려서 건너뜀)는 전체
+// r.base = 클라가 들고 있을 바탕(허용 오차까지 똑같음), k = 바탕에서 지난 틱 수. a 는 이제 그 사람 것만. dl 을 안 보낸 옛 클라는 예전처럼 늘 전체
+const ackOf = c => c.inRound && c.tickSeq > 0 ? `,"a":[[${c.slot},${c.tickSeq},${c.seqTicks}]]}` : ',"a":[]}';
+const fullHead = r => `{"t":"ss","round":${r.round},"n":${r.snapN},"s":${JSON.stringify(r.base)}`;
+function stepBase(r) { // 바탕을 지금 판으로 → 보낼 차이(글자), 처음이면 null
+  const s = r.sim.snapshot(), k = r.tickN - r.baseT; r.snapN++; r.baseT = r.tickN;
+  if (!r.base) { r.base = s; return null; }
+  return `{"t":"ss","round":${r.round},"n":${r.snapN},"k":${k},"d":${RULES.makeSnapDelta(r.base, s, k)}`;
+}
+function sendSnaps(r) {
+  const d = stepBase(r); let full = null;
+  for (const c of r.clients) {
+    if (c.conn.queued >= SS_SKIP) continue; // 밀린 연결: 이번 것은 건너뜀 → 번호가 끊겨 다음엔 전체
+    const same = d && c.dl && c.snapR === r.round && c.snapN === r.snapN - 1;
+    c.conn.sendFrame(textFrame((same ? d : full || (full = fullHead(r))) + ackOf(c))); c.snapR = r.round; c.snapN = r.snapN;
+  }
+}
+// 한 사람에게 지금 바탕 전체 (들어옴·돌아옴·다시 달라고 함)
+function sendFull(r, c) {
+  if (!r.base) return; // 판이 막 시작해 아직 첫 스냅샷 전 → 곧 전체가 감
+  c.conn.sendFrame(textFrame(fullHead(r) + ackOf(c))); c.snapR = r.round; c.snapN = r.snapN;
+}
 
 function onMessage(c, raw) {
   let m; try { m = JSON.parse(raw); } catch (e) { return; }
@@ -177,6 +198,7 @@ function onMessage(c, raw) {
   const r = c.room;
   if (m.t === 'hello') {
     if (r) return;
+    c.dl = !!m.dl;
     // 5단계: 방 이름 없이(둘러보기) 새로고침한 사람 → 열쇠가 맞으면 그 자리로, 아니면 방을 만들지 않고 방 목록으로
     if (m.fallback === 'browse') {
       const old = rooms.get(cleanRoom(m.room));
@@ -205,6 +227,7 @@ function onMessage(c, raw) {
   }
   if (m.t === 'ping') { send(c, { t: 'pong', c: m.c }); return; }
   if (!r) { if (m.t === 'list') browse(c); return; }
+  if (m.t === 'full') { const now = Date.now(); if (r.sim && now - (c.fullT || 0) > 500) { c.fullT = now; sendFull(r, c); } return; }
   if (m.t === 'leave') { leaveRoom(c, false); browse(c); return; }
   if (m.t === 'start') { if (r.host === c && !othersPlaying(r, c)) startRound(r, { fast: !!m.fast, seed: typeof m.seed === 'number' ? m.seed : 0 }); return; }
   if (m.t === 'lobby') { if (r.host === c && !othersPlaying(r, c)) { r.state = 'lobby'; r.sim = null; r.ghosts.clear(); for (const k of r.clients) { k.inRound = false; k.slot = -1; k.spec = false; } bcast(r, lobbyMsg(r)); } return; }
@@ -257,7 +280,7 @@ function resume(r, c, key, auto) {
   send(c, { t: 'welcome', id: c.id, room: r.name, key, resumed: true });
   bcast(r, lobbyMsg(r));
   send(c, { t: 'start', resume: true, seed: r.seed, round: r.round, fast: r.fast, humans: r.clients.filter(k => k.inRound).map(k => ({ id: k.id, name: k.name, slot: k.slot })) });
-  send(c, ssMsg(r));
+  sendFull(r, c);
   for (const k of r.clients) if (k !== c) send(k, { t: 'back', slot: g.slot, id: g.id, name: g.name });
   return true;
 }

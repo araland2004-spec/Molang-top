@@ -627,7 +627,7 @@ function create() {
   // ------------------------------------------------------------ 스냅샷 (온라인 2-3: 서버 판 → 클라 화면)
   // 섬·센터 위치·최종 지점·이름처럼 시드로 정해지는 건 안 보내고, 바뀌는 것만 보냄. 참조(센터·배틀·사람)는 id 로
   // p 한 줄: [x, z, yaw, vx, vz, hp, alive, place, cause, center(-1), battle(0), stun, chalCd, form(1=펫), petLv, petXp, petN, trnN, wins, walk, deadT, [heal,snack,shell,orb], ai]
-  const r2 = v => Math.round(v * 100) / 100;
+  const r2 = v => Math.round(v * 100) / 100, rHp = v => v > 0 ? Math.max(0.01, r2(v)) : r2(v); // 체력은 조금이라도 남았으면 0 으로 안 깎이게
   function snapshot() {
     const z = G.zone;
     const s = {
@@ -635,7 +635,7 @@ function create() {
       z: [z.x, z.z, z.r, z.fx, z.fz, z.fr, z.sx, z.sz, z.sr, z.k].map(r2),
       c: G.centers.map(c => [c.alive ? 1 : 0, r2(c.removeT), [...c.occ].map(p => p.id)]),
       cr: G.crates.map(c => [c.id, r2(c.x), r2(c.z)]),
-      p: G.players.map(p => [r2(p.x), r2(p.z), r2(p.yaw), r2(p.vx), r2(p.vz), r2(p.hp), p.alive ? 1 : 0, p.place, p.cause, p.center ? p.center.id : -1, p.battle ? p.battle.id : 0,
+      p: G.players.map(p => [r2(p.x), r2(p.z), r2(p.yaw), r2(p.vx), r2(p.vz), rHp(p.hp), p.alive ? 1 : 0, p.place, p.cause, p.center ? p.center.id : -1, p.battle ? p.battle.id : 0,
         r2(p.stun), r2(p.chalCd), p.form === 'pet' ? 1 : 0, p.petLv, p.petXp, p.petN, p.trnN, p.wins, r2(p.walk), r2(p.deadT), C.ITEMS.map(k => p.items[k]), p.ai ? 1 : 0]),
       b: G.battles.map(b => ({
         id: b.id, c: b.c.id, dir: [r2(b.dir.x), r2(b.dir.z)], o: [r2(b.origin.x), r2(b.origin.z)], in: r2(b.intro), tm: r2(b.time), lim: b.limit, ov: b.over ? 1 : 0, et: r2(b.endT), w: b.winner, sh: r2(b.shake), hu: b.human ? 1 : 0,
@@ -643,7 +643,7 @@ function create() {
         T: b.teams.map(t => { const f = t.pet; return {
           pp: t.petP.id, tr: t.trainer ? t.trainer.id : -1, g: r2(t.gauge), bo: r2(t.bond), cmd: t.cmd ? [t.cmd.type, r2(t.cmd.t), t.cmd.dur, t.cmd.obey ? 1 : 0] : null, bu: t.bubble ? [t.bubble.text, r2(t.bubble.t)] : null,
           cc: r2(t.cmdCd), ic: r2(t.itemCd), sp: r2(t.specialT), sd: [r2(t.sd.x), r2(t.sd.y)], tp: [r2(t.tpos.x), r2(t.tpos.y)],
-          f: [r2(f.x), r2(f.y), r2(f.vx), r2(f.vy), f.hp, f.maxHp, f.atk, f.lv, f.ctrl === 'human' ? 1 : 0, r2(f.face.x), r2(f.face.y), r2(f.biteT), r2(f.hurtT), r2(f.stun), f.shield, r2(f.buffT), r2(f.inv), r2(f.dashT),
+          f: [r2(f.x), r2(f.y), r2(f.vx), r2(f.vy), rHp(f.hp), r2(f.maxHp), r2(f.atk), f.lv, f.ctrl === 'human' ? 1 : 0, r2(f.face.x), r2(f.face.y), r2(f.biteT), r2(f.hurtT), r2(f.stun), rHp(f.shield), r2(f.buffT), r2(f.inv), r2(f.dashT),
             r2(f.silly), f.sillyKind, f.mode, r2(f.modeT), f.special ? [f.special.ph, r2(f.special.t), r2(f.special.dir.x), r2(f.special.dir.y), f.special.hit ? 1 : 0] : null, r2(f.t), r2(f.cd.bite), r2(f.cd.dash), f.strafe],
         }; }),
       })),
@@ -703,7 +703,100 @@ function create() {
   };
 }
 
-root.CenterRoyaleRules = { C, create, xpNeed, dXZ, norm, clamp, lerp, JS, ITEM_NAME };
+// ------------------------------------------------------------ 스냅샷 줄이기 (온라인 5단계: 달라진 것만 보내기)
+// 서버와 클라가 같은 「바탕」 스냅샷을 들고 있음. 둘 다 바탕을 같은 식으로 n틱 앞으로 밀고(snapAhead: 속도·타이머),
+// 서버는 진짜 값과 허용 오차(TOL)보다 크게 다른 칸만 보냄(snapDiff) → 둘 다 그걸 바탕에 더함(snapPatch).
+// 서버도 자기가 보낸 것으로 바탕을 만들어서 오차가 쌓이지 않음 (늘 TOL 안). 배열·객체 모양은 snapshot() 그대로
+// 차이: 숫자 = 정수(0.01 단위) · 배열/객체 = [칸, 차이, 칸, 차이…] · 통째로 바꿈 = {"=": 값} · 상자·배틀 목록 = {x: 사라진 id, d: [id, 차이…], n: 새것}
+const TOL = {
+  t: 0.011, tl: 0.02, ot: 0.05, et: 0.05, z: { '*': 0.05, 9: 0.011 }, c: { '*': { 1: 0.1 } },
+  p: { '*': { 0: 0.02, 1: 0.02, 2: 0.03, 3: 0.04, 4: 0.04, 11: 0.03, 12: 0.03, 19: 0.1, 20: 0.1 } },
+  b: { '*': { in: 0.03, tm: 0.03, et: 0.03, sh: 0.03, te: { '*': { 7: 0.03 } }, T: { '*': { g: 0.3, cmd: { 1: 0.05 }, bu: { 1: 0.05 }, cc: 0.03, ic: 0.03, sp: 0.03,
+    f: { 0: 0.3, 1: 0.3, 2: 1, 3: 1, 9: 0.03, 10: 0.03, 11: 0.03, 12: 0.03, 13: 0.03, 15: 0.05, 16: 0.03, 17: 0.011, 18: 0.05, 21: 0.05, 22: { 1: 0.03 }, 23: 0.05, 24: 0.03, 25: 0.03 } } } } },
+};
+const isObj = v => v !== null && typeof v === 'object', idOf = e => Array.isArray(e) ? e[0] : e.id;
+const TICK = 1 / 30;
+function snapAhead(s, n) {
+  const dt = n * TICK; s.t += dt;
+  for (const c of s.c) if (!c[0] && c[1] > 0 && c[1] < 3) c[1] += dt;
+  if (s.st === 'end') { s.et += dt; return; }
+  if (s.st !== 'play') return;
+  s.tl -= dt;
+  const z = s.z; if (z[9] < 1) { z[9] = Math.min(1, z[9] + dt / 18); const e = z[9] * z[9] * (3 - 2 * z[9]); z[0] = lerp(z[6], z[3], e); z[1] = lerp(z[7], z[4], e); z[2] = lerp(z[8], z[5], e); }
+  for (const p of s.p) {
+    if (!p[6]) { p[20] += dt; continue; }
+    p[12] -= dt; if (p[10]) continue;
+    if (p[11] > 0) p[11] -= dt;
+    p[0] += p[3] * dt; p[1] += p[4] * dt; p[19] += Math.hypot(p[3], p[4]) * dt;
+  }
+  for (const b of s.b) {
+    b.sh = Math.max(0, b.sh - dt);
+    if (b.in > 0) { b.in -= dt; continue; }
+    if (b.ov) { b.et -= dt; continue; }
+    b.tm += dt; for (const t of b.te) t[7] -= dt;
+    for (const t of b.T) {
+      t.cc -= dt; t.ic -= dt; if (t.sp > 0) t.sp -= dt; if (t.cmd) t.cmd[1] -= dt; if (t.bu) t.bu[1] -= dt;
+      const f = t.f; for (const k of [11, 12, 15, 16, 24, 25]) f[k] -= dt;
+      f[23] += dt; if (f[13] > 0) f[13] -= dt; else if (f[17] > 0) f[17] -= dt; else { f[21] -= dt; if (f[18] > 0) f[18] -= dt; }
+      f[0] += f[2] * dt; f[1] += f[3] * dt;
+    }
+  }
+}
+// a(바탕) → b(진짜) 차이. 같으면(오차 안이면) undefined. 0 이 된 값은 오차 안이어도 보냄 (멈춤·타이머 끝이 애매하지 않게)
+function snapDiff(a, b, tol) {
+  if (typeof a === 'number' && typeof b === 'number') {
+    if (a === b || (typeof tol === 'number' && Math.abs(a - b) <= tol && b !== 0)) return undefined;
+    return Math.round(b * 100) - Math.round(a * 100);
+  }
+  if (isObj(a) && isObj(b) && Array.isArray(a) === Array.isArray(b)) {
+    const arr = Array.isArray(a), ka = Object.keys(a), kb = Object.keys(b);
+    if (arr ? a.length === b.length : kb.length >= ka.length && ka.every(k => k in b)) {
+      const out = [], tk = isObj(tol) ? tol : null;
+      for (const k of kb) {
+        const d = k in a ? snapDiff(a[k], b[k], tk ? tk[k] ?? tk['*'] : tol) : { '=': b[k] };
+        if (d !== undefined) out.push(arr ? +k : k, d);
+      }
+      return out.length ? out : undefined;
+    }
+  } else if (a === b) return undefined;
+  return { '=': b };
+}
+function snapPatch(a, d) {
+  if (typeof d === 'number') return (Math.round(a * 100) + d) / 100;
+  if (!Array.isArray(d)) return d['='];
+  for (let i = 0; i < d.length; i += 2) a[d[i]] = snapPatch(a[d[i]], d[i + 1]);
+  return a;
+}
+// id 로 알아보는 목록 (상자·배틀): 사라진 것·바뀐 것·새것. 순서가 다르면 통째로
+function listDiff(a, b, tol) {
+  const mb = new Map(b.map(e => [idOf(e), e])), ma = new Map(a.map(e => [idOf(e), e]));
+  const x = a.filter(e => !mb.has(idOf(e))).map(idOf), n = b.filter(e => !ma.has(idOf(e))), keep = a.filter(e => mb.has(idOf(e)));
+  if ([...keep, ...n].some((e, i) => idOf(e) !== idOf(b[i]))) return { '=': b };
+  const d = []; for (const e of keep) { const q = snapDiff(e, mb.get(idOf(e)), tol); if (q !== undefined) d.push(idOf(e), q); }
+  const o = {}; if (x.length) o.x = x; if (d.length) o.d = d; if (n.length) o.n = n;
+  return x.length || d.length || n.length ? o : undefined;
+}
+function listPatch(a, o) {
+  if ('=' in o) return o['='];
+  if (o.x) a = a.filter(e => !o.x.includes(idOf(e)));
+  if (o.d) for (let i = 0; i < o.d.length; i += 2) { const j = a.findIndex(e => idOf(e) === o.d[i]); if (j >= 0) a[j] = snapPatch(a[j], o.d[i + 1]); }
+  return o.n ? a.concat(o.n) : a;
+}
+const SNAP_LISTS = ['cr', 'b'];
+// 서버: 바탕 base 를 n틱 밀고 now 와의 차이 d 를 돌려줌 (base 는 applySnapDelta 를 한 것과 같은 상태가 됨)
+// 보낸 글자를 다시 읽은 것(JSON)으로 바탕을 고침 → 바탕이 now 의 배열을 나눠 갖지 않고, 클라가 받는 것과 똑같음
+function makeSnapDelta(base, now, n) {
+  snapAhead(base, n);
+  const d = {}, { cr, b, ...rest } = now, { cr: cr0, b: b0, ...rest0 } = base;
+  const q = snapDiff(rest0, rest, TOL); if (q !== undefined) d.r = q;
+  for (const k of SNAP_LISTS) { const l = listDiff(base[k], now[k], TOL[k] ? TOL[k]['*'] : 0); if (l) d[k] = l; }
+  const text = JSON.stringify(d); snapFix(base, JSON.parse(text));
+  return text;
+}
+function snapFix(base, d) { if (d.r) Object.assign(base, snapPatch(base, d.r)); for (const k of SNAP_LISTS) if (d[k]) base[k] = listPatch(base[k], d[k]); return base; }
+function applySnapDelta(base, d, n) { snapAhead(base, n); return snapFix(base, d); }
+
+root.CenterRoyaleRules = { makeSnapDelta, applySnapDelta, C, create, xpNeed, dXZ, norm, clamp, lerp, JS, ITEM_NAME };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <script type="module">
@@ -1100,7 +1193,7 @@ const NET = { url: NET_URL, ws: null, status: NET_URL ? 'connecting' : 'off', id
 function netSend(m) { if (NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify(m)); }
 // 5단계: 방 목록·빠른 매칭 — 주소에 ?room 이 없으면 방에 바로 안 들어가고 둘러보기('browse'). ?room=이름 은 예전처럼 바로 그 방(초대 방, 목록에 안 나옴)
 // o: { quick } 빠른 시작 · { create } 새 공개 방 · { pick, room } 목록에서 고른 방
-function netJoin(o) { if (NET.status !== 'browse' || performance.now() < NET.joining) return; NET.joining = performance.now() + 3000; initAudio(); netSend({ t: 'hello', name: NET.name, auto: AUTO, ...o }); }
+function netJoin(o) { if (NET.status !== 'browse' || performance.now() < NET.joining) return; NET.joining = performance.now() + 3000; initAudio(); netSend({ t: 'hello', dl: 1, name: NET.name, auto: AUTO, ...o }); }
 function netLeave() { if (NET.status !== 'room') return; netSend({ t: 'leave' }); NET.status = 'browse'; NET.lobby = null; NET.key = null; NET.room = null; NET.joining = 0; netSaveResume(0); newGame('title'); }
 // 내가 방장이고 탈락했을 때: 아직 뛰는 다른 사람이 있으면 판을 새로 시작하지 않음 (서버도 막음)
 const netOthersPlaying = () => !!(V.net && G.state === 'play' && G.players.some(p => p.remote && p.alive));
@@ -1114,7 +1207,7 @@ function netConnect(resume = null) {
   let ws; try { ws = new WebSocket(NET.url); } catch (e) { NET.status = 'fail'; netRetryNext(); return; }
   NET.ws = ws; NET.status = 'connecting';
   // resume: { key, fallback } — fallback 이면(새로 연 페이지) 못 돌아와도 보통 입장, 아니면(끊긴 뒤 혼자 이어 하는 중) 실패만 받음
-  ws.onopen = () => { NET.status = 'open'; NET.joining = 0; if (!resume && !NET.room) { NET.status = 'browse'; if (AUTO && G.state === 'title') netJoin({ quick: true }); else netSend({ t: 'list' }); return; } netSend({ t: 'hello', name: NET.name, room: resume ? resume.room || NET.room : NET.room, auto: AUTO, ...(resume ? { resume: resume.key, fallback: resume.fallback } : {}) }); };
+  ws.onopen = () => { NET.status = 'open'; NET.joining = 0; if (!resume && !NET.room) { NET.status = 'browse'; if (AUTO && G.state === 'title') netJoin({ quick: true }); else netSend({ t: 'list' }); return; } netSend({ t: 'hello', dl: 1, name: NET.name, room: resume ? resume.room || NET.room : NET.room, auto: AUTO, ...(resume ? { resume: resume.key, fallback: resume.fallback } : {}) }); };
   ws.onerror = () => { if (NET.status === 'connecting') NET.status = 'fail'; };
   ws.onclose = () => {
     if (NET.ws !== ws) return; // 이미 놓은 연결
@@ -1148,6 +1241,17 @@ function netRetryTick() {
     return;
   }
   if (performance.now() >= R.at) netConnect({ key: R.key, fallback: false });
+}
+// 5단계 전송량 줄이기: 전체 스냅샷(m.s)은 바탕으로 두고, 그다음부터는 달라진 것(m.d)만 받아 바탕에 더함 (규칙 코드의 applySnapDelta)
+// 번호(m.n)가 이어지지 않으면(그럴 일은 거의 없음) 버리고 전체를 다시 달라고 함. 번호 없는 m.s 만 오면 줄이기 전 서버
+function netSnapOf(m) {
+  const N = V.net;
+  if (m.s) { N.base = m.n ? m.s : null; N.baseN = m.n || 0; return m.s; }
+  if (!m.d) return null;
+  if (N.base && m.n === N.baseN + 1) { try { RULES.applySnapDelta(N.base, m.d, m.k); N.baseN = m.n; return N.base; } catch (e) { console.warn('스냅샷 차이를 못 읽음', e); } }
+  N.base = null;
+  if (performance.now() > (N.fullAt || 0)) { N.fullAt = performance.now() + 1000; netSend({ t: 'full' }); }
+  return null;
 }
 function netOnMessage(m) {
   if (NET.status === 'browse' && !['welcome', 'rooms', 'gone', 'full', 'busy', 'pong'].includes(m.t)) return; // 방금 나온 방에서 늦게 온 것
@@ -1186,13 +1290,14 @@ function netOnMessage(m) {
   }
   else if (m.t === 'ss') {
     // 2-3: 서버 판 스냅샷 → 내 규칙 update 는 멈추고 이걸로 G 를 채워 그림 (첫 스냅샷이 오기 전까지만 내 규칙으로)
-    if (!G || !V.net || m.round !== V.net.round || !m.s) return;
+    if (!G || !V.net || m.round !== V.net.round) return;
+    const snap = netSnapOf(m); if (!snap) return;
     const was = G.state;
     // 3단계: 배틀 중 내 펫은 내 화면이 먼저 움직임(예측) → 스냅샷이 그 위치를 덮지 않게 지켜 두고, 서버 위치는 tx/ty 로만 받아 천천히 맞춤
     const pf = netMyPet(), keep = pf && pf.pred ? { x: pf.x, y: pf.y, vx: pf.vx, vy: pf.vy, fx: pf.face.x, fy: pf.face.y } : null;
     // 4단계: 탐험 중 내 캐릭터도 같은 방식 (내 화면 위치를 지키고 서버 위치는 tx/tz 로만)
     const me = V.me, keepMe = me && me.pred ? { x: me.x, z: me.z, vx: me.vx, vz: me.vz, yaw: me.yaw, walk: me.walk } : null;
-    sim.applySnapshot(m.s, { smooth: true });
+    sim.applySnapshot(snap, { smooth: true });
     // 4단계: 서버가 처리한 내 마지막 입력 번호(ack)와 그 입력으로 돈 시간 → 서버 위치에서 남은 입력만 다시 돌려 보정 (없으면 예전 어림)
     const ack = me && !me.spectator && Array.isArray(m.a) ? m.a.find(a => a[0] === me.id) : null;
     V.net.ack = ack ? { s: ack[1], t: ack[2] * SIM_DT_NET } : null;
@@ -1213,7 +1318,7 @@ function netOnMessage(m) {
       }
       netPredBiteSync(pf2, true);
     } else V.predBite = null;
-    netItpSnap(m.s); // 4단계: 다른 사람 위치를 시각과 함께 모아 둠 (보간)
+    netItpSnap(snap); // 4단계: 다른 사람 위치를 시각과 함께 모아 둠 (보간)
     V.net.auth = true; V.net.ssWait = 0;
     NET.ssN = (NET.ssN || 0) + 1; NET.ssAt = performance.now();
     if (was !== 'end' && G.state === 'end') saveRec();
@@ -1722,6 +1827,9 @@ function drawWorldLabels() {
     const s = toScreen(c.x, 7.2, c.z); if (!s.vis) continue;
     const full = c.occ.size >= CAP, d = Math.round(dXZ(me, c));
     const w = 92 * U, h = 30 * U, hh = h + (me.alive && me.center !== c ? 16 * U : 0);
+    // 화면 가장자리에 걸치면 글자가 잘리지 않게 안쪽으로 (완전히 밖이면 안 그림)
+    if (s.x < -w / 2 || s.x > W + w / 2 || s.y < -hh || s.y > H + h) continue;
+    s.x = clamp(s.x, w / 2 + 6 * U, W - w / 2 - 6 * U); s.y = clamp(s.y, h / 2 + 6 * U, H - hh);
     // HUD 칸·먼저 그린 센터 이름표와 겹치면 그 아래로 내림 (위에서부터 차례로)
     taken.sort((a, b) => a.y - b.y);
     for (const r of taken) if (s.x + w / 2 > r.x && s.x - w / 2 < r.x + r.w && s.y - h / 2 < r.y + r.h && s.y - h / 2 + hh > r.y) s.y = r.y + r.h + h / 2 + 3 * U;
