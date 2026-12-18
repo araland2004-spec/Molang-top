@@ -839,6 +839,8 @@ func _show_kind(id: String) -> String:
 	if kd == "water_cube" and Save.feat("lake_d2", true):      # 호수 = 블렌더에서 지은 호수 맵 (사용자 요청 2026-12-16 · isle_showcase.gd lake_d2)
 		SHOW.lake_decor_frac = _lake_decor_frac(id)
 		return "lake_d2"
+	if kd == "autumn" and Save.feat("forest_e4", true):      # 중층 가을숲 = 블렌더에서 지은 가을숲 맵 (사용자 요청 2026-12-18 · isle_showcase.gd forest_e4)
+		return "forest_e4"
 	if kd != "":
 		return kd
 	return ""
@@ -873,6 +875,8 @@ func _zoom_for_isle(id: String) -> float:
 		return clampf(D1_DIST / _dist_k(), ZOOM_MIN, ZOOM_MAX)
 	if k == "lake_d2":
 		return clampf(float(SHOW.LAKE_VIEW["dist"]) / _dist_k(), ZOOM_MIN, ZOOM_MAX)
+	if k == "forest_e4":
+		return clampf(float(SHOW.FOREST_VIEW["dist"]) / _dist_k(), ZOOM_MIN, ZOOM_MAX)
 	if k != "":
 		var kk := _peek_conf("view_zoom", 0.88) if isle_peek_on() else 1.0
 		return clampf(27.0 * (SHOW.radius(k) + 0.8) / 3.6 * kk * (CAM_CLOSE if id == "" and k != "home_d1" else 1.0) * float(ISLES.info(id).get("zoom", 1.0)), ZOOM_MIN, ZOOM_MAX)      # zoom = data/islands.json 섬마다 거리 배수(작을수록 크게)
@@ -1219,6 +1223,8 @@ func _build_isle_preview(id: String, cells: Array) -> Node3D:
 		var pv := SHOW.build(_show_kind(id))
 		if _show_kind(id) == "lake_d2":
 			SHOW.lake_backdrop(pv, false)
+		if _show_kind(id) == "forest_e4":
+			SHOW.forest_backdrop(pv, false)      # 엿보이는 가을숲은 앞뜰만 (중경·원경은 가을숲에 있을 때만)
 		if _show_kind(id) == "home_d1":
 			SHOW.d1_backdrop(pv, false)      # 엿보이는 홈 섬은 섬만 (중경·원경은 홈에 있을 때만)
 		return pv
@@ -1910,7 +1916,23 @@ func _update_mood() -> void:
 		env.fog_enabled = true
 		env.fog_light_color = LL["fog"]
 		env.fog_density = float(LL["fog_density"])
-	var mood = ISLES.info(isle).get("mood") if isle != "" else null      # 층마다 다른 빛 (data/islands.json mood) [사용자 요청 2026-12-16]
+	if _show_kind(isle) == "forest_e4":
+		# 가을숲 맵: 꿀빛 햇살 + 옅은 호박색 안개 (isle_showcase.gd FOREST_LOOK)
+		var FL: Dictionary = SHOW.FOREST_LOOK
+		sun.light_energy = float(FL["sun"])
+		sun.light_color = FL["sun_color"]
+		sun.rotation_degrees = Vector3(-52, 118, 0)
+		env.ambient_light_color = FL["amb_color"]
+		env.ambient_light_energy = float(FL["amb"])
+		fill.light_energy = float(FL["fill"])
+		rim.light_energy = 0.0
+		env.glow_intensity = float(FL["glow"])
+		env.tonemap_mode = Environment.TONE_MAPPER_AGX
+		env.tonemap_exposure = float(FL["exposure"])
+		env.fog_enabled = true
+		env.fog_light_color = FL["fog"]
+		env.fog_density = float(FL["fog_density"])
+	var mood = ISLES.info(isle).get("mood") if isle != "" and _show_kind(isle) != "forest_e4" else null      # 층마다 다른 빛 (data/islands.json mood) [사용자 요청 2026-12-16]
 	if mood is Dictionary:
 		var tint := Color(str(mood.get("tint", "#ffffff")))
 		sun.light_energy *= float(mood.get("sun", 1.0))
@@ -2018,6 +2040,8 @@ func _fixed_view() -> Dictionary:
 		return {"yaw": D1_YAW, "pitch": D1_PITCH, "pivot": D1_PIVOT, "dist": D1_DIST}
 	if isle != "" and _show_kind(isle) == "lake_d2":
 		return SHOW.LAKE_VIEW
+	if isle != "" and _show_kind(isle) == "forest_e4":
+		return SHOW.FOREST_VIEW
 	return {}
 
 
@@ -2064,7 +2088,7 @@ func _update_camera() -> void:
 		# 홈 v2: 섬을 섬 영역 가운데에 (화면 가운데에서 얼마나 아래인지만큼 시선을 내려요)
 		cam.v_offset = -island_home.v2.view_shift() * 2.0 * dist * tan(deg_to_rad(cam.fov) * 0.5)
 	if _vclouds:
-		_vclouds.visible = not _d1_view
+		_vclouds.visible = not _d1_view and _show_kind(isle) != "forest_e4"      # 가을숲 맵도 흰 산호 천장 앞에 떠 보여서 숨겨요
 	if _d1_view:
 		# 블렌더 화면 그대로 (섬이 화면 아래쪽, 뒤 배경이 위쪽). 몰랑이에게 다가갈 때는 다가간 만큼만 시선을 내려요 —
 		# 공개·분화 연출의 시작과 끝에서 화면이 위아래로 튀고, 끝난 뒤 몇 초 동안 섬이 올라간 채 있던 것 [2026-12-17 야간 QA]
@@ -4951,6 +4975,8 @@ func _update_sky(now: float) -> void:
 			fog_band.set_sky(SHOW.D1_LOOK["fog_top"], SHOW.D1_LOOK["fog_bottom"])
 		elif isle != "" and _show_kind(isle) == "lake_d2":
 			fog_band.set_sky(SHOW.LAKE_LOOK["fog_top"], SHOW.LAKE_LOOK["fog_bottom"])
+		elif isle != "" and _show_kind(isle) == "forest_e4":
+			fog_band.set_sky(SHOW.FOREST_LOOK["fog_top"], SHOW.FOREST_LOOK["fog_bottom"])
 		else:
 			fog_band.set_sky(sky_grad.get_color(0), sky_grad.get_color(1))
 	var vs := get_viewport().get_visible_rect().size

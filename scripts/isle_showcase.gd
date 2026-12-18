@@ -561,6 +561,13 @@ static var _d1_pool: Array = []
 
 ## 다 쓴 섬 노드를 치워요. 새 홈 맵이면 버리지 않고 보관.
 static func release(n: Node) -> void:
+	if str(n.name).begins_with("Showcase_forest_e4") and not n.is_queued_for_deletion() and (_pool.get("forest_e4", []) as Array).size() < 2:
+		if n.get_parent():
+			n.get_parent().remove_child(n)
+		if not _pool.has("forest_e4"):
+			_pool["forest_e4"] = []
+		_pool["forest_e4"].append(n)
+		return
 	if str(n.name).begins_with("Showcase_lake_d2") and not n.is_queued_for_deletion() and (_pool.get("lake_d2", []) as Array).size() < 2:
 		if n.get_parent():
 			n.get_parent().remove_child(n)
@@ -1031,6 +1038,171 @@ static func lake_backdrop(root: Node, on: bool) -> void:
 			n.visible = on
 
 
+# ───────────────────────── 중층 가을숲 맵 "forest_e4" (사용자 요청 2026-12-18 — 블렌더 D4_Wood_Forest_Amber.blend 「E4 • Amber Forest」) ─────────────────────────
+## 보이는 것만 내보낸 모델(assets/forest_e4/forest_e4.glb)을 그대로 쓰되:
+##  · 같은 모델(블록·바위·낙엽·나뭇잎 뭉치)은 한 덩어리(MultiMesh)로 묶어 깔고
+##  · 블렌더 재질의 색 섞기·오려내기는 모델 파일에 안 실려서 data/forest_e4.json 의 값으로 다시 입혀요 (shaders/forest_mat.gdshader)
+##  · 멀리 있는 것(중경 숲 띠·흰 산호 원경·빛줄기)은 "ForestBack" 아래에 모아, 다른 섬에서 엿보일 때는 숨겨요
+## 블록 한 칸(블렌더 0.62) = 1. 게임 칸 (x, z) = (8 − j, 12 − i) (격자 자료의 [i, j, k]), 윗면 높이 = k + 1.
+const FOREST_GLB := "res://assets/forest_e4/forest_e4.glb"
+const FOREST_S := 1.0 / 0.62
+const FOREST_VIEW := {"yaw": 1.5708, "pitch": -0.21, "pivot": Vector3(-5.6, 6.2, 0.5), "dist": 26.0}      # 블렌더 카메라(E4_Portrait)에 맞춘 시점
+const FOREST_WALK_X := -5      # 몰랑이는 앞쪽 뜰에서만 (이보다 뒤는 숲 속)
+const FOREST_BACK_X := -9.0    # 이보다 뒤에 있는 것은 원경으로 쳐요
+const FOREST_LOOK := {"sun": 1.35, "sun_color": Color(1.0, 0.83, 0.60), "amb": 0.72, "amb_color": Color(1.0, 0.78, 0.60), "fill": 0.2, "exposure": 1.0, "glow": 0.08,
+	"fog": Color(1.0, 0.82, 0.62), "fog_density": 0.0015, "fog_top": Color(0.99, 0.92, 0.82), "fog_bottom": Color(0.95, 0.74, 0.50),
+	"card_glow": 0.15, "beam": 0.10, "beam_color": Color(1.0, 0.86, 0.6), "back_bright": 1.0}
+static var _forest_top := {}       # Vector2i(게임 칸) → 윗면 높이
+static var _forest_block := {}     # Vector2i(게임 칸) → 나무·바위·구조물이 선 칸
+static var _forest_mats := {}      # 블렌더 재질 이름 → {"steps": [...]}
+
+
+static func _forest_grid() -> Dictionary:
+	if _forest_top.is_empty():
+		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/forest_e4.json"))
+		if d is Dictionary:
+			for c in (d as Dictionary).get("cells", []):
+				var k := Vector2i(8 - int(c[1]), 12 - int(c[0]))
+				_forest_top[k] = maxf(float(_forest_top.get(k, -99.0)), float(int(c[2]) + 1))
+			for b in (d as Dictionary).get("blocked", []):
+				_forest_block[Vector2i(8 - int(b[1]), 12 - int(b[0]))] = true
+			_forest_mats = (d as Dictionary).get("mats", {})
+		if _forest_top.is_empty():
+			_forest_top[Vector2i(0, 0)] = 1.0
+	return _forest_top
+
+
+static func _forest_h(p: Vector2) -> float:
+	var c := Vector2i(roundi(p.x), roundi(p.y))
+	var g := _forest_grid()
+	if c.x < FOREST_WALK_X or _forest_block.has(c):
+		return -INF
+	return float(g.get(c, -INF))
+
+
+static func _forest_build() -> Node3D:
+	var pl: Array = _pool.get("forest_e4", [])
+	while not pl.is_empty():
+		var old: Variant = pl.pop_back()
+		if is_instance_valid(old) and not (old as Node).is_queued_for_deletion():
+			var o := old as Node3D
+			o.transform = Transform3D.IDENTITY
+			o.visible = true
+			forest_backdrop(o, true)
+			blocked["forest_e4"] = []
+			return o
+	var root := Node3D.new()
+	root.name = "Showcase_forest_e4"
+	_forest_grid()
+	var ps := load(FOREST_GLB) as PackedScene
+	if ps:
+		var n := ps.instantiate() as Node3D
+		n.scale = Vector3.ONE * FOREST_S
+		n.rotation.y = PI * 0.5
+		n.position = Vector3(0.5, 1.0, 0.5)
+		root.add_child(n)
+		_forest_fix(root, n)
+	blocked["forest_e4"] = []
+	return root
+
+
+## 모델을 고닷용으로 손봐요: 재질 다시 입히기, 같은 모델끼리 한 덩어리로, 원경 따로 모으기
+static func _forest_fix(root: Node3D, model: Node3D) -> void:
+	var back := Node3D.new()
+	back.name = "ForestBack"
+	root.add_child(back)
+	var made := {}
+	var groups := {}      # "메시:재질:원경" → [mesh, material, [Transform3D ...], 원경?]
+	for c in model.get_children():
+		if not (c is MeshInstance3D):
+			continue
+		var mi := c as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		if mi.mesh.get_surface_count() == 0 or mi.mesh.surface_get_primitive_type(0) != Mesh.PRIMITIVE_TRIANGLES:
+			mi.queue_free()      # 면 없이 선만 있는 것(길 안내선 같은 작업용 선)은 버려요
+			continue
+		var m0 := mi.get_active_material(0) as BaseMaterial3D
+		if m0 and not made.has(m0):
+			made[m0] = _forest_mat(m0, m0.resource_name)
+		var t := model.transform * mi.transform      # 섬 기준 자리
+		var far := t.origin.x < FOREST_BACK_X
+		var key := "%d:%d:%d" % [mi.mesh.get_instance_id(), m0.get_instance_id() if m0 else 0, 1 if far else 0]
+		if not groups.has(key):
+			groups[key] = [mi.mesh, made.get(m0), [], far]
+		groups[key][2].append(t)
+		mi.queue_free()
+	var gi := 0
+	for key2 in groups:
+		var g: Array = groups[key2]
+		var host: Node3D = back if g[3] else root
+		if (g[2] as Array).size() >= 2:
+			_lake_mm(host, "ForestGroup_%d" % gi, g[0], g[1], g[2])
+		else:
+			var one := MeshInstance3D.new()
+			one.name = "ForestOne_%d" % gi
+			one.mesh = g[0]
+			one.transform = g[2][0]
+			if g[1]:
+				one.material_override = g[1]
+			one.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			host.add_child(one)
+		gi += 1
+
+
+## 블렌더 재질 → 고닷 재질 (색 섞기·오려내기는 data/forest_e4.json mats 와 재질 이름으로)
+static func _forest_mat(m: BaseMaterial3D, nm: String) -> Material:
+	var sm := ShaderMaterial.new()
+	var steps: Array = (_forest_mats.get(nm, {}) as Dictionary).get("steps", [])
+	if nm.contains("Sunbeams"):
+		sm.shader = load("res://shaders/forest_beam.gdshader")
+		sm.set_shader_parameter("color", FOREST_LOOK["beam_color"])
+		sm.set_shader_parameter("strength", float(FOREST_LOOK["beam"]))
+		return sm
+	var unlit := nm.contains("Forest layer") or nm.contains("Far bridge") or nm.contains("White coral")
+	var key := 0
+	if nm.contains("Autumn") or nm.contains("Amber leaves") or nm.contains("Forest layer"):
+		key = 1
+	elif nm.contains("Sagging vine") or nm.contains("Ladder") or nm.contains("Far bridge"):
+		key = 2
+	sm.shader = load("res://shaders/forest_unlit.gdshader" if unlit else "res://shaders/forest_mat.gdshader")
+	var tex: Texture2D = m.albedo_texture if m.albedo_texture else m.emission_texture
+	sm.set_shader_parameter("key", key)
+	if tex:
+		sm.set_shader_parameter("tex", tex)
+	if unlit:
+		sm.set_shader_parameter("bright", float(FOREST_LOOK["back_bright"]))
+	else:
+		sm.set_shader_parameter("use_tex", tex != null)
+		sm.set_shader_parameter("base", m.albedo_color)
+		if m.normal_enabled and m.normal_texture:
+			sm.set_shader_parameter("nrm", m.normal_texture)
+			sm.set_shader_parameter("use_nrm", true)
+		if key != 0:
+			sm.set_shader_parameter("glow", float(FOREST_LOOK["card_glow"]))
+	var mixes := 0
+	var muls := 0
+	for st in steps:
+		var cc: Array = st[2]
+		var col := Color(float(cc[0]), float(cc[1]), float(cc[2])).linear_to_srgb()      # 블렌더 값은 선형, 쉐이더 색 칸은 화면 색으로 받아요
+		if str(st[0]) == "mix" and mixes < (1 if unlit else 2):
+			mixes += 1
+			sm.set_shader_parameter("tint%d" % mixes, col)
+			sm.set_shader_parameter("fac%d" % mixes, float(st[1]))
+		elif str(st[0]) == "mul" and muls < (1 if unlit else 2):
+			muls = maxi(muls + 1, mixes)
+			if muls >= 1:
+				sm.set_shader_parameter("mul%d" % muls, col)
+	return sm
+
+
+## 원경은 가을숲에 있을 때만 (다른 섬에서 엿보일 때는 숨겨요)
+static func forest_backdrop(root: Node, on: bool) -> void:
+	var n := root.get_node_or_null("ForestBack") as Node3D
+	if n:
+		n.visible = on
+
+
 # ───────────────────────── 물 큐브 섬 "water_cube" (사용자 요청 2026-12-10 — 「물속」 섬) ─────────────────────────
 const WCUBE := preload("res://scripts/water_cube.gd")
 
@@ -1063,6 +1235,8 @@ static func height(kind: String, p: Vector2, m := 0.3) -> float:
 		return _d1_h(p)
 	if kind == "lake_d2":
 		return _lake_h(p)
+	if kind == "forest_e4":
+		return _forest_h(p)
 	if kind == "water_cube":
 		return _wc_h(p)
 	return _top_at(layout(kind)["tiers"], p, m)
@@ -1075,6 +1249,8 @@ static func radius(kind: String) -> float:
 	if kind == "home_d1":
 		return 8.4
 	if kind == "lake_d2":
+		return 12.0
+	if kind == "forest_e4":
 		return 12.0
 	if kind == "water_cube":
 		return 9.0      # 큐브(가로 8 · 높이 6)가 화면에 다 들어오게 넉넉히
@@ -1104,6 +1280,8 @@ static func build(kind: String) -> Node3D:
 		return _d1_build()
 	if kind == "lake_d2":
 		return _lake_build()
+	if kind == "forest_e4":
+		return _forest_build()
 	if kind == "water_cube":
 		return _wc_build()
 	var root := Node3D.new()
