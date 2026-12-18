@@ -16,6 +16,7 @@ var d := {
 signal jelly_changed
 
 var next_mode := ""
+var next_card = null      # 홈에 가자마자 열 친구 레벨 업 카드 (결과 카드의 「키우기」 줄, grow_pick.gd) — 저장 안 함
 var next_items: Array = []   # 스테이지 입장 팝업에서 고른 가방 아이템 (게임 시작 때 꺼내 씀)
 var home_popup := ""         # 게임 → 집으로 돌아오며 열 창 ("stage" = 스테이지 입장 팝업)
 var home_view := {}      # 홈 → 게임으로 갈 때 카메라 방향·확대 (돌아오면 그대로)
@@ -125,6 +126,7 @@ func reset_all() -> void:
 	_migrate_econ2()
 	jelly_seen = -1
 	next_mode = ""
+	next_card = null
 	home_view = {}
 	save()
 

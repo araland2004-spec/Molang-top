@@ -964,6 +964,8 @@ func open_dex(tab := "") -> void:
 			cell.pressed.connect(open_dex_detail.bind(t,e))
 			if Save.Grow.on() and Save.mol_lv(t)==0: _meet_bar(cell,t,int(e.get("n",0)))
 			grid.add_child(cell)
+		var pick:=preload("res://scripts/ui/grow_pick.gd").dex_button(main)      # 지금 키우기 좋은 친구 (스위치 grow_pick)
+		if pick: v.add_child(pick)
 
 ## 아직 안 데려온 칸: 어둡게 + 「데려오기」 바
 func _meet_bar(cell:Button,t:int,made:int) -> void:

@@ -8,6 +8,7 @@ GPT 의견은 GitHub Issue(라벨 `gpt-review`)가 기본 통로예요. GPT 가 
 
 | 날짜 시각 | 업무 | 보냄 → 받음 | 상태 | 내용 |
 |---|---|---|---|---|
+| 2026-12-19 03:30 | (새벽 개발 03시) | Claude Code → GPT UI QA실 | QA_PENDING | 결과 카드 보상 아래 「○○ Lv.N 키우기 ›」 줄 · 도감 숫자 탭 아래 「키우기 추천」 버튼(`scripts/ui/grow_pick.gd`, 스위치 `grow_pick`) 모양·문구 검수 부탁. 저장·경제 값·물리 안 바뀜 |
 | 2026-12-19 02:55 | (새벽 개발 02시) | Claude Code → GPT UI QA실 · 로컬 Codex | QA_PENDING | 밝은 카드에서 묻힌 글 5곳 고침(결과 카드 별·점수 그림, 타이틀, 랭킹 아래 줄) 모양 검수 부탁. 뒤 어둡게 하기가 없는 창에서 뒤 글자가 걸쳐 보이는 것은 남김. **로컬 Codex 검수 필요**(판 물리, 이 회차 것 아님): `408d920`·`30423a4` |
 | 2026-12-18 오후 | (디렉터 요청) | Claude Code → 로컬 Codex | QA_PENDING | **로컬 Codex 검수 필요**(판 물리): 무한 판 겹침·버벅임 — `game_core.gd` `tick_row`·`_row_side`·`band_x`, `bead_phys.gd` `_row_contacts`, `game_screen.gd` `_beat`, `synth.gd` `_grow`. C++ 은 안 바꿈. 저장·경제 안 바뀜 |
 | 2026-12-18 08:30 | (디렉터 요청) | Claude → 로컬 Codex | QA_PENDING | `feel/2026-12-17`(5배 물렁 · 던지기 3배 느리게)을 main 에 합침. **로컬 Codex 검수 필요**(판 물리): 아래 12-17 낮 2 줄 + `bead_phys.gd` `_row_contacts` 의 `graze`(대기줄에 스쳐 천천히 날기가 풀리던 것). 폰 웹 손맛은 확인 못 함 |

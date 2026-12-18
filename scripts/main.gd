@@ -188,9 +188,14 @@ func _greet() -> void:
 		Save.save()
 		menus.say(Save.Story.rec("econ", ["이제 젤리는 친구를 키우는 데 써요.\n레벨을 올리고, 섬을 살리고, 새 섬을 열어 봐요!", "상자는 날마다 선물로 와요.\n먼저 %d개를 넣어 뒀어요. 상점에서 열어 봐요!" % gb], {"n": gb}), func(): pass)
 		return
+	var want = Save.next_card      # 결과 카드에서 「키우기」를 눌러 왔으면 그 친구 카드로
+	Save.next_card = null
 	var came: int = Save.Grow.bring_ready()      # 바가 다 찬 아이가 있으면 바로 데려오기 카드
 	if came > 0 and menus.MolCard.on():
 		menus.MolCard.open(self, came, menus.close_sheet, Save.feat("bring_go"))
+		return
+	if want != null:
+		preload("res://scripts/ui/grow_pick.gd").open(self, want)
 		return
 	if preload("res://scripts/ui/offline_popup.gd").try_show(self, menus):     # 오프라인 보상 창 (F2-2, 스위치 offline_popup)
 		return

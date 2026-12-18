@@ -93,6 +93,7 @@ static func paint(gs, clear: bool, rows: Array) -> void:
 	gs.card_home2.visible = gs.card_main.text != "홈으로"
 	gs.card_main.custom_minimum_size.x = 336 if gs.card_home2.visible else 548
 	_paint_bring(gs, bring)
+	preload("res://scripts/ui/grow_pick.gd").result_row(gs, bring == 2)      # 이 젤리로 누구를 키울까
 
 
 ## 바가 다 찬 친구가 있나 (스위치 bring_go, 로드맵 F10) [자동 결정 2026-12-17 04시]

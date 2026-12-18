@@ -86,6 +86,12 @@ def sim(prof,how,days=200,seed=0):
             if not o: break
             c,w,k,x=min(o,key=lambda a:a[0]/a[1])
             if jelly<c: break
+            if how=='추천대로' and k in('lv','blv'):      # 게임의 「키우기 추천」(grow_pick.gd): 살 수 있는 친구 중 젤리를 가장 빨리 돌려주는 아이
+                def back(a):
+                    l=lv[a[3]] if a[2]=='lv' else blv[a[3]]
+                    g=(V['num_base']+V['num_tier']*a[3]) if a[2]=='lv' else V['box_gain'][min(RAR[a[3]],2)]*(1+V['family_pct']/100*min(V['family_max'],own[a[3]]-1))
+                    return a[0]/(g*((l+1)*ms(l+1)-l*ms(l)))
+                c,w,k,x=min((a for a in o if a[2] in('lv','blv') and a[0]<=jelly),key=back)
             jelly-=c
             if k=='lv': lv[x]+=1;u+=1
             elif k=='blv': blv[x]+=1;u+=1
@@ -106,13 +112,13 @@ def sim(prof,how,days=200,seed=0):
     return M,log
 if __name__=='__main__':
     N=int(sys.argv[1]) if len(sys.argv)>1 else 20
-    for how in('고루','살리기 먼저','레벨 먼저'):
+    for how in('고루','추천대로','살리기 먼저','레벨 먼저'):
         for p in PROF:
-            if how!='고루' and p[0]!='보통': continue
+            if how not in('고루','추천대로') and p[0]!='보통': continue
             rs=[sim(p,how,seed=s) for s in range(N)]
             ks=['섬1','섬2','섬3','상자친구 50%','상자친구 75%','상자친구 전부','살리기10','살리기 끝','연구 끝','레벨 끝','가족 끝','모두 끝']
             print('##',how,p[0],'|',' · '.join('%s %s일'%(k,int(st.median([r[0].get(k,999) for r in rs]))) for k in ks))
-            if how=='고루':
+            if how in('고루','추천대로'):
                 for D in(1,3,7,14,30,60,90):
                     z=[r[1][D-1] for r in rs if len(r[1])>=D]
                     if z: print('   %2d일 | 하루 %5d | 섬 %2d%% 광고 %2d%% | 그날 레벨 업 %2d | 상자친구 %4.1f 숫자친구 %4.1f | 남은 젤리 %d'%(D,st.mean(a[0] for a in z),100*st.mean(a[1] for a in z),100*st.mean(a[2] for a in z),st.mean(a[3] for a in z),st.mean(a[4] for a in z),st.mean(a[5] for a in z),st.mean(a[6] for a in z)))

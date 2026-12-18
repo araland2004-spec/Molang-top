@@ -1162,6 +1162,8 @@ func _add_x2(j: int) -> void:
 			var got := Save.res_x2_take(j) if ok else 0
 			if got > 0:
 				b.text = "젤리 +%d\n받았어요!" % got
+				preload("res://scripts/ui/grow_pick.gd").result_row(self, card_main.text == "친구 데려오기")      # 젤리가 늘었으니 키울 친구도 다시
+				_fit_card()
 				Snd.sfx("ui_reward")
 				Save.buzz(30)
 			else:
@@ -1176,6 +1178,9 @@ func _fit_card() -> void:
 		await get_tree().process_frame
 		if not is_instance_valid(cp) or not card.visible:
 			return
+	var gp := cp.find_child("GrowPick", true, false) as Control
+	if gp and cp.get_combined_minimum_size().y > card.size.y:      # 가로 화면처럼 낮아서 카드가 넘치면 「키우기」 줄부터 빼요
+		gp.visible = false
 	cp.size = cp.get_combined_minimum_size()
 	cp.position = ((card.size - cp.size) / 2.0).max(Vector2.ZERO)
 
