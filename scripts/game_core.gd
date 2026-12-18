@@ -1003,6 +1003,8 @@ func _nat_setup() -> void:
 	if not force_old_phys and Save.feat("phys_bead", false) and not bc.is_empty() and mode in bc.get("modes", ["endless"]):
 		bead_phys = preload("res://scripts/bead_phys.gd").new()
 		bead_phys.setup(bc)
+		if not feel.is_empty():
+			throw_slow = maxf(1.0, float(bc.get("throw_slow", throw_slow)))
 		bead_phys.unstick = Save.feat("unstick", true)      # 낀 짝 떼기 [사용자 요청 2026-12-16]
 		phys_load("bead")
 		nat = null
@@ -1232,13 +1234,13 @@ func collide() -> void:
 				if not (ln.wild or rw.wild or ln.t == rw.t):
 					continue
 			# 대기줄끼리 (안 합쳐지는 사이): 점마다 밀면 들어오던 숫자가 옆 숫자에 걸려 맞물린 채 남았어요 → 순서대로 통째로 떼어 놓기만 [2026-12-17]
-			if a.row and b.row and not row_boing.is_empty() and a.t != b.t and not (a.wild or b.wild):
-				var lf: Blob = a if a.tx <= b.tx else b
+			if a.row and b.row and not row_boing.is_empty() and (a.t != b.t or a.t >= TIER_MAX) and not (a.wild or b.wild):
+				var lf: Blob = a if a.tx < b.tx or (a.tx == b.tx and a.cx <= b.cx) else b
 				var rt: Blob = b if lf == a else a
 				var gap := minf(lf.x1 - rt.x0, 30.0)
 				if gap > 0.0:
-					_move_x(lf, 0.0 if lf == sel else -gap * (0.3 if rt != sel else 0.6))
-					_move_x(rt, 0.0 if rt == sel else gap * (0.3 if lf != sel else 0.6))
+					_move_x(lf, 0.0 if lf == sel else -gap * (0.48 if rt != sel else 0.96))
+					_move_x(rt, 0.0 if rt == sel else gap * (0.48 if lf != sel else 0.96))
 				continue
 			if a.rest != b.rest:
 				var mover: Blob = b if a.rest else a
@@ -1309,6 +1311,8 @@ func _move_x(b: Blob, dx: float) -> void:
 	for i in b.n:
 		x[i] += dx; px[i] += dx
 	b.x = x; b.px = px
+	# 다음 짝을 검사할 때 이미 옮긴 위치를 써요.
+	b.x0 += dx; b.x1 += dx; b.cx += dx
 
 
 ## 두 숫자가 닿았을 때: 같은 숫자(×2 별 포함)면 계속 닿아 있는지 세다가 MERGE_SUBSTEPS 만큼 닿으면 합치기 대기(pending) → true
@@ -1863,6 +1867,14 @@ func _melt_clip(poly: PackedVector2Array, a: Blob, b: Blob) -> PackedVector2Arra
 	for o: Blob in blobs:
 		if o == a or o == b or o.dead or o.row or o.lane or o.bead <= 0.0 or not box.intersects(Rect2(o.x0 - o.bead, o.y0 - o.bead, o.x1 - o.x0 + 2 * o.bead, o.y1 - o.y0 + 2 * o.bead)):
 			continue
+		# 오목한 합체 윤곽은 다시 점을 나눌 때 좁은 틈이 닫혀 안쪽 친구를 삼킬 수 있어요.
+		# 두 중심 사이의 통로가 막혔으면 더 여유 있는 쪽에서 자라게 해요.
+		var oc := Vector2(o.cx, o.cy)
+		var ac := Vector2(a.cx, a.cy)
+		var bc := Vector2(b.cx, b.cy)
+		var near := Geometry2D.get_closest_point_to_segment(oc, ac, bc)
+		if oc.distance_to(near) < o.r * o.s + minf(a.r * a.s, b.r * b.s) * 0.32:
+			return _rim(a, a.bead) if oc.distance_squared_to(ac) > oc.distance_squared_to(bc) else _rim(b, b.bead)
 		var best := poly
 		var ba := 0.0
 		for q in Geometry2D.clip_polygons(poly, _rim(o, o.bead)):
@@ -1901,6 +1913,8 @@ func _melt_in(nb: Blob, poly: PackedVector2Array, face := INF) -> void:
 	for i in m:
 		var q := poly[i].cross(poly[(i + 1) % m])
 		ar += q; c += (poly[i] + poly[(i + 1) % m]) * q
+	if absf(ar) < 0.001 or not is_finite(ar):
+		return
 	c /= 3.0 * ar
 	# 같은 방향(각도가 커지는 쪽)으로 돌며 시작 점은 시작 각에 가장 가까운 곳
 	if ar < 0.0:
@@ -1966,7 +1980,8 @@ func unlap(sm: Blob, bg: Blob) -> void:
 		sm.s = 0.45
 		sm.bead = bead_phys.rb(sm)
 		var r := sm.r * sm.s
-		var at := to + dir * (r + 1.0)
+		# 완전히 파묻혀도 한 번에 반대편으로 순간이동하지 않아요.
+		var at := c.move_toward(to + dir * (r + 1.0), 3.0)
 		at = Vector2(clampf(at.x, r, W - r), minf(at.y, H - r))
 		var ring := PackedVector2Array()
 		for i in 16: ring.append(at + Vector2.from_angle(TAU * i / 16.0) * r)
@@ -2039,8 +2054,7 @@ func resolve_merges() -> void:
 			_melt_in(nb, melt)
 		else:
 			blend_shape(nb, a, b, clampf((fit - 0.5) / 0.44, 0.0, 1.0))
-		nb.pop_t = 0.28
-		if melt.size(): nb.pop_a = 0.03      # 녹아 붙는 움직임이 있으니 「퐁」은 아주 조금 (커지면서 옆 숫자를 덮었어요)
+		nb.pop_t = 0.0 if bead_phys else 0.28      # 구슬 물리는 실제 변형만 그려서 합체 때 옆 숫자를 덮지 않아요
 		# 반짝이: 합칠 때 아주 가끔 (반짝이끼리 합치면 더 잘 나와요)
 		nb.shiny = randf() < shiny_p * (6.0 if (a.shiny or b.shiny) else 1.0)
 		if nb.shiny:
@@ -2317,6 +2331,8 @@ func tick_row(dt: float) -> void:
 		var jam := [false, false]
 		if bead_phys:
 			for o: Blob in blobs:
+				if o.row and o.entering:
+					jam[0 if o.cx < W * 0.5 else 1] = true
 				if not o.row and o.y0 - o.bead < shelf_bot + 6.0:
 					if o.x0 - o.bead < 50.0: jam[0] = true
 					if o.x1 + o.bead > W - 50.0: jam[1] = true

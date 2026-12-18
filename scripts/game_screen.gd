@@ -39,7 +39,6 @@ var card_title: Label
 var card_stars: Label
 var card_big: Label
 var card_note: Label
-var card_reward: Label
 var card_main: Button
 var card_menu: Button
 var card_act := "retry"
@@ -240,7 +239,6 @@ func _build_ui() -> void:
 	card_chips.alignment = BoxContainer.ALIGNMENT_CENTER
 	card_chips.add_theme_constant_override("separation", 14)
 	cv.add_child(card_chips)
-	card_reward = Mol.lbl("", 30, Mol.JELLY, "num")   # 칩 안 글자
 	card_main = Mol.btn("다시 하기", "glow", 32)
 	card_main.custom_minimum_size = Vector2(516, 100)
 	card_main.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -603,6 +601,7 @@ func persist() -> void:
 func _notification(what: int) -> void:
 	# 웹은 탭을 바꾸거나 화면을 끌 때 창 포커스 아웃(WM_WINDOW_FOCUS_OUT)으로 알려 줘요 (PR #7 옮김)
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
+		_cancel_drag()
 		persist()
 
 
@@ -682,15 +681,30 @@ func _use_item(k: String) -> void:
 
 # ───────────────────────── 입력 ─────────────────────────
 
+func _cancel_drag() -> void:
+	if dragging:
+		dragging = false
+		core.release(false)
+
+
+func _aim_at(pos: Vector2) -> void:
+	var dv := ((pos - drag_start) / (board_scale / board_zoom)).rotated(-board_area.rotation)
+	core.pull = clampf((dv.length() - 12.0) / 150.0, 0.0, 1.0)
+	if core.pull > 0.0:
+		core.aim = atan2(dv.x, dv.y)
+
+
 func _gui_input(e: InputEvent) -> void:
 	_board_input(e)
 
 
 ## e.position 은 화면(이 Control) 좌표
 func _board_input(e: InputEvent, from_tut := false) -> void:
-	if ad_wait or input_guard > 0 or hud.modal or card.visible or guide.visible or menu.visible:
+	if ad_wait or input_guard > 0 or hud.modal or card.visible or guide.visible or menu.visible or (tut.blocking() and not from_tut):
+		_cancel_drag()
 		return
-	if tut.blocking() and not from_tut:
+	if e is InputEventMouseButton and e.canceled:
+		_cancel_drag()
 		return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		var lp: Vector2 = (board_area.get_transform().affine_inverse() * e.position) / board_scale     # 기울여 돌아간 판도 정확히
@@ -710,6 +724,8 @@ func _board_input(e: InputEvent, from_tut := false) -> void:
 				Save.buzz(8)
 		else:
 			if dragging:
+				# 빠른 터치는 중간 이동 이벤트 없이 손을 떼기도 해요.
+				_aim_at(e.position)
 				dragging = false
 				var used: String = core.release(true)
 				Save.buzz(8)
@@ -723,11 +739,7 @@ func _board_input(e: InputEvent, from_tut := false) -> void:
 					pass
 				_paint_items()
 	elif e is InputEventMouseMotion and dragging:
-		var dv: Vector2 = ((e.position - drag_start) / (board_scale / board_zoom)).rotated(-board_area.rotation)     # 판이 커져도 손가락 당기는 거리 느낌은 예전 그대로 · 기울여 돌아간 판에선 끈 방향도 판 기준 (PR #5 옮김)
-		var l := dv.length()
-		core.pull = minf(1, maxf(0, l - 12) / 150.0)
-		if l > 12:
-			core.aim = atan2(dv.x, dv.y)
+		_aim_at(e.position)
 
 
 # ───────────────────────── 매 프레임 ─────────────────────────
@@ -776,6 +788,8 @@ func _beat(raw: float, dt: float) -> float:
 
 
 func _process(delta: float) -> void:
+	if dragging and (hud.modal or card.visible or menu.visible or guide.visible):
+		_cancel_drag()
 	if hud.modal: return
 	if input_guard > 0:
 		input_guard -= delta
@@ -797,9 +811,12 @@ func _process(delta: float) -> void:
 		while acc >= STEP - 0.0001 and steps < cap:
 			var t0 := Time.get_ticks_usec()
 			core.sim_step(1.0 / 60)
-			sim_ms += ((Time.get_ticks_usec() - t0) / 1000.0 - sim_ms) * 0.1
+			var elapsed := (Time.get_ticks_usec() - t0) / 1000.0
+			sim_ms += (elapsed - sim_ms) * 0.1
 			acc -= STEP
 			steps += 1
+			if elapsed > 5.0:
+				break  # 합체 등으로 이번 계산이 무거웠으면 같은 화면에서 한 번 더 돌리지 않아요.
 		# [2026-12-18] 밀린 한 번 치 넘는 시간만 버려요. 예전엔 남은 시간을 다 버려서(acc = 0) 숫자가 많아지면
 		# 화면 두 번에 한 번만 움직이고 게임이 약 0.6배로 느려졌어요 — 쌓이면 버벅이던 가장 큰 까닭
 		if not Save.feat("smooth_beat", true):

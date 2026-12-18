@@ -530,7 +530,7 @@ func _row_contacts(core, free: Array) -> void:
 					var lft: bool = r.cx < a.cx
 					var pn: float = (r.x1 - sl.x) if lft else (sl.y - r.x0)
 					if pn > 0.0:
-						_shift(r, -minf(pn, 0.5) if lft else minf(pn, 0.5), 0.0, false)
+						_shift(r, -minf(pn, 1.5) if lft else minf(pn, 1.5), 0.0, true)
 						core.bounds(r)
 				if pairs_up(a, r) and _pair(a, r, ra, rr, 0.0, 0.0, 1.0) > 0 and core._note_touch(a, r):
 					break
@@ -677,6 +677,13 @@ func _unstick(core) -> void:
 func _soft_pair(a, b) -> float:
 	var dmin: float = a.bead + b.bead
 	var fa: float = a.w / (a.w + b.w)      # w 는 작은 숫자일수록 커요 → 작은 쪽이 더 움직여요
+	if nat != null and nat.has_method("separate_rings"):
+		var result: Array = nat.separate_rings([a.x, a.y, a.px, a.py, b.x, b.y, b.px, b.py], dmin, fa, stuck_step, out_step, fit_merge)
+		if result.size() == 11:
+			a.x = result[0]; a.y = result[1]; a.px = result[2]; a.py = result[3]
+			b.x = result[4]; b.y = result[5]; b.px = result[6]; b.py = result[7]
+			_ax = result[8]; _ad = result[9]
+			return _finish_pair(a, b, fa, result[10])
 	var P := [[a.x, a.y, a.px, a.py, a.n, fa], [b.x, b.y, b.px, b.py, b.n, 1.0 - fa]]
 	var deep := 0.0
 	_ax = Vector2.ZERO; _ad = 0.0
@@ -686,9 +693,16 @@ func _soft_pair(a, b) -> float:
 		var x: PackedFloat64Array = A[0]; var y: PackedFloat64Array = A[1]; var px: PackedFloat64Array = A[2]; var py: PackedFloat64Array = A[3]
 		var u: PackedFloat64Array = B[0]; var v: PackedFloat64Array = B[1]; var pu: PackedFloat64Array = B[2]; var pv: PackedFloat64Array = B[3]
 		var m: int = B[4]
+		# 상대 윤곽 바깥의 먼 점은 모든 변과 비교할 필요가 없어요.
+		var left := u[0]; var right := u[0]; var top := v[0]; var bottom := v[0]
+		for j in m:
+			left = minf(left, u[j]); right = maxf(right, u[j])
+			top = minf(top, v[j]); bottom = maxf(bottom, v[j])
 		for i in A[4]:
 			var X := x[i]
 			var Y := y[i]
+			if X < left - dmin or X > right + dmin or Y < top - dmin or Y > bottom + dmin:
+				continue
 			# 가장 가까운 변과 안팎
 			var inside := false
 			var best := 1e12
@@ -723,10 +737,17 @@ func _soft_pair(a, b) -> float:
 			x[i] += nx * ma; y[i] += ny * ma; px[i] += nx * ma; py[i] += ny * ma
 			u[be] -= nx * mb * (1.0 - bt); v[be] -= ny * mb * (1.0 - bt); pu[be] -= nx * mb * (1.0 - bt); pv[be] -= ny * mb * (1.0 - bt)
 			u[b2] -= nx * mb * bt; v[b2] -= ny * mb * bt; pu[b2] -= nx * mb * bt; pv[b2] -= ny * mb * bt
+			for j in [be, b2]:
+				left = minf(left, u[j]); right = maxf(right, u[j])
+				top = minf(top, v[j]); bottom = maxf(bottom, v[j])
 		P[s] = [x, y, px, py, A[4], A[5]]
 		P[1 - s] = [u, v, pu, pv, B[4], B[5]]
 	a.x = P[0][0]; a.y = P[0][1]; a.px = P[0][2]; a.py = P[0][3]
 	b.x = P[1][0]; b.y = P[1][1]; b.px = P[1][2]; b.py = P[1][3]
+	return _finish_pair(a, b, fa, deep)
+
+
+func _finish_pair(a, b, fa: float, deep: float) -> float:
 	a.touch = true; b.touch = true
 	if push_k > 0.0 and _ad > 0.0 and _ax.length() > 0.001:      # 통째로도 떼요: 속에 든 점들이 나가려는 쪽으로
 		var d := _ax.normalized() * minf(_ad * push_k, push_max)

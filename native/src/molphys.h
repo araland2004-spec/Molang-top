@@ -74,6 +74,7 @@ public:
 	void bead_put(int i, const PackedFloat64Array &x, const PackedFloat64Array &y, const PackedFloat64Array &px, const PackedFloat64Array &py, bool rest);
 	PackedInt32Array bead_contacts(bool last, const PackedInt32Array &skip);
 	PackedFloat64Array bead_speed(const PackedFloat64Array &gp, const PackedFloat64Array &visc);
+	Array separate_rings(const Array &points, double gap, double weight, double step, double outside, bool fit);
 	Array bead_close(const PackedFloat64Array &in);
 	PackedVector2Array light_uv(const PackedVector2Array &pts) const;
 	PackedVector2Array outline(const PackedFloat64Array &x, const PackedFloat64Array &y, double g) const;

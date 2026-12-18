@@ -41,7 +41,11 @@ func throw_one(core, skill: float) -> void:
 				if sc > bs: bs = sc; best = q; ba = atan2(d.x, d.y); bp = clampf(0.25 + d.length() / 700.0, 0.25, 0.8)
 	if best == null:
 		best = core.queue[randi() % core.queue.size()]; ba = randf_range(-0.7, 0.7); bp = randf_range(0.3, 1.0)
-	core.sel = best; core.aim = ba; core.pull = bp; core.release(true)
+	if OS.get_environment("VISIBLE_ONLY") == "1":
+		if not core.grab(best.cx): return  # 화면에 들어온 숫자만 실제 입력처럼 선택
+	else:
+		core.sel = best
+	core.aim = ba; core.pull = bp; core.release(true)
 
 func _run() -> void:
 	var a := OS.get_cmdline_user_args()

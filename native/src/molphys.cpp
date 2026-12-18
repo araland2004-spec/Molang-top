@@ -633,6 +633,7 @@ void MolPhys::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("bead_put", "i", "x", "y", "px", "py", "rest"), &MolPhys::bead_put);
 	ClassDB::bind_method(D_METHOD("bead_contacts", "last", "skip"), &MolPhys::bead_contacts);
 	ClassDB::bind_method(D_METHOD("bead_speed", "gp", "visc"), &MolPhys::bead_speed);
+	ClassDB::bind_method(D_METHOD("separate_rings", "points", "gap", "weight", "step", "outside", "fit"), &MolPhys::separate_rings);
 	ClassDB::bind_method(D_METHOD("bead_close", "out"), &MolPhys::bead_close);
 	ClassDB::bind_method(D_METHOD("light_uv", "pts"), &MolPhys::light_uv);
 	ClassDB::bind_method(D_METHOD("bead_pair", "ax", "ay", "apx", "apy", "bx", "by", "bpx", "bpy", "p"), &MolPhys::bead_pair);
@@ -1672,3 +1673,60 @@ PackedVector2Array MolPhys::outline(const PackedFloat64Array &px, const PackedFl
 }
 
 } // namespace godot
+
+// bead_phys.gd의 _soft_pair와 같은 두 방향 순서. 현재 위치와 직전 위치를 함께 옮겨 속도는 유지한다.
+Array MolPhys::separate_rings(const Array &points, double gap, double weight, double step, double outside, bool fit) {
+	if (points.size() != 8) return Array();
+	PackedFloat64Array data[8];
+	double *v[8];
+	for (int i = 0; i < 8; ++i) {
+		data[i] = points[i];
+		if (data[i].size() < 3 || data[i].size() != data[i / 4 * 4].size()) return Array();
+		v[i] = data[i].ptrw();
+	}
+	double deep = 0, inside_depth = 0;
+	Vector2 axis;
+	for (int side = 0; side < 2; ++side) {
+		const int a = 4 * side, b = 4 - a;
+		const int n = data[a].size(), m = data[b].size();
+		double *x = v[a], *y = v[a + 1], *u = v[b], *w = v[b + 1];
+		for (int i = 0; i < n; ++i) {
+			const double X = x[i], Y = y[i];
+			bool inside = false;
+			int edge = 0;
+			double best = 1e12, t = 0;
+			for (int j = 0, k = m - 1; j < m; k = j++) {
+				if ((w[j] > Y) != (w[k] > Y) && X < (u[k] - u[j]) * (Y - w[j]) / (w[k] - w[j]) + u[j]) inside = !inside;
+				const double dx = u[j] - u[k], dy = w[j] - w[k];
+				const double q = clampf(((X - u[k]) * dx + (Y - w[k]) * dy) / maxf(1e-9, dx * dx + dy * dy), 0, 1);
+				const double rx = u[k] + dx * q - X, ry = w[k] + dy * q - Y;
+				const double d2 = rx * rx + ry * ry;
+				if (d2 < best) { best = d2; edge = k; t = q; }
+			}
+			const double dist = std::sqrt(best), pen = inside ? gap + dist : gap - dist;
+			if (pen <= 0 || dist < 1e-6) continue;
+			deep = maxf(deep, pen);
+			const int next = (edge + 1) % m;
+			const double nx = (u[edge] + (u[next] - u[edge]) * t - X) / dist * (inside ? 1 : -1);
+			const double ny = (w[edge] + (w[next] - w[edge]) * t - Y) / dist * (inside ? 1 : -1);
+			if (inside) {
+				axis += Vector2(nx, ny) * (float)dist * (side ? -1.0f : 1.0f);
+				inside_depth = maxf(inside_depth, dist);
+			}
+			const double mv = inside || !fit ? minf(pen, step) : minf(pen * 0.5, outside);
+			const double ma = mv * (side ? 1 - weight : weight), mb = mv * (side ? weight : 1 - weight);
+			for (int k = 0; k < 4; ++k) {
+				const double normal = k % 2 ? ny : nx;
+				v[a + k][i] += normal * ma;
+				v[b + k][edge] -= normal * mb * (1 - t);
+				v[b + k][next] -= normal * mb * t;
+			}
+		}
+	}
+	Array result;
+	for (auto &arr : data) result.push_back(arr);
+	result.push_back(axis);
+	result.push_back(inside_depth);
+	result.push_back(deep);
+	return result;
+}
