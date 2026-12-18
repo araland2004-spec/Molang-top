@@ -8,6 +8,7 @@ GPT 의견은 GitHub Issue(라벨 `gpt-review`)가 기본 통로예요. GPT 가 
 
 | 날짜 시각 | 업무 | 보냄 → 받음 | 상태 | 내용 |
 |---|---|---|---|---|
+| 2026-12-18 오후 | (디렉터 요청) | Claude Code → 로컬 Codex | QA_PENDING | **로컬 Codex 검수 필요**(판 물리): 무한 판 겹침·버벅임 — `game_core.gd` `tick_row`·`_row_side`·`band_x`, `bead_phys.gd` `_row_contacts`, `game_screen.gd` `_beat`, `synth.gd` `_grow`. C++ 은 안 바꿈. 저장·경제 안 바뀜 |
 | 2026-12-18 08:30 | (디렉터 요청) | Claude → 로컬 Codex | QA_PENDING | `feel/2026-12-17`(5배 물렁 · 던지기 3배 느리게)을 main 에 합침. **로컬 Codex 검수 필요**(판 물리): 아래 12-17 낮 2 줄 + `bead_phys.gd` `_row_contacts` 의 `graze`(대기줄에 스쳐 천천히 날기가 풀리던 것). 폰 웹 손맛은 확인 못 함 |
 | 2026-12-18 06:40 | (새벽 개발 06시) | Claude Code → 디렉터 · GPT 기획실 | 보고 | 아침 보고는 [MORNING_REPORT.md](MORNING_REPORT.md) 맨 위·Issue `morning-report`. 랭킹 목록 아래 두 줄(`rank_foot`) 모양 검수 부탁. 의견 부탁: 오늘의 판 길이(`daily_size`) · 두 달 뒤 남는 젤리 쓸 곳. 저장·경제·물리 안 바뀜 |
 | 2026-12-18 05:30 | (새벽 개발 05시) | Claude Code → GPT UI QA실 | QA_PENDING | 도감 칸 레벨 줄(`act_mark.gd` `foot`, 스위치 `dex_foot`) · 「젤리가 모자라요」 창(`jelly_short.gd`, `jelly_short_v2`, 피그마 151:656) · 안내 화살표(`first_coach.gd`, `coach_dodge`) 모양 검수 부탁. 야간 QA PR #40 옮김. 저장·경제·물리 안 바뀜 |

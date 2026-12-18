@@ -206,6 +206,7 @@ func _slide(core, b, h: float) -> float:
 
 ## 둘레 점(몸 바깥선)을 구슬 가운데 자리로: 가운데를 기준으로 kq 배 줄여요. 그리는 바깥선은 그대로(점 + 구슬 반지름)
 func _adopt(b) -> void:
+	b.set_meta("why","adopt"); b.set_meta("wt",0)
 	var n: int = b.n
 	var x: PackedFloat64Array = b.x
 	var y: PackedFloat64Array = b.y
@@ -522,12 +523,24 @@ func _row_contacts(core, free: Array) -> void:
 				if core._note_touch(a, r):
 					break
 				continue
+			# 아래로 던져 막 나가는 숫자: 나는 숫자는 그대로 두고 대기줄 쪽이 옆으로 비켜서요 (스위치 row_wait) [2026-12-18]
+			if core.row_wait and a.fly and not a.launch_up and a.lane_v == 0.0:
+				var sl: Vector2 = core.band_x(a, r.y0, r.y1)
+				if sl.x < sl.y:
+					var lft: bool = r.cx < a.cx
+					var pn: float = (r.x1 - sl.x) if lft else (sl.y - r.x0)
+					if pn > 0.0:
+						_shift(r, -minf(pn, 0.5) if lft else minf(pn, 0.5), 0.0, false)
+						core.bounds(r)
+				if pairs_up(a, r) and _pair(a, r, ra, rr, 0.0, 0.0, 1.0) > 0 and core._note_touch(a, r):
+					break
+				continue
 			# 던져진 숫자 위에서 대기줄 숫자가 합쳐져 커지면: 날던 숫자를 아래로 비켜 줘요 (속도는 그대로)
 			if a.fly and not a.launch_up and a.cy > r.cy - 4.0 and a.lane_v == 0.0:
 				var deep: float = r.y1 - (a.y0 - ra)
 				var side: float = minf(a.x1, r.x1) - maxf(a.x0, r.x0)
 				if deep > 0.0 and side > 0.35 * (a.x1 - a.x0):
-					_shift(a, 0.0, minf(deep * 0.12, 1.2), true)
+					_shift(a, 0.0, minf(deep * 0.12, 0.12 if core.row_wait else 1.2), true)      # 살살(한 화면에 약 1) — 1.2 는 한 화면에 10 넘게 툭 튀었어요 [2026-12-18]
 			# 대기줄보다 위에 있는 숫자(위로 던져 미끄러지는 중 · 위에 얹힘): 알약 윗면을 바닥처럼 — 점마다 윗면 위로 올려요.
 			# (구슬끼리 미는 방식만으론 천장과 알약 사이에 납작하게 눌린 몸이 알약을 뚫고 지나갔어요)
 			if a.cy < r.cy - 2.0 and (a.launch_up or not a.launch):
@@ -641,6 +654,7 @@ func _unstick(core) -> void:
 			continue
 		for o in [a, b]:
 			if o.rest: core._wake(o)
+		for o in [a,b]: o.set_meta("why","soft_pair"); o.set_meta("wt",core.tick)
 		if _soft_pair(a, b) < 1.0:
 			_loose.erase(k)
 			continue

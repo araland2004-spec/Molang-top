@@ -181,6 +181,7 @@ class Blob:
 	var air_t := 0.0        # 아무 데도 안 닿은 채 지난 시간(구슬 물리 되튐용)
 	var boost_t := 0.0      # 공중에 있다 막 닿은 뒤 이 시간 동안만 되튐을 키워요(쌓여서 가만히 있는 더미는 안 키움)
 	var fly := false        # 천천히 던지기(throw_slow): 던진 뒤 처음 닿을 때까지 천천히 나는 중
+	var hole := 0.0         # 던질 때 대기줄에서 차지하던 폭 (빠져나갈 때까지 비워 둘 자리, row_wait)
 	var fly_end := 0.0      # 날기가 끝난 때(age) — 파고드는 힘(punch)은 여기서부터 줄어요
 	var boing := -1.0       # 대기줄에 들어온 뒤 지난 시간(도오옹 출렁임), 음수 = 끔
 	var boing_a := 0.0      # 출렁임 크기
@@ -974,6 +975,7 @@ var throw_slow := 1.0
 var heavy_t := 0.6           # 닿은 뒤 이 시간(초) 동안 묵직함이 남아요 (구슬 물리가 아닌 판)
 var row_boing := {}          # 비어 있으면 예전처럼 빠르게 제자리로
 var any_fly := {}            # 지금 날고 있는 던진 번호 → true (연속·헛던지기·마지막 던지기 시계를 멈춰 둠)
+var row_wait := true       # 던진 숫자가 빠져나갈 때까지 대기줄이 자리를 비워 둠 (스위치 row_wait)
 var lane_free := false       # 위로 던진 숫자를 「윗줄 칸」 없이 그냥 물리로 (스위치 features.json lane_free, 구슬 물리일 때만)
 var pull_round := false      # 잡아당긴 숫자를 동그랗게 (스위치 features.json pull_round, _nat_setup 에서 읽음)
 var force_old_phys := false     # 시험용: true 면 phys_bead 가 켜져 있어도 예전 물리
@@ -986,6 +988,7 @@ static func bead_cfg() -> Dictionary:
 
 func _nat_setup() -> void:
 	pull_round = Save.feat("pull_round", true)
+	row_wait = Save.feat("row_wait", true)
 	lane_free = Save.feat("lane_free", true)
 	var feel := {}
 	if Save.feat("feel_slow", true):
@@ -1936,6 +1939,7 @@ func _melt_in(nb: Blob, poly: PackedVector2Array, face := INF) -> void:
 ## 깊이 맞물려 안 떨어지는 짝 (흔들기·기울이기로 파고든 것): 작은 쪽에서 겹친 부분만 도려내고 다시 부풀게 해요 → 바로 안 겹쳐요.
 ## 거의 통째로 속에 들어가 있으면 가장 가까운 바깥에서 작게 다시 자라요 [사용자 요청 2026-12-17 「겹치는 숫자 없게」]
 func unlap(sm: Blob, bg: Blob) -> void:
+	sm.set_meta("why","unlap"); sm.set_meta("wt",tick)
 	var me := _rim(sm, sm.bead)
 	var other := _rim(bg, bg.bead + 0.5)
 	var best := PackedVector2Array()
@@ -1984,6 +1988,7 @@ func _pts2(b: Blob) -> PackedVector2Array:
 
 ## 제 몸 안에서 꼬인 둘레를 바깥 둘레로 펴요. 움직이던 속도는 그대로
 func unknot(b: Blob) -> void:
+	b.set_meta("why","unknot"); b.set_meta("wt",tick)
 	var v := blob_motion(b)
 	var face := atan2(b.y[0] - b.cy, b.x[0] - b.cx)
 	var wob := b.wob
@@ -2210,6 +2215,30 @@ func shelf_width(q: Blob) -> float:
 	return maxf(2 * hb, 2 * ROW_AREA * PI * r * r / (q.c_sq * hb))
 
 
+## 나가는 숫자의 한쪽 옆(가까운 것부터): 가장자리 at 을 안 넘어가게 바깥으로 차례로 비켜요. 벽까지 자리가 모자라면 그 옆 숫자들만 폭을 줄여요
+func _row_side(qs: Array, at: float, dir: float, g: float) -> void:
+	var need := 0.0
+	for q: Blob in qs: need += 2.0 * q.ga + g
+	var room := (W - 2.0 - at) if dir > 0.0 else (at - 2.0)
+	var k := clampf(room / maxf(1.0, need), 0.5, 1.0)
+	for q: Blob in qs:
+		if k < 1.0 and q != sel:
+			q.ga *= k; q.af *= k
+			q.sq = clampf((q.ga / q.gb - 1) * 2.5, 0, 1)
+		q.tx = maxf(q.tx, at + q.ga) if dir > 0.0 else minf(q.tx, at - q.ga)
+		at = q.tx + (q.ga + g) * dir
+
+
+## 높이 t~b 사이에서 이 숫자가 차지하는 왼쪽·오른쪽 끝 (없으면 x > y)
+func band_x(o: Blob, t: float, b: float) -> Vector2:
+	var lo := 1e9
+	var hi := -1e9
+	for i in o.n:
+		if o.y[i] + o.bead > t and o.y[i] - o.bead < b:
+			lo = minf(lo, o.x[i]); hi = maxf(hi, o.x[i])
+	return Vector2(lo - o.bead, hi + o.bead) if lo < hi else Vector2(1, -1)
+
+
 func tick_row(dt: float) -> void:
 	var n := queue.size()
 	var gap := 6.0
@@ -2233,9 +2262,24 @@ func tick_row(dt: float) -> void:
 	var total := sum + gap * maxi(0, n - 1) + opening
 	var f := minf(1, (W - 4) / (total if total != 0.0 else 1.0))
 	var x := (W - total * f) / 2
+	# 방금 던진 숫자가 대기줄을 벗어날 때까지 그 자리를 비워 둬요 (스위치 row_wait) [사용자 요청 2026-12-18 「겹치거나 버벅거리는 거」]
+	# 던지기가 3배 느려진 뒤로 옆 숫자가 먼저 메우러 와서, 나는 숫자를 덮고 아래로 툭 밀쳤어요
+	var holes: Array = []
+	if bead_phys and row_wait:
+		for b: Blob in blobs:
+			if b.fly and not b.row and not b.lane and not b.launch_up and b.lane_v == 0.0 and b.y0 - b.bead < shelf_bot + 2.0:
+				holes.append(b)
+		holes.sort_custom(func(p, q): return p.cx < q.cx)
+		for b in holes:
+			total += maxf(b.hole, b.x1 - b.x0 + 2.0 * b.bead) + gap
+		f = minf(1, (W - 4) / (total if total != 0.0 else 1.0))
+		x = (W - total * f) / 2
+	var hi := 0
 	var opened := stuck == null
 	for qi in n:
 		var q: Blob = queue[qi]
+		while hi < holes.size() and q.cx > holes[hi].cx:
+			x += (maxf(holes[hi].hole, holes[hi].x1 - holes[hi].x0 + 2.0 * holes[hi].bead) + gap) * f; hi += 1
 		if not opened and q.cx > stuck.cx:
 			x += opening * f; opened = true
 		var w := shelf_width(q) * (1.0 + wob[qi]) * f
@@ -2250,10 +2294,17 @@ func tick_row(dt: float) -> void:
 			q.af = lerpf(q.af, 1.0, pw * pw * (3.0 - 2.0 * pw))
 		q.tx = x + w / 2
 		x += w + gap * f
+	for h: Blob in holes:      # 줄 전체가 옆으로 밀려도 나가는 숫자의 실제 자리는 안 넘어가게 (바깥쪽 숫자까지 차례로 비켜요)
+		var sl := band_x(h, shelf_top, shelf_bot)
+		if sl.x > sl.y: continue
+		_row_side(queue.filter(func(q): return q.cx > h.cx), sl.y + gap * f, 1.0, gap * f)
+		var lq := queue.filter(func(q): return q.cx <= h.cx)
+		lq.reverse()
+		_row_side(lq, sl.x - gap * f, -1.0, gap * f)
 	for i in n - 1:
 		var a: Blob = queue[i]
 		var b: Blob = queue[i + 1]
-		if a.t == b.t and not a.wild and not b.wild and a.t < TIER_MAX:
+		if a.t == b.t and not a.wild and not b.wild and a.t < TIER_MAX and not holes.any(func(h): return h.cx > a.cx and h.cx < b.cx):
 			var mid := (a.tx + b.tx) / 2
 			a.tx = mid; b.tx = mid
 	if over:
@@ -2269,7 +2320,7 @@ func tick_row(dt: float) -> void:
 				if not o.row and o.y0 - o.bead < shelf_bot + 6.0:
 					if o.x0 - o.bead < 50.0: jam[0] = true
 					if o.x1 + o.bead > W - 50.0: jam[1] = true
-			if jam[0] and jam[1]:
+			if (jam[0] and jam[1]) or (f < 1.0 and not holes.is_empty()):
 				return
 		var left := _rf() < 0.5
 		if jam[0]: left = false
@@ -2461,7 +2512,7 @@ func shoot(q: Blob, p: float) -> String:
 		q.pow = p
 	q.fly = throw_slow > 1.0
 	var vy_dir := cos(aim)
-	q.fly_end = 0.0; q.boing = -1.0
+	q.fly_end = 0.0; q.boing = -1.0; q.hole = 2.0 * q.ga
 	if q.fly:
 		sp /= throw_slow
 		if bead_phys == null and vy_dir > 0.0:      # 느린 만큼 묵직하게 → 쌓인 숫자를 미는 힘은 예전과 같게 (구슬 물리는 punch 가 맡아요)
@@ -3104,8 +3155,30 @@ func draw_blob(b: Blob) -> void:
 		draw_colored_polygon(star, Color.WHITE)
 		_text_center("×2", Vector2(b.cx, b.cy), maxf(10, R * 0.42), INK, num_font)
 		return
-	var size := minf(R * 0.85, 13 + R * 0.1) * num_scale      # physics.json num_text_scale
-	_text_center(num_text(b.t), Vector2(b.cx, b.cy + size * 0.05), size, INK, num_font, blob_angle(b), skin != "basic")
+	var size := num_size(R)
+	# 자라는 동안(s < 1) 글자를 크기마다 새로 만들면 합칠 때마다 3~5ms 씩 걸려요 → 다 큰 크기 글자를 줄여서 [2026-12-18]
+	var full := num_size(b.r)
+	_text_center(num_text(b.t), Vector2(b.cx, b.cy + size * 0.05), full, INK, num_font, blob_angle(b), skin != "basic", size / full)
+
+
+func num_size(R: float) -> float:
+	return minf(R * 0.85, 13 + R * 0.1) * num_scale      # physics.json num_text_scale
+
+
+## 숫자 글자를 미리 만들어 두기: 판을 시작할 때(화면 크기가 바뀔 때) 한 화면에 한 크기씩, 안 보이게
+var _warm_i := 0
+var _warm_s := 0.0
+func _warm_text() -> void:
+	if _warm_s != scale.x:
+		_warm_s = scale.x; _warm_i = 0
+	if _warm_i > 14 or num_font == null:
+		return
+	var c := Color(1, 1, 1, 0)
+	if _warm_i <= 12:
+		if _warm_i < tiers_r.size(): _text_center(num_text(_warm_i), Vector2(W / 2, H / 2), num_size(tiers_r[_warm_i]), c, num_font)
+	else:
+		_text_center("+0123456789 · 연쇄", Vector2(W / 2, H / 2), 18 if _warm_i == 13 else 24, c, txt_font)
+	_warm_i += 1
 
 
 # 일반 숫자 전용 조명 맵. 모든 몸이 한 장을 공유하며 HD 스킨은 원본 그대로 그린다.
@@ -3172,7 +3245,7 @@ func blob_angle(b: Blob) -> float:
 	return atan2(ss, cc)
 
 
-func _text_center(s: String, at: Vector2, size: float, col: Color, font: Font, rot := 0.0, halo := false) -> void:
+func _text_center(s: String, at: Vector2, size: float, col: Color, font: Font, rot := 0.0, halo := false, mul := 1.0) -> void:
 	if font == null:
 		return
 	# 판은 통째로 확대돼서 글자가 흐려지니, 실제 화면 크기로 그리고 줄여서 찍음 (모양은 예전 그대로)
@@ -3181,7 +3254,7 @@ func _text_center(s: String, at: Vector2, size: float, col: Color, font: Font, r
 	var sz := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 	var asc := font.get_ascent(fs)
 	var desc := font.get_descent(fs)
-	draw_set_transform(_cur_off + at, rot, Vector2.ONE / S)
+	draw_set_transform(_cur_off + at, rot, Vector2.ONE * mul / S)
 	if halo:
 		# 진한 글자는 흰 테두리로 (HD 젤리의 반짝이 위에서도 잘 보이게)
 		draw_string_outline(font, Vector2(-sz.x / 2, (asc - desc) / 2), s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, maxi(3, fs / 7), Color(1, 1, 1, 0.75))
@@ -3269,6 +3342,7 @@ func _draw() -> void:
 	for b in queue:
 		draw_blob(b)
 	draw_arrow()
+	_warm_text()
 	# 물방울
 	var dt := 1.0 / 60
 	var keep: Array = []

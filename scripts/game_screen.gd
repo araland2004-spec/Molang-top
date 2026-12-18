@@ -112,9 +112,9 @@ func _ready() -> void:
 	core.score_changed.connect(func(s):
 		if core.mode == "daily" and not core.over:
 			Save.league.note_daily(s)
-		_paint_info())
+		_paint_soon())
 	core.buzz.connect(func(ms: int): Save.buzz(ms))
-	core.info_changed.connect(_paint_info)
+	core.info_changed.connect(_paint_soon)
 	core.toast.connect(_toast)
 	core.items_changed.connect(_paint_items)
 	core.finished.connect(_on_finished)
@@ -373,7 +373,21 @@ func _bonus_str() -> String:
 	return t
 
 
-func _paint_info() -> void:
+## 판에서 점수·정보가 바뀌었을 때: 한 화면에 한 번만 다시 그려요 (합칠 때마다 두세 번씩 배치까지 다시 해서 움찔했음) [2026-12-18]
+var _paint_wait := false
+func _paint_soon() -> void:
+	if _paint_wait:
+		return
+	_paint_wait = true
+	_paint_now.call_deferred()
+
+
+func _paint_now() -> void:
+	_paint_wait = false
+	_paint_info(_lay_h != GameCore.H)
+
+
+func _paint_info(lay := true) -> void:
 	if core.mode == "stage":
 		var st: Dictionary = core.stages[core.stage_idx]
 		match str(st["goal"]):
@@ -391,7 +405,7 @@ func _paint_info() -> void:
 				goal_name = "목표 · 대기줄에서 " + GameCore.num_text(int(st["t"]))
 				goal_val = "%s / %s" % [_tier_txt(core.up_tier), GameCore.num_text(int(st["t"]))]
 	hud.refresh()
-	_layout()
+	if lay: _layout()
 
 
 func _tier_txt(t: int) -> String:
@@ -739,6 +753,28 @@ func _read_tilt() -> void:
 var sim_ms := 0.0      # 물리 한 번에 걸리는 시간 (평균)
 
 
+const STEP := 1.0 / 60
+var _beat_p := 0.0      # 화면 한 장 평균 시간
+
+## 이번 화면에 더할 시간. 화면 주기(60·120Hz)를 재서 딱 떨어지면 들쭉날쭉한 시간 대신 고른 박자로 → 한 장 쉬었다 두 번 움직이는 떨림이 없어요
+func _beat(raw: float, dt: float) -> float:
+	if not Save.feat("smooth_beat", true):
+		return dt
+	if _beat_p <= 0.0:
+		_beat_p = dt
+	if raw < _beat_p * 1.5 and raw > _beat_p * 0.5:
+		_beat_p += (raw - _beat_p) * 0.05
+	elif raw < _beat_p:
+		_beat_p += (raw - _beat_p) * 0.02
+	else:
+		_beat_p += (minf(raw, 0.05) - _beat_p) * 0.01
+	for k in [1, 2]:
+		var p: float = STEP / k
+		if absf(_beat_p - p) < p * 0.04:
+			return minf(0.05, p * maxf(1.0, roundf(raw / p)))
+	return dt
+
+
 func _process(delta: float) -> void:
 	if hud.modal: return
 	if input_guard > 0:
@@ -753,19 +789,23 @@ func _process(delta: float) -> void:
 	if absf(board_area.rotation - want) > 0.0005:
 		board_area.rotation = lerpf(board_area.rotation, want, minf(1.0, dt * 8.0))
 	if not card.visible and not menu.visible and not guide.visible and not tut.blocking():
-		acc += dt
+		acc += _beat(delta, dt)
 		# 밀린 시간 따라잡기: 계산이 무거울 땐(숫자가 많을 때) 한 프레임에 한 번만.
 		# 예전엔 최대 3번 → 느린 기기에서 한 프레임이 3배로 길어지고 또 밀려서 점점 뚝뚝 끊겼어요.
 		var cap := 1 if sim_ms > 3.0 else 2      # 무거우면 따라잡기 안 함 (느린 폰에서 끊김이 몰리던 것)
 		var steps := 0
-		while acc >= 1.0 / 60 and steps < cap:
+		while acc >= STEP - 0.0001 and steps < cap:
 			var t0 := Time.get_ticks_usec()
 			core.sim_step(1.0 / 60)
 			sim_ms += ((Time.get_ticks_usec() - t0) / 1000.0 - sim_ms) * 0.1
-			acc -= 1.0 / 60
+			acc -= STEP
 			steps += 1
-		if steps >= cap:
-			acc = 0
+		# [2026-12-18] 밀린 한 번 치 넘는 시간만 버려요. 예전엔 남은 시간을 다 버려서(acc = 0) 숫자가 많아지면
+		# 화면 두 번에 한 번만 움직이고 게임이 약 0.6배로 느려졌어요 — 쌓이면 버벅이던 가장 큰 까닭
+		if not Save.feat("smooth_beat", true):
+			if steps >= cap: acc = 0
+		else:
+			acc = clampf(acc, 0.0, STEP)
 	if card.visible or menu.visible or guide.visible:
 		core.queue_redraw()
 	if core.tilt_t > 0:

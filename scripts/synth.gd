@@ -2,9 +2,10 @@ extends Node
 ## 작은 신스: 웹 버전 tone(f0, f1, dur, vol, type) 과 같은 효과음.
 
 const RATE := 22050.0
+const FILL := 660      # 약 0.03초
 var player: AudioStreamPlayer
 var pb: AudioStreamGeneratorPlayback
-var voices: Array = []    # [phase, t, f0, f1, dur, vol, kind]
+var voices: Array = []    # [파형(_waves 의 한 칸), 어디까지 냈나]
 var springs: Array = []   # 스프링 소리 (spring 참고)
 var muted := false
 
@@ -29,7 +30,57 @@ func tone(f0: float, f1: float, dur: float, vol: float, kind := "sine") -> void:
 	if sv <= 0.001:
 		return
 	player.volume_db = linear_to_db(sv / 0.8)
-	voices.append([0.0, 0.0, f0, f1, dur, vol, kind])
+	var key := "%s %.3f %.3f %.4f %.4f" % [kind, f0, f1, dur, vol]
+	if not _waves.has(key):
+		if _waves.size() >= 240:
+			_waves.clear()
+		_waves[key] = {"s": PackedFloat32Array(), "ph": 0.0, "t": 0.0, "f0": f0, "f1": f1, "dur": dur, "vol": vol, "kind": kind, "end": false}
+	voices.append([_waves[key], 0])
+
+
+## 소리 한 개의 파형을 upto 번째 샘플까지만 이어서 만들어요. 같은 소리는 다시 계산하지 않고 그대로 써요 [2026-12-18 합칠 때 움찔하던 것]
+var _waves := {}
+func _grow(w: Dictionary, upto: int, dt: float) -> void:
+	var smp: PackedFloat32Array = w["s"]
+	if w["end"] or smp.size() >= upto:
+		return
+	w["s"] = PackedFloat32Array()      # 베껴 쓰지 않게 잠깐 비워 둠
+	var ph: float = w["ph"]
+	var t: float = w["t"]
+	var f0: float = w["f0"]
+	var f1: float = maxf(w["f1"], 1.0)
+	var dur: float = w["dur"]
+	var vol: float = w["vol"]
+	var kind: String = w["kind"]
+	# 높이·크기 변화를 샘플마다 pow 로 다시 구하지 않고, 한 번 구한 뒤 곱해 나감 (같은 소리, 계산은 훨씬 가벼움)
+	var k0 := t / dur
+	var f := f0 * pow(f1 / f0, k0)
+	var g := vol * pow(0.001 / vol, k0) if vol > 0.001 else 0.0
+	var rf := pow(f1 / f0, dt / dur)
+	var rg := pow(0.001 / vol, dt / dur) if vol > 0.001 else 1.0
+	var kk := 1 if kind == "square" else (2 if kind == "saw" else (3 if kind == "triangle" else (4 if kind == "pop" else 0)))
+	while smp.size() < upto:
+		if t >= dur:
+			w["end"] = true
+			break
+		ph += f * dt
+		if ph >= 1.0:
+			ph -= 1.0
+		f *= rf
+		g *= rg
+		var s: float
+		if kk == 0: s = sin(ph * TAU)
+		elif kk == 1: s = 1.0 if ph < 0.5 else -1.0
+		elif kk == 2: s = ph * 2.0 - 1.0
+		elif kk == 3: s = 1.0 - 4.0 * absf(ph - 0.5)
+		else:      # pop [사용자 요청 2026-12-11]: 말랑한 「뽁」 — 5ms 동안 부드럽게 커져서 딸깍 소리가 안 나고, 2배음을 살짝 섞어 둥글게
+			var sn := sin(ph * TAU)
+			s = (sn + 0.18 * sin(ph * TAU * 2.0)) * minf(t / 0.005, 1.0)
+		smp.append(s * g * 0.6)
+		t += dt
+	w["ph"] = ph
+	w["t"] = t
+	w["s"] = smp
 
 
 ## 스프링 소리 「도잉·또잉」 [사용자 요청 2026-12-10]: 높이가 용수철처럼 위아래로 흔들리다 잦아들어요.
@@ -108,46 +159,22 @@ func _process(_dt: float) -> void:
 	var n := pb.get_frames_available()
 	if n <= 0:
 		return
+	# 한 화면에 최대 FILL 만큼만 미리 만들어요 (소리는 같고, 시작하는 순간 0.12초치를 몰아서 만들다 움찔하던 것을 나눔) [2026-12-18]
+	n = mini(n, FILL + int(_dt * RATE))
 	var buf := PackedVector2Array()
 	buf.resize(n)
 	var dt := 1.0 / RATE
 	if not springs.is_empty():
 		_mix_springs(buf, n, dt)
 	for v in voices:
-		var ph: float = v[0]
-		var t: float = v[1]
-		var f0: float = v[2]
-		var f1: float = maxf(v[3], 1.0)
-		var dur: float = v[4]
-		var vol: float = v[5]
-		var kind: String = v[6]
-		# 높이·크기 변화를 샘플마다 pow 로 다시 구하지 않고, 한 번 구한 뒤 곱해 나감 (같은 소리, 계산은 훨씬 가벼움)
-		var k0 := t / dur
-		var f := f0 * pow(f1 / f0, k0)
-		var g := vol * pow(0.001 / vol, k0) if vol > 0.001 else 0.0
-		var rf := pow(f1 / f0, dt / dur)
-		var rg := pow(0.001 / vol, dt / dur) if vol > 0.001 else 1.0
-		var kk := 1 if kind == "square" else (2 if kind == "saw" else (3 if kind == "triangle" else (4 if kind == "pop" else 0)))
-		for i in n:
-			if t >= dur:
-				break
-			ph += f * dt
-			if ph >= 1.0:
-				ph -= 1.0
-			f *= rf
-			g *= rg
-			var s: float
-			if kk == 0: s = sin(ph * TAU)
-			elif kk == 1: s = 1.0 if ph < 0.5 else -1.0
-			elif kk == 2: s = ph * 2.0 - 1.0
-			elif kk == 3: s = 1.0 - 4.0 * absf(ph - 0.5)
-			else:      # pop [사용자 요청 2026-12-11]: 말랑한 「뽁」 — 5ms 동안 부드럽게 커져서 딸깍 소리가 안 나고, 2배음을 살짝 섞어 둥글게
-				var sn := sin(ph * TAU)
-				s = (sn + 0.18 * sin(ph * TAU * 2.0)) * minf(t / 0.005, 1.0)
-			var a := s * g * 0.6
-			buf[i] += Vector2(a, a)
-			t += dt
-		v[0] = ph
-		v[1] = t
-	voices = voices.filter(func(v): return v[1] < v[4])
+		var w: Dictionary = v[0]
+		var at: int = v[1]
+		_grow(w, at + n, dt)
+		var smp: PackedFloat32Array = w["s"]
+		var m := mini(n, smp.size() - at)
+		for i in m:
+			var q := smp[at + i]
+			buf[i] += Vector2(q, q)
+		v[1] = at + n
+	voices = voices.filter(func(v): return not v[0]["end"] or v[1] < v[0]["s"].size())
 	pb.push_buffer(buf)
