@@ -91,12 +91,21 @@ func step_key(st: Dictionary) -> String:
 	return "%s:%s" % [ev, st["key"]] if st.has("key") else ev
 
 
+## 이 단계로 세는 기록 수 — "or" 에 적은 다른 기록("bought", "crafted:bloom_cookie" 등)도 같이 세요.
+## 예전엔 안내대로 상점에서 종자를 사도 '종자 찾기' 가 안 끝나 첫 밭(그 뒤의 곡괭이·이야기·주문까지)이 막혔어요 (2026-12-19)
+func step_count(st: Dictionary) -> int:
+	var n := count(step_key(st))
+	for k in st.get("or", []):
+		n += count(String(k))
+	return n
+
+
 func step_progress(st: Dictionary) -> int:
-	return mini(count(step_key(st)), int(st.get("count", 1)))
+	return mini(step_count(st), int(st.get("count", 1)))
 
 
 func step_done(st: Dictionary) -> bool:
-	return count(step_key(st)) >= int(st.get("count", 1))
+	return step_count(st) >= int(st.get("count", 1))
 
 
 ## 열린 퀘스트에서 아직 안 끝난 첫 단계 (힌트용)

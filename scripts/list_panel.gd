@@ -101,9 +101,13 @@ func _process(_delta: float) -> void:
 func open(builder: Callable) -> void:
 	_builder = builder
 	_root.visible = true
-	_last_row = ""
-	_scroll_want = 0   # 새로 연 창은 맨 위부터
+	# 방금 다른 창의 줄을 눌러 열린 창이면 연타 막이를 이어 가요 — 예전엔 말 걸기 창의 '가게' 를 더블클릭(A 연타)하면
+	# 막 열린 상점의 첫 줄까지 눌려 원하지 않은 종자를 샀어요 (2026-12-19)
+	if Time.get_ticks_msec() - _last_ms >= REPEAT_GUARD_MS:
+		_last_row = ""
+	_fresh = true   # 새로 연 창은 맨 위부터
 	_redraw()
+	_fresh = false
 
 
 func close() -> void:
@@ -115,7 +119,8 @@ func close() -> void:
 
 ## 마지막으로 누른 줄과 그 시각 — 줄이 사라져 다른 줄이 그 자리에 왔을 때 바로 이어진 누름(연타·더블클릭)을 막으려고
 var _last_row := ""
-var _last_ms := 0
+var _last_ms := -REPEAT_GUARD_MS
+var _fresh := false   # 막 여는 중 (앞 창의 스크롤 자리를 물려받지 않게)
 const REPEAT_GUARD_MS := 400
 
 
@@ -160,7 +165,9 @@ func _redraw() -> void:
 		if keep >= 0:
 			keep_id = String(fo.get_meta("row_id", ""))
 	var new_buttons: Array[Button] = []
-	if not _restoring_scroll:
+	if _fresh:
+		_scroll_want = 0
+	elif not _restoring_scroll:
 		_scroll_want = _scroll.scroll_vertical if _rows.get_child_count() > 0 and _last_row != "" else 0
 	var data: Dictionary = _builder.call()
 	_title.text = String(data.get("title", ""))

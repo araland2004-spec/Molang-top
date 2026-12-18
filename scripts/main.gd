@@ -301,7 +301,8 @@ func _begin_new_game() -> void:
 	_update_npc_schedules(true)
 	_enter_play()
 	dialogue.show_lines(quests.intro, "", func():
-		hud.toast("%s — 빛나는 것을 찾아보세요" % clock.date_text(), 4.0))
+		# 첫 할 일 그대로 — 예전엔 옛 안내 '빛나는 것을 찾아보세요' 라서 '어르신 만나기' 와 어긋났어요 (2026-12-19)
+		hud.toast("%s — %s" % [clock.date_text(), quests.current_step().get("text", "")], 4.0))
 
 
 func _continue_game() -> void:
@@ -786,7 +787,9 @@ func _hit_resource(node: ResourceNode) -> void:
 		state.take_item("seedpod")
 		state.add_seeds(sid, 1)
 		var sd := state.get_def(sid)
-		hud.toast("꼬투리 안에 종자가 있었어요 — %s" % (sd.display_name.split(" (")[0] if sd else String(sid)), 3.5)
+		# 얻은 것 글 아래에 이어서 — 예전엔 덮어서, 잔해에서 같이 나온 조약돌·섬유·옛 조각이 안 보였어요 (2026-12-19)
+		hud.toast("%s\n꼬투리 안에 종자가 있었어요 — %s" % [String(res.get("msg", "")), sd.display_name.split(" (")[0] if sd else String(sid)], 4.5)
+		quests.report("seed_got", {"seed": String(sid)})
 
 
 # ---------------- 맑게 하기 (주민 모두의 능력 — 2026-12-09 사용자 요청) ----------------

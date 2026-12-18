@@ -601,6 +601,8 @@ func _deliver(i: int) -> void:
 	Sfx.play("quest")
 	main.hud.toast("의뢰 완료 — " + got)   # 종자 답례도 (2026-12-18 — 예전엔 코인만 보였어요)
 	main.quests.report("request_done", {"from": String(rq.get("from", ""))})
+	if rq.has("seed"):
+		main.quests.report("seed_got", {"seed": String(rq["seed"])})
 
 
 # ---------------- 저장 ----------------
