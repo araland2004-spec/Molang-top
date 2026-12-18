@@ -190,12 +190,12 @@ func _greet() -> void:
 		return
 	var want = Save.next_card      # 결과 카드에서 「키우기」를 눌러 왔으면 그 친구 카드로
 	Save.next_card = null
+	if want != null:      # 직접 누른 친구가 먼저 (예전부터 기다리던 데려오기 카드가 대신 열리던 것, 12-19 QA). 데려오기는 다음에 홈에 올 때
+		preload("res://scripts/ui/grow_pick.gd").open(self, want)
+		return
 	var came: int = Save.Grow.bring_ready()      # 바가 다 찬 아이가 있으면 바로 데려오기 카드
 	if came > 0 and menus.MolCard.on():
 		menus.MolCard.open(self, came, menus.close_sheet, Save.feat("bring_go"))
-		return
-	if want != null:
-		preload("res://scripts/ui/grow_pick.gd").open(self, want)
 		return
 	if preload("res://scripts/ui/offline_popup.gd").try_show(self, menus):     # 오프라인 보상 창 (F2-2, 스위치 offline_popup)
 		return
@@ -1640,6 +1640,10 @@ func _d1_birth_run(n: int) -> void:
 	while true:
 		while isle == "" and not _home_clear():      # 창을 닫고 홈이 보일 때까지 기다려요 (그사이 섬이 다시 지어져도 아래에서 새로 찾아요)
 			await get_tree().process_frame
+			if not is_inside_tree():
+				return
+		if not is_inside_tree():      # 태어나는 사이 판으로 나갔으면 그만 — 남은 아이는 다음에 홈에 올 때 (12-19)
+			return
 		var m := _d1_unborn() if isle == "" else null
 		if m == null:
 			break

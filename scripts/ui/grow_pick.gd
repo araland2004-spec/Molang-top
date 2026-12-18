@@ -3,9 +3,13 @@ extends RefCounted
 ## 판 → 젤리 → 키우기 고리가 화면에서 이어지게: ① 판 결과 카드 보상 아래 한 줄 ② 도감 「숫자」 탭 아래 버튼.
 ## 고르는 법: 살 수 있는 친구 중 (드는 젤리 ÷ 늘어나는 하루 젤리)가 가장 작은 아이 = 젤리를 가장 빨리 돌려주는 아이.
 ## 살 수 있는 친구가 없으면 값이 가장 싼 아이와 모자란 젤리를 보여 줘요. 값·능력·저장은 안 바뀌어요.
+## 결과 카드 줄은 「섬 살리기」도 같이 봐요(스위치 `grow_pick_isle`): 다음 단계를 지금 채울 수 있고 그 값이 친구 값의 economy.json growth.pick_rv 배 안이면 섬부터. 도감 버튼은 친구만 [자동 결정 2026-12-19 04시]
 
 const DArt := preload("res://scripts/ui/dex_art.gd")
 const Core := preload("res://scripts/game_core.gd")
+const UI := preload("res://scripts/ui/jelly.gd")
+const ReviveCard := preload("res://scripts/ui/revive_card.gd")
+const ISLE := "@isle"      # pick_all 의 "k": 친구가 아니라 섬 살리기
 
 
 static func on() -> bool:
@@ -34,6 +38,26 @@ static func pick() -> Dictionary:
 	return best if not best.is_empty() else near
 
 
+## 결과 카드용: 친구 + 섬 살리기. 섬이면 {"k": ISLE, "step": 채울 단계, "item": 열리는 아이템("" = 없음), "ok", "more"}
+static func pick_all() -> Dictionary:
+	var f := pick()
+	var rv = Save.Revive
+	if not Save.feat("grow_pick_isle", false) or not rv.on() or rv.done() or Save.mol_awake_count() == 0:      # 첫 친구도 아직이면 친구가 먼저
+		return f
+	var need: int = rv.cost() - rv.poured()
+	var have := int(Save.d["jelly"])
+	var r := {"k": ISLE, "step": rv.step() + 1, "item": str(rv.steps()[rv.step()].get("item", "")), "cost": need, "ok": have >= need, "more": maxi(0, need - have)}
+	if f.is_empty():      # 친구를 다 키웠으면 섬
+		return r
+	if f["ok"]:
+		return r if r["ok"] and need <= int(f["cost"]) * float(Save._gv("pick_rv")) else f
+	return r if need < int(f["cost"]) else f      # 둘 다 모자라면 더 조금 남은 쪽
+
+
+static func _isle_text(p: Dictionary) -> String:
+	return "섬 %d단계 %s" % [int(p["step"]), ("· %s 열기" % ReviveCard.Games[p["item"]]) if ReviveCard.Games.has(p["item"]) else "살리기"]
+
+
 static func _friends() -> Array:
 	var a: Array = range(Save.DEX_FROM, Save.DEX_TO + 1)
 	if Save.box_on() or Save.boxmol_count() > 0:
@@ -52,6 +76,9 @@ static func name_of(k) -> String:
 
 ## 그 친구의 레벨 업 카드
 static func open(main: Node, k) -> void:
+	if k is String and k == ISLE:
+		main.open_revive()
+		return
 	if Save.friend_lv(k) <= 0:
 		return
 	if k is String:
@@ -63,7 +90,10 @@ static func open(main: Node, k) -> void:
 static func _btn(p: Dictionary, txt: String, h: int, sz: int) -> Button:
 	var b := DArt.button(txt, false, h, sz)
 	b.name = "GrowPick"
-	b.icon = DArt.texture(who(p["k"]))
+	if p.has("step"):
+		b.icon = load(UI.ROOT + str(p["item"]) + ".png") if ReviveCard.Games.has(p["item"]) else preload("res://scripts/ui/mol.gd").art("cur_jelly", 40)
+	else:
+		b.icon = DArt.texture(who(p["k"]))
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.add_theme_constant_override("icon_max_width", h - 22)
 	b.add_theme_constant_override("h_separation", 10)
@@ -94,12 +124,13 @@ static func result_row(gs, hide: bool) -> void:
 	if old:
 		cv.remove_child(old)
 		old.queue_free()
-	var p := pick() if on() and not hide else {}
+	var p := pick_all() if on() and not hide else {}
 	if p.is_empty():
 		return
+	var isle := p.has("step")
 	var b: Button
 	if p["ok"]:
-		b = _btn(p, "%s Lv.%d 키우기  ›" % [name_of(p["k"]), int(p["lv"]) + 1], 88, 27)
+		b = _btn(p, (_isle_text(p) + "  ›") if isle else "%s Lv.%d 키우기  ›" % [name_of(p["k"]), int(p["lv"]) + 1], 88, 27)
 		b.pressed.connect(func():
 			if gs.input_guard > 0 or b.disabled:      # 「최고 기록!」 창의 「확인」을 두 번 눌러 여기까지 눌리지 않게
 				return
@@ -107,7 +138,7 @@ static func result_row(gs, hide: bool) -> void:
 			Save.next_card = p["k"]
 			gs.go_home())
 	else:
-		b = _btn(p, "젤리 %s개 더 모으면 %s Lv.%d" % [Core.big_text(p["more"]), name_of(p["k"]), int(p["lv"]) + 1], 72, 24)
+		b = _btn(p, "젤리 %s개 더 모으면 %s" % [Core.big_text(p["more"]), _isle_text(p) if isle else "%s Lv.%d" % [name_of(p["k"]), int(p["lv"]) + 1]], 72, 24)
 		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cv.add_child(b)
 	cv.move_child(b, gs.card_chips.get_index() + 1)

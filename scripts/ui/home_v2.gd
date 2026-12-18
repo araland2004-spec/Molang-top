@@ -584,7 +584,7 @@ func _set_tracker_text(t: String) -> void:
 		return
 	var f: Font = tr_label.get_theme_font("font")
 	var sz := maxi(1, int(25 * _s))
-	var room := tr_max_w - (30 + 8 + 26) * _s
+	var room := tr_max_w - (30 + 10 + 14 + 18) * _s      # 체크 칸 + 간격 + 양옆 여백 (tracker 를 만드는 값과 같게 — 작게 잡으면 끝 숫자가 잘려요)
 	while sz > maxi(1, int(20 * _s)) and f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x > room:
 		sz -= 1
 	tr_label.add_theme_font_size_override("font_size", sz)

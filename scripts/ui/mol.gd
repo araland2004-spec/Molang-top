@@ -121,25 +121,25 @@ static func hero(index:int, height:float) -> TextureRect:
 	pic.custom_minimum_size=Vector2(height,height)
 	return pic
 
-static func glass(key: String, pad:=Vector2(16,12)) -> StyleBoxTexture:
+static func glass(key: String, pad:=Vector2(16,12)) -> StyleBox:
+	# 진한 보라 판은 글이 짙은 색으로 바뀐 뒤(12-18 화면 개편) 글이 안 보여요 → 밝은 카드로 (12-19 QA)
+	if key in ["toolbar","slot"]:
+		return Cool.surface(26,pad,Cool.ICE)
 	var st:=StyleBoxTexture.new()
 	# Nine-slice borders must fit the smallest 58-unit button without clipping.
 	var cache_key:="glass_"+key
 	if not _tx.has(cache_key):
 		var source:Texture2D=load("res://assets/ui/jelly26/%s.png"%key)
-		if key=="slot":
-			_tx[cache_key]=source
-		else:
-			var img:=source.get_image()
-			if img.is_compressed(): img.decompress()
-			img.resize(roundi(68.0*img.get_width()/img.get_height()),68,Image.INTERPOLATE_LANCZOS)
-			_tx[cache_key]=ImageTexture.create_from_image(img)
+		var img:=source.get_image()
+		if img.is_compressed(): img.decompress()
+		img.resize(roundi(68.0*img.get_width()/img.get_height()),68,Image.INTERPOLATE_LANCZOS)
+		_tx[cache_key]=ImageTexture.create_from_image(img)
 	st.texture=_tx[cache_key]
-	var cut:=40 if key=="slot" else 32
+	var cut:=32
 	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]:
 		st.set_texture_margin(side,cut)
 		st.set_content_margin(side,pad.x if side in [SIDE_LEFT,SIDE_RIGHT] else pad.y)
-		st.set_expand_margin(side,5 if key=="slot" else 8)
+		st.set_expand_margin(side,8)
 	return st
 
 static func jelly_tab(on: bool) -> StyleBoxFlat:
