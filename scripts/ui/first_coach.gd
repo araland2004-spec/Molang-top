@@ -305,12 +305,12 @@ func _pill(pr: Rect2, txt: String, k: float, a: float) -> void:
 	var f: Font = MOL.font("b")
 	var fs := int(26 * k)
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.08, 0.05, 0.22, 0.86 * a)
+	sb.bg_color = Color(MOL.Cool.SHEET, a)
 	sb.border_color = Color(MOL.AMBER, a)
 	sb.set_border_width_all(int(maxf(2.0, 3 * k)))
 	sb.set_corner_radius_all(int(pr.size.y * 0.5))
 	draw.draw_style_box(sb, pr)
-	draw.draw_string(f, Vector2(pr.position.x + 18 * k, pr.position.y + 8 * k + f.get_ascent(fs)), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, a))
+	draw.draw_string(f, Vector2(pr.position.x + 18 * k, pr.position.y + 8 * k + f.get_ascent(fs)), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(MOL.Cool.INK, a))
 
 
 func _round_rect(r: Rect2, rad: float, col: Color, wd: float) -> void:

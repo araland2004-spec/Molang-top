@@ -21,7 +21,7 @@ static func on() -> bool:
 
 
 static func height(s: float) -> float:
-	return 112.0 * s
+	return 90.0 * s
 
 
 static func attach(v2: Control, m, x: float, y: float, w: float, s: float) -> Button:
@@ -39,15 +39,15 @@ static func attach(v2: Control, m, x: float, y: float, w: float, s: float) -> Bu
 	b.button_down.connect(func(): b.scale = Vector2.ONE * 0.975)
 	b.button_up.connect(func(): b.scale = Vector2.ONE)
 	b.pressed.connect(func(): m.open_revive())
-	var tx := 112.0 * s
-	var tw := w - tx - 24.0 * s
-	b.title = UI.label(b, "", tx, 10 * s, tw, 44 * s, int(31 * s))
+	var tx := 74.0 * s
+	var tw := w - tx - 16.0 * s
+	b.title = UI.label(b, "", tx, 3 * s, tw, 42 * s, int(26 * s))
 	b.title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.bar = make_bar()
-	UI.place(b, b.bar, tx, 62 * s, tw, 32 * s)
-	b.num = UI.label(b, "", tx, 60 * s, tw, 35 * s, int(24 * s))
-	b.num.add_theme_color_override("font_outline_color", Color("#1a1245"))
-	b.num.add_theme_constant_override("outline_size", int(7 * s))
+	UI.place(b, b.bar, tx, 47 * s, tw, 33 * s)
+	b.num = UI.label(b, "", tx, 46 * s, tw, 35 * s, int(24 * s))
+	b.num.add_theme_color_override("font_outline_color", Color("#c7d5e4"))
+	b.num.add_theme_constant_override("outline_size", 0)
 	b.set_meta("coach", "revive")      # 처음 안내 화살표 (first_coach.gd)
 	b.refresh()
 	return b
@@ -58,7 +58,7 @@ static func make_bar() -> ProgressBar:
 	p.show_percentage = false
 	p.max_value = 1.0
 	p.step = 0.0
-	p.add_theme_stylebox_override("background", Mol.sb(Color("#1a1245"), Color("#b79df0"), 18, Vector2.ZERO, 2))
+	p.add_theme_stylebox_override("background", Mol.sb(Color("#c7d5e4"), Color("#ecf2fa"), 18, Vector2.ZERO, 2))
 	p.add_theme_stylebox_override("fill", Mol.sb(Color("#10c9ac"), Color("#baffef"), 18, Vector2.ZERO, 1))
 	return p
 
@@ -75,9 +75,9 @@ func refresh() -> void:
 	if ic:
 		ic.queue_free()
 	var k := str(g["item"])
-	ic = UI.art(self, k if k != "" else "jelly_4", 14 * _s, 12 * _s, 88 * _s, 88 * _s)
+	ic = UI.art(self, k if k != "" else "jelly_4", 6 * _s, 14 * _s, 62 * _s, 62 * _s)
 	var t := ("%s 열기까지" % Games[k]) if k != "" else "섬 끝까지 살리기"
-	UI.set_label(title, t, int(31 * _s))
-	UI.set_label(num, "젤리 %s / %s" % [main._comma(int(g["have"])), main._comma(int(g["need"]))], int(24 * _s))
+	UI.set_label(title, t, int(26 * _s))
+	UI.set_label(num, "%s / %s" % [main._comma(int(g["have"])), main._comma(int(g["need"]))], int(24 * _s))
 	bar.value = float(g["have"]) / maxf(1.0, float(g["need"]))
 	accessibility_name = "%s 젤리 %d / %d · 섬 살리기" % [t, int(g["have"]), int(g["need"])]

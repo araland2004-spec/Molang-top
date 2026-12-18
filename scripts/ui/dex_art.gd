@@ -29,7 +29,7 @@ static func button(txt:String,on:bool,h:int,sz:int)->Button:
 	b.text=txt
 	b.focus_mode=Control.FOCUS_NONE
 	b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	Art.skin(b,on)
+	Art.skin(b,on,not txt.is_empty())
 	b.custom_minimum_size.y=h
 	b.add_theme_font_size_override("font_size",sz)
 	for state in ["normal","hover","pressed","focus","hover_pressed","disabled"]:
@@ -67,7 +67,7 @@ static func tabs(items:Array,current:String,cb:Callable,league:=false)->HBoxCont
 			var glyph:=preload("res://scripts/ui/rank_art.gd").pic(icon_id,46,46)
 			if on and key!="week": glyph.modulate=Color("#06534f")
 			pair.add_child(glyph)
-			pair.add_child(caption(item[1],28,Mol.MINT_TEXT if on else Color.WHITE))
+			pair.add_child(caption(item[1],28,Mol.MINT_TEXT if on else Color("#192942")))
 			b.add_theme_constant_override("icon_max_width",44)
 			b.add_theme_constant_override("h_separation",4)
 			b.get_child(0).material.set_shader_parameter("radius",30.0)
@@ -98,7 +98,7 @@ static func tile(who:String,owned:bool,box:bool,badge:String)->Button:
 	if not owned:
 		var mask:=ShaderMaterial.new()
 		mask.shader=Shader.new()
-		mask.shader.code="shader_type canvas_item; void fragment(){COLOR=vec4(.11,.09,.29,COLOR.a);}"
+		mask.shader.code="shader_type canvas_item; void fragment(){COLOR=vec4(.61,.68,.77,COLOR.a);}"
 		ic.material=mask
 		b.disabled=true
 		var lock:=Control.new()
@@ -107,7 +107,7 @@ static func tile(who:String,owned:bool,box:bool,badge:String)->Button:
 		lock.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		lock.draw.connect(func():
 			var c:=lock.size/2
-			lock.draw_arc(c+Vector2(0,-4),8,PI,TAU,24,Color.WHITE,4,true)
+			lock.draw_arc(c+Vector2(0,-4),8,PI,TAU,24,Mol.Cool.INK,4,true)
 			var style:=Mol.sb(Color.WHITE,Color.WHITE,4,Vector2.ZERO,0)
 			lock.draw_style_box(style,Rect2(c-Vector2(13,5),Vector2(26,20)))
 			lock.draw_circle(c+Vector2(0,4),4,Color("#24194f")))

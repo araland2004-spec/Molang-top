@@ -1,5 +1,6 @@
 class_name Mol
 extends RefCounted
+const Cool = preload("res://scripts/ui/cool.gd")
 ## 몰랑팝 UI 리뉴얼 v4 공통 — 글꼴·색·스타일박스·아이콘·선 장식.
 ## 시안 기준 360×780 → 고닷 기준 화면 720 너비라서 시안 숫자 × 2.
 
@@ -141,12 +142,14 @@ static func glass(key: String, pad:=Vector2(16,12)) -> StyleBoxTexture:
 		st.set_expand_margin(side,5 if key=="slot" else 8)
 	return st
 
-static func jelly_tab(on: bool) -> StyleBoxTexture:
-	return glass("mint" if on else "violet",Vector2(10,9))
+static func jelly_tab(on: bool) -> StyleBoxFlat:
+	var tab := Cool.surface(26,Vector2(10,9),Cool.SELECT if on else Cool.ICE)
+	if not on: tab.border_color = Cool.EDGE
+	return tab
 
 
 static func jelly_sheet(pad:=Vector2(44,40)) -> StyleBoxFlat:
-	var st:=sb(Color("#2a215e"),Color("#b6aaff"),42,pad,3)
+	var st:=Cool.surface(42,pad,Cool.SHEET)
 	st.border_width_top=5
 	st.shadow_color=Color("#0b042e",0.55)
 	st.shadow_size=15
@@ -156,7 +159,7 @@ static func jelly_sheet(pad:=Vector2(44,40)) -> StyleBoxFlat:
 
 static func ribbon(l:Label):
 	l.add_theme_stylebox_override("normal",jelly_tab(false))
-	l.add_theme_color_override("font_color",Color.WHITE)
+	l.add_theme_color_override("font_color",Cool.INK)
 	l.add_theme_font_override("font",preload("res://assets/fonts/Jua-Regular.ttf"))
 	l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	l.custom_minimum_size.y=72
@@ -176,7 +179,7 @@ static func tabs(items: Array, selected: String, cb: Callable) -> HBoxContainer:
 		b.custom_minimum_size.y = H_BTN_S
 		b.add_theme_font_override("font", font("b" if on else "m"))
 		b.add_theme_font_size_override("font_size", T_LABEL)
-		var fg := Color("#063e46") if on else Color.WHITE
+		var fg := Cool.INK
 		for c in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_hover_pressed_color"]:
 			b.add_theme_color_override(c,fg)
 		var st := jelly_tab(on)
@@ -190,7 +193,7 @@ static func tabs(items: Array, selected: String, cb: Callable) -> HBoxContainer:
 
 # ── 알림(토스트): 홈·게임 공통. 어두운 알약 + 옅은 민트 테두리 (가이드: docs/아트-UI-가이드.md)
 static func toast_sb() -> StyleBoxFlat:
-	return sb(Color("#28205a",0.97), Color("#bfb0ff",0.8), 999, Vector2(32, 14))
+	return Cool.surface(42,Vector2(32,14))
 
 
 # ── 스타일박스
@@ -271,17 +274,16 @@ static func panel_tex(kind := "cream", pad := Vector2(22, 16)) -> StyleBoxTextur
 ## 버튼 하나에 리소스 팩 배경 입히기 (평소·눌림·꺼짐)
 static func skin(b: BaseButton, kind: String, pad := Vector2(30, 16)) -> void:
 	var primary:=kind in ["gold","mint"]
-	var key:="mint" if primary else "violet"
-	var st:=glass(key,pad)
-	var down:=glass(key,pad)
-	down.modulate_color=Color(0.80,0.87,0.96)
-	var disabled:=glass("toolbar",pad)
-	disabled.modulate_color=Color(0.78,0.78,0.9,0.8)
+	var st := Cool.surface(30,pad,Cool.SELECT if primary else Cool.ICE)
+	var down := Cool.surface(30,pad,st.bg_color.darkened(0.13))
+	down.shadow_size = 1
+	var disabled := Cool.surface(30,pad,Cool.TRACK)
+	disabled.border_color = Cool.EDGE
 	for k in ["normal","hover","focus","pressed","hover_pressed","disabled"]:
 		b.add_theme_stylebox_override(k,disabled if k=="disabled" else (down if k.contains("pressed") else st))
 	for k in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_hover_pressed_color"]:
-		b.add_theme_color_override(k,MINT_TEXT if primary else Color.WHITE)
-	b.add_theme_color_override("font_disabled_color",Color("#d6cfef"))
+		b.add_theme_color_override(k,Cool.INK)
+	b.add_theme_color_override("font_disabled_color",Cool.SUB)
 
 
 ## 닫기 X: 글꼴의 ✕ 대신 HD 그림 (크림 둥근 버튼)
@@ -515,7 +517,7 @@ static func lbl(text: String, size: int, col := TEXT, f := "r") -> Label:
 	l.text = text
 	l.add_theme_font_override("font", font(f))
 	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_color", Cool.ink(col))
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
@@ -542,7 +544,7 @@ static func btn(text: String, kind := "sec", size := 28, day := false) -> Button
 			b.add_theme_font_override("font", font("b"))
 		"ghost":
 			st = sb(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 28, Vector2(20, 14))
-			fg = DAY_TEXT_SUB if day else TEXT_SUB
+			fg = Cool.SUB
 		_:
 			st = secondary(day)
 			fg = CREAM_TEXT

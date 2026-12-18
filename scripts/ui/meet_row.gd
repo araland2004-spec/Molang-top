@@ -56,7 +56,7 @@ func _build(list: Array) -> void:
 		bar.step = 0.0
 		bar.custom_minimum_size.y = 20
 		bar.value = minf(1.0, float(r["from"]) / r["need"])
-		bar.add_theme_stylebox_override("background", Mol.sb(Color("#1a1245"), Color("#b79df0"), 10, Vector2.ZERO, 2))
+		bar.add_theme_stylebox_override("background", Mol.sb(Color("#c7d5e4"), Color("#ecf2fa"), 10, Vector2.ZERO, 2))
 		bar.add_theme_stylebox_override("fill", Mol.sb(Color("#ffd75a") if full else Color("#10c9ac"), Color("#fff0b8") if full else Color("#baffef"), 10, Vector2.ZERO, 1))
 		v.add_child(bar)
 		v.add_child(PopArt.D.caption("데려와요!" if full else "%s  %d/%d" % [GC.num_text(r["t"]), r["n"], r["need"]], 20, Mol.AMBER if full else Color("#e9e2ff")))

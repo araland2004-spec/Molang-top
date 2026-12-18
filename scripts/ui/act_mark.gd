@@ -72,7 +72,7 @@ static func foot(c: Control, lv: int, top: bool, up: bool) -> void:
 	var p := Panel.new()
 	p.name = "LvFoot"
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.add_theme_stylebox_override("panel", Mol.sb(Color("#19dcb6") if up else Color("#1a1245"), Color("#baffef") if up else Color("#b79df0"), 14, Vector2.ZERO, 2))
+	p.add_theme_stylebox_override("panel", Mol.sb(Color("#19dcb6") if up else Color("#c7d5e4"), Color("#baffef") if up else Color("#ecf2fa"), 14, Vector2.ZERO, 2))
 	c.add_child(p)
 	p.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	p.offset_left = 12; p.offset_right = -12; p.offset_top = -36; p.offset_bottom = -9

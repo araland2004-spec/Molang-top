@@ -63,9 +63,9 @@ static func open(menus: Node, m: Dictionary, n: int) -> void:
 
 ## [자동 결정 2026-12-15 05시] 피그마 「01 · Mobile Screens」 15 / 오팔몰랑 감상(21:26) 모양 — 화면 전체 짙은 청록 그라데이션 ·
 ## 오른쪽 위 둥근 X · 가운데 큰 몰랑이 · 흰 이름 · 민트 「재질 · 희귀도」 · 아래 민트 「도감으로 돌아가기」 (스위치 boxmol_view15, 끄면 예전 보라 창)
-const BG_TOP := Color("#133c49")
-const BG_BOT := Color("#091e28")
-const SUB_MINT := Color("#bff9e7")
+const BG_TOP := Color("#f5f9fc")
+const BG_BOT := Color("#c5d5e4")
+const SUB_MINT := Color("#35645f")
 
 static func _open15(menus: Node, m: Dictionary, n: int) -> void:
 	if menus.sheet == null:
@@ -134,7 +134,7 @@ static func _open15(menus: Node, m: Dictionary, n: int) -> void:
 			arrow.offset_bottom = 36
 			var target := owned[posmod(current + direction, owned.size())]
 			arrow.pressed.connect(func(): open(menus, Save.box_mol(target), int(Save.boxmol()[target])))
-	var nl := MOL.lbl(str(m["n"]), 46, Color("#f4f0e6"), "b")
+	var nl := MOL.lbl(str(m["n"]), 46, Color("#192942"), "b")
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(nl)
 	var sl := MOL.lbl("%s · %s" % [MATERIAL[clampi(r, 0, 3)], Save.RARITY[r]], 26, SUB_MINT, "b")
@@ -176,12 +176,12 @@ static func _round_btn(text: String, sz: int) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(sz, sz)
 	var st := StyleBoxFlat.new()
-	st.bg_color = Color("#1b4954")
+	st.bg_color = Color("#dde3e8")
 	st.border_color = Color(SUB_MINT, 0.55)
 	st.set_border_width_all(3)
 	st.set_corner_radius_all(999)
 	var stp := st.duplicate() as StyleBoxFlat
-	stp.bg_color = Color("#24606e")
+	stp.bg_color = Color("#a7e6dc")
 	for k in ["normal", "hover", "focus"]:
 		b.add_theme_stylebox_override(k, st)
 	for k in ["pressed", "hover_pressed"]:
@@ -189,7 +189,7 @@ static func _round_btn(text: String, sz: int) -> Button:
 	b.add_theme_font_override("font", MOL.font("b"))
 	b.add_theme_font_size_override("font_size", 40)
 	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		b.add_theme_color_override(k, Color("#f4f0e6"))
+		b.add_theme_color_override(k, Color("#192942"))
 	return b
 
 
@@ -197,8 +197,8 @@ class XMark extends Control:
 	func _draw() -> void:
 		var c := size / 2.0
 		var d := minf(size.x, size.y) * 0.17
-		draw_line(c - Vector2(d, d), c + Vector2(d, d), Color("#f4f0e6"), 5.0, true)
-		draw_line(c + Vector2(-d, d), c + Vector2(d, -d), Color("#f4f0e6"), 5.0, true)
+		draw_line(c - Vector2(d, d), c + Vector2(d, d), Color("#192942"), 5.0, true)
+		draw_line(c + Vector2(-d, d), c + Vector2(d, -d), Color("#192942"), 5.0, true)
 
 
 ## 위 → 아래 짙은 청록 그라데이션 바탕

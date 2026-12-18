@@ -100,13 +100,13 @@ static func attach(v2: Control, m, area: Rect2, s: float) -> Button:
 	var ph := h * (0.8 if glow else 0.9)
 	b.pic = DArt.pic("t:1", 0, int(ph))
 	UI.place(b, b.pic, (20 if glow else 14) * s, (h - ph) * 0.5, ph, ph)
-	b.lab = UI.label(b, "", h + 8 * s, 0, w - h - 56 * s, h, fs, Color("#fff3a8"))
+	b.lab = UI.label(b, "", h + 8 * s, 0, w - h - 56 * s, h, fs, Color("#2b4867"))
 	if glow:
 		var go := Chev.new()
-		go.col = Color("#fff3a8")
+		go.col = Color("#2b4867")
 		UI.place(b, go, w - 52 * s, h * 0.5 - 14 * s, 18 * s, 28 * s)
 	else:
-		UI.label(b, "›", w - 48 * s, 0, 34 * s, h, int(34 * s), Color("#fff3a8"))
+		UI.label(b, "›", w - 48 * s, 0, 34 * s, h, int(34 * s), Color("#2b4867"))
 	b.lab.set_meta("fs", fs)
 	b.pressed.connect(b._go)
 	b.visible = false

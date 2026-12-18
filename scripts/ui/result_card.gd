@@ -31,7 +31,7 @@ static func build(gs) -> void:
 	cv.move_child(rows, gs.card_big.get_index() + 1)
 	gs.card_rows = rows
 	gs.card_note.add_theme_font_size_override("font_size", 22)
-	gs.card_note.add_theme_color_override("font_color", Color("#dad6ff"))
+	gs.card_note.add_theme_color_override("font_color", Mol.Cool.SUB)
 	# 버튼 줄: 홈으로(보라) + 주 버튼(민트 빛)
 	var row := HBoxContainer.new()
 	row.name = "ResultBtns"
@@ -76,7 +76,7 @@ static func paint(gs, clear: bool, rows: Array) -> void:
 	var t: Label = gs.card_title
 	var st: StyleBox = Mol.jelly_tab(clear)
 	t.add_theme_stylebox_override("normal", st)
-	t.add_theme_color_override("font_color", Mol.MINT_TEXT if clear else Color.WHITE)
+	t.add_theme_color_override("font_color", Mol.Cool.INK)
 	gs.card_big.visible = rows.is_empty()
 	var box: VBoxContainer = gs.card_rows
 	for c in box.get_children():
@@ -163,7 +163,7 @@ static func _row(r: Dictionary) -> Control:
 	v.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wordy else TextServer.AUTOWRAP_OFF
 	if wordy and not big:
 		v.custom_minimum_size.x = 300
-	v.add_theme_color_override("font_outline_color", Color("#1a1048"))
+	v.add_theme_color_override("font_outline_color", Color("#f7fbff"))
 	v.add_theme_constant_override("outline_size", 6)
 	if big:
 		# 피그마 15: 그림 옆에 이름(작게) 위 · 큰 숫자 아래
@@ -172,7 +172,7 @@ static func _row(r: Dictionary) -> Control:
 		vb.add_child(k)
 		vb.add_child(v)
 		if str(r.get("sub", "")) != "":
-			vb.add_child(Mol.lbl(str(r["sub"]), 20, Color("#dad6ff"), "m"))
+			vb.add_child(Mol.lbl(str(r["sub"]), 20, Mol.Cool.SUB, "m"))
 		h.add_child(vb)
 	else:
 		# 피그마 16: 그림 · 이름 … 오른쪽 큰 숫자

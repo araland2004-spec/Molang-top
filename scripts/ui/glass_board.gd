@@ -83,7 +83,7 @@ static func capsule(n:Node2D,x:float,y:float,r:float,span:float,col:Color):
 
 static func meter(n:Node2D,x:float,y:float,value:float,safe:bool):
 	capsule(n,x,y,6.2,40,Color("#e6dfff"))
-	capsule(n,x,y,4.9,40,Color("#302754"))
+	capsule(n,x,y,4.9,40,Color("#637994"))
 	var fill:=clampf(value,0.0,1.0)
 	if fill<=0: return
 	var low:=Color("#4efadc") if safe else Color("#ffec72")

@@ -123,34 +123,12 @@ func _page(tab: String) -> VBoxContainer:
 	if bot:
 		ui.move_child(root, bot.get_index())
 	sheet = root
-	# Backdrop behind the existing profile and tab controls, above the island.
-	# [사용자 요청 2026-12-09] 페이지를 팝업처럼: 뒤 섬이 어둡게 비치고 오른쪽 위 X 로 바로 홈 (스위치 page_popup)
+	# 배경은 그대로 두고 뒤쪽 섬의 입력만 차단한다.
 	var full_page:=tab in ["shop","rank","dex","quests","profile","friends","play"]
 	var popup_on := not full_page and Save.feat("page_popup", true)
-	var bg: Control
-	if popup_on:
-		var dim := ColorRect.new()
-		dim.color = Color(0.045, 0.03, 0.16, 0.62)
-		dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-		dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bg = dim
-	elif full_page and (page_rise() or (tab in ["quests","profile","friends"] and Save.feat("popup_no_bg", true))):
-		# [사용자 요청 2026-12-16 「팝업으로 처리되는 페이지는 뒤 배경화면 없이 메인 섬 위에 팝업만」] X 로 닫는 카드형 페이지(퀘스트·프로필·친구)는
-		# 별하늘 그림 대신 뒤 섬이 살짝 어둡게 비쳐요(설정·오늘의 판 창과 같은 느낌). 탭 페이지(도감·랭킹·상점)는 그대로
-		var dim2 := ColorRect.new()
-		dim2.color = Color(0.045, 0.03, 0.16, 0.5)
-		dim2.set_anchors_preset(Control.PRESET_FULL_RECT)
-		dim2.mouse_filter = Control.MOUSE_FILTER_STOP      # 뒤 섬(몰랑이·화살표)은 안 눌리게
-		bg = dim2
-	elif full_page:
-		var sky:=TextureRect.new()
-		sky.texture=preload("res://assets/ui/jelly26/store_sky.png")
-		sky.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-		sky.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		bg=sky
-	else:
-		bg = preload("res://scripts/ui/jelly.gd").new()
+	var bg := Control.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_STOP
 	ui.add_child(bg)
 	ui.move_child(bg,0)
 	bg.offset_left = -ui.global_position.x
@@ -158,7 +136,7 @@ func _page(tab: String) -> VBoxContainer:
 	root.tree_exited.connect(bg.queue_free)
 	var r: Rect2 = main.page_rect()
 	var p := PanelContainer.new()
-	var st := Mol.sb(Color("#191246",0.72),Color("#9385db",0.5),40,Vector2(22,24),3)
+	var st := Mol.sb(Mol.Cool.ICE,Color("#91a6c0",0.8),40,Vector2(22,24),3)
 	var adapt:=func():
 		var gap:float=main.page_inset()
 		st.set_border_width_all(2 if gap<16 else (3 if gap==16 else 4))
@@ -270,7 +248,7 @@ func _sheet(title: String, width := 636, closable := true) -> VBoxContainer:
 		Snd.sfx("ui_open")
 	close_sheet()
 	var dim := ColorRect.new()
-	dim.color = Color(0.045, 0.03, 0.16, 0.68)
+	dim.color = Color.TRANSPARENT
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.offset_left = -2000      # 폴더블: 가운데 780 폭 밖까지 어둡게
 	dim.offset_right = 2000
@@ -432,10 +410,10 @@ func ask_name(_title: String, def: String, cb: Callable, first_name := false) ->
 	le.add_theme_font_override("font", Mol.font("b"))
 	le.alignment=HORIZONTAL_ALIGNMENT_CENTER
 	le.add_theme_font_size_override("font_size",44)
-	le.add_theme_color_override("font_color",Color.WHITE)
+	le.add_theme_color_override("font_color",Mol.Cool.INK)
 	le.add_theme_color_override("caret_color",Social.MINT)
 	for k in ["normal","focus","read_only"]:
-		le.add_theme_stylebox_override(k,Mol.sb(Color("#382683"),Social.MINT if k=="focus" else Color("#deaaff"),44,Vector2(24,8),4))
+		le.add_theme_stylebox_override(k,Mol.sb(Color("#f7faff"),Social.MINT if k=="focus" else Color("#deaaff"),44,Vector2(24,8),4))
 	Social.place(c,le,54,363,532,104)
 	Social.follow_keyboard(c,le)
 	var hint:="랭킹에 보여요 · 최대 10자" if first_name or name_edits_left()>=99 else "최대 10자 · 저장하면 변경 기회 1회 사용"
@@ -513,7 +491,7 @@ func say(lines: Array, done: Callable, go := "") -> void:
 	var rec: bool = Save.Story.on()      # 기록 기계가 말해요 (스위치 story · 끄면 예전 새싹 몰랑이)
 	var st := Mol.jelly_sheet(Vector2(26,24))
 	if rec:      # 오래된 기계 화면: 짙은 청록 판 + 민트 테두리, 모서리는 덜 둥글게
-		st.bg_color = Color("#10283a")
+		st.bg_color = Color("#edf2f7")
 		st.border_color = Color("#7ef0c8")
 		st.set_corner_radius_all(26)
 	st.shadow_color = Color(0, 0, 0, 0.35)
@@ -637,10 +615,10 @@ func say(lines: Array, done: Callable, go := "") -> void:
 		sk.add_theme_font_override("font", Mol.font("b"))
 		sk.add_theme_font_size_override("font_size", 24)
 		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-			sk.add_theme_color_override(c, Mol.CREAM)
+			sk.add_theme_color_override(c, Mol.Cool.INK)
 		# 섬(3D) 위에서도 읽히게 어두운 알약 (말풍선과 같은 그림자 색)
 		var pill := StyleBoxFlat.new()
-		pill.bg_color = Color(0.10, 0.07, 0.22, 0.72)
+		pill.bg_color = Mol.Cool.ICE
 		pill.set_corner_radius_all(44)
 		pill.content_margin_left = 22
 		pill.content_margin_right = 22
@@ -993,14 +971,14 @@ func _meet_bar(cell:Button,t:int,made:int) -> void:
 	p.step=0.0
 	p.value=clampf(float(made)/need,0.0,1.0)
 	p.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	p.add_theme_stylebox_override("background",Mol.sb(Color("#1a1245"),Color("#b79df0"),14,Vector2.ZERO,2))
+	p.add_theme_stylebox_override("background",Mol.sb(Color("#c7d5e4"),Color("#ecf2fa"),14,Vector2.ZERO,2))
 	p.add_theme_stylebox_override("fill",Mol.sb(Color("#10c9ac"),Color("#baffef"),14,Vector2.ZERO,1))
 	cell.add_child(p)
 	p.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	p.offset_left=12; p.offset_right=-12; p.offset_top=-36; p.offset_bottom=-9
 	var l:=DArt.caption("%d/%d"%[mini(made,need),need] if made>0 else "?",20)
 	l.add_theme_constant_override("outline_size",5)
-	l.add_theme_color_override("font_outline_color",Color("#191344"))
+	l.add_theme_color_override("font_outline_color",Color("#f7fbff"))
 	p.add_child(l)
 	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_corner_num(cell)
@@ -1015,7 +993,7 @@ func _corner_num(cell:Button) -> void:
 			c.offset_top=y; c.offset_bottom=y+26; c.offset_left=12
 			c.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 			c.add_theme_constant_override("outline_size",6)
-			c.add_theme_color_override("font_outline_color",Color("#191344"))
+			c.add_theme_color_override("font_outline_color",Color("#f7fbff"))
 
 
 func _detail_header(v:VBoxContainer,title:String,tab:String):
@@ -1122,11 +1100,11 @@ func open_dex_detail(t:int,e:Dictionary)->void:
 		meter.value=made
 		meter.show_percentage=false
 		meter.custom_minimum_size.y=60
-		meter.add_theme_stylebox_override("background",Mol.sb(Color("#201750"),Color("#ccacff"),30,Vector2.ZERO,3))
+		meter.add_theme_stylebox_override("background",Mol.sb(Color("#c7d5e4"),Color("#ecf2fa"),30,Vector2.ZERO,3))
 		meter.add_theme_stylebox_override("fill",Mol.sb(Color("#10c9ac"),Color("#baffef"),30,Vector2.ZERO,2))
 		var label:=DArt.caption("%d / %d   →   Lv.%d"%[made,int(meter.max_value),lv+1],24)
 		label.add_theme_constant_override("outline_size",6)
-		label.add_theme_color_override("font_outline_color",Color("#191344"))
+		label.add_theme_color_override("font_outline_color",Color("#f7fbff"))
 		meter.add_child(label)
 		label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		v.add_child(meter)
@@ -1213,7 +1191,7 @@ func open_rank(tab := "") -> void:
 			return
 		_daily_view(v)
 	if L.daily_only():
-		v.add_child(DArt.caption("모두 같은 판 · 섬이나 몰랑이 효과 없이 실력으로만",24,Mol.MINT))
+		v.add_child(DArt.caption("오늘의 판에는 섬과 몰랑이 효과가 적용되지 않아요",23,Mol.MINT))
 		if not L.online(): v.add_child(DArt.caption("지금은 이 기기의 연습 상대와 겨뤄요",18,Color("#d9d2ff")))
 	elif not L.online() and rank_tab!="friends":
 		v.add_child(DArt.caption("연습 리그  ·  이 기기의 연습 상대와 겨뤄요",18,Color("#d9d2ff")))
@@ -1335,7 +1313,7 @@ func _daily_view(v:VBoxContainer):
 	v.add_child(record)
 	var bg:=record.get_child(0).get_child(0)
 	bg.material.set_shader_parameter("active",1.0)
-	bg.modulate=Color(.55,.76,.82)
+	bg.modulate=Color(.91,.97,1.0)
 	var line:=HBoxContainer.new()
 	line.alignment=BoxContainer.ALIGNMENT_CENTER
 	line.add_theme_constant_override("separation",18)
@@ -1344,7 +1322,7 @@ func _daily_view(v:VBoxContainer):
 	line.add_child(DArt.caption("내 기록",36))
 	line.add_child(DArt.caption(GameCore.score_text(L.today_score()) if L.played_today() else "도전 전",50))
 	for label in line.get_children():
-		if label is Label: _score_ink(label)
+		if label is Label: label.add_theme_color_override("font_color",Mol.Cool.INK)
 	if not L.played_today():
 		v.add_child(_cta("오늘의 판 도전하기","ic_calendar",func():
 			close_sheet()
@@ -1440,13 +1418,13 @@ func _friend_empty(v: VBoxContainer, title: String, text: String) -> void:
 
 func _score_ink(l:Label):
 	l.add_theme_constant_override("outline_size",5)
-	l.add_theme_color_override("font_outline_color",Color("#063b51a0"))
+	l.add_theme_color_override("font_outline_color",Color.WHITE)
 
 
 func _rank_row(n:int,nm:String,sc:int,me:bool,_zone:String,av:="")->Control:
 	var p:=PanelContainer.new()
 	p.custom_minimum_size.y=116 if rank_tab=="friends" else 80
-	var st:=Mol.sb(Color("#0c0b422e"),Color("#c2adff85"),24,Vector2(12,2),0)
+	var st:=Mol.sb(Color("#edf2f7"),Color("#c2adff85"),24,Vector2(12,2),0)
 	st.border_width_bottom=2
 	p.add_theme_stylebox_override("panel",st)
 	if me:
@@ -1456,7 +1434,7 @@ func _rank_row(n:int,nm:String,sc:int,me:bool,_zone:String,av:="")->Control:
 		var bg:=Store.plate(layer,true,26)
 		bg.offset_left=-11
 		bg.offset_right=11
-		bg.modulate=Color(.55,.81,.83)
+		bg.modulate=Color.WHITE
 	var row:=HBoxContainer.new()
 	row.add_theme_constant_override("separation",10)
 	p.add_child(row)
@@ -1464,7 +1442,7 @@ func _rank_row(n:int,nm:String,sc:int,me:bool,_zone:String,av:="")->Control:
 		row.add_child(RA.pic(n-1,72,68))
 	else:
 		var num:=DArt.caption(str(n),32)
-		num.add_theme_stylebox_override("normal",Mol.sb(Color("#24145780"),Color("#a88bfc"),36,Vector2.ZERO,2))
+		num.add_theme_stylebox_override("normal",Mol.sb(Color("#edf2f7"),Color("#a88bfc"),36,Vector2.ZERO,2))
 		num.custom_minimum_size=Vector2(70,66)
 		num.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 		row.add_child(num)
@@ -1630,7 +1608,7 @@ func open_settings() -> void:
 	ver.set_meta("snd", "none")
 	# 납작 버튼이라 진한 크림 글자가 어두운 창 위에서 거의 안 보였어요 → 밝은 글자
 	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
-		ver.add_theme_color_override(k, Color(Mol.CREAM, 0.6))
+		ver.add_theme_color_override(k, Mol.Cool.SUB)
 	ver.pressed.connect(func():
 		dev_taps += 1
 		if dev_taps >= 7:
@@ -1732,7 +1710,7 @@ func open_box(n: int) -> void:
 		Snd.sfx("ui_open")
 	close_sheet()
 	var dim := ColorRect.new()
-	dim.color = Color("#3d2f63")
+	dim.color = Mol.Cool.ICE
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.offset_left = -2000
 	dim.offset_right = 2000
@@ -1777,7 +1755,7 @@ func open_box(n: int) -> void:
 	out.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(out)
 	var tag := Mol.lbl("상자를 잡고 옆으로 돌려 보세요", 30, Color.WHITE, "b")
-	tag.add_theme_color_override("font_outline_color", Color("#24194e"))
+	tag.add_theme_color_override("font_outline_color", Color.WHITE)
 	tag.add_theme_constant_override("outline_size", 8)
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2032,8 +2010,8 @@ func open_profile() -> void:
 		Social.label(tile,tile.accessibility_name,8,101,272,52,32)
 		var value:="%d/%d"%[Save.dex_count(),Save.DEX_TO-Save.DEX_FROM+1] if i==0 else GameCore.score_text(int(Save.d.get("best",0)))
 		Social.label(tile,value,12,148,264,72,51,Social.GOLD)
-	Social.button(c,"친구",25,704,288,104,open_friends,false,42,RA.icon(8))
-	Social.button(c,"공유",327,704,288,104,main.share_game,false,42,Mol.icon("share",true))
+	Social.button(c,"친구",25,704,288,104,open_friends,false,42,preload("res://assets/ui/cool/friend.svg"))
+	Social.button(c,"공유",327,704,288,104,main.share_game,false,42,preload("res://assets/ui/cool/share.svg"))
 
 
 func _profile_edit():
@@ -2098,7 +2076,7 @@ func open_friends() -> void:
 	Social.spark(c,447,77)
 	Social.label(top,"내 코드",32,31,324,59,34)
 	var code:=Panel.new()
-	var st:=Mol.sb(Color("#073052"),Color("#69ffeb"),24,Vector2.ZERO,4)
+	var st:=Mol.sb(Color("#f9fbff"),Color("#69ffeb"),24,Vector2.ZERO,4)
 	st.shadow_size=11
 	st.shadow_color=Color("#28ffe683")
 	code.add_theme_stylebox_override("panel",st)
@@ -2123,7 +2101,7 @@ func open_friends() -> void:
 	for key in ["font_color","font_placeholder_color","font_uneditable_color","caret_color"]:
 		le.add_theme_color_override(key,Color("#432b77"))
 	for key in ["normal","focus","read_only"]:
-		le.add_theme_stylebox_override(key,Mol.sb(Color("#d0bdff"),Color.WHITE,22,Vector2(18,10),3))
+		le.add_theme_stylebox_override(key,Mol.sb(Color("#f7faff"),Color.WHITE,22,Vector2(18,10),3))
 	Social.place(bottom,le,22,78,378,84)
 	var ab:=Social.button(bottom,"추가",414,78,157,84,Callable(),true,36)
 	ab.disabled=not L.online()

@@ -1,4 +1,5 @@
 extends Control
+const Cool = preload("res://scripts/ui/cool.gd")
 ## 홈 화면 v2 (기획 claude/기획-홈-UX-반응형-v0.1.md, 사용자 승인 2026-12-09 · 스위치 data/features.json `home_v2`, 끄면 예전 홈)
 ## 위 공용 줄(프로필·재화·설정, main.shared_top)과 아래 탭 4칸(main.shared_dock)은 그대로 두고, 그 사이를 화면에 맞춰 다시 배치해요.
 ##  ② 목표 알약(지금 퀘스트 · 받을 게 있으면 빨간 점) ③ 섬(남는 높이 전부) + 섬 위 「젤리 받기」 말풍선 + 친구 동그란 버튼
@@ -63,7 +64,7 @@ func setup(m, h) -> void:
 func _bounds() -> Vector2:
 	var off: Vector2 = main.ui_root.global_position - global_position
 	var st: Control = main.shared_top
-	var top := off.y + st.position.y + 271.0 * st.scale.y
+	var top := off.y + st.position.y + (st.size.y+6.0) * st.scale.y
 	var dock: Control = main.shared_dock
 	var bot := off.y + dock.position.y - 18.0      # 고른 탭이 위로 17 튀어 올라와요
 	return Vector2(top, bot)
@@ -250,11 +251,11 @@ var tr_top := 0.0
 var tr_center := false
 var tr_max_w := 0.0      # >0: 미션 줄을 이 폭 안 한 줄로 (글자 줄여서)
 var tr_mid_y := 0.0      # >0: 미션 줄 세로 가운데
-var farm_line: PanelContainer
+var farm_line: Label
 var revive_card: Button      # 「다음 아이템까지」 큰 칸 (scripts/ui/revive_card.gd, 스위치 revive)
 var grow_chip: Button      # 「쑥 자란 친구」 알림 줄 (scripts/ui/grow_chip.gd, 스위치 grow_chip)
 var farm_amt: Label
-var farm_y := 0.0
+
 var _col := Vector2.ZERO      # 열 x · 폭
 var _anim := false
 var _s := 1.0
@@ -277,7 +278,7 @@ class Check extends Control:
 	func _draw() -> void:
 		var r := Rect2(Vector2(2, 2), size - Vector2(4, 4))
 		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.49, 0.94, 0.78, 0.9) if on else Color(1, 1, 1, 0.08)
+		sb.bg_color = Color(0.49, 0.94, 0.78, 0.9) if on else Color("#cfdae5")
 		sb.border_color = Color(1, 1, 1, 0.85)
 		sb.set_border_width_all(2)
 		sb.set_corner_radius_all(int(size.x * 0.25))
@@ -308,7 +309,7 @@ func _dm_dot_refresh() -> void:
 	if is_instance_valid(tr_dot):
 		tr_dot.visible = _dm_dot() and not tracker_hidden() and is_instance_valid(tracker)
 		if tr_dot.visible:
-			tr_dot.position = tracker.position + Vector2(-12, -24)      # 오른쪽 끝은 화면 밖으로 잘려서 왼쪽 위에
+			tr_dot.position = tracker.position + Vector2(2, -7)*_s      # 오른쪽 끝은 화면 밖으로 잘려서 왼쪽 위에
 
 
 ## [사용자 요청 2026-12-10] 홈 미션 줄은 늘 보여요 (퀘스트를 해낼 때만 지워지고 다음 퀘스트로) — 스위치 quest_popup, 끄면 예전처럼 숨김/보임
@@ -340,6 +341,10 @@ func toggle_tracker() -> void:
 
 
 func _layout3() -> void:
+	# 회전·폴드 전환 시 새 패널과 새 글자 폭을 다시 계산한다.
+	if is_instance_valid(daily_dot): daily_dot.queue_free()
+	tr_raw = ""
+	_anim = false
 	var b := _bounds()
 	var st: Control = main.shared_top
 	var u := st.scale.x / 0.855
@@ -350,22 +355,24 @@ func _layout3() -> void:
 	var col_w: float = main.ui_root.size.x
 	_col = Vector2(col_x, col_w)
 	var gap := 16.0 * u
-	# 미션 줄: 위 줄 아래, 오른쪽(퀘스트 아이콘 아래)에 붙여요
-	tr_right = off.x + st.position.x + 832.0 * st.scale.x
-	tr_top = b.x + 4 * s
-	tr_center = true      # 프로필·퀘스트 아래 가운데
+	# 한 줄에 해금 진행, 퀘스트, 광고. 상단 버튼과 동일한 좌표계를 쓴다.
+	var unit := st.scale.x
+	var start := off.x + st.position.x
+	tr_top = off.y + st.position.y + 118.0 * unit
+	tr_mid_y = tr_top + 45.0 * unit
+	tr_right = start + (640.0 if home.ads else 830.0) * unit
+	var left := start + 12.0 * unit
 	revive_card = null
-	if ReviveCard.on() and not Save.Revive.done():      # 큰 목표 칸이 위, 퀘스트 줄은 그 아래로 [사용자 결정 2026-12-17]
-		var rx: float = maxf(col_x + 18.0 * s, off.x + st.position.x + 20.0 * st.scale.x)
-		var rr: float = col_x + col_w - 18.0 * s
-		if home.ads and is_instance_valid(home.ads.reward):
-			rr = home.ads.reward.get_global_rect().position.x - global_position.x - 12.0 * s
-		revive_card = ReviveCard.attach(self, main, rx, tr_top, minf(rr - rx, 560.0 * s), s)
+	if ReviveCard.on() and not Save.Revive.done():
+		revive_card = ReviveCard.attach(self,main,left,tr_top,300.0*unit,unit)
 		main.hud_blocks.append(revive_card)
-		tr_top += ReviveCard.height(s) + 10.0 * s
+		left += 312.0 * unit
+	tr_max_w = tr_right - left
 	tracker = PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.04, 0.23, 0.74)
+	var sb := Cool.surface(26)
+	tracker.custom_minimum_size = Vector2(tr_max_w,90*unit)
+	tracker.position = Vector2(left,tr_top)
+	tracker.accessibility_name = "퀘스트"
 	sb.set_corner_radius_all(int(22 * s))
 	sb.content_margin_left = 14 * s
 	sb.content_margin_right = 18 * s
@@ -388,8 +395,12 @@ func _layout3() -> void:
 	tr_label = Label.new()
 	tr_label.add_theme_font_override("font", UI.symbol_font if UI.symbol_font else UI.FONT)
 	tr_label.add_theme_font_size_override("font_size", int(27 * s))
-	tr_label.add_theme_color_override("font_color", Color.WHITE)
-	tr_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.35))
+	tr_label.add_theme_color_override("font_color", Cool.INK)
+	tr_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tr_label.clip_text = true
+	tr_label.max_lines_visible = 2
+	tr_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	tr_label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
 	tr_label.add_theme_constant_override("shadow_offset_y", 2)
 	tr_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(tr_label)
@@ -409,7 +420,7 @@ func _layout3() -> void:
 	# 오늘의 미션·출석에 받을 게 있으면 미션 줄 오른쪽 위에 빨간 점 (누르면 퀘스트 창, F6) [자동 결정 2026-12-10 03시]
 	tr_dot = Label.new()
 	tr_dot.text = "●"
-	tr_dot.add_theme_font_size_override("font_size", 34)
+	tr_dot.add_theme_font_size_override("font_size", int(22*unit))
 	tr_dot.add_theme_color_override("font_color", Color("#ff506c"))
 	tr_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(tr_dot)      # 미션 줄(PanelContainer) 안에 넣으면 칸에 맞춰 늘어나서 옆에 따로 두고 _place_tracker 가 자리를 맞춰요
@@ -515,31 +526,21 @@ func _layout3() -> void:
 	var atop: float
 	var bhh := 76.0 * s
 	if Save.feat("farm_simple", true):
-		var fy := tr_top + 58 * s
-		if home.top_compact():      # 위 줄이 짧아져서 미션 줄 바로 아래로
-			fy = off.y + st.position.y + 232.0 * st.scale.y
-		var fbw := 168.0 * s
-		var fbh := 58.0 * s
-		bubble = UI.hit(self, "젤리 받기", col_x + (col_w - fbw) * 0.5, fy, fbw, fbh, home._collect)
-		UI.art(bubble, "mint", 0, 0, fbw, fbh)
-		# 젤리 그림: 위 줄 젤리 칩과 같은 깨끗한 그림 (예전 오린 그림은 위에 남색 그림자가 깔려 보였어요)
+		var fbw := minf(404.0*s,col_w-48.0*s)
+		var fbh := 96.0*s
+		var fy := by - fbh - 14.0*s
+		bubble = UI.hit(self,"젤리 받기",col_x+(col_w-fbw)*0.5,fy,fbw,fbh,home._collect)
+		Cool.mount(bubble,int(fbh*0.5))
 		var jic := TextureRect.new()
-		jic.texture = main._jelly_icon()
+		jic.texture = Mol.art("cur_jelly",64)
 		jic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		jic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		UI.place(bubble, jic, 8 * s, fbh * 0.5 - 24 * s, 54 * s, 48 * s)
-		farm_amt = UI.label(bubble, "받기", 64 * s, 0, fbw - 72 * s, fbh, int(23 * s), UI.DARK)
-		bubble.pivot_offset = Vector2(fbw, fbh) * 0.5
-		farm_line = _text_pill(s)
-		farm_line.gui_input.connect(func(ev: InputEvent):
-			if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
-				home._collect())
-		bubble_l = farm_line.get_meta("label")
-		farm_y = fy + fbh + 16 * s      # 버튼과 글자 줄 사이를 조금 띄워요
-		farm_line.resized.connect(func(): farm_line.position = Vector2(col_x + (col_w - farm_line.size.x) * 0.5, farm_y))
-		main.hud_blocks.append(farm_line)
-		atop = farm_y + 48 * s
-		bhh = fbh + 50 * s
+		UI.place(bubble,jic,22*s,16*s,64*s,64*s)
+		farm_amt = UI.label(bubble,"",90*s,5*s,fbw-116*s,50*s,int(32*s),Cool.INK)
+		farm_line = UI.label(bubble,"",90*s,52*s,fbw-116*s,34*s,int(23*s),Cool.SUB)
+		bubble_l = farm_line
+		by = fy - 8*s
+		atop = tr_top + 100*unit
 	else:
 		atop = tr_top + 58 * s
 	# 섬 영역
@@ -560,8 +561,6 @@ func _layout3() -> void:
 		bubble.pivot_offset = Vector2(bw2, bhh) * 0.5
 	if bubble:
 		bubble.set_meta("coach", "farm")      # 처음 안내 화살표 (first_coach.gd)
-		if farm_line:
-			bubble.set_meta("coach_under", farm_line)      # 화살표·글 알약이 아래 「모으는 중 · 시간당 N」 글을 가리지 않게 그 아래에서 가리켜요 (coach_side 끈 때)
 	grow_chip = null
 	if GrowChip.on():
 		grow_chip = GrowChip.attach(self, main, area, s)
@@ -573,31 +572,6 @@ func _layout3() -> void:
 	_built = true
 	refresh()
 	main._update_camera()
-
-
-## 반투명 글자 줄 (미션 줄과 같은 모양)
-func _text_pill(s: float) -> PanelContainer:
-	var pc := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.03, 0.02, 0.12, 0.42)
-	sb.set_corner_radius_all(int(20 * s))
-	sb.content_margin_left = 16 * s
-	sb.content_margin_right = 16 * s
-	sb.content_margin_top = 6 * s
-	sb.content_margin_bottom = 6 * s
-	pc.add_theme_stylebox_override("panel", sb)
-	pc.mouse_filter = Control.MOUSE_FILTER_STOP
-	var l := Label.new()
-	l.add_theme_font_override("font", UI.symbol_font if UI.symbol_font else UI.FONT)
-	l.add_theme_font_size_override("font_size", int(26 * s))
-	l.add_theme_color_override("font_color", Color.WHITE)
-	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.35))
-	l.add_theme_constant_override("shadow_offset_y", 2)
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pc.add_child(l)
-	pc.set_meta("label", l)
-	add_child(pc)
-	return pc
 
 
 ## 미션 글이 폭을 넘으면 조금만 줄이고(읽을 수 있는 크기까지), 그래도 길면 띄어쓰기에서 나눠 여러 줄로
@@ -615,7 +589,7 @@ func _set_tracker_text(t: String) -> void:
 		sz -= 1
 	tr_label.add_theme_font_size_override("font_size", sz)
 	tr_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	tr_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	tr_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x <= room:
 		return
 	var lines: Array = []
@@ -646,7 +620,7 @@ class Strike extends Control:
 		var lh := lab.size.y / n
 		for i in n:
 			var y := lh * (i + 0.52)
-			draw_line(Vector2(0, y), Vector2(lab.size.x * p, y), Color(1, 1, 1, 0.95), maxf(2.0, lh * 0.09), true)
+			draw_line(Vector2(0, y), Vector2(lab.size.x * p, y), Cool.SUB, maxf(2.0, lh * 0.09), true)
 
 
 func _place_tracker() -> void:
@@ -711,15 +685,13 @@ func _refresh3() -> void:
 	if is_instance_valid(best_l):
 		UI.set_label(best_l, ("최고 " + GameCore.score_text(best)) if best > 0 else "끝없이 던져요", best_l.get_theme_font_size("font_size"))
 	var rate := Save.farm_rate()
-	if is_instance_valid(farm_line):      # 글자 줄 + 작은 받기 버튼
+	if is_instance_valid(farm_line):
 		var p := Save.farm_pending()
-		var t := _nobody() if rate <= 0 else ("모으는 중 · " + Save.farm_rate_label(main._cur_text(rate)))
-		if bubble_l.text != t:
-			bubble_l.text = t
-			farm_line.reset_size()
-		bubble.visible = rate > 0
-		UI.set_label(farm_amt, ("+%s" % main._cur_text(p)) if p > 0 else "받기", int(23 * _s))
-		bubble.modulate.a = 1.0 if p > 0 else 0.6
+		var detail := "친구를 데려와 보세요" if rate <= 0 else Save.farm_rate_label(main._cur_text(rate))
+		var action := "도감 열기" if rate <= 0 else ("젤리 받기  +%s" % main._cur_text(p) if p > 0 else "젤리 모으는 중")
+		UI.set_label(farm_amt,action,int(32*_s))
+		UI.set_label(farm_line,detail,int(23*_s))
+		bubble.accessibility_name = action + " · " + detail
 		return
 	if rate <= 0:
 		UI.set_label(bubble_l, _nobody(), bubble_l.get_theme_font_size("font_size"))
@@ -739,7 +711,7 @@ func _maybe_complete() -> void:
 	(tr_check as Check).on = true
 	tr_check.queue_redraw()
 	tr_strike.p = 0.0
-	var tw := create_tween()
+	var tw := tracker.create_tween()
 	tw.tween_interval(0.25)
 	tw.tween_property(tr_strike, "p", 1.0, 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(0.35)
@@ -801,7 +773,7 @@ func open_play_pick() -> void:
 		menus.close_sheet()
 		Snd.sfx("ui_open")
 		var dim := ColorRect.new()
-		dim.color = Color("#100a32ad")
+		dim.color = Color.TRANSPARENT
 		menus.ui.add_child(dim)
 		dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		dim.offset_left = -2000
@@ -815,29 +787,26 @@ func open_play_pick() -> void:
 			panel.position = (dim.size-panel.size*panel.scale)/2
 		dim.resized.connect(fit)
 		fit.call()
-	_picker_art(panel,"frame_nox" if as_page else "frame",panel.size)
+
+	var heading := UI.label(panel,"플레이",100,18,687,122,65)
+	heading.add_theme_color_override("font_outline_color",Color.WHITE)
+	heading.add_theme_constant_override("outline_size",10)
 	if big_row: BigStart.row(main, panel, 1262.0)
 	var best := GameCore.score_text(int(Save.d.get("best",0)))
 	var stage := mini(int(Save.d.get("prog",0))+1,Save.data["stages"].size())
 	var daily := "오늘 완료 · 내일 또" if Save.league.played_today() else "오늘 규칙 · "+str(Save.league.rule()["n"])      # [사용자 요청 2026-12-09] 「랭킹 보기」 뺌
 	var endless := UI.hit(panel,"무한 모드",31,168,825,359,func(): menus.close_sheet(); main._go_game("endless"))
-	_picker_art(endless,"endless",endless.size)
-	endless.set_meta("coach","endless")      # 처음 안내 화살표 (first_coach.gd)
-	UI.label(endless,best,513,211,225,78,48,Color("#ffe48c"))
+	_mode_card(endless,"infinite","무한 모드","최고 기록  "+best)
+	endless.set_meta("coach","endless")
 	var stage_label := "스테이지 %d"%stage
 	var choice := UI.hit(panel,stage_label,31,545,825,308,func(): menus.close_sheet(); home._stage())
-	_picker_art(choice,"stage",choice.size)
+	_mode_card(choice,"stage",stage_label,"목표를 달성해 다음 단계로")
 	choice.set_meta("coach","stage")
-	# [사용자 요청 2026-12-10] 스테이지·오늘의 판: 제목 + 작은 줄을 카드 가운데 높이에 같은 줄 간격으로 (그림 속 글자·네모는 지우고 화살표도 가운데로)
-	UI.label(choice,stage_label,430,75,340,80,62,Color("#093c30"))
-	UI.label(choice,"목표를 깨는 퍼즐",430,160,340,50,38,Color("#0b4a36"))
 	var today := UI.hit(panel,"오늘의 판 · "+daily,31,872,825,312,func(): menus.close_sheet(); main.open_daily_or_rank())
-	_picker_art(today,"daily",today.size)
+	_mode_card(today,"daily","오늘의 판",daily)
 	if not Save.league.played_today():
 		today.set_meta("coach","daily")
 		menus.Mark.dot(today, 40.0, -6.0, 2.0)      # 아래 탭 「플레이」 빨간 점이 가리키는 것
-	UI.label(today,"오늘의 판",430,78,340,80,62,Color("#6b2414"))
-	UI.label(today,daily,430,163,340,50,38,Color("#653410"))
 	if not as_page:
 		var close := UI.hit(panel,"닫기",761,8,98,98,menus.close_sheet)
 		_picker_art(close,"close",close.size)
@@ -849,3 +818,17 @@ func _picker_art(parent:Control,key:String,extent:Vector2) -> void:
 	image.texture=load("res://assets/ui/mode_picker/%s.png"%key)
 	image.size=extent
 	image.mouse_filter=Control.MOUSE_FILTER_IGNORE
+
+func _mode_card(b:Button, icon:String, caption:String, detail:String) -> void:
+	Cool.mount(b,46)
+	var pic := TextureRect.new()
+	pic.texture = Mol.art(icon)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var y := b.size.y*0.5
+	UI.place(b,pic,36,y-110,220,220)
+	var head := UI.label(b,caption,286,y-88,436,96,62,Cool.INK)
+	var info := UI.label(b,detail,286,y+14,436,68,38,Cool.SUB)
+	for l in [head,info]: l.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	UI.label(b,"›",724,y-72,80,144,82,Cool.SUB)
+	b.accessibility_name = caption + " · " + detail

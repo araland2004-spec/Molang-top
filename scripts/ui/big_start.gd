@@ -47,7 +47,7 @@ static func open(main: Node, pick := 0) -> void:
 		ar.accessibility_name = "%s로 바꾸기" % GC.num_text(t + dir)
 		ar.set_meta("big_dir", dir)
 		ar.draw.connect(func():
-			ar.draw_polyline(PackedVector2Array([Vector2(43 - 9 * dir, 25), Vector2(43 + 9 * dir, 43), Vector2(43 - 9 * dir, 61)]), Color.WHITE, 8, true))
+			ar.draw_polyline(PackedVector2Array([Vector2(43 - 9 * dir, 25), Vector2(43 + 9 * dir, 43), Vector2(43 - 9 * dir, 61)]), Mol.Cool.SUB, 8, true))
 	var pill: Control = A.panel(c, 80, 430, 480, 92, 46)
 	A.label(pill, "%s + %s" % [GC.num_text(t), GC.num_text(t)], 12, 0, 236, 92, 36)
 	A.label(pill, "→", 246, 0, 54, 92, 44, A.MINT)

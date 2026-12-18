@@ -108,7 +108,7 @@ func _ready() -> void:
 	hud.setup(self)
 	tut.setup(self)
 	add_child(tut)
-	hint_lbl.add_theme_color_override("font_color",Color.WHITE)
+	hint_lbl.add_theme_color_override("font_color",Mol.Cool.INK if board_look=="" else Color.WHITE)
 	core.score_changed.connect(func(s):
 		if core.mode == "daily" and not core.over:
 			Save.league.note_daily(s)
@@ -211,7 +211,7 @@ func _build_ui() -> void:
 		mvb.add_child(l)
 
 	# 결과 카드 (반지름 24, 위 테두리 민트 하이라이트, 점선 구분선, 주 버튼만 발광)
-	card = _overlay(Color("#080528",0.72))
+	card = _overlay(Color.TRANSPARENT)
 	var cp := PanelContainer.new()
 	cp.add_theme_stylebox_override("panel", Mol.popup(Vector2(44, 44)))
 	cp.custom_minimum_size = Vector2(636, 0)
@@ -288,15 +288,15 @@ func _build_ui() -> void:
 	sc.add_child(menu_grid_box)
 
 	# 가이드 카드
-	guide = _overlay(Color("#080528",0.72))
+	guide = _overlay(Color.TRANSPARENT)
 
 
 func _bg_tex() -> GradientTexture2D:
 	var g := Gradient.new()
 	# 시안: 밝은 하늘 (판은 그대로 딥틸이라 숫자는 잘 보여요)
-	g.set_color(0, Color("#110e36"))
-	g.add_point(0.5, Color("#2c2563"))
-	g.set_color(g.get_point_count() - 1, Color("#462c98"))
+	g.set_color(0, Color("#edf2f7"))
+	g.add_point(0.5, Color("#d6e0eb"))
+	g.set_color(g.get_point_count() - 1, Color("#b6c7dc"))
 	var t := GradientTexture2D.new()
 	t.gradient = g
 	t.fill_from = Vector2(0.5, 0.0)

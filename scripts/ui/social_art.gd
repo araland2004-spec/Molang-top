@@ -39,9 +39,6 @@ static func label(p:Control,title:String,x:float,y:float,w:float,h:float,sz:int,
 	l.add_theme_font_size_override("font_size",sz)
 	l.clip_text=true
 	l.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-	if col==Color.WHITE or col==GOLD:
-		l.add_theme_constant_override("shadow_offset_y",3)
-		l.add_theme_color_override("font_shadow_color",Color("#1c0f55aa"))
 	place(p,l,x,y,w,h)
 	return l
 
@@ -62,8 +59,8 @@ static func button(p:Control,title:String,x:int,y:int,w:int,h:int,cb:Callable,mi
 		place(b,arrow,w-56,(h-38)*.5,38,38)
 		arrow.draw.connect(func():
 			var pts:=PackedVector2Array([Vector2(9,3),Vector2(25,19),Vector2(9,35)])
-			arrow.draw_polyline(pts,Color.WHITE,6,true)
-			for point in pts: arrow.draw_circle(point,3,Color.WHITE,true,-1,true))
+			arrow.draw_polyline(pts,Mol.Cool.SUB,6,true)
+			for point in pts: arrow.draw_circle(point,3,Mol.Cool.SUB,true,-1,true))
 	if icon:
 		var icon_size:=mini(h-12,sz+23)
 		var tw:=minf(w-16-icon_size,Mol.font("b").get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x+10)
@@ -96,8 +93,8 @@ static func card(parent:Control,exit:Callable,height:=848)->Control:
 		x.draw.connect(func():
 			for i in [-1,1]:
 				var d:=Vector2(14,i*14)
-				x.draw_line(Vector2(41,41)-d,Vector2(41,41)+d,Color.WHITE,8,true)
-				for sign_x in [-1,1]: x.draw_circle(Vector2(41,41)+sign_x*d,4,Color.WHITE,true,-1,true))
+				x.draw_line(Vector2(41,41)-d,Vector2(41,41)+d,Mol.Cool.SUB,8,true)
+				for sign_x in [-1,1]: x.draw_circle(Vector2(41,41)+sign_x*d,4,Mol.Cool.SUB,true,-1,true))
 	return c
 
 static func page(menus,tab:String,exit:=Callable())->Control:
@@ -113,7 +110,7 @@ static func page(menus,tab:String,exit:=Callable())->Control:
 static func popup(menus,leave:=Callable(),height:=848,closable:=true)->Control:
 	menus.close_sheet()
 	var dim:=ColorRect.new()
-	dim.color=Color("#070629ab")
+	dim.color=Color.TRANSPARENT
 	menus.ui.add_child(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.offset_left=-2000
@@ -226,7 +223,7 @@ static func option(c:Control,y:int,ic:int,title:String,cb:Callable)->Button:
 	label(b,title,120,0,390,87,35).horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	if ic==3: return b
 	b.draw.connect(func():
-		b.draw_polyline(PackedVector2Array([Vector2(514,28),Vector2(530,44),Vector2(514,60)]),Color.WHITE,6,true))
+		b.draw_polyline(PackedVector2Array([Vector2(514,28),Vector2(530,44),Vector2(514,60)]),Mol.Cool.SUB,6,true))
 	return b
 
 static func sound_row(c:Control,y:int,ic:int,title:String,on:bool,toggle:Callable,key:="",changed:=Callable()):
@@ -246,11 +243,11 @@ static func sound_row(c:Control,y:int,ic:int,title:String,on:bool,toggle:Callabl
 	s.max_value=100
 	s.value=round(100*(Snd.vol_bgm() if key=="vol_bgm" else Snd.vol_sfx()))
 	for state in ["slider","grabber_area","grabber_area_highlight"]:
-		s.add_theme_stylebox_override(state,Mol.sb(Color("#564293" if state=="slider" else "#26f5bf"),Color("#ad94ef" if state=="slider" else "#baffec"),12,Vector2(8,11),2))
+		s.add_theme_stylebox_override(state,Mol.sb(Color("#c1cedd" if state=="slider" else "#89dbcf"),Color("#91a6c0" if state=="slider" else "#baffec"),12,Vector2(8,11),2))
 	place(a,s,45,80,476,62)
 	s.mouse_filter=Control.MOUSE_FILTER_STOP
 	var thumb:=Panel.new()
-	var thumb_style:=Mol.sb(Color("#fffaff"),Color("#d9d5ff"),20,Vector2.ZERO,2)
+	var thumb_style:=Mol.sb(Color("#fffaff"),Color("#dde3e8"),20,Vector2.ZERO,2)
 	thumb_style.shadow_color=Color("#19084385")
 	thumb_style.shadow_size=5
 	thumb_style.shadow_offset=Vector2(0,3)

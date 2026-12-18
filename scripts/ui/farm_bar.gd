@@ -163,6 +163,12 @@ func _fly(n: int) -> void:
 		return
 	var from := icon_rect.get_global_rect().get_center() - layer.get_global_rect().position
 	var to := target.get_global_rect().position - layer.get_global_rect().position + Vector2(36, target.size.y / 2)
+	if main and is_instance_valid(main.island_home):
+		var home = main.island_home
+		if is_instance_valid(home.jelly_icon):
+			to = home.jelly_icon.get_global_rect().get_center() - layer.global_position
+		if home.v2 and is_instance_valid(home.v2.bubble):
+			from = home.v2.bubble.get_global_rect().get_center() - layer.global_position
 	var cnt := clampi(3 + int(log(float(n)) / log(10.0)) * 2, 3, 9)
 	for i in cnt:
 		var j := TextureRect.new()

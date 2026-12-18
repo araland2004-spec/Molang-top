@@ -92,7 +92,7 @@ func _build(k) -> void:
 	# 이름표: 말풍선 왼쪽 위에 걸친 알약 (털 색 점 + 이름 + 한 줄 성격)
 	var tag := PanelContainer.new()
 	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tag.add_theme_stylebox_override("panel", Mol.sb(INK, _col.lerp(Color.WHITE, 0.25), 30, Vector2(20, 8), 3))
+	tag.add_theme_stylebox_override("panel", Mol.sb(Mol.Cool.SHEET, _col.lerp(Color.WHITE, 0.25), 30, Vector2(20, 8), 3))
 	root.add_child(tag)
 	var hb := HBoxContainer.new()
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -121,9 +121,9 @@ func _build(k) -> void:
 		sk.add_theme_font_override("font", Mol.font("b"))
 		sk.add_theme_font_size_override("font_size", 24)
 		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-			sk.add_theme_color_override(c, Mol.CREAM)
+			sk.add_theme_color_override(c, Mol.Cool.INK)
 		for s in ["normal", "hover", "pressed", "focus"]:
-			sk.add_theme_stylebox_override(s, Mol.sb(Color(0.10, 0.07, 0.22, 0.72), Color(0, 0, 0, 0), 44, Vector2(22, 10)))
+			sk.add_theme_stylebox_override(s, Mol.sb(Mol.Cool.ICE, Color(0, 0, 0, 0), 44, Vector2(22, 10)))
 		sk.custom_minimum_size = Vector2(160, 88)
 		sk.anchor_left = 0.5
 		sk.anchor_right = 0.5

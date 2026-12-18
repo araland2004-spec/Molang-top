@@ -1,4 +1,5 @@
 extends RefCounted
+const Cool = preload("res://scripts/ui/cool.gd")
 
 const SHEET = preload("res://assets/ui/jelly26/store.png")
 const BOXES = [
@@ -15,13 +16,14 @@ static func icon(i:int) -> AtlasTexture:
 	t.filter_clip=true
 	return t
 
-static func plate(parent:Control, mint:=false, radius:=40.0) -> ColorRect:
+static func plate(parent:Control, mint:=false, radius:=40.0, light:=false) -> ColorRect:
 	if not shader:
 		shader=Shader.new()
 		shader.code="""
 shader_type canvas_item;
 uniform vec2 dims;
 uniform float active;
+uniform float light;
 uniform float danger = 0.0;
 uniform float lavender = 0.0;
 uniform float radius;
@@ -32,15 +34,15 @@ void fragment(){
 	float d=length(max(q,vec2(0.)))+min(max(q.x,q.y),0.)-r;
 	float y=UV.y;
 	float rim=exp(min(d,0.)*.12);
-	vec3 purple=mix(vec3(.14,.12,.43),vec3(.39,.19,.75),.75*exp(-5.*y)+rim*.75);
-	vec3 mint=mix(vec3(.48,1.,.86),vec3(.0,.87,.65),smoothstep(.0,.85,y));
-	vec3 c=mix(purple,mint,active);
-	c=mix(c,mix(vec3(.87,.8,1.),vec3(.62,.43,.94),y),lavender);
-	c=mix(c,mix(vec3(1.,.37,.63),vec3(.76,.04,.30),y),danger);
-	c+=vec3(.28,.19,.34)*rim+vec3(.28)*exp(-18.*y);
-	c+=vec3(.42,.36,.48)*exp(-abs(d+2.)*.85);
-	c+=vec3(.60)*exp(-length((UV-vec2(.13,.04))*vec2(14.,36.)));
-	c+=vec3(.22,.17,.26)*exp(-abs(d+4.)*.4)*(.5+.5*cos(13.*UV.x+7.*UV.y));
+	vec3 sheet=mix(vec3(.973,.985,1.),vec3(.843,.882,.93),y);
+	vec3 ice=mix(vec3(.946,.966,.99),vec3(.788,.829,.88),y);
+	vec3 mint=mix(vec3(.76,.97,.94),vec3(.46,.83,.78),y);
+	vec3 c=mix(mix(sheet,ice,light),mint,active);
+	c=mix(c,vec3(.84,.86,.95),lavender);
+	c=mix(c,mix(vec3(1.,.89,.9),vec3(1.,.72,.78),y),danger);
+	c+=vec3(.095)*rim+vec3(.085)*exp(-14.*y);
+	c+=vec3(.19)*exp(-abs(d+1.8)*.9);
+	c-=vec3(.08)*smoothstep(.88,1.,y);
 	COLOR*=vec4(c,1.-smoothstep(-1.4,.8,d));
 }"""
 	var a:=ColorRect.new()
@@ -49,6 +51,7 @@ void fragment(){
 	m.shader=shader
 	m.set_shader_parameter("active",float(mint))
 	m.set_shader_parameter("radius",radius)
+	m.set_shader_parameter("light",float(light))
 	a.material=m
 	parent.add_child(a)
 	parent.move_child(a,0)
@@ -68,7 +71,7 @@ static func picture(i:int,w:float,h:float)->TextureRect:
 	return t
 
 static func dock(b:Button,i:int,title:String)->Control:
-	var a:=plate(b,false,32)
+	var a:=plate(b,false,32,true)
 	var pic:=picture(i,0,0)
 	a.add_child(pic)
 	pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -76,7 +79,7 @@ static func dock(b:Button,i:int,title:String)->Control:
 	pic.offset_bottom=-49
 	pic.offset_left=13
 	pic.offset_right=-13
-	var l:=Mol.lbl(title,29,Color.WHITE,"b")
+	var l:=Mol.lbl(title,28,Cool.INK,"b")
 	l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	l.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	a.add_child(l)
@@ -86,16 +89,16 @@ static func dock(b:Button,i:int,title:String)->Control:
 	a.resized.connect(func(): a.pivot_offset=a.size/2)
 	return a
 
-static func skin(b:Button, mint:=true):
+static func skin(b:Button, mint:=true, light:=false):
 	for state in ["normal","hover","pressed","focus","hover_pressed","disabled"]:
 		var st:=StyleBoxEmpty.new()
 		st.content_margin_left=22
 		st.content_margin_right=22
 		b.add_theme_stylebox_override(state,st)
-	var bg:=plate(b,mint,55)
+	var bg:=plate(b,mint,34,light)
 	bg.show_behind_parent=true
 	for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_hover_pressed_color","font_disabled_color"]:
-		b.add_theme_color_override(state,Color("#031f28") if mint else Color.WHITE)
+		b.add_theme_color_override(state,Cool.INK)
 	b.add_theme_font_override("font",Mol.font("b"))
 	b.add_theme_font_size_override("font_size",32)
 	b.custom_minimum_size.y=86
@@ -164,14 +167,14 @@ static func lock_badge(p:PanelContainer):
 	p.add_child(layer)
 	layer.draw.connect(func():
 		var center:=Vector2(layer.size.x-20,25)
-		var bright:=Color("#f3eaff")
+		var bright:=Cool.SUB
 		layer.draw_arc(center+Vector2(0,-6),12,PI,TAU,32,bright,6,true)
 		var box:=StyleBoxFlat.new()
 		box.bg_color=bright
 		box.set_corner_radius_all(6)
 		layer.draw_style_box(box,Rect2(center-Vector2(19,7),Vector2(38,30)))
-		layer.draw_circle(center+Vector2(0,5),5,Color("#352979"),true,-1,true)
-		layer.draw_line(center+Vector2(0,5),center+Vector2(0,16),Color("#352979"),5,true))
+		layer.draw_circle(center+Vector2(0,5),5,Cool.ICE,true,-1,true)
+		layer.draw_line(center+Vector2(0,5),center+Vector2(0,16),Cool.ICE,5,true))
 
 static func shop_texture(i:int)->AtlasTexture:
 	var tex:=AtlasTexture.new()

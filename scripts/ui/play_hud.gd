@@ -1,4 +1,5 @@
 extends "res://scripts/ui/jelly.gd"
+const Cool = preload("res://scripts/ui/cool.gd")
 const Pop=preload("res://scripts/ui/social_art.gd")
 var game
 var bonus:Label
@@ -47,11 +48,18 @@ func setup(g):
 	header.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	canvas.add_child(header)
 	var pause:=hit(header,"일시정지",10,14,62,62,show_dialog.bind(0))
-	art(pause,"pause",7,7,48,48)
+	Cool.mount(pause,22)
+	for x in [20,35]:
+		var bar := Panel.new()
+		bar.add_theme_stylebox_override("panel",Mol.sb(Cool.INK,Color.TRANSPARENT,4,Vector2.ZERO,0))
+		place(pause,bar,x,17,7,28)
 	# [사용자 요청 2026-12-08] 맨 위 제목 = 지금 모드 (무한 모드 · 스테이지 N · 오늘의 판)
 	title=label(header,"무한 모드",80,12,252,62,40)
+	title.add_theme_color_override("font_color",Cool.INK if game.board_look=="" else Color.WHITE)
 	mode=title
-	round_button(header,"도움말","?",347,21,show_dialog.bind(4))
+	var help := hit(header,"도움말",340,14,62,62,show_dialog.bind(4))
+	Cool.mount(help,22)
+	label(help,"?",0,0,62,62,38,Cool.INK)
 	if Save.feat("play_top06"):
 		_top06()
 	else:
@@ -59,13 +67,13 @@ func setup(g):
 	for i in 5:
 		var k:String=game.ITEM_NAMES.keys()[i]
 		var b:=hit(canvas,game.ITEM_NAMES[k],15+i*78,737,70,86,use.bind(k))
-		art(b,"slot",0,0,70,86)
+		Cool.mount(b,19)
 		var icon:=art(b,k,10,9,50,45)
 		var desc:=label(b,game.ITEM_NAMES[k],0,53,70,26,16)
 		var badge:=label(b,"",40,-7,30,23,15,Color.WHITE)
 		var sb:=StyleBoxFlat.new()
-		sb.bg_color=Color("#221753")
-		sb.border_color=Color("#ddbcff")
+		sb.bg_color=Cool.SHEET
+		sb.border_color=Cool.ICE
 		sb.set_border_width_all(1)
 		sb.corner_detail=12
 		sb.set_corner_radius_all(10)
@@ -95,14 +103,19 @@ func _top_old():
 ## 정보 판(384x72) 왼쪽에 민트 모드 알약(132x52, 진청록 글 23) + 오른쪽 두 칸(작은 이름 16 위 · 큰 숫자 26 아래, 가운데 맞춤).
 ## 연속·기세 줄은 피그마에 없지만 판 손맛 정보라 정보 판 바로 아래에 남겨요(보너스가 없으면 옅은 안내).
 func _top06():
-	art(header,"toolbar",14,84,384,72)
-	art(header,"mint",21,94,132,52)
+	var strip := Panel.new()
+	strip.add_theme_stylebox_override("panel",Cool.surface(24))
+	place(header,strip,14,84,384,72)
+	var tag := Panel.new()
+	tag.add_theme_stylebox_override("panel",Cool.surface(18,Vector2.ZERO,Cool.SELECT))
+	place(header,tag,21,94,132,52)
 	pill=label(header,"무한 모드",21,94,132,52,23,Color("#153e46"))
-	fields=[label(header,"",155,90,128,23,16,Color("#d5d1ff")),label(header,"",155,111,128,41,26),
-		label(header,"",282,90,108,23,16,Color("#fbd4ae")),label(header,"",282,111,108,41,26)]
+	fields=[label(header,"",155,90,128,23,16,Cool.SUB),label(header,"",155,111,128,41,26),
+		label(header,"",282,90,108,23,16,Cool.SUB),label(header,"",282,111,108,41,26)]
 	bonus=label(header,"",22,160,368,26,18,Color("#fff18a"))
 
 func refresh():
+	bonus.add_theme_color_override("font_color",Cool.SUB if game.board_look=="" else Color("#fff18a"))
 	var c=game.core
 	var values:=["무한 모드","현재 점수",GameCore.score_text(c.score),"최고 기록",GameCore.score_text(c.best)]
 	if c.mode=="stage":
@@ -121,8 +134,10 @@ func refresh():
 		else:
 			set_label(pill,values[0],23)
 	var low:bool=c.mode in ["stage","daily"] and c.limited() and c.throws_left<=3
-	fields[3].add_theme_color_override("font_color",Color("#ffcb76") if low and c.mode=="stage" else Color.WHITE)
-	fields[1].add_theme_color_override("font_color",Color("#ffcb76") if low and c.mode=="daily" else Color.WHITE)
+	var normal := Cool.INK if pill else Color.WHITE
+	var warning := Color("#ae234b") if pill else Color("#ffcb76")
+	fields[3].add_theme_color_override("font_color",warning if low and c.mode=="stage" else normal)
+	fields[1].add_theme_color_override("font_color",warning if low and c.mode=="daily" else normal)
 	for i in 4: set_label(fields[i],values[i+1],([16,26,16,26] if pill else [16,27,16,25])[i])
 	refresh_items()
 
@@ -146,7 +161,7 @@ func refresh_items():
 		var locked:bool=not c.item_open(k) and left<=0 and not active
 		a[3].modulate=Color(1,1,1,.56) if left<=0 and not active else Color.WHITE
 		a[1].text=("%d초" % ceili(c.tilt_t) if k=="tilt" else "선택 중") if active else game.ITEM_NAMES[k]
-		a[1].add_theme_color_override("font_color",Color("#fff18a") if active else Color.WHITE)
+		a[1].add_theme_color_override("font_color",Color("#006052") if active else Cool.INK)
 		a[2].visible=not active
 		a[2].text="잠김" if locked else str(left)
 		if a[2].get_theme_font_size("font_size")!=(14 if locked else 15):
@@ -208,7 +223,7 @@ func show_dialog(id:int,body:="",icon:="hammer"):
 	modal.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	modal.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 	var dim:=ColorRect.new()
-	dim.color=Color("#070421",0.72)
+	dim.color=Color.TRANSPARENT
 	place(modal,dim,0,0,game.size.x,game.size.y)
 	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var p:=Control.new()

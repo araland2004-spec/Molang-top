@@ -96,8 +96,8 @@ class Card extends Control:
 				b.name = "Prev" if dir < 0 else "Next"
 				b.draw.connect(func():
 					var pts := PackedVector2Array([Vector2(46 - dir * 9, 28), Vector2(46 + dir * 10, 46), Vector2(46 - dir * 9, 64)])
-					b.draw_polyline(pts, Color.WHITE, 8, true)
-					for q in pts: b.draw_circle(q, 4, Color.WHITE, true, -1, true))
+					b.draw_polyline(pts, Mol.Cool.SUB, 8, true)
+					for q in pts: b.draw_circle(q, 4, Mol.Cool.SUB, true, -1, true))
 		_paint()
 
 	func friend_on() -> bool:      # 바깥 함수는 안쪽 클래스에서 바로 못 불러요
@@ -290,7 +290,7 @@ class Card extends Control:
 			meter.show_percentage = false
 			meter.max_value = 1.0
 			meter.step = 0.0
-			meter.add_theme_stylebox_override("background", Mol.sb(Color("#201750"), Color("#ccacff"), 26, Vector2.ZERO, 3))
+			meter.add_theme_stylebox_override("background", Mol.sb(Color("#c7d5e4"), Color("#ecf2fa"), 26, Vector2.ZERO, 3))
 			meter.add_theme_stylebox_override("fill", Mol.sb(Color("#10c9ac"), Color("#baffef"), 26, Vector2.ZERO, 2))
 			A.place(body, meter, 45, 582, 550, 54)
 			var to := clampf(float(made) / need, 0.0, 1.0)
@@ -300,7 +300,7 @@ class Card extends Control:
 			meter_v = to
 			var ml: Label = A.label(meter, ("다 찼어요!  %d / %d" % [need, need]) if lv == 0 and made >= need and Save.Grow.on() else "만든 횟수  %d / %d" % [made, need], 0, 0, 550, 54, 27)
 			ml.add_theme_constant_override("outline_size", 7)
-			ml.add_theme_color_override("font_outline_color", Color("#191344"))
+			ml.add_theme_color_override("font_outline_color", Color("#f7fbff"))
 		# 지금 / 다음 능력 · 시간당 젤리 · 기록
 		if lv == 0 and not Save.species_known(t):
 			A.label(body, ("데려오면 어떤 동물로 자랄지 알 수 있어요" if Save.Grow.on() else "각성하면 어떤 동물로 자랄지 알 수 있어요"), 35, 646, 570, 40, 28)

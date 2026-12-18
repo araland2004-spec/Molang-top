@@ -77,8 +77,8 @@ static func page(main, v: VBoxContainer, slot: String) -> void:
 		g.add_child(_tile(main, slot, r))
 	var l := Mol.lbl("능력은 쓰는 동안만 · 점수와 랭킹에는 영향이 없어요", 23, Color("#efe8ff"), "b")
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_constant_override("outline_size", 8)
-	l.add_theme_color_override("font_outline_color", Color("#1b1147"))
+	l.add_theme_constant_override("outline_size", 5)
+	l.add_theme_color_override("font_outline_color", Color("#ffffff"))
 	v.add_child(l)
 
 

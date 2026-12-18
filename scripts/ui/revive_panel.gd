@@ -62,7 +62,7 @@ func _build() -> void:
 	bar = Card.make_bar()
 	UI.place(box, bar, 46, 122, W - 92, 40)
 	num = UI.label(box, "", 46, 120, W - 92, 43, 27)
-	num.add_theme_color_override("font_outline_color", Color("#1a1245"))
+	num.add_theme_color_override("font_outline_color", Color("#c7d5e4"))
 	num.add_theme_constant_override("outline_size", 8)
 	rw = UI.label(box, "", 150, 176, W - 190, 70, 28, Color("#ffe9a3"))
 	rw.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT

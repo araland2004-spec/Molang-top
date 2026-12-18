@@ -31,9 +31,9 @@ class Arrow extends Control:
 			draw_polyline(pts, Color.WHITE, 8.0, true)
 			return
 		draw_circle(c + Vector2(0, 3), r + 1, Color("#0b042e", 0.5), true, -1, true)
-		draw_circle(c, r, Color("#2f2670"), true, -1, true)
+		draw_circle(c, r, Mol.Cool.ICE, true, -1, true)
 		draw_arc(c, r, 0, TAU, 40, Color("#b6aaff"), 3.0, true)
-		draw_polyline(pts, Color.WHITE, 6.0, true)
+		draw_polyline(pts, Mol.Cool.INK, 6.0, true)
 
 
 ## rect = 섬이 보이는 영역 (부모 좌표)
@@ -45,8 +45,8 @@ func setup(m, rect: Rect2) -> void:
 	left = _arrow(-1, 8)
 	right = _arrow(1, rect.size.x - 96)
 	name_l = UI.label(self, "", rect.size.x * 0.5 - 220, 14, 440, 52, 34)
-	name_l.add_theme_color_override("font_outline_color", Color("#15123f"))
-	name_l.add_theme_constant_override("outline_size", 10)
+	name_l.add_theme_color_override("font_outline_color", Color.WHITE)
+	name_l.add_theme_constant_override("outline_size", 6)
 	UI.place(self, dots, 0, rect.size.y - 62, rect.size.x, 44)
 	dots.draw.connect(_draw_dots)
 	refresh()
@@ -194,7 +194,7 @@ func _draw_dots() -> void:
 		for i in all.size():
 			var c := Vector2(44, gp * (i + 0.5))
 			var on: bool = all[i] == main.isle
-			dots.draw_circle(c, 11 if on else 8, Color("#15123f", 0.7), true, -1, true)
+			dots.draw_circle(c, 11 if on else 8, Mol.Cool.EDGE, true, -1, true)
 			if on:
 				dots.draw_circle(c, 9, Color("#7ef0c8"), true, -1, true)
 			elif _ids.has(all[i]):
@@ -208,5 +208,5 @@ func _draw_dots() -> void:
 	var cur := maxi(0, _ids.find(main.isle))
 	for i in n:
 		var c := Vector2(x0 + gap * i, 22)
-		dots.draw_circle(c, 10 if i == cur else 7, Color("#15123f", 0.7), true, -1, true)
+		dots.draw_circle(c, 10 if i == cur else 7, Mol.Cool.EDGE, true, -1, true)
 		dots.draw_circle(c, 8 if i == cur else 5, Color("#7ef0c8") if i == cur else Color(1, 1, 1, 0.55), true, -1, true)

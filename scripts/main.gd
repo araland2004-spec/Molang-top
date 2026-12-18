@@ -70,7 +70,6 @@ var hud_bot: Control
 var name_label: Label
 var dex_label: Label
 var jelly_btn: Button
-var gem_btn: Button
 var shared_top:=Control.new()
 var shared_dock:=HBoxContainer.new()
 var daily_btn: Button
@@ -2960,9 +2959,9 @@ func _apply_page() -> void:
 		var art:Control = b.get_child(0)
 		var selected := i == active
 		var side := signf(i-active) if active>=0 else 0.0
-		var shift := side * (9.0 if abs(i-active)==1 else 4.0)
-		var target := Vector2(shift, -17 if selected else 0)
-		var zoom := 1.08 if selected else (0.97 if active < 0 else 0.91)      # 홈(고른 탭 없음)에선 넷 다 같은 크기
+		var shift := side * (9.0 if abs(i-active)==1 else 4.0) if active >= 0 else 0.0
+		var target := Vector2(shift * 0.45, -15 if selected else (-7 if key == "play" else 0))
+		var zoom := 1.035 if selected else (1.0 if key == "play" else 0.94)      # 홈(고른 탭 없음)에선 넷 다 같은 크기
 		if dock_motion.has(key): dock_motion[key].kill()
 		var tw := b.create_tween().set_parallel()
 		dock_motion[key] = tw
@@ -3071,7 +3070,7 @@ func page_rect() -> Rect2:
 	# The dock has not completed its first container layout when a page opens.
 	var bottom: float = ui_root.size.y - 224.0
 	if ui_fill() and shared_top:
-		top = 271.0*_top_scale() + 20.0      # 폰 세로(0.855배)에선 예전 252 그대로
+		top = shared_top.size.y*_top_scale() + 16.0      # 폰 세로(0.855배)에선 예전 252 그대로
 		bottom = ui_root.size.y - 184.0*_dock_scale() - 40.0
 	var gap:=page_inset()
 	if page_tab not in ["shop","rank","dex","quests","profile","friends","play"] and Save.feat("page_popup", true) and Mol.x_corner_on():
@@ -3118,7 +3117,6 @@ func sfx_tone(id: String, f0: float, f1: float, dur: float, vol: float) -> void:
 
 func _paint_hud() -> void:
 	if island_home: island_home.refresh()
-	gem_btn.text = _cur_text(Save.gem())
 
 	var jn := int(Save.d.get("jelly", 0))
 	if Save.jelly_seen >= 0 and jn >= Save.jelly_seen + 10:
@@ -3254,7 +3252,7 @@ func _build_hud() -> void:
 	hud_groups.append(gear)
 	hud_blocks.append(gear)
 
-	# 둘째 줄: 젤리(상점) · 보석(퀘스트) ··· 친구 · 공유
+	# 둘째 줄: 젤리(상점) ··· 친구 · 공유
 	var chip_sb := Mol.bevel(Mol.sb(Color(1, 1, 1, 0.94), Color(0, 0, 0, 0), 999, Vector2(16, 10)), Color(0.55, 0.45, 0.35, 0.35), Color.WHITE)
 	chip_sb.shadow_offset = Vector2(0, 4)
 	var cur_row := HBoxContainer.new()
@@ -3302,8 +3300,6 @@ func _build_hud() -> void:
 		chip_btns.append(c)
 		return c
 	jelly_btn = mk_chip.call(_jelly_icon(), "", _open_shop)
-	gem_btn = mk_chip.call(gem_icon(), "", func(): menus.open_quests())
-	if Save.gem_off(): gem_btn.hide()
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -3481,7 +3477,7 @@ func _build_hud() -> void:
 			g.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			mrow.add_child(g)
 	ui_root.add_child(shared_top)
-	shared_top.size=Vector2(842,271)
+	shared_top.size=Vector2(842,110)
 	shared_top.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var dock:=shared_dock
 	ui_root.add_child(dock)
@@ -3506,7 +3502,7 @@ func _build_hud() -> void:
 	ui_root.resized.connect(arrange)
 	arrange.call()
 	var tabs:=[["home","홈",0],["book","도감",1],["play","플레이",4],["rank","랭킹",2],["shop","상점",3]]
-	if dock_toggle(): tabs.remove_at(0)      # [사용자 요청 2026-12-16] 홈 버튼 없음 — 고른 탭을 한 번 더 누르면 홈 (스위치 dock_toggle)
+	if dock_toggle(): tabs.remove_at(0)
 	for d in tabs:
 		var b:=Button.new()
 		b.set_meta("snd","ui_tab")
@@ -3728,14 +3724,17 @@ func _jelly_icon() -> Texture2D:
 
 
 func _jelly_gain(a: int, b: int) -> void:
-	jelly_btn.pivot_offset = jelly_btn.size / 2
-	jelly_btn.scale = Vector2.ONE * 1.1
-	jelly_btn.create_tween().tween_property(jelly_btn, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	jelly_btn.create_tween().tween_method(func(v: float): jelly_btn.text = _cur_text(int(v)), float(a), float(b), 0.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	var chip: Button = island_home.jelly.get_parent() if island_home else jelly_btn
+	chip.pivot_offset = chip.size / 2
+	chip.scale = Vector2.ONE * 1.05
+	chip.create_tween().tween_property(chip, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if not island_home: jelly_btn.text = _cur_text(b)
 	var f := Mol.lbl("+%s" % _comma(b - a), 30, Mol.JELLY, "num")
 	f.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_root.add_child(f)
-	f.position = jelly_btn.global_position + Vector2(jelly_btn.size.x * 0.4, jelly_btn.size.y + 6)
+	f.position = chip.get_global_rect().get_center() - ui_root.global_position + Vector2(0,16)
+	f.add_theme_constant_override("outline_size",6)
+	f.add_theme_color_override("font_outline_color",Color.WHITE)
 	var tw := f.create_tween().set_parallel(true)
 	tw.tween_property(f, "position:y", f.position.y - 70, 0.9).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(f, "modulate:a", 0.0, 0.6).set_delay(0.3)
@@ -4190,7 +4189,8 @@ func _pop_tabs() -> Control:
 		b.focus_mode = Control.FOCUS_NONE
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size = Vector2(0, 84)
-		Store.skin(b,on)
+		Store.skin(b,on,true)
+		b.accessibility_name = d[1]
 		var st := StyleBoxEmpty.new()
 		for k in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
 			b.add_theme_stylebox_override(k, st)
@@ -4202,7 +4202,7 @@ func _pop_tabs() -> Control:
 		bh.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(bh)
 
-		bh.add_child(Mol.lbl(d[1], 32, Color("#063e46") if on else Color.WHITE, "b"))
+		bh.add_child(Mol.lbl(d[1], 32, Mol.Cool.INK, "b"))
 		Mol.press(b, "icon")
 		var key: String = d[0]
 		b.pressed.connect(func():
@@ -4708,7 +4708,7 @@ func open_stage_popup(cur: int, goal := "") -> void:
 			goal = " ".join(g_parts.filter(func(x): return str(x) != ""))
 	var day := Mol.is_day()
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.55)
+	dim.color = Color.TRANSPARENT
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.offset_left = -2000      # 폴더블: 가운데 최대 960 폭 밖까지 어둡게
 	dim.offset_right = 2000
@@ -4754,7 +4754,7 @@ func open_stage_popup(cur: int, goal := "") -> void:
 		dismiss.draw.connect(func():
 			for dir in [-1,1]:
 				var diag:=Vector2(14,dir*14)
-				dismiss.draw_line(Vector2(38,38)-diag,Vector2(38,38)+diag,Color.WHITE,8,true))
+				dismiss.draw_line(Vector2(38,38)-diag,Vector2(38,38)+diag,Mol.Cool.SUB,8,true))
 	else:
 		var x := Mol.close_btn(60)
 		x.set_anchors_preset(Control.PRESET_CENTER_RIGHT)

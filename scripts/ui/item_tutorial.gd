@@ -153,7 +153,7 @@ func _show_intro() -> void:
 	intro.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	intro.mouse_filter = MOUSE_FILTER_STOP
 	var dim := ColorRect.new()
-	dim.color = Color("#070421", 0.72)
+	dim.color = Color.TRANSPARENT
 	intro.add_child(dim)
 	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	dim.mouse_filter = MOUSE_FILTER_IGNORE
@@ -280,11 +280,6 @@ func _draw() -> void:
 	var s: float = minf(size.x / 412.0, size.y / 915.0)
 	var has_hole := hole.size.x > 0
 	if has_hole:
-		var ink := Color("#070421", 0.74)
-		draw_rect(Rect2(0, 0, size.x, hole.position.y), ink)
-		draw_rect(Rect2(0, hole.end.y, size.x, size.y - hole.end.y), ink)
-		draw_rect(Rect2(0, hole.position.y, hole.position.x, hole.size.y), ink)
-		draw_rect(Rect2(hole.end.x, hole.position.y, size.x - hole.end.x, hole.size.y), ink)
 		var pulse := 0.5 + 0.5 * sin(t * 6.0)
 		var ring := StyleBoxFlat.new()
 		ring.bg_color = Color(0, 0, 0, 0)
@@ -314,8 +309,8 @@ func _draw() -> void:
 	c.y = clampf(c.y, bh / 2 + 8, size.y - bh / 2 - 8)
 	var a := 1.0 if state != MSG else clampf(msg_t * 2.5, 0, 1)
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("#fff8e6", a)
-	sb.border_color = Color("#8977ec", a)
+	sb.bg_color = Color("#edf2f7", a)
+	sb.border_color = Color("#637994", a)
 	sb.set_border_width_all(int(maxf(2, 3 * s)))
 	sb.set_corner_radius_all(int(18 * s))
 	sb.shadow_color = Color(0, 0, 0, 0.3 * a)

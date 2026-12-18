@@ -19,8 +19,8 @@ static func title(cur: int) -> Label:
 	backing.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	preload("res://scripts/ui/store_art.gd").plate(backing,true,56)
 	t.add_theme_font_override("font", preload("res://assets/fonts/Jua-Regular.ttf"))
-	t.add_theme_color_override("font_outline_color", Color("#1F7A63"))
-	t.add_theme_constant_override("outline_size", 8)
+	t.add_theme_color_override("font_outline_color", Color("#f7fbff"))
+	t.add_theme_constant_override("outline_size", 3)
 	t.custom_minimum_size=Vector2(490,113)
 	t.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
 	var flag := Control.new()
@@ -129,7 +129,7 @@ static func item_tile(key: String, name: String, n: int, on_toggle: Callable) ->
 	# 개수 알약 (오른쪽 위)
 	var pill := PanelContainer.new()
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pill.add_theme_stylebox_override("panel", MOL.sb(Color("#5B3FB8") if n > 0 else Color("#3A3260"), Color("#C9B8FF"), 999, Vector2(8, 0), 2))
+	pill.add_theme_stylebox_override("panel", MOL.sb(Color("#acf0de") if n > 0 else Color("#dce5ee"), Color("#C9B8FF"), 999, Vector2(8, 0), 2))
 	pill.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	pill.offset_left = -34
 	pill.offset_right = 8
@@ -147,7 +147,7 @@ static func item_tile(key: String, name: String, n: int, on_toggle: Callable) ->
 		icon.modulate.a = 0.4
 		nl.modulate.a = 0.5
 	b.toggled.connect(func(on: bool):
-		nl.add_theme_color_override("font_color", MOL.MINT if on else Color.WHITE)
+		nl.add_theme_color_override("font_color", MOL.Cool.TEAL if on else MOL.Cool.INK)
 		on_toggle.call(on))
 	return box
 

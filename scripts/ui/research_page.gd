@@ -106,6 +106,6 @@ static func _steps(lv: int, top: int) -> Control:
 		var p := Panel.new()
 		p.custom_minimum_size = Vector2(minf(60, 480.0 / top - 6), 16)
 		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		p.add_theme_stylebox_override("panel", Mol.sb(Color("#10c9ac") if i < lv else Color("#201750"), Color("#ccacff"), 8, Vector2.ZERO, 2))
+		p.add_theme_stylebox_override("panel", Mol.sb(Color("#10c9ac") if i < lv else Color("#c7d5e4"), Color("#ecf2fa"), 8, Vector2.ZERO, 2))
 		row.add_child(p)
 	return row

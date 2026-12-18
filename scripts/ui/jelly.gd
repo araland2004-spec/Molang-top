@@ -29,7 +29,7 @@ func fit():
 	queue_redraw()
 
 var sky: GradientTexture2D
-var sky_cols := ["#111039","#282368","#462c98"]
+var sky_cols := ["#edf2f7","#d6e0eb","#b6c7dc"]
 func _draw():
 	var g := Gradient.new()
 	g.set_colors(PackedColorArray([Color(sky_cols[0]),Color(sky_cols[1]),Color(sky_cols[2])]))
@@ -75,7 +75,7 @@ static func label(p:Node,txt:String,x:float,y:float,w:float,h:float,sz:int,col:=
 	var l := Label.new()
 	l.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	l.add_theme_font_override("font",symbol_font if symbol_font else FONT)
-	l.add_theme_color_override("font_color",col)
+	l.add_theme_color_override("font_color",Mol.Cool.ink(col))
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.clip_text = true
@@ -121,8 +121,8 @@ static func panel(p:Node,title:String,h:int) -> Control:
 	place(p,box,31,round((915-h)*0.5),350,h)
 	var sheet:=Panel.new()
 	var style:=StyleBoxFlat.new()
-	style.bg_color=Color("#2a215e")
-	style.border_color=Color("#b6aaff")
+	style.bg_color=Mol.Cool.SHEET
+	style.border_color=Color.WHITE
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(24)
 	style.shadow_color=Color("#0b042e",0.52)
@@ -130,7 +130,9 @@ static func panel(p:Node,title:String,h:int) -> Control:
 	style.shadow_offset=Vector2(0,5)
 	sheet.add_theme_stylebox_override("panel",style)
 	place(box,sheet,0,0,350,h)
-	art(box,"violet",41,-24,268,58)
+	var head:=Panel.new()
+	head.add_theme_stylebox_override("panel",Mol.Cool.surface(22))
+	place(box,head,41,-24,268,58)
 	label(box,title,41,-24,268,58,23)
 	return box
 
