@@ -624,7 +624,9 @@ func _update_focus() -> void:
 		if best is FlowerPlot and best.planted != null and best.stage != FlowerPlot.Stage.BLOOM and best.stage != FlowerPlot.Stage.EMPTY:
 			prog = best.progress()
 		hud.set_prompt(best.call("interact_label", state), best.call("can_interact", state), prog)
-		hud.set_marker(best.global_position)
+		# 마을 사람은 이름표(있으면 '!' 도) 위에 — 예전엔 세모가 이름을 가렸어요 (2026-12-19)
+		var up := 0.0 if not (best is Npc) else (1.5 if (best as Npc).has_event_mark() else 0.85)
+		hud.set_marker(best.global_position + Vector3(0, up, 0))
 
 
 ## 상호작용 버튼을 누른 채면, 앞에 온 밭에 **처음 누른 것과 같은 일**만 이어서 해요 (물 주기를 누른 채 걸으면 목마른 밭마다 물 주기).
@@ -976,7 +978,7 @@ func _open_talk_menu(npc: Npc) -> void:
 				var key := String(g["key"])
 				var t := String(known.get(key, ""))
 				rows.append({"text": "선물하기: %s ×%d" % [g["name"], int(g["count"])],
-					"sub": ("전에 줬을 때: %s" % TASTE_TEXT.get(t, t)) if t != "" else "하루에 하나",
+					"sub": (("전에 줬을 때: %s" % TASTE_TEXT.get(t, t)) if t != "" else "하루에 하나") + orders.use_note({key: 1}),
 					"button": "주기", "enabled": true,
 					"do": func():
 						panel.close()
@@ -1397,8 +1399,10 @@ func _use_station(st: Station) -> void:
 			for r in state.recipes:
 				var needs: Dictionary = r.get("needs", {})
 				var parts := PackedStringArray()
+				var uses := {}    # 받아 둔 주문에 쓸 것이 들어가면 미리 알려요 (2026-12-19)
 				var prime := ""   # 보통 꽃이 모자라 최고 등급 꽃이 쓰이면 미리 알려요
 				for k in needs:
+					uses["f:any" if k == "any" else (String(k) if String(k).begins_with("m:") else "f:" + String(k))] = int(needs[k])
 					# 꽃도 재료처럼 '가진 것/드는 것' 으로 (2026-12-11 — 예전엔 꽃만 드는 수뿐이라 몇 송이 있는지 몰랐어요)
 					if k == "any":
 						parts.append("아무 꽃 %d/%d" % [state.any_flowers(), int(needs[k])])
@@ -1412,7 +1416,7 @@ func _use_station(st: Station) -> void:
 				var rr: Dictionary = r
 				var price_txt := ("가방에 %d개" % int(r.get("makes", 1))) if r.has("item") or r.has("soil") else ("%d 코인" % int(r.get("price", 0)))
 				rows.append({"text": "%s  (%s)" % [r.get("name", ""), price_txt],
-					"sub": "%s — %s%s" % [", ".join(parts), r.get("desc", ""), prime],
+					"sub": "%s — %s%s" % [", ".join(parts), r.get("desc", ""), prime + (orders.use_note(uses) if state.can_craft(r) else "")],
 					"button": "만들기", "enabled": state.can_craft(r),
 					"do": func():
 						if state.craft(rr):
@@ -1866,6 +1870,13 @@ func _setup_input() -> void:
 	_add_axis("zoom_out", JOY_AXIS_RIGHT_Y, 1.0)
 	_add_button("ui_accept", JOY_BUTTON_A)
 	_add_button("ui_cancel", JOY_BUTTON_B)
+	# 키보드: 걷던 손 그대로 메뉴·상점 목록을 W/A/S/D 로 고르고 F(상호작용 키)로 누르게 —
+	# 예전엔 방향키·Enter 로 손을 옮겨야 했어요 [제안 2026-12-19]
+	_add_keys("ui_up", [KEY_W])
+	_add_keys("ui_down", [KEY_S])
+	_add_keys("ui_left", [KEY_A])
+	_add_keys("ui_right", [KEY_D])
+	_add_keys("ui_accept", [KEY_F])
 
 
 func _add_keys(action: String, keys: Array) -> void:

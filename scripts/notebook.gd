@@ -215,15 +215,15 @@ func _bag_input(event: InputEvent) -> bool:
 			return true
 	if event is InputEventKey and event.pressed:
 		match (event as InputEventKey).physical_keycode:
-			KEY_LEFT:
+			KEY_LEFT, KEY_A:
 				step = -1
-			KEY_RIGHT:
+			KEY_RIGHT, KEY_D:
 				step = 1
-			KEY_UP:
+			KEY_UP, KEY_W:
 				step = -_bag_columns()
-			KEY_DOWN:
+			KEY_DOWN, KEY_S:
 				step = _bag_columns()
-			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_F:
 				act = "hold"
 			KEY_Z:
 				act = "earlier"
@@ -1301,7 +1301,7 @@ func _people_input(event: InputEvent) -> bool:
 				dy = -1
 			KEY_DOWN, KEY_S:
 				dy = 1
-			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_F:
 				go = true
 	elif event is InputEventJoypadButton and event.pressed:
 		match (event as InputEventJoypadButton).button_index:

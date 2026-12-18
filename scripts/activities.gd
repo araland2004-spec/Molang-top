@@ -576,7 +576,7 @@ func board_builder() -> Dictionary:
 		var finished := done.has(i)
 		var ii: int = i
 		rows.append({"text": "%s: %s" % [rq.get("from", ""), rq.get("text", "")],
-			"sub": ("완료했어요" if finished else "%s ×%d (가진 것 %d) → %s%s" % [_want_name(want), n, have, reward, prime_note(want, n)]),
+			"sub": ("완료했어요" if finished else "%s ×%d (가진 것 %d) → %s%s" % [_want_name(want), n, have, reward, prime_note(want, n) + (main.orders.use_note({want: n}) if have >= n else "")]),
 			"button": "완료" if finished else "건네기", "enabled": not finished and have >= n,
 			"do": func(): _deliver(ii)})
 	return {"title": "마을 의뢰 게시판", "sub": "%s · 매일 아침 새 의뢰가 붙어요 · 가진 돈 %d 코인" % [clock.date_text(), state.coins], "rows": rows}

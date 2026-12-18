@@ -78,7 +78,7 @@ func _process(delta: float) -> void:
 func interact_label(state: GameState) -> String:
 	var d := state.get_def(seed_id)
 	if d and state.discovered.has(seed_id):
-		return "줍기: %s 종자" % d.display_name
+		return "줍기: %s 종자" % d.display_name.split(" (")[0]
 	return "낯선 종자 줍기"
 
 
@@ -93,7 +93,7 @@ func interact(state: GameState) -> String:
 	var first := not state.discovered.has(seed_id)
 	state.add_seeds(seed_id, count)
 	var d := state.get_def(seed_id)
-	var nm := d.display_name if d else String(seed_id)
+	var nm := d.display_name.split(" (")[0] if d else String(seed_id)   # 다른 글처럼 '(이름 미정)' 은 빼요
 	remove_from_group("interactable")
 	Fx.burst(get_parent(), global_position + Vector3(0, 0.3, 0), "sparkle")
 	Fx.float_text(get_parent(), global_position + Vector3(0, 0.9, 0), "+%d 종자" % count, Color(1.0, 0.95, 0.7))
@@ -102,7 +102,7 @@ func interact(state: GameState) -> String:
 	tw.tween_property(self, "scale", Vector3(0.01, 0.01, 0.01), 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 	tw.tween_callback(queue_free)
 	if first:
-		return "새 종자 발견! %s ×%d" % [nm, count]
+		return "새 종자 발견! %s 종자 ×%d" % [nm, count]
 	return "%s 종자 ×%d" % [nm, count]
 
 

@@ -97,13 +97,34 @@ func open_orders() -> Array:
 	return out
 
 
-## 받아 둔 주문이 이걸(wants: "p:petal_tea" · "m:pebble" …) 원하면, 한꺼번에 팔기 전에 알려 줄 글 ("" = 없음) [제안 2026-12-19]
-func sell_note(wants: Array) -> String:
+## 이만큼 쓰면(uses: "p:petal_tea" · "m:pebble" · "f:basic_a" · "f:any" → 개수) 모자라지는, 받아 둔 주문들 이름 [제안 2026-12-19]
+func _short_after(uses: Dictionary) -> String:
 	var names := PackedStringArray()
 	for o: DeliveryOrderData in open_orders():
-		if wants.has(o.want):
+		var used := int(uses.get(o.want, 0))
+		if o.want == "f:any":
+			# '아무 꽃' 주문엔 어느 꽃이든, 최고 등급 꽃도 쓸 수 있어요 — 예전엔 하나뿐인 최고 등급 꽃을 팔 때 안내가 없었어요
+			for k in uses:
+				if (String(k).begins_with("f:") and k != "f:any") or k == "m:" + FlowerPlot.PRIME_ITEM:
+					used += int(uses[k])
+		if used > 0 and have(o) - used < o.count:
 			names.append("%s ×%d" % [want_name(o), o.count])
-	return "" if names.is_empty() else " · 받아 둔 주문에 쓸 것도 같이 팔려요 (%s)" % ", ".join(names)
+	return ", ".join(names)
+
+
+## 한꺼번에 팔기 전에 알려 줄 글 ("" = 없음). wants 의 것을 가진 만큼 모두 팔 때
+func sell_note(wants: Array) -> String:
+	var uses := {}
+	for w in wants:
+		uses[w] = activities.have_want(String(w)) if activities else 0
+	var t := _short_after(uses)
+	return "" if t == "" else " · 받아 둔 주문에 쓸 것도 같이 팔려요 (%s)" % t
+
+
+## 선물·만들기·게시판 의뢰에 쓰기 전에 알려 줄 글 ("" = 없음) [제안 2026-12-19]
+func use_note(uses: Dictionary) -> String:
+	var t := _short_after(uses)
+	return "" if t == "" else " · 받아 둔 주문에 쓸 것이에요 (%s)" % t
 
 
 func accept(o: DeliveryOrderData, today: int) -> void:
