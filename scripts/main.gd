@@ -569,6 +569,10 @@ func _update_focus() -> void:
 			score -= 0.35 * fwd.dot(off / d)
 		if bool(node.call("can_interact", state)):
 			score -= 0.3
+		elif not (node is FlowerPlot):
+			# 지금 할 수 없는 대상(잠긴 상점 문·도구가 없는 바위 등)은 할 수 있는 대상이 곁에 없을 때만 —
+			# 예전엔 상점 앞에서 문 쪽을 보고 서면 바로 옆 상점 주인에게 말을 못 걸었어요 (2026-12-19)
+			score += 1.5
 		if node is FlowerPlot and (node as FlowerPlot).stage == FlowerPlot.Stage.BLOOM:
 			score -= 0.25
 		if node is FlowerPlot and aim != null and _cell_of(node) == aim:
