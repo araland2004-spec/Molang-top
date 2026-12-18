@@ -348,7 +348,7 @@ func _layout3() -> void:
 	var b := _bounds()
 	var st: Control = main.shared_top
 	var u := st.scale.x / 0.855
-	var s := minf(u, 1.0)      # 버튼·미션 줄은 넓은 화면에서도 폰 크기 그대로 (너무 크지 않게)
+	var s := clampf(u, 0.05, 1.0)      # 버튼·미션 줄은 넓은 화면에서도 폰 크기 그대로 (너무 크지 않게)
 	_s = s
 	var off: Vector2 = main.ui_root.global_position - global_position
 	var col_x := off.x
@@ -583,9 +583,9 @@ func _set_tracker_text(t: String) -> void:
 	if tr_max_w <= 0:
 		return
 	var f: Font = tr_label.get_theme_font("font")
-	var sz := int(25 * _s)
+	var sz := maxi(1, int(25 * _s))
 	var room := tr_max_w - (30 + 8 + 26) * _s
-	while sz > int(20 * _s) and f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x > room:
+	while sz > maxi(1, int(20 * _s)) and f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x > room:
 		sz -= 1
 	tr_label.add_theme_font_size_override("font_size", sz)
 	tr_label.autowrap_mode = TextServer.AUTOWRAP_OFF
