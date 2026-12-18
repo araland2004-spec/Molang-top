@@ -148,8 +148,26 @@ func _process(dt: float) -> void:
 		target = r[0]
 		key = r[1]
 	var show := is_instance_valid(target) and _on_screen(target) and not _toast_near()
+	_lift(show)
 	_a = move_toward(_a, 1.0 if show else 0.0, dt * 4.0)
 	draw.queue_redraw()
+
+
+## 아래 탭을 가리킬 때 화살표·글 알약이 바로 위 「젤리 모으는 중」 칸의 글을 덮었어요 → 그만큼 칸이 위로 비켜요
+## (스위치 coach_lift) [자동 결정 2026-12-19 05시]
+func _lift(show: bool) -> void:
+	var v2 = main.island_home.v2 if main.island_home else null
+	if v2 == null:
+		return
+	var want := 0.0
+	if show and not modal and is_instance_valid(v2.bubble) and v2.bubble.is_visible_in_tree() and main.shared_dock.is_ancestor_of(target) and main.get_node("/root/Save").feat("coach_lift", true):
+		var k := clampf(draw.size.x / 720.0, 0.75, 1.15)
+		var h := 34 * k * 1.2
+		var ph := _pill_size(TEXT.get(key, ""), k).y
+		var top := _screen_rect(target).position.y - 17 * k - h * 0.5 - maxf(h, ph) * 0.5      # 통통 튀는 7 까지
+		var b := _screen_rect(v2.bubble)
+		want = clampf(b.end.y + v2._lift + 6 * k - top, 0.0, 90.0 * k)
+	v2.lift_to = want
 
 
 ## 위쪽 버튼 바로 아래에 알림이 떠 있으면 그동안 안내를 쉬어요 (글 알약이 알림 글을 덮던 것, 12-19)

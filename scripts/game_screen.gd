@@ -105,6 +105,7 @@ func _ready() -> void:
 		hud.sky_cols = core.SkinArt.board(board_look)["sky"]
 		hud.queue_redraw()
 	hud.setup(self)
+	preload("res://scripts/ui/back_tidy.gd").attach(self, true)      # 창과 겹치는 위 줄·아이템 칸은 창이 떠 있는 동안 쉬어요 (스위치 back_tidy)
 	tut.setup(self)
 	add_child(tut)
 	hint_lbl.add_theme_color_override("font_color",Color.WHITE)

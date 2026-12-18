@@ -143,6 +143,7 @@ func _ready() -> void:
 		var coach = preload("res://scripts/ui/first_coach.gd").new()
 		add_child(coach)
 		coach.setup(self)
+	preload("res://scripts/ui/back_tidy.gd").attach(self)      # 창과 겹치는 홈 줄은 창이 떠 있는 동안 쉬어요 (스위치 back_tidy)
 	if Save.Story.cine_due():      # 맨 처음 한 번: 산호가 연구소를 깨고 몰랑이가 팡 (스위치 intro_cine)
 		cine = preload("res://scripts/ui/intro_cine.gd").open(self)
 	if Save.home_popup == "stage":

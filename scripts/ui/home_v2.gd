@@ -33,6 +33,8 @@ var best_l: Label
 var daily_l: Label
 var daily_dot: Control
 var _t := 0.0
+var lift_to := 0.0      # 안내 화살표(first_coach.gd)가 아래 탭 위에 글을 놓을 자리만큼 젤리 칸·섬 이름·알림 줄이 위로 비켜요 (스위치 coach_lift)
+var _lift := 0.0
 
 
 static func part(parent: Control, r: Rect2, x: float, y: float, w: float, h: float) -> TextureRect:
@@ -214,6 +216,12 @@ func _process(dt: float) -> void:
 	if not _built or not is_instance_valid(bubble) or not is_visible_in_tree():
 		return
 	_t += dt
+	if not is_equal_approx(_lift, lift_to):
+		var was := _lift
+		_lift = move_toward(_lift, lift_to, dt * 260.0)
+		for n in [bubble, grow_chip, home.nav.name_l if home.nav else null]:
+			if is_instance_valid(n):
+				n.position.y -= _lift - was
 	# 가득 차면 통통 (받을 게 있으면 살짝 숨쉬기)
 	var rate := Save.farm_rate()
 	var full := rate > 0 and Save.farm_pending() >= maxi(1, int(Save.farm_rate_f() * Save.farm_cap_h()))
@@ -342,6 +350,7 @@ func toggle_tracker() -> void:
 
 func _layout3() -> void:
 	# 회전·폴드 전환 시 새 패널과 새 글자 폭을 다시 계산한다.
+	_lift = 0.0      # 아래에서 모두 제자리에 새로 놓여요
 	if is_instance_valid(daily_dot): daily_dot.queue_free()
 	tr_raw = ""
 	_anim = false

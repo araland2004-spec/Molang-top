@@ -163,7 +163,10 @@ func _how(e: Dictionary) -> String:
 func _process(_dt: float) -> void:
 	if name_l and main and main.menus:
 		var sh = main.menus.sheet
-		name_l.modulate.a = 0.0 if is_instance_valid(sh) and sh.has_meta("say") else 1.0
+		if is_instance_valid(sh) and sh.has_meta("say"):
+			name_l.modulate.a = 0.0
+		elif not name_l.has_meta("tucked"):      # 창과 겹쳐 쉬는 동안(back_tidy.gd)은 그쪽이 정해요
+			name_l.modulate.a = 1.0
 
 
 func refresh() -> void:
