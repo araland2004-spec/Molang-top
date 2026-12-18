@@ -861,10 +861,11 @@ func _check_ready() -> void:
 func reveal(s: int) -> void:
 	rv_t = 0.0
 	rv_s = s
+	var still := mode_t      # 이야기 장면이 잡아 둔 시간(hold_still)이 더 길면 그대로 (4초로 줄이면 대화 도중 걸어 나가요)
 	_check_ready()
 	if mode_t > 0.0: _set_sleep(false)
 	mode = "rest"
-	mode_t = 4.0
+	mode_t = maxf(still, 4.0) if busy else 4.0
 	hop_t = -1.0
 	var cam3 := get_viewport().get_camera_3d()
 	if cam3:      # 귀는 앞모습, 꼬리는 비스듬한 뒷모습이 보이게
