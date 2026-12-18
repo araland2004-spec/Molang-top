@@ -538,11 +538,11 @@ func _take(want: String, n: int) -> void:
 				state._take_flowers(StringName(id), n)
 
 
-## '아무 꽃' 을 건넬 때 보통 꽃이 모자라 최고 등급 꽃이 나가면 미리 알려 주는 글 (아니면 "")
+## '아무 꽃' 을 건넬 때 보통 꽃이 모자라 최고 등급 꽃이 나가면(조리대도 같아요) 미리 알려 주는 글 (아니면 "")
 func prime_note(want: String, n: int) -> String:
 	if want != "f:any" or _have(want) < n or state.total_flowers() >= n:
 		return ""
-	return " · 보통 꽃이 없어 최고 등급 꽃을 건네요" if state.total_flowers() == 0 else " · 모자란 만큼 최고 등급 꽃을 건네요"
+	return " · 보통 꽃이 없어 최고 등급 꽃을 써요" if state.total_flowers() == 0 else " · 모자란 만큼 최고 등급 꽃을 써요"
 
 
 ## 다른 곳(주민 주문 배달)에서도 같은 적는 법(f:·m:·p:)을 쓰게

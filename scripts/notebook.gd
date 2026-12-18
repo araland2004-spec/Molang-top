@@ -746,7 +746,7 @@ func _item_lines(iid: String, def: Dictionary) -> Array:
 	var out: Array = [String(def.get("desc", ""))]
 	if def.has("from"):
 		out.append("얻는 곳: " + String(def["from"]))
-	var used := _used_in_text(["m:" + iid])
+	var used := _used_in_text(["m:" + iid] + (["any"] if iid == FlowerPlot.PRIME_ITEM else []))
 	if used != "":
 		out.append(used)
 	var price := int(def.get("price", 0))

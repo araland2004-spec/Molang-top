@@ -118,6 +118,10 @@ func next_story(id: String, quests: QuestManager) -> Dictionary:
 
 ## 다음 이야기까지 무엇이 필요한지 (수첩 안내용)
 func next_story_hint(id: String, quests: QuestManager) -> String:
+	# 앞 이야기의 조건을 못 채웠어도 뒤 이야기는 들을 수 있어요 — 예전엔 머리 위 '!' 가 떴는데 수첩은
+	# 앞 이야기의 조건('꽃에서 무언가가 태어나면…')만 알려 줬어요 (2026-12-19)
+	if not next_story(id, quests).is_empty():
+		return "들려줄 이야기가 있대요"
 	var done := heard(id)
 	for s: Dictionary in stories(id):
 		if done.has(String(s.get("id", ""))):

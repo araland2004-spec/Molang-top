@@ -336,6 +336,10 @@ func can_use_item(id: String) -> bool:
 		return false
 	if id == "fertilizer":
 		return planted != null and stage != Stage.BLOOM
+	# 다 핀 꽃엔 벌레도 새 잡초도 안 와요 → 막이를 들고 있어도 거두기가 먼저 (이미 난 잡초는 막이로 없앨 수 있게).
+	# 예전엔 막이를 든 채 핀 꽃 앞에서 누르면 거두는 대신 막이가 하나 쓰였고, 누른 채 걸으며 거두기도 거기서 끊겼어요 (2026-12-19)
+	if stage == Stage.BLOOM:
+		return id == "herbicide" and has_weed
 	return true
 
 

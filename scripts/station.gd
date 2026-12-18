@@ -50,7 +50,7 @@ func _ready() -> void:
 
 func interact_label(state: GameState) -> String:
 	if kind == "craft":
-		return "조리대 — 꽃으로 만들기 (꽃 %d송이)" % state.total_flowers()
+		return "조리대 — 꽃으로 만들기 (꽃 %d송이)" % state.any_flowers()
 	var n := 0
 	for k in state.products:
 		n += int(state.products[k])

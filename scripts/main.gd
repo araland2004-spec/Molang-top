@@ -1397,10 +1397,12 @@ func _use_station(st: Station) -> void:
 			for r in state.recipes:
 				var needs: Dictionary = r.get("needs", {})
 				var parts := PackedStringArray()
+				var prime := ""   # 보통 꽃이 모자라 최고 등급 꽃이 쓰이면 미리 알려요
 				for k in needs:
 					# 꽃도 재료처럼 '가진 것/드는 것' 으로 (2026-12-11 — 예전엔 꽃만 드는 수뿐이라 몇 송이 있는지 몰랐어요)
 					if k == "any":
-						parts.append("아무 꽃 %d/%d" % [state.total_flowers(), int(needs[k])])
+						parts.append("아무 꽃 %d/%d" % [state.any_flowers(), int(needs[k])])
+						prime = activities.prime_note("f:any", int(needs[k]))
 					elif String(k).begins_with("m:"):
 						var mid := String(k).substr(2)
 						parts.append("%s %d/%d" % [state.item_name(mid), state.item_count(mid), int(needs[k])])
@@ -1410,7 +1412,7 @@ func _use_station(st: Station) -> void:
 				var rr: Dictionary = r
 				var price_txt := ("가방에 %d개" % int(r.get("makes", 1))) if r.has("item") or r.has("soil") else ("%d 코인" % int(r.get("price", 0)))
 				rows.append({"text": "%s  (%s)" % [r.get("name", ""), price_txt],
-					"sub": "%s — %s" % [", ".join(parts), r.get("desc", "")],
+					"sub": "%s — %s%s" % [", ".join(parts), r.get("desc", ""), prime],
 					"button": "만들기", "enabled": state.can_craft(r),
 					"do": func():
 						if state.craft(rr):
@@ -1418,7 +1420,7 @@ func _use_station(st: Station) -> void:
 							hud.toast("%s 만들었어요" % Josa.eul(String(rr.get("name", ""))))
 							clock.advance_minutes(20)
 							quests.report("crafted", {"item": String(rr.get("id", ""))})})
-			return {"title": "조리대", "sub": "가진 꽃 %d송이" % state.total_flowers(), "rows": rows})
+			return {"title": "조리대", "sub": "가진 꽃 %d송이" % state.any_flowers(), "rows": rows})
 	else:
 		_open_panel(func():
 			var rows := []
@@ -1431,11 +1433,14 @@ func _use_station(st: Station) -> void:
 			if total > 0:
 				rows.append({"text": "모두 진열하기", "sub": "마을 사람들이 사 가요 — %d 코인" % total, "button": "팔기", "enabled": true,
 					"do": func():
+						var what := {}   # 무엇을 팔았는지 — 할 일 '꽃으로 만든 것' 은 꽃으로 만든 것을 팔아야 끝나요
+						for pid in state.products:
+							what[String(pid)] = true
 						var earned := state.sell_all_products()
 						Sfx.play("harvest")
 						Fx.float_text(self, player.global_position + Vector3(0, 1.4, 0), "+%d 코인" % earned, Color(1, 0.9, 0.5))
 						hud.toast("손님들이 사 갔어요 — +%d 코인" % earned)
-						quests.report("sold", {})})
+						quests.report("sold", what)})
 			return {"title": "판매대", "sub": "가진 돈 %d 코인" % state.coins, "rows": rows, "empty": "팔 물건이 없어요 — 조리대에서 만들어요"})
 
 

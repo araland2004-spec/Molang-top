@@ -398,11 +398,16 @@ func total_flowers() -> int:
 	return n
 
 
+## '아무 꽃' 으로 쓸 수 있는 꽃: 보통 꽃 + 최고 등급 꽃 (의뢰·주문과 같게)
+func any_flowers() -> int:
+	return total_flowers() + item_count(FlowerPlot.PRIME_ITEM)
+
+
 ## 만들 수 있나요? needs: 꽃 id / "any"(아무 꽃) / "m:재료 id"
 func can_craft(r: Dictionary) -> bool:
 	var needs: Dictionary = r.get("needs", {})
 	var any_need := int(needs.get("any", 0))
-	var pool := total_flowers()
+	var pool := any_flowers()
 	for k in needs:
 		var n := int(needs[k])
 		if k == "any":
@@ -428,7 +433,11 @@ func craft(r: Dictionary) -> bool:
 			take_item(String(k).substr(2), int(needs[k]))
 		else:
 			_take_flowers(StringName(k), int(needs[k]))
-	take_any_flowers(int(needs.get("any", 0)))
+	# '아무 꽃' 은 보통 꽃부터, 모자란 만큼만 최고 등급 꽃으로 — 예전엔 최고 등급으로만 피우면 꽃이 있어도
+	# 꽃잎차를 못 만들어 할 일 '꽃으로 만든 것' 이 막혔어요 (2026-12-19)
+	var left := int(needs.get("any", 0)) - take_any_flowers(int(needs.get("any", 0)))
+	if left > 0:
+		take_item(FlowerPlot.PRIME_ITEM, left)
 	if r.has("soil"):
 		add_soil(StringName(String(r["soil"])), int(r.get("makes", 1)))
 	elif r.has("item"):

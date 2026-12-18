@@ -1,5 +1,5 @@
 {
-  "_설명": "퀘스트 v2 (해결하는 대로 완료). 단계는 순서 없음, 게임 시작부터 쌓인 기록으로 판정 — 퀘스트가 열리기 전에 한 일도 인정돼요. event: talked(key=npc id), got_tool(key=shovel/hoe/pickaxe), seed_picked/planted/bloomed/harvested(key=종자 id), watered, weeded, pest_removed, tilled, dug/placed(key=green 이면 초록 흙), crafted, sold, bought, water_refilled, slept, entered_home. requires 에 적은 퀘스트를 모두 마치면 열려요. 글은 전부 [제안] 임시 문장. 추가 event: foraged/cleared/mined(key=아이템), fished(key=아이템), request_done, used_item(key=아이템), sold_item, crafted(key=조리법 id). (2026-12-10) bought_item(key=아이템, 가게를 늘려 산 것), shop_upgraded(key=가게 늘리기 id), order_accepted·order_delivered(key=npc id 또는 주문 id · 주민 주문 배달 [제안 2026-12-10]). (2026-12-19) seed_got(꼬투리·의뢰 답례로 얻은 종자, key=종자 id). 단계의 or = 이 기록들도 같이 세요(\"event\" 또는 \"event:key\") — 꽃으로 만드는 조리법을 새로 넣으면 '꽃으로 만든 것' 단계의 or 에도 적어요.",
+  "_설명": "퀘스트 v2 (해결하는 대로 완료). 단계는 순서 없음, 게임 시작부터 쌓인 기록으로 판정 — 퀘스트가 열리기 전에 한 일도 인정돼요. event: talked(key=npc id), got_tool(key=shovel/hoe/pickaxe), seed_picked/planted/bloomed/harvested(key=종자 id), watered, weeded, pest_removed, tilled, dug/placed(key=green 이면 초록 흙), crafted, sold(key=만든 것 id), bought, water_refilled, slept, entered_home. requires 에 적은 퀘스트를 모두 마치면 열려요. 글은 전부 [제안] 임시 문장. 추가 event: foraged/cleared/mined(key=아이템), fished(key=아이템), request_done, used_item(key=아이템), sold_item, crafted(key=조리법 id). (2026-12-10) bought_item(key=아이템, 가게를 늘려 산 것), shop_upgraded(key=가게 늘리기 id), order_accepted·order_delivered(key=npc id 또는 주문 id · 주민 주문 배달 [제안 2026-12-10]). (2026-12-19) seed_got(꼬투리·의뢰 답례로 얻은 종자, key=종자 id). 단계의 or = 이 기록들도 같이 세요(\"event\" 또는 \"event:key\") — 꽃으로 만드는 조리법을 새로 넣으면 '꽃으로 만든 것' 의 만들기·팔기 두 단계 or 에 모두 적어요. 새 물고기를 넣으면 '탁한 물의 송사리' 의 or 에도요.",
   "intro": [
     "이 땅은 늘 이랬다.\n바랜 흙, 바람에 굴러다니는 돌멩이.",
     "나는 마을 끝자락, 작은 집에서 산다.\n이상할 것 없는, 평범한 아침이다.",
@@ -109,7 +109,7 @@
         }
       ],
       "on_complete": [
-        "눈을 뜨니 밭의 싹이 어제보다 조금 자라 있었다."
+        "푹 자고 눈을 떴다.\n밭에 심은 것은 자는 동안에도 자란다."
       ]
     },
     {
@@ -139,13 +139,18 @@
         },
         {
           "event": "sold",
+          "key": "petal_tea",
+          "or": [
+            "sold:flower_syrup",
+            "sold:bloom_cookie"
+          ],
           "count": 1,
-          "text": "판매대에서 팔기",
+          "text": "꽃으로 만든 것 팔기",
           "hint": "집 안 판매대에 올려 두면 마을 사람들이 사 가요."
         }
       ],
       "on_complete": [
-        "첫 손님이 꽃차를 사 갔다.\n\"이런 색은 처음 봐.\"",
+        "첫 손님이 꽃으로 만든 것을 사 갔다.\n\"이런 색은 처음 봐.\"",
         "꽃을 키우는 일이, 이 마을에선 꽤 쓸모 있는 일인지도 모른다."
       ]
     },
@@ -253,6 +258,11 @@
         },
         {
           "event": "fished",
+          "key": "murk_minnow",
+          "or": [
+            "fished:stone_loach",
+            "fished:glass_eel"
+          ],
           "count": 1,
           "text": "물고기 한 마리 낚기",
           "hint": "낚싯대를 들고 물가를 보고 {interact}. 찌 위에 「!」 가 뜨면 바로 {interact}."
@@ -299,6 +309,9 @@
         {
           "event": "crafted",
           "key": "make_fertilizer",
+          "or": [
+            "crafted:make_spore_fertilizer"
+          ],
           "count": 1,
           "text": "조리대에서 이끼 비료 만들기",
           "hint": "이끼 2 + 조약돌 1. 집 안 조리대."
