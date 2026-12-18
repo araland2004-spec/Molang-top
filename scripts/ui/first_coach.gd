@@ -147,9 +147,18 @@ func _process(dt: float) -> void:
 			_a = 0.0
 		target = r[0]
 		key = r[1]
-	var show := is_instance_valid(target) and _on_screen(target)
+	var show := is_instance_valid(target) and _on_screen(target) and not _toast_near()
 	_a = move_toward(_a, 1.0 if show else 0.0, dt * 4.0)
 	draw.queue_redraw()
+
+
+## 위쪽 버튼 바로 아래에 알림이 떠 있으면 그동안 안내를 쉬어요 (글 알약이 알림 글을 덮던 것, 12-19)
+func _toast_near() -> bool:
+	if main.toast_t <= 0.0 or not is_instance_valid(main.toast_label) or not main.toast_label.visible:
+		return false
+	var r := _screen_rect(target)
+	var t := _screen_rect(main.toast_label)
+	return t.position.y >= r.end.y - 2.0 and t.position.y - r.end.y < 110.0 * clampf(draw.size.x / 720.0, 0.75, 1.15)
 
 
 func _paint() -> void:

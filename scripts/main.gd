@@ -174,6 +174,8 @@ func _greet() -> void:
 		_toast(fm)
 	if menus.run_onboarding():
 		return
+	if page_tab != "" or is_instance_valid(stage_pop) or is_instance_valid(menus.sheet):      # 켜지는 사이 벌써 다른 창을 열었으면 그 위·아래로 겹쳐 띄우지 않고 다음에 홈에 올 때 (12-19)
+		return
 	if Save.d.get("gem_note") is Dictionary:      # 가지고 있던 보석을 젤리로 바꿨다고 한 번 알려요
 		var gn: Dictionary = Save.d["gem_note"]
 		Save.d.erase("gem_note")

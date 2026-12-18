@@ -160,8 +160,8 @@ class Pic extends Control:
 		_mol(Vector2(cx - 190, y), 52, 1)
 		_mol(Vector2(cx - 40, y), 52, 1)
 		_mol(Vector2(cx + 180, y), 64, 2)
-		draw_line(Vector2(cx - 127, y), Vector2(cx - 103, y), Color.WHITE, 7, true)
-		draw_line(Vector2(cx - 115, y - 12), Vector2(cx - 115, y + 12), Color.WHITE, 7, true)
+		draw_line(Vector2(cx - 127, y), Vector2(cx - 103, y), Mol.Cool.INK, 7, true)
+		draw_line(Vector2(cx - 115, y - 12), Vector2(cx - 115, y + 12), Mol.Cool.INK, 7, true)
 		draw_line(Vector2(cx + 38, y), Vector2(cx + 78, y), Mol.MINT, 8, true)
 		_head(Vector2(cx + 82, y), Vector2.RIGHT, Mol.MINT, 18)
 
@@ -189,7 +189,7 @@ class Pic extends Control:
 		draw_set_transform(o, 0, Vector2.ONE * k)
 		var cf: float = core.chamfer
 		var pts := PackedVector2Array([Vector2(12, 0), Vector2(w - 12, 0), Vector2(w, 12), Vector2(w, h - cf), Vector2(w - cf, h), Vector2(cf, h), Vector2(0, h - cf), Vector2(0, 12)])
-		draw_colored_polygon(pts, Color("#130f45"))
+		draw_colored_polygon(pts, Color("#05070e"))      # 지금 기본 판 색 (glass_board)
 		# 끝나는 반원 (움직이는 단계는 위아래로)
 		var sy: float = core.sensor_y
 		var mv = core.stage_opt("sensorMove") if core.mode == "stage" else null
@@ -198,7 +198,7 @@ class Pic extends Control:
 		_dome(0.0, sy, 1.0)
 		_dome(w, sy, -1.0)
 		pts.append(pts[0])
-		draw_polyline(pts, Color("#b5aeec"), 3, true)
+		draw_polyline(pts, Color("#59668a"), 3, true)
 		for b in core.bars:
 			var a := Vector2(b[0], b[1])
 			var e := Vector2(b[2], b[3])

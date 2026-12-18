@@ -314,9 +314,16 @@ func _sheet(title: String, width := 636, closable := true) -> VBoxContainer:
 
 
 func _wrap(text: String, size := 20, col: Color = Mol.TEXT_SUB, width := 560) -> Label:
-	var l: Label = main._label(Mol.keep(text), size, col, false)
+	var l: Label = main._label(Mol.keep(text), size, Mol.Cool.ink(col), false)      # 밝은 카드 위에서 옅은 글이 안 보이지 않게 (12-19)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size.x = minf(width, ui.get_viewport_rect().size.x - 110)
+	return l
+
+
+## 카드 밖(섬 그림 바로 위)에 놓인 글: 밝은 테두리를 둘러 나무·계단 위에서도 읽히게 (12-19)
+func _on_map(l: Label) -> Label:
+	l.add_theme_color_override("font_outline_color", Color("#f7fbff", 0.95))
+	l.add_theme_constant_override("outline_size", 12)
 	return l
 
 
@@ -1191,8 +1198,8 @@ func open_rank(tab := "") -> void:
 			return
 		_daily_view(v)
 	if L.daily_only():
-		v.add_child(DArt.caption("오늘의 판에는 섬과 몰랑이 효과가 적용되지 않아요",23,Mol.MINT))
-		if not L.online(): v.add_child(DArt.caption("지금은 이 기기의 연습 상대와 겨뤄요",18,Color("#d9d2ff")))
+		v.add_child(_on_map(DArt.caption("오늘의 판에는 섬과 몰랑이 효과가 적용되지 않아요",23,Mol.MINT)))
+		if not L.online(): v.add_child(_on_map(DArt.caption("지금은 이 기기의 연습 상대와 겨뤄요",18,Color("#d9d2ff"))))
 	elif not L.online() and rank_tab!="friends":
 		v.add_child(DArt.caption("연습 리그  ·  이 기기의 연습 상대와 겨뤄요",18,Color("#d9d2ff")))
 
@@ -1953,7 +1960,7 @@ func open_titles() -> void:
 		var row: Button = _jbtn("", "mint" if id == cur else "cream", 22)
 		row.custom_minimum_size.y = 92
 		row.text = ("✓ " if id == cur else "") + str(t.get("name", "")) + "\n" + str(t.get("desc", "")) if got else "잠김 · " + str(t.get("name", "")) + "\n" + str(t.get("desc", ""))
-		row.modulate.a = 1.0 if got else 0.5
+		row.modulate.a = 1.0 if got else 0.88
 		row.disabled = not got
 		row.pressed.connect(func():
 			TITLES.equip(Save, "" if id == cur else id)      # 단 것을 다시 누르면 떼요

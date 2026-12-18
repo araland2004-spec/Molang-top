@@ -197,7 +197,7 @@ static func _icon(kind: String, px: int) -> Control:
 	return pic
 
 
-## 점수 그림: 흰 막대 셋 (피그마 16 「점수」 줄 왼쪽)
+## 점수 그림: 막대 셋, 흰 카드 위라 색을 넣음 (피그마 16 「점수」 줄 왼쪽)
 class _Chart extends Control:
 	func _draw() -> void:
 		var s := size
@@ -208,6 +208,6 @@ class _Chart extends Control:
 			var x := s.x * 0.16 + i * (w + s.x * 0.08)
 			var r := Rect2(x, s.y * 0.88 - hh, w, hh)
 			var sb := StyleBoxFlat.new()
-			sb.bg_color = Color("#f4f0ff")
+			sb.bg_color = [Color("#8d7bea"), Color("#19b89b"), Color("#f0a640")][i]
 			sb.set_corner_radius_all(int(w * 0.3))
 			draw_style_box(sb, r)

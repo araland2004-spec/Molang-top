@@ -4,7 +4,7 @@ extends RefCounted
 const PATTERN := ["honey", "cat", "galaxy"]
 ## 화면: sky 판 바깥 위→아래 · top/bot 판 안 위→아래 · line 판 테두리
 const BOARD := {
-	"": {"sky": ["#edf2f7", "#d6e0eb", "#b6c7dc"], "top": "#cad7e6", "bot": "#a7bbd1", "line": "#ffffff"},
+	"": {"sky": ["#10131e", "#10131e", "#10131e"], "top": "#05070e", "bot": "#05070e", "line": "#59668a"},
 	"sakura": {"sky": ["#2a0f35", "#6a2960", "#c45f92"], "top": "#240d31", "bot": "#5f2350", "line": "#ffc7df"},
 	"aqua": {"sky": ["#04183a", "#0a4670", "#14899b"], "top": "#041a38", "bot": "#0b4d67", "line": "#9cecff"},
 	"aurora": {"sky": ["#06122a", "#143b55", "#4a4c9a"], "top": "#050f22", "bot": "#14304f", "line": "#b9ffe6"},

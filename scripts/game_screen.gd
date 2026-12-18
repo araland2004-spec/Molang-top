@@ -227,6 +227,9 @@ func _build_ui() -> void:
 	card_title = Mol.lbl("", 36, Mol.CREAM, "b")
 	card_head = Mol.lbl("", 24, Mol.MINT, "b")
 	card_stars = Mol.lbl("", 56, Mol.STAR, "b")
+	card_stars.add_theme_color_override("font_color", Color("#ffc23d"))      # 밝은 카드 위 별은 금색 + 갈색 테두리 (12-19)
+	card_stars.add_theme_color_override("font_outline_color", Color("#884313"))
+	card_stars.add_theme_constant_override("outline_size", 8)
 	card_big = Mol.lbl("", 88, Mol.AMBER, "b")
 	card_note = Mol.lbl("", 24, Mol.TEXT, "m")
 	for l in [card_title, card_head, card_stars, card_big, card_note]:
@@ -619,7 +622,7 @@ func _show_mission(i: int) -> void:
 	var jump := i >= 24 and (i + 1) % 5 == 0
 	var labels := mission.get_child(0).get_children()
 	labels[0].text = "스테이지 %d%s" % [i + 1, " · 고비" if jump else ""]
-	labels[0].add_theme_color_override("font_color", Mol.VIOLET if jump else Mol.CREAM)
+	labels[0].add_theme_color_override("font_color", Color("#5b3fb8") if jump else Mol.Cool.INK)      # 밝은 카드로 바뀐 뒤 크림색 글이 안 보였어요 (12-19)
 	labels[1].text = core.goal_text(st)
 	var has_items := false
 	for k in core.item_at:
