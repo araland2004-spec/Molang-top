@@ -1240,7 +1240,7 @@ func _open_store() -> void:
 				continue
 			var cnt := state.item_count(String(iid))
 			var sid := String(iid)
-			rows.append({"text": "팔기: %s ×%d" % [state.item_name(sid), cnt], "sub": "개당 %d 코인 · 모두 %d 코인" % [price, price * cnt],
+			rows.append({"text": "팔기: %s ×%d" % [state.item_name(sid), cnt], "sub": "개당 %d 코인 · 모두 %d 코인%s" % [price, price * cnt, orders.sell_note(["m:" + sid])],
 				"button": "모두 팔기", "enabled": cnt > 0,
 				"do": func():
 					var c := state.item_count(sid)
@@ -1431,7 +1431,7 @@ func _use_station(st: Station) -> void:
 				total += n * int(r.get("price", 10))
 				rows.append({"text": "%s ×%d" % [r.get("name", pid), n], "sub": "개당 %d 코인" % int(r.get("price", 10))})
 			if total > 0:
-				rows.append({"text": "모두 진열하기", "sub": "마을 사람들이 사 가요 — %d 코인" % total, "button": "팔기", "enabled": true,
+				rows.append({"text": "모두 진열하기", "sub": "마을 사람들이 사 가요 — %d 코인%s" % [total, orders.sell_note(state.products.keys().map(func(p): return "p:" + String(p)))], "button": "팔기", "enabled": true,
 					"do": func():
 						var what := {}   # 무엇을 팔았는지 — 할 일 '꽃으로 만든 것' 은 꽃으로 만든 것을 팔아야 끝나요
 						for pid in state.products:
@@ -1705,6 +1705,8 @@ func save_game() -> bool:
 		"weather": weather.today,
 		"hp": hp,
 		"morning": _morning,
+		# 끝났지만 아직 못 본 할 일의 완료 글 — 예전엔 자고 일어난 아침에 껐다 이어하면 '하루의 끝' 완료 글이 영영 안 나왔어요 (2026-12-19)
+		"done_unseen": _done_queue.map(func(q): return String(q.get("id", ""))),
 		"pollution": pollution.to_dict() if pollution else {},
 	}
 	return SaveFile.write(SAVE_PATH, data)
@@ -1747,6 +1749,9 @@ func load_game() -> bool:
 	verdance.from_dict(data.get("verdance", {}))
 	if pollution:
 		pollution.from_dict(data.get("pollution", {}))   # 예전 저장엔 없음 → 처음 오염
+	for qid in data.get("done_unseen", []):   # 예전 저장엔 없음 → 보여 줄 것 없음
+		if quests.quests.has(qid) and quests.completed.has(qid) and not _done_queue.has(quests.quests[qid]):
+			_done_queue.append(quests.quests[qid])
 	_morning = data.get("morning", {})   # 예전 저장엔 없음 → 아침 이야기를 다시 골라요
 	indoors = bool(data.get("indoors", false))
 	hp = clampi(int(data.get("hp", _max_hp())), 1, _max_hp())

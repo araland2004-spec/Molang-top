@@ -558,6 +558,10 @@ func _bag_items() -> Array:
 			elif _bag_filter == "item":
 				# 쓰는 것은 '전체' 와 같은 키로 — 예전엔 재료 칸에서 고르면 '손에 들기' 가 없었어요 (2026-12-17)
 				out.append(StringName(GameState.ITEM_PREFIX + String(iid)))
+		# 조리대에서 만든 음식·음료 — 예전엔 가방 어디에도 안 보여서, 만든 꽃잎차가 몇 개인지 판매대·선물 창에서만 알 수 있었어요 (2026-12-19)
+		for r in _state.recipes:
+			if int(_state.products.get(String(r.get("id", "")), 0)) > 0:
+				out.append(StringName("made:" + String(r["id"])))
 	if _bag_filter in ["all", "flower"]:
 		var ids: Array = _state.flowers.keys()
 		ids.sort_custom(GameState.name_less)
@@ -773,6 +777,12 @@ func _info(key: StringName) -> Dictionary:
 		var nm0 := _state.item_name(iid)
 		return {"kind": "item", "kind_text": kt, "name": nm0, "short": nm0.split(" (")[0], "count": _state.item_count(iid),
 			"tint": Color(cc[0], cc[1], cc[2]), "lines": _item_lines(iid, def)}
+	if ks.begins_with("made:"):
+		var mid := ks.trim_prefix("made:")
+		var rc := _state.recipe(mid)
+		return {"kind": "item", "kind_text": "만든 것", "name": String(rc.get("name", mid)), "short": String(rc.get("name", mid)),
+			"count": int(_state.products.get(mid, 0)), "tint": Color(0.93, 0.8, 0.62),
+			"lines": [String(rc.get("desc", "")), "집 안 판매대에서 팔면 %d 코인" % int(rc.get("price", 10)), "마을 의뢰·주문에 건네거나 선물할 수도 있어요."]}
 	if String(key).begins_with(GameState.TOOL_PREFIX):
 		var tid := String(key).trim_prefix(GameState.TOOL_PREFIX)
 		var tn: String = GameState.TOOL_NAMES.get(tid, tid)
@@ -850,7 +860,8 @@ func _info(key: StringName) -> Dictionary:
 		lines3.append("수확하면: 꽃 %d · 종자 %d" % [d2.flowers_on_harvest, d2.seeds_on_harvest])
 		if d2.is_special:
 			lines3.append("특별한 종자 — 무언가 태어날지도 몰라요.")
-	return {"kind": "seed", "kind_text": "종자", "name": nm3, "short": nm3.split(" (")[0].replace("기본 꽃 ", "꽃 "),
+	# 칸 이름에 '종자' 를 붙여요 — 예전엔 종자와 거둔 꽃이 둘 다 '꽃 A' 로 색까지 거의 같아서 구별이 안 됐어요 (2026-12-19)
+	return {"kind": "seed", "kind_text": "종자", "name": nm3, "short": nm3.split(" (")[0].replace("기본 꽃 ", "꽃 ") + " 종자",
 		"count": _state.count_of(key), "tint": d2.tint if d2 else Color.WHITE, "lines": lines3}
 
 

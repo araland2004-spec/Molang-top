@@ -571,6 +571,8 @@ func board_builder() -> Dictionary:
 		if rq.has("seed"):
 			var sd := state.get_def(StringName(rq["seed"]))
 			reward += " + %s 종자" % (sd.display_name.split(" (")[0] if sd else String(rq["seed"]))
+		if rq.has("item"):   # requests.json 에 적을 수 있다고 해 두고 실제로는 안 주던 것 (2026-12-19)
+			reward += " + %s" % state.item_name(String(rq["item"]))
 		var finished := done.has(i)
 		var ii: int = i
 		rows.append({"text": "%s: %s" % [rq.get("from", ""), rq.get("text", "")],
@@ -593,6 +595,9 @@ func _deliver(i: int) -> void:
 		state.add_seeds(StringName(rq["seed"]), 1)
 		var sd := state.get_def(StringName(rq["seed"]))
 		got += " · %s 종자 +1" % (sd.display_name.split(" (")[0] if sd else String(rq["seed"]))
+	if rq.has("item"):
+		state.add_item(String(rq["item"]))
+		got += " · %s +1" % state.item_name(String(rq["item"]))
 	state.changed.emit()
 	var key := "%d" % day_key()
 	var done: Array = requests_done.get(key, [])

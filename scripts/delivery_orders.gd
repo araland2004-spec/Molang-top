@@ -97,6 +97,15 @@ func open_orders() -> Array:
 	return out
 
 
+## 받아 둔 주문이 이걸(wants: "p:petal_tea" · "m:pebble" …) 원하면, 한꺼번에 팔기 전에 알려 줄 글 ("" = 없음) [제안 2026-12-19]
+func sell_note(wants: Array) -> String:
+	var names := PackedStringArray()
+	for o: DeliveryOrderData in open_orders():
+		if wants.has(o.want):
+			names.append("%s ×%d" % [want_name(o), o.count])
+	return "" if names.is_empty() else " · 받아 둔 주문에 쓸 것도 같이 팔려요 (%s)" % ", ".join(names)
+
+
 func accept(o: DeliveryOrderData, today: int) -> void:
 	state.orders[String(o.id)] = {"start": today, "status": "open"}
 	state.changed.emit()

@@ -18,10 +18,10 @@ extends Resource
 @export_group("성장")
 ## 단계별로 걸리는 시간 — **게임 속 분** (60 = 1시간, **1440 = 하루**: 깨어 있는 20시간 + 잠 4시간).
 ## 물을 주고 흙이 보통일 때 기준. 잠든 동안에도, 행동으로 시간이 흐를 때도 자라요.
-## 기준(2026-12-06 사용자 결정): 꽃밭의 플로레처럼 **심어서 피기까지 약 9일**. 꽃마다 8~12일 [미정 세부값].
-@export var minutes_to_sprout := 2880.0
-@export var minutes_to_bud := 4320.0
-@export var minutes_to_bloom := 5040.0
+## 기준(2026-12-16 사용자 결정): **심어서 피기까지 3~5일**(세 값을 더하면 4320~7200). 꽃마다 며칠인지는 [미정 세부값].
+@export var minutes_to_sprout := 1440.0
+@export var minutes_to_bud := 2160.0
+@export var minutes_to_bloom := 2160.0
 ## 심을 수 있는 계절 (0 봄 · 1 여름 · 2 가을 · 3 겨울). 비우면 언제든. 플로레처럼 계절 한정 꽃 (2026-12-06 사용자 결정).
 ## 제철에 심은 꽃은 계절이 바뀌어도 계속 자라요(아래 배율대로). 어느 꽃이 어느 계절인지는 [미정] 임시값.
 @export var plant_seasons: PackedInt32Array = []
