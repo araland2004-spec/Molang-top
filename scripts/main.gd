@@ -190,12 +190,12 @@ func _greet() -> void:
 		return
 	var want = Save.next_card      # 결과 카드에서 「키우기」를 눌러 왔으면 그 친구 카드로
 	Save.next_card = null
+	if want != null:      # 직접 누른 친구가 먼저 (예전부터 기다리던 데려오기 카드가 대신 열리던 것, 12-19 QA). 데려오기는 다음에 홈에 올 때
+		preload("res://scripts/ui/grow_pick.gd").open(self, want)
+		return
 	var came: int = Save.Grow.bring_ready()      # 바가 다 찬 아이가 있으면 바로 데려오기 카드
 	if came > 0 and menus.MolCard.on():
 		menus.MolCard.open(self, came, menus.close_sheet, Save.feat("bring_go"))
-		return
-	if want != null:
-		preload("res://scripts/ui/grow_pick.gd").open(self, want)
 		return
 	if preload("res://scripts/ui/offline_popup.gd").try_show(self, menus):     # 오프라인 보상 창 (F2-2, 스위치 offline_popup)
 		return

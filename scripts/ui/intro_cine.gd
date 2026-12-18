@@ -81,6 +81,7 @@ func _ready() -> void:
 		bar.anchor_bottom = 0.07 if i == 0 else 1.0
 		root.add_child(bar)
 	_cap = Mol.lbl("", 30, Color("#f4efff"), "b")
+	_cap.add_theme_color_override("font_color", Color("#f4efff"))      # 검은 띠 위 글이라 밝게 (Mol.lbl 은 밝은 카드에 맞춰 짙게 바꿔요, 12-19 QA)
 	_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_cap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
