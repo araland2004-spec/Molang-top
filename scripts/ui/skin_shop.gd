@@ -8,6 +8,7 @@ const Art := preload("res://scripts/ui/skin_art.gd")
 const Store := preload("res://scripts/ui/store_art.gd")
 const Pop := preload("res://scripts/ui/social_art.gd")
 const Core := preload("res://scripts/game_core.gd")
+const DArt := preload("res://scripts/ui/dex_art.gd")
 const JellyShort := preload("res://scripts/ui/jelly_short.gd")
 
 
@@ -79,7 +80,7 @@ static func page(main, v: VBoxContainer, slot: String) -> void:
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.add_theme_constant_override("outline_size", 5)
 	l.add_theme_color_override("font_outline_color", Color("#ffffff"))
-	v.add_child(l)
+	DArt.map_note(v, [l])
 
 
 static func _tile(main, slot: String, r: Dictionary) -> Control:

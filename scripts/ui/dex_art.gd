@@ -24,6 +24,31 @@ static func caption(txt:String,sz:int,color:=Color.WHITE)->Label:
 	l.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	return l
 
+## 카드 밖(섬 그림 바로 위)에 놓이는 안내 글: 밝은 판을 깔아서 지나가는 몰랑이·잠꼬대 「zZ」와 글이 안 섞이게
+## (스위치 map_note, 끄면 글만 바로) [자동 결정 2026-12-19 06시]
+static func map_note(v:Control,lines:Array)->void:
+	if not (Engine.get_main_loop() as SceneTree).root.get_node("Save").feat("map_note",true):
+		for l in lines: v.add_child(l)
+		return
+	var p:=PanelContainer.new()
+	p.name="MapNote"
+	p.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+	p.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var sb:=StyleBoxFlat.new()
+	sb.bg_color=Color("#f1f5fc",0.92)
+	sb.set_corner_radius_all(26)
+	sb.content_margin_left=26; sb.content_margin_right=26
+	sb.content_margin_top=7; sb.content_margin_bottom=8
+	p.add_theme_stylebox_override("panel",sb)
+	var box:=VBoxContainer.new()
+	box.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation",2)
+	p.add_child(box)
+	for l in lines:
+		l.mouse_filter=Control.MOUSE_FILTER_IGNORE      # 글 위를 끌어도 페이지가 스크롤되게
+		box.add_child(l)
+	v.add_child(p)
+
 static func button(txt:String,on:bool,h:int,sz:int)->Button:
 	var b:=Button.new()
 	b.text=txt

@@ -303,5 +303,7 @@
   "back_tidy": true,
   "back_tidy_note": "true = 창이 떠 있는 동안 창과 겹치는 홈 줄(젤리 모으는 중 · 위 목표 줄 · 섬 이름)·판 위 글자·아이템 칸이 옅어졌다가 닫으면 돌아옴(scripts/ui/back_tidy.gd) — 뒤 어둡게 하는 막이 없어진 뒤 글자가 창 가장자리에 반쯤 잘려 보이던 것 · false = 예전처럼 뒤에 그대로 [자동 결정 2026-12-19 05시]",
   "coach_lift": true,
-  "coach_lift_note": "true = 처음 안내가 아래 탭을 가리키는 동안 「젤리 모으는 중」 칸·섬 이름·알림 줄이 글 높이만큼 위로 비켜 줌(scripts/ui/first_coach.gd _lift) — 글 알약이 「하루 N」 줄을 덮던 것 · false = 예전 자리 [자동 결정 2026-12-19 05시]"
+  "coach_lift_note": "true = 처음 안내가 아래 탭을 가리키는 동안 「젤리 모으는 중」 칸·섬 이름·알림 줄이 글 높이만큼 위로 비켜 줌(scripts/ui/first_coach.gd _lift) — 글 알약이 「하루 N」 줄을 덮던 것 · false = 예전 자리 [자동 결정 2026-12-19 05시]",
+  "map_note": true,
+  "map_note_note": "true = 랭킹·상점에서 카드 밖(섬 그림 위)에 놓인 안내 글에 밝은 판을 깔아 지나가는 몰랑이와 안 겹치게(scripts/ui/dex_art.gd map_note) · false = 글만 바로(예전) [자동 결정 2026-12-19 06시]"
 }

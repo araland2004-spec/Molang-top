@@ -1200,8 +1200,9 @@ func open_rank(tab := "") -> void:
 			return
 		_daily_view(v)
 	if L.daily_only():
-		v.add_child(_on_map(DArt.caption("오늘의 판에는 섬과 몰랑이 효과가 적용되지 않아요",23,Mol.MINT)))
-		if not L.online(): v.add_child(_on_map(DArt.caption("지금은 이 기기의 연습 상대와 겨뤄요",18,Color("#d9d2ff"))))
+		var notes:=[_on_map(DArt.caption("오늘의 판에는 섬과 몰랑이 효과가 적용되지 않아요",23,Mol.MINT))]
+		if not L.online(): notes.append(_on_map(DArt.caption("지금은 이 기기의 연습 상대와 겨뤄요",18,Color("#d9d2ff"))))
+		DArt.map_note(v,notes)
 	elif not L.online() and rank_tab!="friends":
 		v.add_child(DArt.caption("연습 리그  ·  이 기기의 연습 상대와 겨뤄요",18,Color("#d9d2ff")))
 

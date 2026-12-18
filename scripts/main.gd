@@ -4592,7 +4592,7 @@ func _shop_tile(it: Dictionary, prog: int) -> Control:
 	var idx:int={"shake":3,"hammer":4,"tilt":5}.get(k,-1)
 	var ic:=Store.shop_pic(idx,148,145) if idx>=0 else Store.picture(9 if k=="undo" else 10,142,136)
 	c.add_child(ic)
-	var nl:=Mol.lbl("별" if k=="x2" else str(it["n"]),32,Color.WHITE,"b")
+	var nl:=Mol.lbl("두 배 별" if k=="x2" else str(it["n"]),32,Color.WHITE,"b")
 	nl.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	c.add_child(nl)
 	if open and Save.jelly_box_only():      # 젤리는 상자에만 → 아이템은 광고를 보고 하루 1개씩
