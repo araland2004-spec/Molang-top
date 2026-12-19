@@ -34,7 +34,7 @@ var _button: Button
 var _toast: Label
 var _toast_panel: PanelContainer
 var _toast_t := 0.0
-## 플레이어가 한 일이 아닌 소식(꽃이 핌·시듦·생명체 탄생…)의 차례 [글, 초] — 지금 알림이 끝난 뒤에 보여 줘요
+## 플레이어가 한 일이 아닌 소식(꽃이 핌·시듦·생명체 탄생…)의 차례 [글, 초, 종류, 아직 맞는지] — 지금 알림이 끝난 뒤에 보여 줘요
 var _news: Array = []
 var _news_now: Array = []   # 지금 보이는 소식 (아니면 비어 있음)
 var _news_seen := 0.0       # 그 소식이 보인 시간
@@ -517,12 +517,17 @@ func set_marker(world_pos: Vector3) -> void:
 
 ## 저절로 일어난 소식: 다른 알림이 떠 있으면 끝날 때까지 기다렸다가 보여 줘요.
 ## 예전엔 깬 직후 핀 꽃의 알림이 아침 알림(날짜·비·밤사이 소식)을 덮고, 새 꽃 기록은 바로 뒤의 물 주기 알림에 덮였어요 (2026-12-17)
-func toast_news(text: String, seconds := 3.0) -> void:
+## topic: 같은 종류 소식이 이미 기다리면 새것으로 바꿔요 · still_true: 보여 줄 차례에 아직 맞는 말인지(false 면 그냥 넘어가요) —
+## 예전엔 쉬지 않고 밭일을 하면 소식이 하루 넘게 밀려서, 이미 끝낸 일을 '새 할 일' 이라 하거나 집에 들어온 뒤에
+## '공기가 탁해서 걸음이 무거워요' 가 떴어요 (2026-12-20)
+func toast_news(text: String, seconds := 3.0, topic := "", still_true := Callable()) -> void:
+	if topic != "":
+		_news = _news.filter(func(n): return n[2] != topic)
 	if _toast_t <= 0.0 and _news.is_empty():
 		toast(text, seconds)
-		_news_now = [text, seconds]
+		_news_now = [text, seconds, topic, still_true]
 	elif not _news.any(func(n): return n[0] == text) and not (_toast_t > 0.0 and not _news_now.is_empty() and _news_now[0] == text):
-		_news.append([text, seconds])
+		_news.append([text, seconds, topic, still_true])
 
 
 ## 안 봐도 되는 소식: 다른 알림이 떠 있으면 그냥 넘어가요
@@ -659,8 +664,17 @@ func _process(delta: float) -> void:
 		_toast_panel.modulate.a = 1.0   # 메뉴를 연 채 생긴 알림(저장 실패)은 그대로 보이게
 	elif not hold and not _news.is_empty():
 		var n: Array = _news.pop_front()
+		while (n[3] as Callable).is_valid() and not bool((n[3] as Callable).call()):
+			if _news.is_empty():
+				return _update_marker()
+			n = _news.pop_front()
 		toast(String(n[0]), float(n[1]))
 		_news_now = n
+	_update_marker()
+
+
+## 대상 위 세모를 화면 자리에 맞춰요
+func _update_marker() -> void:
 	var cam := get_viewport().get_camera_3d()
 	if _marker_on and cam and not get_tree().paused:
 		var p := _marker_pos + Vector3(0, 1.1 + sin(Time.get_ticks_msec() / 250.0) * 0.08, 0)

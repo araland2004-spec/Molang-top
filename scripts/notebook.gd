@@ -338,8 +338,14 @@ func _restore_bag_scroll(sc: ScrollContainer, tile: Control) -> void:
 	_bag_scroll = sc.scroll_vertical
 
 
+## 가방 한 줄의 칸 수 — 왼쪽 목록 너비에 들어가는 만큼. 예전엔 가로 화면이면 늘 다섯 칸이라, 4:3 창에 'UI 크게' 면
+## 다섯째 칸이 잘리고 그 칸을 고르면 목록이 옆으로 밀려 첫째 칸이 잘렸어요 (2026-12-20)
 func _bag_columns() -> int:
-	return 4 if _narrow() else 5
+	if _narrow():
+		return 4
+	# 화면 너비 - 수첩 바깥·안쪽 여백(28·18 씩)을 자세히 칸과 1.4 : 1 로 나누고(틈 16), 스크롤 막대 자리를 빼요
+	var list_w := (get_viewport().get_visible_rect().size.x - 92.0 - 16.0) * 1.4 / 2.4 - 10.0
+	return clampi(int((list_w + 6.0) / 90.0), 3, 5)   # 칸 84 + 틈 6
 
 
 ## 고른 아이템을 핫바에서 앞(-1)·뒤(+1)로
@@ -617,6 +623,7 @@ func _build_bag() -> void:
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	left.add_child(scroll)
 	var grid := GridContainer.new()
 	grid.columns = _bag_columns()

@@ -294,6 +294,7 @@ func _start_new_game() -> void:
 ## 처음부터 시작 (새로 하기 · 저장을 하나도 못 읽었을 때 같은 출발점)
 func _begin_new_game() -> void:
 	quests.start_new()
+	_remember_quests()
 	events.start_new()
 	state.coins = 30   # 처음 가진 돈 [임시값]
 	if pollution:
@@ -381,13 +382,44 @@ func _flush_done() -> void:
 ## 여러 퀘스트가 한꺼번에 끝나도 하나씩 보여 줘요
 func _show_next_done() -> void:
 	if _done_queue.is_empty():
-		var nxt := quests.current()
-		if not nxt.is_empty():
-			# 방금 한 일의 알림 뒤에 — 예전엔 바로 덮어서 '삽과 괭이를 받았어요 — 핫바 1·2 번' 같은 글이 안 보였어요 (2026-12-18)
-			hud.toast_news("새 할 일: %s" % nxt.get("title", ""), 3.5)
+		_tell_new_quests()
 		return
 	var q: Dictionary = _done_queue.pop_front()
 	dialogue.show_lines(q.get("on_complete", []), "%s — 완료" % q.get("title", ""), _show_next_done)
+
+
+var _known_quests := {}   # 이미 알려 준(열려 있던) 할 일 id
+var _told_quest := ""     # 화면 오른쪽 위에 보이던 할 일 id
+
+
+## 새로 열린 할 일을 알려요. 예전엔 늘 화면에 보이는 첫 할 일을 '새 할 일' 이라고 해서, 잠을 자거나 낚시 할 일을 마치면
+## 며칠째 하던 '첫 밭' 이 새 할 일이라고 뜨고, 정작 새로 열린 일은 안 알려 줬어요 (2026-12-20)
+func _tell_new_quests() -> void:
+	var fresh := quests.active().filter(func(q): return not _known_quests.has(String(q["id"])))
+	var cur := quests.current()
+	var cur_id := String(cur.get("id", ""))
+	var text := ""
+	var about := cur_id
+	if not fresh.is_empty():
+		about = String(fresh[0]["id"])
+		text = "새 할 일: %s" % fresh[0].get("title", "")
+		if fresh.size() > 1:
+			text += " 외 %d개 — 수첩 '할 일'" % (fresh.size() - 1)
+	elif cur_id != "" and cur_id != _told_quest:
+		text = "다음 할 일: %s" % cur.get("title", "")
+	_remember_quests()
+	if text != "":
+		# 방금 한 일의 알림 뒤에 — 예전엔 바로 덮어서 '삽과 괭이를 받았어요 — 핫바 1·2 번' 같은 글이 안 보였어요 (2026-12-18)
+		hud.toast_news(text, 3.5, "quest", func(): return not quests.completed.has(about))
+
+
+## 지금 열려 있는 할 일을 '알려 준 것' 으로. pending = 아직 완료 글을 못 본 할 일 → 그 뒤에 열린 것은 글을 본 다음 알려요
+func _remember_quests(pending: Array = []) -> void:
+	_known_quests = {}
+	for q in quests.active():
+		if not q.get("requires", []).any(func(r): return pending.has(r)):
+			_known_quests[String(q["id"])] = true
+	_told_quest = String(quests.current().get("id", ""))
 
 
 func _on_plot_stage(plot: Node, stage: int) -> void:
@@ -1799,6 +1831,7 @@ func load_game() -> bool:
 	for qid in data.get("done_unseen", []):   # 예전 저장엔 없음 → 보여 줄 것 없음
 		if quests.quests.has(qid) and quests.completed.has(qid) and not _done_queue.has(quests.quests[qid]):
 			_done_queue.append(quests.quests[qid])
+	_remember_quests(_done_queue.map(func(q): return q["id"]))
 	_morning = data.get("morning", {})   # 예전 저장엔 없음 → 아침 이야기를 다시 골라요
 	indoors = bool(data.get("indoors", false))
 	hp = clampi(int(data.get("hp", _max_hp())), 1, _max_hp())
