@@ -45,6 +45,11 @@ func hearts(id: String) -> int:
 	return mini(max_hearts(), int(points(id) / per_heart()))
 
 
+## 호감이 끝까지 찼나요 (더 오를 수 없음)
+func is_full(id: String) -> bool:
+	return points(id) >= per_heart() * max_hearts()
+
+
 func hearts_text(id: String) -> String:
 	var h := hearts(id)
 	# 빈 칸은 '·' — UI 폰트(NotoSansKR-Medium-ui)에 ♡ 글자가 없어 폰 웹에선 네모(□)로 보였어요 (2026-12-14)

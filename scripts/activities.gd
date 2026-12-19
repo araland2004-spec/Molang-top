@@ -27,7 +27,7 @@ var state: GameState
 var clock: GameClock
 var player: Player
 var cleared := {}       # 잔해 id -> true
-var ore_back := {}      # 광석 id -> 다시 생기는 날 (해*100 + 날)
+var ore_back := {}      # 광석 id -> (마지막으로 캔 뒤) 다시 생기는 날 (해*100 + 날). 생긴 뒤에도 남겨서 종류를 정하는 데 써요
 var forage_taken := {}  # 오늘 주운 채집 id
 var forage_day := -1
 var requests_done := {} # "해:날" -> [번호]
@@ -206,19 +206,29 @@ func spawn_all() -> void:
 		if used.has(k):
 			continue
 		_mark(used, k)
-		var r := rng.randf()
-		var v := "coal" if r < 0.4 else ("yellow" if r < 0.7 else ("red" if r < 0.9 else "cyan"))
 		var id := "o_%d_%d" % [k.x, k.y]
+		var v := _ore_variant(id, rng.randf())
 		n += 1
 		if int(ore_back.get(id, 0)) > day_key():
 			continue
 		# 그 칸에 흙을 깔았거나 밭·시설이 생겼으면 그동안은 안 생겨요 (자리 고르는 순서는 그대로)
 		if not _is_stone(k) or busy.has(k):
 			continue
-		ore_back.erase(id)   # 다시 생긴 광석 기록은 지워요 (저장에 쌓이지 않게)
 		_spawn(id, "ore", v, k)
 	_spawn_forage(used)
 	_spawn_critters(used)
+
+
+## 광석 종류: 처음 것은 고정 시드(first), 캔 뒤 다시 생길 때마다 '자리 + 다시 생긴 날' 로 새로 뽑아요 → 이어하기 해도 같은 광석.
+## 그래서 다시 생긴 뒤에도 ore_back 기록을 남겨 둬요(자리가 12곳뿐이라 저장에 안 쌓여요).
+## 예전엔 종류까지 늘 같은 시드라 석탄 7·노랑 4·빨강 1 로 굳어서, '드물어요' 라던 청록 결정이 몇 년을 캐도 안 나왔어요 (2026-12-20)
+func _ore_variant(id: String, first: float) -> String:
+	var r := first
+	if ore_back.has(id):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash("%s|%d" % [id, int(ore_back[id])])
+		r = rng.randf()
+	return "coal" if r < 0.4 else ("yellow" if r < 0.7 else ("red" if r < 0.9 else "cyan"))
 
 
 func _mark(used: Dictionary, k: Vector2i) -> void:

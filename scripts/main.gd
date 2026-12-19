@@ -1008,6 +1008,8 @@ func _open_talk_menu(npc: Npc) -> void:
 			sub = "♥ 들려줄 이야기가 있대요"
 		elif friendship.talked_today(id, day):
 			sub = "오늘은 이미 이야기했어요"
+		elif friendship.is_full(id):
+			sub = "더없이 친한 사이예요"   # 예전엔 ♥ 이 꽉 찬 뒤에도 '조금씩 친해져요' 라고 했어요 (2026-12-20) [제안 임시 글]
 		else:
 			sub = "하루 한 번 이야기하면 조금씩 친해져요"
 		rows.append({"text": "이야기하기", "sub": sub, "button": "이야기", "enabled": true,
