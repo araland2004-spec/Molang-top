@@ -1366,7 +1366,7 @@ func _build_dex() -> void:
 		if _state.discovered.has(id):
 			var bloomed := _state.bloomed.has(id)
 			var hint := ""
-			if id == &"special_a":
+			if id == &"special_a" and _state.creature_born_from(id, true) != null:   # 이미 만났으면 단서는 빼요 (2026-12-20)
 				hint = "\n관찰 단서: 서쪽 물가의 젖은 이끼 흙을 내 밭에 깔고, 그 물가의 물로 키우면 새로운 생명이 관찰될지도 모른다."
 			var vars := PackedStringArray()
 			for v in _state.variants_of(id):

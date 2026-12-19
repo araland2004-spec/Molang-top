@@ -9,6 +9,8 @@ extends Resource
 @export var day_start_hour := 6
 ## 이 시각이 되면 그 자리에서 잠들어요 (26 = 새벽 2시, 플로레처럼)
 @export var day_end_hour := 26
+## 이 시각 전에 잠자리를 누르면 '정말 잘까요?' 하고 한 번 물어봐요 (0 = 안 물어봄) [제안 2026-12-20]
+@export_range(0, 26) var sleep_confirm_before_hour := 18
 ## 한 계절 날 수
 @export var days_per_season := 14
 @export var season_names: PackedStringArray = ["봄", "여름", "가을", "겨울"]

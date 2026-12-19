@@ -702,6 +702,9 @@ func _on_interact() -> void:
 	if _focus is ResourceNode:
 		_hit_resource(_focus as ResourceNode)
 		return
+	if _focus is RestSpot and clock.minutes < clock.rules.sleep_confirm_before_hour * 60:
+		_open_sleep_panel()
+		return
 	if _focus is FlowerPlot and state.selected_item() != "" and (_focus as FlowerPlot).can_use_item(state.selected_item()):
 		var iid := state.selected_item()
 		var um := (_focus as FlowerPlot).use_item(iid)
@@ -1563,6 +1566,17 @@ func _action_fx(event: String, pos: Vector3, seeds_gain: int, flowers_gain: int,
 
 # ---------------- 하루 · 잠 ----------------
 
+## 아직 낮인데 잠자리를 누르면 한 번 물어봐요. 아침엔 잠자리 바로 옆에서 깨서, 예전엔 아침 글을 넘기던 버튼을
+## 한 번 더 누르면 그대로 하루가 지나가고(저장까지) 되돌릴 수 없었어요 (2026-12-20). 첫 줄이 '안 자기' 라 연타해도 괜찮아요
+func _open_sleep_panel() -> void:
+	_open_panel(func():
+		return {"title": "벌써 잘까요?", "sub": "지금 %s · 자면 내일 아침이 되고 저장돼요" % clock.time_text(), "rows": [
+			{"text": "조금 더 깨어 있기", "button": "돌아가기", "enabled": true, "do": func(): panel.close()},
+			{"text": "오늘은 이만 자기", "button": "잠자기", "enabled": true, "do": func():
+				panel.close()
+				clock.request_sleep.call_deferred()}]})
+
+
 func _on_day_ended(forced: bool) -> void:
 	if _sleeping:
 		return
@@ -1856,6 +1870,9 @@ func _apply_daylight() -> void:
 	_sky_mat.sky_horizon_color = night_hor.lerp(Color(0.88, 0.9, 0.9), day).lerp(Color(0.98, 0.75, 0.6), dusk * 0.5)
 	_sky_mat.ground_horizon_color = _sky_mat.sky_horizon_color
 	_env.fog_light_color = Color(0.25, 0.28, 0.38).lerp(Color(0.86, 0.88, 0.88), day).lerp(Color(0.95, 0.78, 0.66), dusk * 0.4)
+	# 비·흐림엔 안개 빛도 같이 어둡게 (밤엔 이미 어두워 그대로) — 예전엔 흰 안개만 짙어져서 비 오는 날이 맑은 날보다 하얗게 떠 보였어요 (2026-12-20)
+	var fog_dim := lerpf(1.0, wl, day)
+	_env.fog_light_color *= Color(fog_dim, fog_dim, fog_dim)
 	for n in get_tree().get_nodes_in_group("night_light"):
 		n.call("set_night", clampf(1.0 - day * 1.4, 0.0, 1.0))
 

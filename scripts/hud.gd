@@ -438,8 +438,25 @@ func set_prompt(text: String, enabled: bool, progress := -1.0) -> void:
 ## 상호작용 안내 글 = 지금 입력 장치의 버튼 이름 + 할 일
 func _write_prompt() -> void:
 	var key := "" if _touch else ("[%s] " % InputHints.key("interact") if _prompt_enabled else "")
-	_prompt.text = key + _prompt_raw
+	_fit_prompt(key + _prompt_raw)
 	_prompt.add_theme_color_override("font_color", Color(1, 1, 1) if _prompt_enabled else Color(1, 1, 1, 0.65))
+
+
+var _prompt_room := -1.0
+
+
+## 안내가 화면보다 길면 줄을 바꿔요 — 예전엔 폰 세로 화면(너비 450)에서 '자라는 중 45% · 흙이 잘 맞아요 · 제철 · …' 처럼
+## 긴 안내의 앞뒤가 화면 밖으로 잘렸어요 (2026-12-20). 매 프레임 불려서 글·화면 너비가 그대로면 넘어가요
+func _fit_prompt(text: String) -> void:
+	var room := get_viewport().get_visible_rect().size.x - 24.0 - 24.0   # 화면 가장자리 12 · 상자 안쪽 여백 12 씩
+	if text == _prompt.text and room == _prompt_room:
+		return
+	_prompt.text = text
+	_prompt_room = room
+	var font := _prompt.get_theme_font("font")
+	var wrap := font != null and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x > room
+	_prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF
+	_prompt.custom_minimum_size.x = room if wrap else 0.0
 
 
 ## 지금 할 일 표시 (퀘스트가 바뀔 때마다)

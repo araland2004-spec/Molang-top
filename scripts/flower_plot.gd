@@ -471,6 +471,13 @@ func is_thirsty() -> bool:
 	return stage != Stage.EMPTY and stage != Stage.BLOOM and r != null and moisture < r.thirsty_threshold
 
 
+## 비에 젖어 목마르진 않지만 아직 손으로 물을 준 적이 없는 꽃 — 한 번은 고른 물을 줄 수 있어요 [제안 2026-12-20].
+## 예전엔 비가 사흘쯤 이어지면 목말라질 틈이 없어서, 좋아하는 물을 한 번도 못 주고 피어 최고 등급(생명체)이 될 수 없었고
+## 할 일 '첫 밭' 의 '물 주기' 도 비가 그칠 때까지 막혔어요 (1년차 봄 3~5일이 내리 비)
+func wants_first_water() -> bool:
+	return stage != Stage.EMPTY and stage != Stage.BLOOM and water_log.is_empty() and not is_thirsty()
+
+
 func plant(data: SeedData) -> bool:
 	if stage != Stage.EMPTY or data == null or has_weed or _swapping:
 		return false
@@ -770,7 +777,7 @@ func _action(state: GameState) -> String:
 	if stage == Stage.BLOOM:
 		return "harvest"
 	if stage != Stage.EMPTY:
-		return "water" if is_thirsty() else "growing"
+		return "water" if is_thirsty() or (state.water > 0 and wants_first_water()) else "growing"
 	if state.selected_is_soil():
 		return "fixed_soil" if habitat_soil != &"" else "soil"
 	return "plant"
@@ -798,6 +805,9 @@ func interact_label(state: GameState) -> String:
 		"water":
 			if state.water <= 0:
 				return "목말라요! 물뿌리개가 비었어요 — 물가에서 물 뜨기"
+			if not is_thirsty():
+				var soak := "맑은 물이라 성분은 없어요" if state.water_comp == &"plain" else "젖어 있어도 %s 성분은 스며들어요" % state.water_name(state.water_comp)
+				return "물 주기 · %s — %s (물뿌리개 %d)" % [_short(planted.display_name), soak, state.water]
 			return "물 주기 · %s (물뿌리개 %d)" % [_short(planted.display_name), state.water]
 		"growing":
 			var sf0 := season_factor()
@@ -930,7 +940,7 @@ func interact(state: GameState) -> String:
 			var d := state.get_def(id)
 			if d and not has_weed and in_plant_season(d) and state.take_seed(id) and plant(d):
 				# 비 오는 날엔 심자마자 젖어요 — 예전엔 비가 와도 '물을 주세요' 라고 했어요 (2026-12-18)
-				var tip := "비가 와서 오늘은 물을 안 줘도 돼요" if _raining() else "물을 주세요"
+				var tip := "비가 와서 마르지 않아요. 물 성분을 고르려면 한 번 주세요" if _raining() else "물을 주세요"
 				return "%s 심었어요 — %s" % [Josa.eul(_short(d.display_name)), tip]
 	return ""
 
