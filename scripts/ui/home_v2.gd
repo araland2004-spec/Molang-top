@@ -1,4 +1,5 @@
 extends Control
+const Store = preload("res://scripts/ui/store_art.gd")
 const Cool = preload("res://scripts/ui/cool.gd")
 ## 홈 화면 v2 (기획 claude/기획-홈-UX-반응형-v0.1.md, 사용자 승인 2026-12-09 · 스위치 data/features.json `home_v2`, 끄면 예전 홈)
 ## 위 공용 줄(프로필·재화·설정, main.shared_top)과 아래 탭 4칸(main.shared_dock)은 그대로 두고, 그 사이를 화면에 맞춰 다시 배치해요.
@@ -100,7 +101,7 @@ func _layout() -> void:
 	# ② 목표 알약
 	var py := b.x + 6 * u
 	var ph := 74.0 * u
-	var goal := UI.hit(self, "목표", x0, py, w, ph, func(): main.menus.open_quests())
+	var goal := UI.hit(self, "목표", x0, py, w, ph, func(): _open_target())
 	UI.art(goal, "toolbar", 0, 0, w, ph)
 	var gi := TextureRect.new()
 	gi.texture = load("res://assets/ui/art/quests.png")
@@ -185,12 +186,7 @@ func refresh() -> void:
 		else:
 			UI.set_label(goal_l, "%s  %d/%d" % [str(q["t"]), val, int(q["need"])], goal_l.get_theme_font_size("font_size"))
 	else:
-		var nt := -1
-		for t in range(Save.DEX_FROM, Save.DEX_TO + 1):
-			if not Save.dex_has(t):
-				nt = t
-				break
-		UI.set_label(goal_l, ("다음 친구: %s %d/%d" % [GameCore.num_text(nt), int(Save.dex().get(str(nt), {}).get("n", 0)), Save.mol_need(nt, 0)] if Save.Grow.on() else "다음 목표: %s 만들기" % GameCore.num_text(nt)) if nt > 0 else "모든 숫자 몰랑이를 만났어요!", goal_l.get_theme_font_size("font_size"))
+		UI.set_label(goal_l, _quest_text(), goal_l.get_theme_font_size("font_size"))
 	goal_dot.visible = Save.quest_ready()
 	# 오늘의 판
 	UI.set_label(daily_l, ("오늘의 판\n오늘 완료" if Save.league.played_today() else "오늘의 판\n" + str(Save.league.rule()["n"])), daily_l.get_theme_font_size("font_size"))
@@ -329,7 +325,7 @@ static func tracker_hidden() -> bool:
 
 func toggle_tracker() -> void:
 	if Save.feat("quest_popup", true):      # 퀘스트 탭·아이콘 = 퀘스트 창 (할 퀘스트·끝낸 퀘스트 목록)
-		main.menus.open_quests()
+		_open_target()
 		return
 	Save.d["qt_hide"] = not tracker_hidden()
 	Save.save()
@@ -367,9 +363,9 @@ func _layout3() -> void:
 	# 한 줄에 해금 진행, 퀘스트, 광고. 상단 버튼과 동일한 좌표계를 쓴다.
 	var unit := st.scale.x
 	var start := off.x + st.position.x
-	tr_top = off.y + st.position.y + 118.0 * unit
+	tr_top = off.y + st.position.y + 112.0 * unit
 	tr_mid_y = tr_top + 45.0 * unit
-	tr_right = start + (640.0 if home.ads else 830.0) * unit
+	tr_right = start + (638.0 if home.ads else 830.0) * unit
 	var left := start + 12.0 * unit
 	revive_card = null
 	if ReviveCard.on() and not Save.Revive.done():
@@ -382,7 +378,9 @@ func _layout3() -> void:
 	tracker.custom_minimum_size = Vector2(tr_max_w,90*unit)
 	tracker.position = Vector2(left,tr_top)
 	tracker.accessibility_name = "퀘스트"
-	sb.set_corner_radius_all(int(22 * s))
+	sb.set_corner_radius_all(int(32 * unit))
+	sb.shadow_size = 2
+	sb.shadow_offset = Vector2(0, 2)
 	sb.content_margin_left = 14 * s
 	sb.content_margin_right = 18 * s
 	sb.content_margin_top = 8 * s
@@ -402,6 +400,7 @@ func _layout3() -> void:
 	tr_check.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(tr_check)
 	tr_label = Label.new()
+	tr_label.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	tr_label.add_theme_font_override("font", UI.symbol_font if UI.symbol_font else UI.FONT)
 	tr_label.add_theme_font_size_override("font_size", int(27 * s))
 	tr_label.add_theme_color_override("font_color", Cool.INK)
@@ -420,7 +419,7 @@ func _layout3() -> void:
 	tr_label.add_child(tr_strike)
 	tracker.gui_input.connect(func(ev: InputEvent):
 		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed and not _anim:
-			main.menus.open_quests())
+			_open_target())
 	tracker.resized.connect(_place_tracker)
 	# 글이 짧아지면 알약도 줄어들게, 체크 칸이 없을 땐(퀘스트를 다 깬 뒤) 글이 왼쪽 위 빨간 점 밑에 깔리지 않게 [2026-12-17 05시]
 	tracker.minimum_size_changed.connect(func(): tracker.reset_size.call_deferred())
@@ -446,10 +445,10 @@ func _layout3() -> void:
 		by = b.y - 6 * s
 		en = null; sg = null; dbtn = null
 		if main.dock_btns.has("play"):
-			var pb: Control = main.dock_btns["play"]
+			var pb: Control = main.dock_btns["play"].get_child(0)
 			daily_dot = _dot(pb, 0, -4, 1.0)
 			daily_dot.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-			daily_dot.offset_left = -34; daily_dot.offset_right = -10; daily_dot.offset_top = -4; daily_dot.offset_bottom = 20
+			daily_dot.offset_left = -36; daily_dot.offset_right = -12; daily_dot.offset_top = -2; daily_dot.offset_bottom = 22
 		else:
 			daily_dot = _dot(self, -100, -100, s)
 		best_l = null
@@ -539,11 +538,8 @@ func _layout3() -> void:
 		var fbh := 96.0*s
 		var fy := by - fbh - 14.0*s
 		bubble = UI.hit(self,"젤리 받기",col_x+(col_w-fbw)*0.5,fy,fbw,fbh,home._collect)
-		Cool.mount(bubble,int(fbh*0.5))
-		var jic := TextureRect.new()
-		jic.texture = Mol.art("cur_jelly",64)
-		jic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		jic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		Store.raised(bubble,fbh*0.5,true)
+		var jic := Store.picture(11,0,0)
 		UI.place(bubble,jic,22*s,16*s,64*s,64*s)
 		farm_amt = UI.label(bubble,"",90*s,5*s,fbw-116*s,50*s,int(32*s),Cool.INK)
 		farm_line = UI.label(bubble,"",90*s,52*s,fbw-116*s,34*s,int(23*s),Cool.SUB)
@@ -656,10 +652,19 @@ func _place_tracker2() -> void:
 			tracker.position = Vector2(tr_right - tracker.size.x, tr_top)
 
 
+func _open_target() -> void:
+	if Save.quest_cur().is_empty() and not Save.Grow.waiting().is_empty():
+		main.menus.welcome_group()
+	else:
+		main.menus.open_quests()
+
 func _quest_text() -> String:
 	var q: Dictionary = Save.quest_cur()
 	if not q.is_empty():
 		return "%s  %d/%d" % [str(q["t"]), mini(Save.quest_val(q), int(q["need"])), int(q["need"])]
+	var pending := Save.Grow.waiting()
+	if not pending.is_empty():
+		return "새 친구 %d마리 데려오기  ›" % pending.size()
 	var nt := -1
 	for t in range(Save.DEX_FROM, Save.DEX_TO + 1):
 		if not Save.dex_has(t):
@@ -803,15 +808,15 @@ func open_play_pick() -> void:
 	if big_row: BigStart.row(main, panel, 1262.0)
 	var best := GameCore.score_text(int(Save.d.get("best",0)))
 	var stage := mini(int(Save.d.get("prog",0))+1,Save.data["stages"].size())
-	var daily := "오늘 완료 · 내일 또" if Save.league.played_today() else "오늘 규칙 · "+str(Save.league.rule()["n"])      # [사용자 요청 2026-12-09] 「랭킹 보기」 뺌
-	var endless := UI.hit(panel,"무한 모드",31,168,825,359,func(): menus.close_sheet(); main._go_game("endless"))
-	_mode_card(endless,"infinite","무한 모드","최고 기록  "+best)
+	var daily := "오늘 완료 · 내일 또" if Save.league.played_today() else "최대 150회 · "+str(Save.league.rule()["n"])      # [사용자 요청 2026-12-09] 「랭킹 보기」 뺌
+	var endless := UI.hit(panel,"무한 모드",31,168,825,326,func(): menus.close_sheet(); main._go_game("endless"))
+	_mode_card(endless,"infinite","무한 모드","최고 기록  "+best if Save.endless_paid_left()>0 else "젤리 마감 · 기록과 도감은 계속")
 	endless.set_meta("coach","endless")
 	var stage_label := "스테이지 %d"%stage
-	var choice := UI.hit(panel,stage_label,31,545,825,308,func(): menus.close_sheet(); home._stage())
+	var choice := UI.hit(panel,stage_label,31,513,825,326,func(): menus.close_sheet(); home._stage())
 	_mode_card(choice,"stage",stage_label,"목표를 달성해 다음 단계로")
 	choice.set_meta("coach","stage")
-	var today := UI.hit(panel,"오늘의 판 · "+daily,31,872,825,312,func(): menus.close_sheet(); main.open_daily_or_rank())
+	var today := UI.hit(panel,"오늘의 판 · "+daily,31,858,825,326,func(): menus.close_sheet(); main.open_daily_or_rank())
 	_mode_card(today,"daily","오늘의 판",daily)
 	if not Save.league.played_today():
 		today.set_meta("coach","daily")
@@ -829,13 +834,19 @@ func _picker_art(parent:Control,key:String,extent:Vector2) -> void:
 	image.mouse_filter=Control.MOUSE_FILTER_IGNORE
 
 func _mode_card(b:Button, icon:String, caption:String, detail:String) -> void:
-	Cool.mount(b,46)
+	Store.raised(b,46)
 	var pic := TextureRect.new()
-	pic.texture = Mol.art(icon)
+	var glyph := {"infinite":"infinity","stage":"flag","daily":"calendar"}
+	pic.texture = load("res://assets/ui/hd/ic_%s.png" % glyph[icon])
+	pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	var y := b.size.y*0.5
-	UI.place(b,pic,36,y-110,220,220)
+	var tile := Control.new()
+	UI.place(b,tile,46,y-100,200,200)
+	var face := Store.raised(tile,70,icon=="infinite")
+	if icon=="daily": face.material.set_shader_parameter("lavender",1.0)
+	UI.place(tile,pic,35,30,130,130)
 	var head := UI.label(b,caption,286,y-88,436,96,62,Cool.INK)
 	var info := UI.label(b,detail,286,y+14,436,68,38,Cool.SUB)
 	for l in [head,info]: l.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT

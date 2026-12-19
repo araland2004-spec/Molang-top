@@ -75,7 +75,8 @@ func refresh() -> void:
 	if ic:
 		ic.queue_free()
 	var k := str(g["item"])
-	ic = UI.art(self, k if k != "" else "jelly_4", 6 * _s, 14 * _s, 62 * _s, 62 * _s)
+	ic = Store.item_picture(k)
+	UI.place(self, ic, 9 * _s, 17 * _s, 56 * _s, 56 * _s)
 	var t := ("%s 열기까지" % Games[k]) if k != "" else "섬 끝까지 살리기"
 	UI.set_label(title, t, int(26 * _s))
 	UI.set_label(num, "%s / %s" % [main._comma(int(g["have"])), main._comma(int(g["need"]))], int(24 * _s))

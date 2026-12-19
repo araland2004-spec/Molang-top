@@ -35,9 +35,10 @@ static func friend_on() -> bool:
 
 
 ## 상자 친구 카드 (friend_on 일 때만)
-static func open_box(main: Node, id: String) -> void:
+static func open_box(main: Node, id: String, back:=Callable()) -> void:
 	var menus = main.menus
-	var c: Control = A.popup(menus, func(): menus.open_dex_back("box"), 985)
+	if not back.is_valid(): back=func(): menus.open_dex_back("box")
+	var c: Control = A.popup(menus, back, 985)
 	var card := Card.new()
 	card.main = main
 	card.bid = id
@@ -253,6 +254,14 @@ class Card extends Control:
 		else:
 			A.label(head, str(Save.box_mol(bid)["n"]) if bid != "" else Save.mol_label(t), 90, 24, 460, 96, 54)
 
+	func _toggle_pal() -> void:
+		var k = bid if bid!="" else t
+		if not Save.toggle_pal(k):
+			main.toast_top("단짝은 세 마리까지예요. 단짝 탭에서 한 자리를 비워 주세요")
+			return
+		_paint()
+		main.toast_top("단짝으로 골랐어요" if Save.pals().has(_key()) else "단짝에서 뺐어요")
+
 	func _paint() -> void:
 		_paint_head()
 		if is_instance_valid(body):
@@ -261,6 +270,10 @@ class Card extends Control:
 		body.mouse_filter = MOUSE_FILTER_IGNORE
 		A.place(self, body, 0, 0, 640, 985)
 		move_child(btn, -1)
+		if bid!="" or Save.mol_lv(t)>0:
+			var pal:=Save.pals().has(_key())
+			var fav:=A.button(body,"단짝 해제" if pal else "단짝 +",22,138,142,74,_toggle_pal,pal,24)
+			fav.name="PalToggle"
 		if bid != "":
 			_paint_box()
 			return
@@ -391,7 +404,9 @@ class Card extends Control:
 		var ok := int(Save.d["jelly"]) >= cost
 		if not top:
 			A.label(body, "가진 젤리  %s" % main._comma(int(Save.d["jelly"])), 45, 582, 550, 54, 30, A.MINT if ok else Color("#d8ccff"))
-		A.label(body, "%s  ·  솜털이 가족 %d / %d" % [Save.RARITY[int(Save.box_mol(bid)["r"])], Save.family(bid), int(Save._gv("family_max"))], 35, 650, 570, 40, 28)
+		var fam:=Save.family(bid)
+		var next:="가족 완성" if fam>=10 else ("다음 인사 %d마리" % (3 if fam<3 else (6 if fam<6 else 10)))
+		A.label(body,"%s · 솜털이 %d/10 · %s"%[Save.RARITY[int(Save.box_mol(bid)["r"])],fam,next],35,650,570,40,25)
 		var g := Save.day_text(Save.friend_day(bid, lv))
 		A.label(body, ("하루 젤리 +" + g) if top else "하루 젤리 +%s  →  +%s%s" % [g, Save.day_text(Save.friend_day(bid, lv + 1)), "  2배!" if lv + 1 in [5, 10] else ""], 35, 702, 570, 40, 28, A.GOLD)
 		if Save.Grow.box_on():

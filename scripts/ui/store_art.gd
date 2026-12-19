@@ -27,6 +27,7 @@ uniform float light;
 uniform float danger = 0.0;
 uniform float lavender = 0.0;
 uniform float radius;
+uniform float raised = 0.;
 void fragment(){
 	vec2 h=dims*.5;
 	float r=min(radius,min(h.x,h.y)-1.);
@@ -43,7 +44,17 @@ void fragment(){
 	c+=vec3(.095)*rim+vec3(.085)*exp(-14.*y);
 	c+=vec3(.19)*exp(-abs(d+1.8)*.9);
 	c-=vec3(.08)*smoothstep(.88,1.,y);
-	COLOR*=vec4(c,1.-smoothstep(-1.4,.8,d));
+	if (raised > .5) {
+		float edge = max(fwidth(d), 1.);
+		float bevel = smoothstep(-8., -2., d);
+		c += vec3(.07,.095,.105) * (1.-smoothstep(.12,.55,y));
+		c += vec3(.11) * exp(-abs(d+5.)*.36) * (1.-y);
+		c -= vec3(.19,.16,.11) * bevel * smoothstep(.47,.95,y);
+		c -= vec3(.085,.07,.04) * smoothstep(.84,.98,y);
+		COLOR *= vec4(c,1.-smoothstep(-edge*.65,edge*.65,d));
+	} else {
+		COLOR *= vec4(c,1.-smoothstep(-1.4,.8,d));
+	}
 }"""
 	var a:=ColorRect.new()
 	a.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -60,6 +71,17 @@ void fragment(){
 	m.set_shader_parameter("dims",a.size)
 	return a
 
+## 홈의 눌리는 버튼만 위쪽 반사광과 아래쪽 두께를 줘요.
+static func raised(parent:Control, radius:float, mint:=false) -> ColorRect:
+	var face := plate(parent,mint,radius,true)
+	face.material.set_shader_parameter("raised",1.0)
+	return face
+
+static func item_picture(key:String) -> TextureRect:
+	var idx:int = {"shake":3,"hammer":4,"tilt":5}.get(key,-1)
+	if idx >= 0: return shop_pic(idx,0,0)
+	return picture({"undo":9,"x2":10}.get(key,11),0,0)
+
 static func picture(i:int,w:float,h:float)->TextureRect:
 	var t:=TextureRect.new()
 	t.texture=icon(i)
@@ -71,12 +93,12 @@ static func picture(i:int,w:float,h:float)->TextureRect:
 	return t
 
 static func dock(b:Button,i:int,title:String)->Control:
-	var a:=plate(b,false,32,true)
+	var a:=raised(b,36)
 	var pic:=picture(i,0,0)
 	a.add_child(pic)
 	pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	pic.offset_top=10
-	pic.offset_bottom=-49
+	pic.offset_top=14
+	pic.offset_bottom=-54
 	pic.offset_left=13
 	pic.offset_right=-13
 	var l:=Mol.lbl(title,28,Cool.INK,"b")

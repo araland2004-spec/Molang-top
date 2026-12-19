@@ -82,43 +82,41 @@ func setup(m):
 	mouse_filter=MOUSE_FILTER_IGNORE
 	UI.place(self,col,0,0,842,1868)
 	var top: Control = main.shared_top
-	var profile := UI.hit(top,"프로필",12,12,234,94,func(): main.menus.open_profile())
-	Cool.mount(profile,52)
+	const Store = preload("res://scripts/ui/store_art.gd")
+	var profile := UI.hit(top,"프로필",12,12,232,90,func(): main.menus.open_profile())
+	Store.raised(profile,45)
 	var left := 30
 	if Save.feat("hud_avatar",true):
 		avatar_icon = preload("res://scripts/ui/dex_art.gd").pic(Save.avatar(),0,0)
-		UI.place(profile,avatar_icon,6,8,78,78)
+		UI.place(profile,avatar_icon,8,6,74,74)
 		left = 86
-	title = UI.label(profile,"",left,0,222-left,94,32,Cool.INK)
+	title = UI.label(profile,"",left,0,220-left,88,32,Cool.INK)
 	title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	var pink := UI.hit(top,"젤리 상점",256,12,196,94,main._open_shop)
-	Cool.mount(pink,52)
-	var icon := TextureRect.new()
+	var pink := UI.hit(top,"젤리 상점",254,12,192,90,main._open_shop)
+	Store.raised(pink,45)
+	var icon := Store.picture(11,0,0)
 	jelly_icon = icon
-	icon.texture = Mol.art("cur_jelly",72)
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	UI.place(pink,icon,8,22,50,50)
-	jelly = UI.label(pink,"",58,0,102,94,32,Cool.INK)
-	UI.label(pink,"+",157,0,34,94,38,Cool.SUB)
+	UI.place(pink,icon,10,19,50,50)
+	jelly = UI.label(pink,"",58,0,98,88,32,Cool.INK)
+	UI.label(pink,"+",153,0,34,88,38,Cool.SUB)
 	var actions := [
 		["친구",preload("res://assets/ui/cool/friend.svg"),func(): main.menus.open_friends()],
 		["공유",preload("res://assets/ui/cool/share.svg"),main.share_game],
 		["설정",preload("res://assets/ui/cool/settings.svg"),func(): main.menus.open_settings()]
 	]
 	for i in actions.size():
-		var action := UI.hit(top,actions[i][0],556+i*94,12,86,94,actions[i][2])
-		Cool.mount(action,32)
+		var action := UI.hit(top,actions[i][0],552+i*96,12,86,90,actions[i][2])
+		Store.raised(action,32)
 		var glyph := TextureRect.new()
 		glyph.texture = actions[i][1]
+		glyph.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		glyph.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		glyph.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		UI.place(action,glyph,18,22,50,50)
-	quest=UI.hit(top,"퀘스트",462,12,84,94,func():main.menus.open_quests())
+		UI.place(action,glyph,16,16,54,54)
+	quest=UI.hit(top,"퀘스트",456,12,86,90,func():main.menus.open_quests())
 	quest.set_meta("coach","quests")
-	var store=preload("res://scripts/ui/store_art.gd")
-	quest_bg=store.plate(quest,false,36,true)
-	UI.place(quest,store.picture(5,0,0),10,12,64,70)
+	quest_bg=Store.raised(quest,32)
+	UI.place(quest,Store.picture(5,0,0),14,12,58,62)
 	dot=UI.label(quest,"●",54,-12,36,40,30,Color("#ed416d"))
 	if preload("res://scripts/ui/ad_icons.gd").on():      # 광고 보상 · 광고 제거 아이콘 (퀘스트 아래, 스위치 ad_icons)
 		ads=preload("res://scripts/ui/ad_icons.gd").new()

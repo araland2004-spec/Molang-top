@@ -1067,6 +1067,44 @@ func _pick(a: Array, i: int) -> float:
 	return float(a[clampi(i, 0, a.size() - 1)])
 
 
+# 단짝은 도감 ID로 저장한다. 숫자와 상자 친구의 이름이 같아도 서로 섞이지 않는다.
+func pals() -> Array:
+	var ids = d.get("pals", [])
+	return ids if ids is Array else []
+
+func toggle_pal(k) -> bool:
+	if friend_lv(k) < 1: return false
+	var id := Story.key_of(k)
+	var a := pals().duplicate()
+	if a.has(id): a.erase(id)
+	elif a.size() < 3: a.append(id)
+	else: return false
+	d["pals"] = a
+	save()
+	return true
+
+func pal_keys() -> Array:
+	var out := []
+	for id in pals():
+		var tail := str(id).substr(2)
+		var k = tail if str(id).begins_with("b:") else int(tail)
+		if friend_lv(k) > 0: out.append(k)
+	return out
+
+func has_stars(k) -> bool:
+	return d.get("pal_stars",[]) is Array and d.get("pal_stars",[]).has(Story.key_of(k))
+
+func buy_stars(k) -> bool:
+	var price := econ_i("growth","memory_price",3000)
+	if price <= 0 or not Revive.done() or not pal_keys().has(k) or friend_lv(k)<1 or has_stars(k) or int(d["jelly"]) < price:
+		return false
+	if not (d.get("pal_stars") is Array): d["pal_stars"] = []
+	d["pal_stars"].append(Story.key_of(k))
+	d["jelly"] = int(d["jelly"]) - price
+	save()
+	jelly_changed.emit()
+	return true
+
 func friend_lv(k) -> int:
 	if k is String:
 		if int(boxmol().get(k, 0)) <= 0:
@@ -1151,6 +1189,7 @@ func isle_buy(id: String) -> bool:
 	if not (d.get("isle_buy") is Array):
 		d["isle_buy"] = []
 	d["isle_buy"].append(id)
+	if d.get("isle_goal","") == id: d.erase("isle_goal")
 	jelly_changed.emit()
 	save()
 	return true
@@ -1306,6 +1345,8 @@ func mol_lvup(t: int) -> bool:
 	dex()[str(t)] = e
 	if lv == 0:
 		Grow.start(t)
+		if not d.has("pals") and mol_awake_count() == 1:
+			d["pals"] = [Story.key_of(t)]
 	jelly_changed.emit()
 	save()
 	return true
@@ -1344,7 +1385,8 @@ func farm_rate_f() -> float:
 	var up := mol_bonus("farm") + Skins.ab("farm") + isle_bought_n() * float(_gv("isle_pct"))
 	if Revive.on():
 		up += Revive.step() * float(_gv("revive_pct"))
-	return r / 24.0 * (1.0 + up / 100.0)
+	# 첫 친구가 생기면 둥지도 함께 생산한다. 첫 레벨 업의 증가량은 그대로 유지한다.
+	return r / 24.0 * (1.0 + up / 100.0) + (econ_f("growth","nest_hour",1.0) if r > 0 else 0.0)
 
 
 ## 섬 수입 글자 「시간당 N」. 새 경제 초반엔 시간당이 1보다 작아서(친구 셋 = 하루 2.7) 「시간당 1」로 올려 보이면 9배쯤 부풀어요 → 그땐 「하루 2.7」
@@ -1747,6 +1789,11 @@ func box_on() -> bool:
 
 
 ## 다음 상자가 새 몰랑이 확정인가: 첫 3마리는 중복 없이 · 중복이 두 번 이어지면 다음은 새 몰랑이 (이미 다 모았으면 아님) [사용자 결정 2026-12-16]
+func box_hint() -> String:
+	if boxmol_count() >= BOX_MOLS.size(): return "모두 만났어요 · 솜털이 가족 모으기"
+	if box_sure(): return "다음 상자는 새 친구 확정!"
+	return "최대 %d개 안에 새 친구 확정" % maxi(1,box_pity()-int(d.get("box_dup",0))+1)
+
 func box_sure() -> bool:
 	if boxmol_count() >= BOX_MOLS.size():
 		return false

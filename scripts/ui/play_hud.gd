@@ -105,7 +105,8 @@ func setup(g):
 		var k:String=game.ITEM_NAMES.keys()[i]
 		var b:=hit(canvas,game.ITEM_NAMES[k],15+i*78,737,70,86,use.bind(k))
 		_button_style(b,19)
-		var icon:=art(b,k,10,9,50,45)
+		var icon:=preload("res://scripts/ui/store_art.gd").item_picture(k)
+		place(b,icon,10,9,50,45)
 		var desc:=label(b,game.ITEM_NAMES[k],0,53,70,26,16)
 		var badge:=label(b,"",40,-7,30,23,15,Color.WHITE)
 		var sb:=StyleBoxFlat.new()

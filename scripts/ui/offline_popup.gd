@@ -68,8 +68,15 @@ static func try_show(main: Node, menus: Node) -> bool:
 		A.label(c,"다녀왔어요!",46,39,548,94,56)
 		A.spark(c,126,86,17)
 		A.spark(c,514,86,17)
-		A.pic(c,A.tex(0),109,143,422,224)
-		A.label(c,"z Z",418,133,98,55,37).rotation=-.25
+		var pals := Save.pal_keys()
+		if pals.is_empty():
+			A.pic(c,A.tex(0),109,143,422,224)
+			A.label(c,"z Z",418,133,98,55,37).rotation=-.25
+		else:
+			for i in pals.size():
+				var px := 320 - pals.size()*92 + i*184
+				A.pic(c,GrowChip.DArt.texture(Save.Story.key_of(pals[i])),px,136,184,172)
+				A.label(c,GrowChip.who(pals[i]),px,308,184,51,24)
 		var clock:=A.panel(c,113,380,414,70,35)
 		A.pic(clock,A.tex(5),78,-4,78,78)
 		A.label(clock,_hm(minf(away,99*3600.0)),156,0,221,70,34)

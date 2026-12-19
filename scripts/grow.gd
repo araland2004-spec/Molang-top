@@ -89,15 +89,50 @@ static func reveal(t) -> int:
 	if not ready(t):
 		return 0
 	var e := _e(t)
+	# 첫 단계를 늦게 확인해도 다음 성장에 초과 시간을 인정한다.
+	var now := Time.get_unix_time_from_system()
+	var due := float(e.get("gt",now)) + need_sec(t)
+	var gift := first_gift(t)
 	e["g"] = stage(t) + 1
-	e["gt"] = Time.get_unix_time_from_system()
+	e["gt"] = minf(now,due)
+	if gift > 0:
+		Save.d["ear_paid"] = true
+		Save.d["jelly"] = int(Save.d["jelly"]) + gift
 	e.erase("gq")
 	_put(t, e)
 	Save.save()
+	if gift > 0: Save.jelly_changed.emit()
 	return int(e["g"])
 
 
 ## 바가 다 차서 데려올 수 있는 아이 (가장 작은 숫자부터, 없으면 0)
+static func first_gift(t) -> int:
+	if t is String or stage(t) != 0 or Save.d.get("ear_paid",false): return 0
+	return Save.econ_i("growth","ear_reward",10)
+
+static func waiting() -> Array:
+	var a := []
+	if on():
+		for t in range(Save.DEX_FROM,Save.DEX_TO+1):
+			if Save.mol_lv(t)==0 and Save.mol_block(t)=="":
+				a.append(t)
+	return a
+
+static func bring_group() -> int:
+	var count := 0
+	var born: Array = Save.d.get("born",[]) if Save.d.get("born") is Array else []
+	for t in waiting():
+		if Save.mol_cost(t,0)!=0: continue
+		if Save.mol_lvup(t):
+			# 한 번만 탄생을 연출한다. 각각의 첫 대화는 그대로 남긴다.
+			var key := Save.Story.key_of(t)
+			if count>0 and not born.has(key): born.append(key)
+			count+=1
+	if count>0:
+		Save.d["born"]=born
+		Save.save()
+	return count
+
 static func bring_ready() -> int:
 	if on():
 		for t in range(Save.DEX_FROM, Save.DEX_TO + 1):
@@ -143,6 +178,7 @@ static func text(t) -> String:
 	if t is String and s >= LAST:
 		return "다 자랐어요"
 	if ready(t):
+		if first_gift(t)>0: return "첫 귀가 났어요 · 홈에서 톡! 젤리 +%d" % first_gift(t)
 		return "다 자라서 반짝여요! 홈에서 톡 눌러 봐요"
 	if s >= LAST:
 		return "성장 기록  털뭉치 · 귀 · 꼬리  다 자랐어요"

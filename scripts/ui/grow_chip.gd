@@ -46,7 +46,7 @@ static func ready_list(isle := "") -> Array:
 	for k in all:
 		if Save.Grow.ready(k):
 			(here if home_of(k) == isle else away).append(k)
-	return here + away
+	return here.filter(func(k): return Save.pals().has(Save.Story.key_of(k))) + here.filter(func(k): return not Save.pals().has(Save.Story.key_of(k))) + away
 
 
 ## 이 줄이 알려 주는 아이들: [k, "up" 다 자람 · "awake" 각성 준비 · "talk" 새로 온 아이의 첫 대화]. 지금 보는 섬이 먼저 (이야기 · 스위치 story)
@@ -69,6 +69,9 @@ static func call_list(isle := "") -> Array:
 		if h == "" and not born.has(Save.Story.key_of(k)):
 			continue      # 곧 태어나는 장면이 나와요
 		(here if h == isle else away).append([k, "talk"])
+	if out.is_empty() and here.is_empty() and away.is_empty():
+		for k in Save.pal_keys():
+			if Save.Grow.growing(k): return [[k,"pal"]]
 	return out + here + away
 
 
@@ -130,12 +133,16 @@ func refresh() -> void:
 		return
 	var k = list[0][0]
 	var kind := str(list[0][1])
-	var key := "%s:%s:%d" % [k, kind, list.size()]
+	var key := "%s:%s:%d:%d" % [k, kind, list.size(),ceili(Save.Grow.left_sec(k)/60.0) if kind=="pal" else 0]
 	if key == _key:
 		return
 	_key = key
 	var txt := "%s 쑥 자랐어요!" % Mol.josa(who(k), "이", "가") if list.size() == 1 else "쑥 자란 친구 %d마리!" % list.size()
-	if kind == "awake":
+	if kind=="pal":
+		txt="%s · %s 뒤 성장"%[who(k),Save.Grow.hm(Save.Grow.left_sec(k))]
+	elif kind == "up" and Save.Grow.first_gift(k)>0:
+		txt="첫 귀가 났어요! 젤리 +%d"%Save.Grow.first_gift(k)
+	elif kind == "awake":
 		txt = "%s 빛나고 있어요!" % Mol.josa(who(k), "이", "가")
 	elif kind == "talk":
 		txt = "%s 말을 걸어요" % Mol.josa(who(k), "이", "가")
@@ -155,6 +162,10 @@ func _go() -> void:
 	visible = false
 	var k = list[0][0]
 	var kind := str(list[0][1])
+	if kind=="pal":
+		await main.visit_pal(k)
+		_busy=false
+		return
 	var to := home_of(k)
 	if to != main.isle:
 		Snd.sfx("ui_tab")

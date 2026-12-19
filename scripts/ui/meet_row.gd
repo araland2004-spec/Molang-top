@@ -19,7 +19,7 @@ static func make(made: Dictionary) -> Control:
 	list.sort_custom(func(a, b): return a["k"] > b["k"] if not is_equal_approx(a["k"], b["k"]) else a["t"] < b["t"])
 	var me = load("res://scripts/ui/meet_row.gd").new()
 	me.name = "MeetRow"
-	me._build(list.slice(0, 4))
+	me._build(list.slice(0, 4),list.filter(func(r): return r["k"]>=1.0).size())
 	return me
 
 
@@ -32,7 +32,7 @@ func _process(_dt: float) -> void:
 		_fills = []
 
 
-func _build(list: Array) -> void:
+func _build(list: Array,total:int) -> void:
 	PopArt.frame(self, Vector2(18, 12), 40)
 	custom_minimum_size = Vector2(548, 0)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -40,6 +40,8 @@ func _build(list: Array) -> void:
 	h.add_theme_constant_override("separation", 10)
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	add_child(h)
+	if total>4:
+		list.resize(3)
 	for i in list.size():
 		var r: Dictionary = list[i]
 		var v := VBoxContainer.new()
@@ -64,3 +66,8 @@ func _build(list: Array) -> void:
 			var tw := bar.create_tween()
 			tw.tween_interval(0.35 + i * 0.16)
 			tw.tween_property(bar, "value", float(r["k"]), 0.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT))
+
+	if total>4:
+		var more := PopArt.D.caption("+%d마리\n함께 영입" % (total-3),23)
+		more.custom_minimum_size.x=118
+		h.add_child(more)

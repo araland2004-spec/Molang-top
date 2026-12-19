@@ -77,6 +77,7 @@ var daily_title: Label
 var daily_sub: Label
 var empty_hint: Label
 var toast_label: Label
+var home_hint_active := false
 var toast_t := 0.0
 var hud_t := 0.0
 var shop_panel: Control
@@ -194,11 +195,16 @@ func _greet() -> void:
 	if want != null:      # 직접 누른 친구가 먼저 (예전부터 기다리던 데려오기 카드가 대신 열리던 것, 12-19 QA). 데려오기는 다음에 홈에 올 때
 		preload("res://scripts/ui/grow_pick.gd").open(self, want)
 		return
-	var came: int = Save.Grow.bring_ready()      # 바가 다 찬 아이가 있으면 바로 데려오기 카드
-	if came > 0 and menus.MolCard.on():
-		menus.MolCard.open(self, came, menus.close_sheet, Save.feat("bring_go"))
+	if preload("res://scripts/ui/offline_popup.gd").try_show(self, menus):
 		return
-	if preload("res://scripts/ui/offline_popup.gd").try_show(self, menus):     # 오프라인 보상 창 (F2-2, 스위치 offline_popup)
+	var pending := Save.Grow.waiting()
+	var deferred:bool = str(pending) == Save.d.get("defer_group","")
+	if pending.size() > 1 and not deferred:
+		menus.welcome_group()
+		return
+	var came: int = Save.Grow.bring_ready()      # 바가 다 찬 아이가 있으면 바로 데려오기 카드
+	if came > 0 and not deferred and menus.MolCard.on():
+		menus.MolCard.open(self, came, menus.close_sheet, Save.feat("bring_go"))
 		return
 	if menus.show_shiny_news():
 		return
@@ -1060,6 +1066,7 @@ func check_isle_news() -> bool:
 			if ISLES.is_always(id) and Save.feat("isle_always_msg", true):
 				# 처음부터 열린 섬은 안내로 홈 조작을 막거나 카메라를 옮기지 않아요.
 				_toast("오른쪽 위 화살표를 누르면 호수로 올라가요!" if ISLES.vertical(Save) else "섬 옆 화살표로 물속 친구들의 섬을 구경해요!")
+				home_hint_active = true
 				return true
 		menus.say([first, "「%s」%s 열렸어요.\n%s" % [str(inf.get("name", "")), Mol.josa(str(inf.get("name", "")), "이", "가").right(1), str(inf.get("life", ""))], last], func():
 			sfx_tone("jg_awaken", 520, 1560, 0.32, 0.1)
@@ -1550,13 +1557,14 @@ func spawn_molangs() -> void:
 			if it[1]:
 				return 0
 			var k = key.call(it)
+			if Save.pals().has(str(it[0])) and not it[1]: return 3
 			if Save.Grow.ready(k) or Save.Story.awake_ready(k):
 				return 2
 			return 0 if Save.Story.met(k) or Save.Story.met_before(k) else 1
-		var by := [[], [], []]
+		var by := [[], [], [], []]
 		for it in list:
 			by[rank.call(it)].append(it)
-		list = by[0] + by[1] + by[2]      # 눌러야 하는 아이는 빠지지 않게 (못 누르면 못 자라고, 각성도 못 해 새 섬이 안 열려요)
+		list = by[0] + by[1] + by[2] + by[3]      # 눌러야 하는 아이는 빠지지 않게 (못 누르면 못 자라고, 각성도 못 해 새 섬이 안 열려요)
 		list = list.slice(list.size() - 30)       # 너무 많으면 큰 숫자·상자 몰랑이 쪽으로 (가벼움)
 	for it in list:
 		var m := HomeMolang.new()
@@ -2232,7 +2240,7 @@ func open_daily_popup() -> void:
 	PopArt.label(body,str(rule.get("d","")),18,274,560,54,29)
 	var foot:=PopArt.panel(body,48,330,500,78,32)
 	PopArt.pic(foot,PopArt.glyph(6),50,4,70,70)
-	PopArt.label(foot,"오늘 기록 "+GameCore.score_text(Save.league.today_score()) if done else "하루 한 번",122,0,350,78,39,PopArt.GOLD if done else Color.WHITE)
+	PopArt.label(foot,"오늘 기록 "+GameCore.score_text(Save.league.today_score()) if done else "하루 한 번 · 최대 150회",122,0,350,78,31,PopArt.GOLD if done else Color.WHITE)
 	var go:=PopArt.button(c,"내일 또 도전" if done else "도전하기",68,673,504,119,Callable(),not done,51)
 	go.set_meta("wide", true)
 	go.set_meta("coach", "daily_go")      # 처음 안내 화살표 (first_coach.gd)
@@ -2545,7 +2553,9 @@ func _reveal(m: Node3D) -> void:
 	if Save.Story.on():
 		await _reveal_story(m)
 		return
+	var gift := Save.Grow.first_gift(m.gkey())
 	var gs: int = Save.Grow.reveal(m.gkey())
+	if gs>0 and gift>0: _toast("첫 귀 선물 · 젤리 +%d" % gift)
 	if gs <= 0:
 		return
 	focusing = true
@@ -2641,6 +2651,28 @@ func _talk_hud(show: bool) -> void:
 
 
 ## 새로 태어난(또는 아직 말을 안 나눈) 아이의 첫인사
+func visit_pal(k) -> void:
+	if not _home_clear(): return
+	var to:=preload("res://scripts/ui/grow_chip.gd").home_of(k)
+	if to!=isle:
+		var ids:=ISLES.unlocked(Save)
+		if not ids.has(to): return
+		await switch_isle(to,signi(ids.find(to)-ids.find(isle)))
+		await get_tree().create_timer(0.7).timeout
+	if not _home_clear() or isle!=to: return
+	for m in molangs:
+		if not is_instance_valid(m) or not m.visible or m.shiny or m.fluff or str(m.who)!=Save.Story.key_of(k): continue
+		if m.can_reveal():
+			_reveal(m)
+			return
+		var c:=await _close_in(m)
+		if is_instance_valid(m):
+			m.poke()
+			await get_tree().create_timer(1.35).timeout
+		await _close_out(m,c)
+		return
+	_toast("친구가 섬에 도착하는 중이에요")
+
 func _first_talk(m: Node3D) -> void:
 	var k = m.gkey()
 	var c := await _close_in(m)
@@ -2664,12 +2696,14 @@ func _reveal_story(m: Node3D) -> void:
 	var c := await _close_in(m)
 	if ln.size() > 1:
 		await MolTalk.talk(self, k, [ln[0]])
+	var gift := Save.Grow.first_gift(k)
 	if is_instance_valid(m) and Save.Grow.reveal(k) > 0:
 		m.reveal(s)
 		Save.buzz(45)
 		sfx_tone("jg_awaken", 520, 1560, 0.32, 0.1)
 		marks.burst(cam.unproject_position(m.head_pos()), Color("#ffd84a"))
-		marks.title(["귀가 나왔어요!", "꼬리가 나왔어요!"][s - 1] if not (k is String) else ["제 모습이 나왔어요!", "다 자랐어요!"][s - 1])
+		var reveal_title: String = ["귀가 나왔어요!", "꼬리가 나왔어요!"][s - 1] if not (k is String) else ["제 모습이 나왔어요!", "다 자랐어요!"][s - 1]
+		marks.title("첫 귀 선물 · 젤리 +%d" % gift if gift>0 else reveal_title)
 		await get_tree().create_timer(1.9).timeout
 		if is_instance_valid(m): m.face_cam()
 	if not ln.is_empty():
@@ -2965,6 +2999,11 @@ func _paint_farm() -> void:
 
 
 func set_page(tab: String) -> void:
+	# 섬 이동 안내만 걷어내고 보상·오류 알림은 그대로 둬요.
+	if tab != "" and home_hint_active:
+		home_hint_active = false
+		toast_t = 0.0
+		toast_label.modulate.a = 0.0
 	page_tab = tab
 	_apply_page()
 
@@ -2996,8 +3035,8 @@ func _apply_page() -> void:
 		var selected := i == active
 		var side := signf(i-active) if active>=0 else 0.0
 		var shift := side * (9.0 if abs(i-active)==1 else 4.0) if active >= 0 else 0.0
-		var target := Vector2(shift * 0.45, -15 if selected else (-7 if key == "play" else 0))
-		var zoom := 1.035 if selected else (1.0 if key == "play" else 0.94)      # 홈(고른 탭 없음)에선 넷 다 같은 크기
+		var target := Vector2(shift * 0.45, -15 if selected else 0)
+		var zoom := 1.035 if selected else 0.96      # 홈(고른 탭 없음)에선 넷 다 같은 크기
 		if dock_motion.has(key): dock_motion[key].kill()
 		var tw := b.create_tween().set_parallel()
 		dock_motion[key] = tw
@@ -3129,6 +3168,7 @@ func toast(text: String) -> void:
 
 
 func _toast(text: String) -> void:
+	home_hint_active = false
 	toast_label.text = Mol.keep(text)
 	toast_label.z_index = 0
 	toast_t = 2.4
@@ -3204,6 +3244,7 @@ func _build_hud() -> void:
 	hud_layer = layer
 	add_child(layer)
 	ui_root = Control.new()
+	ui_root.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	ui_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ui_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(ui_root)
@@ -3567,8 +3608,8 @@ func _build_hud() -> void:
 				else: _go_game("endless"))
 		dock.add_child(b)
 		hud_blocks.append(b)
-		if key=="shop": preload("res://scripts/ui/dex_dot.gd").attach(b, "shop")      # 오늘의 무료 선물을 안 받았으면 빨간 점 (스위치 act_mark)
-		if key=="dex": preload("res://scripts/ui/dex_dot.gd").attach(b)      # 각성할 몰랑이가 있으면 빨간 점 (F7, 스위치 dex_lv_dot)
+		if key=="shop": preload("res://scripts/ui/dex_dot.gd").attach(b.get_child(0), "shop")      # 오늘의 무료 선물을 안 받았으면 빨간 점 (스위치 act_mark)
+		if key=="dex": preload("res://scripts/ui/dex_dot.gd").attach(b.get_child(0))      # 각성할 몰랑이가 있으면 빨간 점 (F7, 스위치 dex_lv_dot)
 
 
 
@@ -4574,7 +4615,7 @@ func _box_gift_rows(row: VBoxContainer) -> void:
 	var way := []
 	if Save.box_gift_left("play"): way.append("오늘 첫 판")
 	if Save.box_gift_left("mission"): way.append("미션 3개")
-	var tip := Mol.lbl("%s 하면\n상자를 또 받아요" % " · ".join(way) if not way.is_empty() else "내일 또 선물이 와요", 22, Color("#d9d0ff"), "b")
+	var tip := Mol.lbl(Save.box_hint() + "\n" + (" · ".join(way) + " 선물" if not way.is_empty() else "내일 또 선물이 와요"), 21, Color("#d9d0ff"), "b")
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART      # 글이 길어도 카드가 옆으로 늘어나지 않게
 	row.add_child(tip)

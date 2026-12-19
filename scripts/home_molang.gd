@@ -664,10 +664,33 @@ func poke() -> void:
 		target = _pick_target()
 	if m3d: m3d.react([11, 13, 10].pick_random(), 1.6)       # 누르면 웃어요
 	var h := Label3D.new()
-	h.text = "♥"
+	var clan:=Save.family(str(gkey())) if not look.is_empty() and not fluff else 0
+	var stars:=not fluff and Save.has_stars(gkey())
+	h.text = "✦ ♥ ✦" if stars else ("♥ ♥ ♥" if clan>=10 else ("♥ ♥" if clan>=6 else "♥"))
+	if clan>=3 or stars:
+		for i in (8 if stars else (6 if clan>=6 else 3)):
+			var dot:=MeshInstance3D.new()
+			var sphere:=SphereMesh.new()
+			sphere.radius=0.035 if stars else 0.025
+			sphere.height=sphere.radius*2.0
+			sphere.radial_segments=8
+			sphere.rings=4
+			var mat:=StandardMaterial3D.new()
+			mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.albedo_color=Color("#ffdc76") if stars else Color("#ffaace")
+			sphere.material=mat
+			dot.mesh=sphere
+			add_child(dot)
+			dot.position=Vector3.UP*r
+			var angle:=TAU*i/(8.0 if stars else (6.0 if clan>=6 else 3.0))
+			var dest:=Vector3(cos(angle)*r*1.6,r*(2.1+0.45*sin(angle*3)),sin(angle)*r*1.6)
+			var flight:=dot.create_tween().set_parallel()
+			flight.tween_property(dot,"position",dest,0.72).set_trans(Tween.TRANS_SINE)
+			flight.tween_property(dot,"scale",Vector3.ZERO,0.38).set_delay(0.34)
+			flight.chain().tween_callback(dot.queue_free)
 	h.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	h.font_size = 96
-	h.modulate = Color("#ff8fb0")
+	h.modulate = Color("#ffe27c") if stars else Color("#ff8fb0")
 	h.outline_size = 10
 	h.pixel_size = 0.004
 	h.alpha_cut = Label3D.ALPHA_CUT_DISCARD
@@ -755,7 +778,7 @@ func mark() -> String:
 var front_cells: Array = []      # 지금 화면에 보이는 칸 (main.gd 가 알려 줘요)
 ## 느낌표가 떠 있는 동안은 화면에 보이는 칸에서만 놀아요 — 화면 밖에서 기다리면 모르니까
 func _front() -> Array:
-	return front_cells if _mk in ["up", "awake"] else []
+	return front_cells if _mk in ["up", "awake"] or (not fluff and not shiny and Save.pals().has(who)) else []
 
 
 var busy := false           # 이야기 장면 중 (표시·빛을 잠깐 끔)

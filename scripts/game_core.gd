@@ -480,7 +480,7 @@ func stage_opt(k: String) -> Variant:
 
 
 func endless_throws() -> int:
-	if mode == "daily" and daily_rule == "throws":
+	if mode == "daily":
 		return 150
 	return 450 if prog >= 10 else 300      # 스테이지가 10단계로 줄어서: 다 깨면 450번
 
@@ -2393,7 +2393,7 @@ func tick_row(dt: float) -> void:
 ## 던지기 수 제한이 있는 판인지 (무한 모드는 제한 없음 · 양쪽 반원이 다 눌리면 끝)
 func limited() -> bool:
 	if mode == "daily":
-		return daily_rule == "throws"
+		return true
 	return mode == "stage" and int(stages[stage_idx]["throws"]) > 0
 
 
@@ -2598,6 +2598,7 @@ func shoot(q: Blob, p: float) -> String:
 		max_tier = q.t
 	if limited():
 		throws_left -= 1; out_t = 0
+		if mode == "daily": thrown += 1
 		info_changed.emit()
 	elif mode != "stage":
 		thrown += 1

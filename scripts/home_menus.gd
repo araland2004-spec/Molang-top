@@ -857,10 +857,10 @@ func _daily_tasks():
 # ───────────────────────── 몰랑이 도감 ─────────────────────────
 
 var dex_tab := "num"
-var dex_filter := "all"
-const DEX_FILTERS := [["all", "전체"], ["n", "일반"], ["r", "희귀"], ["s", "특별"]]      # (예전 숫자 몰랑이 나눔 — 12-08 부터 안 써요)
+var dex_filter := "first"
+const DEX_FILTERS := [["first","첫 친구"],["next","성장"],["rare","전설"],["all","전체"]]      # (예전 숫자 몰랑이 나눔 — 12-08 부터 안 써요)
 var box_filter := "all"
-const BOX_FILTERS := [["all", "전체"], ["0", "일반"], ["1", "희귀"], ["2", "에픽"], ["3", "시즌"]]
+const BOX_FILTERS := [["all","전체"],["land","육지"],["sea","호수"],["season","시즌"]]
 
 
 static func rarity_name(t: int) -> String:
@@ -869,9 +869,9 @@ static func rarity_name(t: int) -> String:
 
 func _dex_pass(t: int) -> bool:
 	match dex_filter:
-		"n": return rarity(t) <= 2
-		"r": return rarity(t) == 3
-		"s": return rarity(t) == 4
+		"first": return t<=5
+		"next": return t>=6 and t<=10
+		"rare": return t>10
 	return true
 
 
@@ -887,6 +887,90 @@ func _collection_page()->VBoxContainer:
 	panel.add_child(v)
 	return v
 
+func welcome_group() -> void:
+	var pending := Save.Grow.waiting()
+	if pending.is_empty():
+		close_sheet()
+		return
+	var later := func():
+		Save.d["defer_group"] = str(pending)
+		Save.save()
+		close_sheet()
+	var c:=Social.popup(self,later,690)
+	Social.label(c,"새 친구 %d마리" % pending.size(),50,30,540,88,49)
+	Social.label(c,"먼저 만나고 싶은 친구를 눌러 보세요",40,120,560,48,28)
+	for i in mini(6,pending.size()):
+		var t:int=pending[i]
+		var x:=56+(i%3)*180
+		var y:=184+(i/3)*154
+		var b:=Social.button(c,"",x,y,168,144,func(): MolCard.open(main,t,welcome_group,true),false)
+		b.accessibility_name=num_name(t)
+		Social.pic(b,DArt.texture("t:%d"%t),30,6,108,92)
+		Social.label(b,num_name(t),5,98,158,38,26)
+	var label:="모두 데려오기 · %d마리"%pending.size()
+	Social.button(c,label,48,505,544,94,func():
+		if not is_instance_valid(sheet) or not sheet.is_ancestor_of(c): return
+		var n:=Save.Grow.bring_group()
+		close_sheet()
+		if n>0:
+			main.spawn_molangs()
+			main.refresh_ui()
+			main._toast("친구 %d마리가 섬에 왔어요!"%n),true,36)
+	Social.button(c,"나중에 도감에서 보기",80,606,480,68,later,false,26)
+
+func _pal_page(v:VBoxContainer) -> void:
+	var pals:=Save.pal_keys()
+	v.add_child(DArt.caption("나의 단짝   %d / 3"%pals.size(),36))
+	v.add_child(DArt.caption("친구 카드에서 단짝을 고르면 섬 앞쪽에 모여요",23))
+	for k in pals:
+		var row:=HBoxContainer.new()
+		row.add_theme_constant_override("separation",10)
+		v.add_child(row)
+		var pic:=DArt.pic(Save.Story.key_of(k),106,106)
+		row.add_child(pic)
+		var who:=str(Save.box_mol(k).n) if k is String else Save.mol_label(k)
+		var b:=DArt.button("%s  ·  Lv.%d"%[who,Save.friend_lv(k)],false,96,26)
+		b.pressed.connect(_show_pal.bind(k))
+		row.add_child(b)
+		var visit:=DArt.button("만나기",true,96,25)
+		visit.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+		visit.custom_minimum_size.x=142
+		visit.pressed.connect(_visit_pal.bind(k))
+		row.add_child(visit)
+		if Save.Revive.done():
+			var stars:=DArt.button("별빛 인사 보유 중" if Save.has_stars(k) else "별빛 인사 꾸미기  ·  젤리 %d"%Save.econ_i("growth","memory_price",3000),false,68,24)
+			stars.disabled=Save.has_stars(k)
+			stars.pressed.connect(_confirm_stars.bind(k))
+			v.add_child(stars)
+	if pals.size()<3:
+		var go:=DArt.button("단짝 고르기  ›",true,86,30)
+		go.pressed.connect(func(): dex_filter="all"; open_dex("num"))
+		v.add_child(go)
+	if not Save.Revive.done():
+		v.add_child(DArt.caption("섬 복원을 마치면 별빛 인사를 꾸밀 수 있어요",22))
+
+func _confirm_stars(k) -> void:
+	var price:=Save.econ_i("growth","memory_price",3000)
+	var c:=Social.popup(self,open_dex.bind("pals"),540)
+	Social.label(c,"별빛 인사",50,34,540,78,46)
+	Social.pic(c,DArt.texture(Save.Story.key_of(k)),220,112,200,162)
+	Social.label(c,"이 친구를 톡 누르면 별빛이 피어나요",20,278,600,60,29)
+	Social.label(c,"한 번 구매하면 단짝을 바꿔도 남아요",20,336,600,45,24)
+	var b:=Social.button(c,"젤리 %d개로 구매"%price,52,400,536,100,func():
+		if is_instance_valid(sheet) and sheet.is_ancestor_of(c) and Save.buy_stars(k):
+			open_dex("pals")
+			main.toast_top("별빛 인사를 배웠어요! 만나기를 눌러 보세요"),true,32)
+	b.disabled=int(Save.d["jelly"])<price
+	if b.disabled: b.modulate.a=0.55
+
+func _show_pal(k) -> void:
+	if k is String: MolCard.open_box(main,k,open_dex.bind("pals"))
+	else: MolCard.open(main,k,open_dex.bind("pals"))
+
+func _visit_pal(k) -> void:
+	close_sheet()
+	await main.visit_pal(k)
+
 func open_dex(tab := "") -> void:
 	if tab!="": dex_tab=tab
 	var v:=_collection_page()
@@ -899,10 +983,14 @@ func open_dex(tab := "") -> void:
 	if box_tab: tab_list.append(["box","상자"])
 	if res_on: tab_list.append(["res","연구"])
 	if not res_on: tab_list=[["num","숫자 몰랑이"],["box","상자 몰랑이"]] if box_tab else [["num","숫자 몰랑이"]]
+	tab_list.insert(0,["pals","단짝"])
 	var tabs:=DArt.tabs(tab_list,dex_tab,open_dex)
 	v.add_child(tabs)
-	if Mark.dex_up(): Mark.dot(tabs.get_child(0))      # 어느 탭에 할 일이 있는지
+	if Mark.dex_up(): Mark.dot(tabs.get_child(1))      # 어느 탭에 할 일이 있는지
 	if res_on and Mark.research_up(): Mark.dot(tabs.get_child(tabs.get_child_count()-1))
+	if dex_tab=="pals":
+		_pal_page(v)
+		return
 	if dex_tab=="res":      # 연구 (젤리로 사는 영구 강화, 스위치 research)
 		preload("res://scripts/ui/research_page.gd").build(self,v)
 		return
@@ -915,9 +1003,23 @@ func open_dex(tab := "") -> void:
 		v.add_child(DArt.tabs(BOX_FILTERS,box_filter,func(k): box_filter=k; open_dex("box")))
 	else:
 		v.add_child(DArt.tabs(DEX_FILTERS,dex_filter,func(k): dex_filter=k; open_dex("num")))
+	if not box:
+		var pending:=Save.Grow.waiting()
+		if pending.size()>0:
+			var bring:=DArt.button("데려올 친구 %d마리  ›"%pending.size(),true,72,28)
+			bring.pressed.connect(welcome_group)
+			v.add_child(bring)
+		if dex_filter!="all":
+			var total:=0
+			var have:=0
+			for t in range(1,Save.DEX_TO+1):
+				if _dex_pass(t):
+					total+=1
+					if Save.dex_has(t): have+=1
+			count.text="%s    %d / %d"%[{"first":"2 ~ 32","next":"64 ~ 1,024","rare":"2,048 ~ 16,384"}.get(dex_filter,""),have,total]
 	var foot:bool=Save.econ2() and Mark.on() and Save.feat("dex_foot",true)      # 레벨은 칸 아래 줄로
 	var grid:=GridContainer.new()
-	grid.columns=3 if box else 4
+	grid.columns=3 if box or dex_filter!="all" else 4
 	grid.add_theme_constant_override("h_separation",10)
 	grid.add_theme_constant_override("v_separation",10)
 	grid.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -932,7 +1034,9 @@ func open_dex(tab := "") -> void:
 		sc.add_child(grid)
 		dex_sc=sc
 		for m in Save.BOX_MOLS:
-			if box_filter!="all" and (not (m.has("season") or int(m.r)==3) if box_filter=="3" else int(m.r)!=int(box_filter)): continue
+			if box_filter=="season" and not (m.has("season") or int(m.r)==3): continue
+			if box_filter=="sea" and not m.get("sea",false): continue
+			if box_filter=="land" and m.get("sea",false): continue
 			var n:=int(Save.boxmol().get(m.id,0))
 			var cell:=DArt.tile("b:"+str(m.id),n>0,true,"")
 			cell.accessibility_name=str(m.n) if n>0 else "미발견"

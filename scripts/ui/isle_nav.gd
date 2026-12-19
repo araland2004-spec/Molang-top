@@ -113,7 +113,15 @@ static func ask_open(main, e: Dictionary) -> void:
 	var id := str(e["id"])
 	var cost: int = Save.isle_cost()
 	const A := preload("res://scripts/ui/social_art.gd")
-	var c: Control = A.popup(main.menus, Callable(), 560)
+	var c: Control = A.popup(main.menus, Callable(), 650)
+	var chosen: bool = Save.d.get("isle_goal","") == id
+	A.button(c,"저축 목표 해제" if chosen else "이 섬을 저축 목표로",55,514,530,88,func():
+		if not is_instance_valid(main.menus.sheet) or not main.menus.sheet.is_ancestor_of(c): return
+		Save.d["isle_goal"] = "" if chosen else id
+		Save.save()
+		main.menus.close_sheet()
+		main.refresh_ui()
+		main._toast("저축 목표를 해제했어요" if chosen else "판이 끝나면 남은 젤리를 알려 드려요"),false,31)
 	A.label(c, "「%s」 열기" % str(e.get("name", "새 섬")), 60, 36, 520, 90, 50)
 	A.label(c, "갈 준비가 된 친구가 있어요!", 30, 150, 580, 48, 31, A.MINT)
 	A.label(c, "새 섬을 열면 섬 전체 젤리가 %d%% 늘어요" % int(Save._gv("isle_pct")), 30, 206, 580, 44, 27)

@@ -6,8 +6,8 @@ extends RefCounted
 ## 그림은 코드로 그려요(둥근 보라 판 + AD 글자 + 선물 / 금지선). 저장 키 ad_rw {day, n} (없으면 오늘 0번).
 
 const UI := preload("res://scripts/ui/jelly.gd")
-const X0 := 652.0
-const Y0 := 118.0
+const X0 := 648.0
+const Y0 := 114.0
 const SZ := 86.0
 const GAP := 10.0
 
@@ -19,9 +19,7 @@ class Icon extends Control:
 	func _draw() -> void:
 		var c := size / 2
 		var r := minf(size.x, size.y) / 2 - 2
-		draw_circle(c + Vector2(0, 3), r, Color(0.08, 0.05, 0.22, 0.45))
-		draw_circle(c, r, Mol.Cool.ICE)
-		draw_arc(c, r - 1.5, 0, TAU, 48, Color(1, 1, 1, 0.85), 3.0, true)
+		c.y -= 2.0
 		var fs := int(size.y * 0.3)
 		var txt := "AD"
 		var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
@@ -59,10 +57,12 @@ func build(m, parent: Control) -> void:
 	main = m
 	var font: Font = load("res://assets/fonts/NotoSansKR-Medium-ui.otf")
 	reward = UI.hit(parent, "광고 보고 젤리 받기", X0, Y0, SZ, SZ, _on_reward)
+	preload("res://scripts/ui/store_art.gd").raised(reward,32)
 	reward_ic = Icon.new(); reward_ic.kind = "reward"; reward_ic.font = font
 	reward_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UI.place(reward, reward_ic, 0, 0, SZ, SZ)
 	remove = UI.hit(parent, "광고 제거", X0 + SZ + GAP, Y0, SZ, SZ, _on_remove)
+	preload("res://scripts/ui/store_art.gd").raised(remove,32)
 	var ri := Icon.new(); ri.kind = "remove"; ri.font = font
 	ri.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UI.place(remove, ri, 0, 0, SZ, SZ)

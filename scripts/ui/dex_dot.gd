@@ -39,7 +39,7 @@ func _ready() -> void:
 	add_theme_stylebox_override("panel", sb)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	offset_left = -46; offset_right = -22; offset_top = 6; offset_bottom = 30
+	offset_left = -36; offset_right = -12; offset_top = -2; offset_bottom = 22
 	visible = _want()
 
 

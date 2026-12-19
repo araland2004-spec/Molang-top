@@ -21,6 +21,7 @@ static func pick() -> Dictionary:
 	var have := int(Save.d["jelly"])
 	var best := {}
 	var best_v := INF
+	var pals := Save.pal_keys()
 	var near := {}
 	for k in _friends():
 		var lv: int = Save.friend_lv(k)
@@ -30,6 +31,8 @@ static func pick() -> Dictionary:
 		var r := {"k": k, "lv": lv, "cost": cost, "ok": have >= cost, "more": maxi(0, cost - have)}
 		if have >= cost:
 			var v := cost / maxf(0.01, Save.friend_day(k, lv + 1) - Save.friend_day(k, lv))
+			# 비슷한 효율이면 단짝의 다음 성장에 우선순위를 준다.
+			if pals.has(k): v /= 1.15
 			if v < best_v:
 				best_v = v
 				best = r
@@ -39,7 +42,16 @@ static func pick() -> Dictionary:
 
 
 ## 결과 카드용: 친구 + 섬 살리기. 섬이면 {"k": ISLE, "step": 채울 단계, "item": 열리는 아이템("" = 없음), "ok", "more"}
+static func savings() -> Dictionary:
+	var id := str(Save.d.get("isle_goal",""))
+	if id.is_empty() or Save.isle_bought(id) or not Save.Isles.friend_ready(Save,id): return {}
+	var cost := Save.isle_cost()
+	var left := maxi(0,cost-int(Save.d["jelly"]))
+	return {"k":"@goal:"+id,"goal":Save.Isles.name_of(id),"cost":cost,"more":left,"ok":left==0}
+
 static func pick_all() -> Dictionary:
+	var goal := savings()
+	if not goal.is_empty(): return goal
 	var f := pick()
 	var rv = Save.Revive
 	if not Save.feat("grow_pick_isle", false) or not rv.on() or rv.done() or Save.mol_awake_count() == 0:      # 첫 친구도 아직이면 친구가 먼저
@@ -76,6 +88,11 @@ static func name_of(k) -> String:
 
 ## 그 친구의 레벨 업 카드
 static func open(main: Node, k) -> void:
+	if k is String and k.begins_with("@goal:"):
+		var goal := savings()
+		if goal.get("k","")==k:
+			preload("res://scripts/ui/isle_nav.gd").ask_open(main,Save.Isles.info(k.substr(6)))
+		return
 	if k is String and k == ISLE:
 		main.open_revive()
 		return
@@ -90,7 +107,9 @@ static func open(main: Node, k) -> void:
 static func _btn(p: Dictionary, txt: String, h: int, sz: int) -> Button:
 	var b := DArt.button(txt, false, h, sz)
 	b.name = "GrowPick"
-	if p.has("step"):
+	if p.has("goal"):
+		b.icon = preload("res://scripts/ui/mol.gd").art("cur_jelly",40)
+	elif p.has("step"):
 		b.icon = load(UI.ROOT + str(p["item"]) + ".png") if ReviveCard.Games.has(p["item"]) else preload("res://scripts/ui/mol.gd").art("cur_jelly", 40)
 	else:
 		b.icon = DArt.texture(who(p["k"]))
@@ -104,7 +123,12 @@ static func _btn(p: Dictionary, txt: String, h: int, sz: int) -> Button:
 
 ## 도감 「숫자」 탭 맨 아래 버튼 (없으면 null)
 static func dex_button(main: Node) -> Button:
-	var p := pick() if on() else {}
+	var p := savings() if on() else {}
+	if not p.is_empty():
+		var goal_btn := _btn(p,goal_text(p),88,26)
+		goal_btn.pressed.connect(func(): open(main,p["k"]))
+		return goal_btn
+	p = pick() if on() else {}
 	if p.is_empty():
 		return null
 	var b: Button
@@ -118,6 +142,9 @@ static func dex_button(main: Node) -> Button:
 
 ## 판 결과 카드: 보상 줄 바로 아래. 젤리가 되면 누르는 버튼(홈으로 가서 그 친구 카드), 모자라면 누르지 않는 안내
 ## hide = 이 판에서 새 친구 바가 찼을 때 — 그땐 「친구 데려오기」가 먼저예요
+static func goal_text(p:Dictionary) -> String:
+	return ("%s 열기  ›" % p["goal"]) if p["ok"] else ("%s까지 젤리 %s개" % [p["goal"],Core.big_text(p["more"])])
+
 static func result_row(gs, hide: bool) -> void:
 	var cv: Node = gs.card_chips.get_parent()
 	var old := cv.get_node_or_null("GrowPick")
@@ -130,7 +157,7 @@ static func result_row(gs, hide: bool) -> void:
 	var isle := p.has("step")
 	var b: Button
 	if p["ok"]:
-		b = _btn(p, (_isle_text(p) + "  ›") if isle else "%s Lv.%d 키우기  ›" % [name_of(p["k"]), int(p["lv"]) + 1], 88, 27)
+		b = _btn(p, goal_text(p) if p.has("goal") else (_isle_text(p) + "  ›") if isle else "%s Lv.%d 키우기  ›" % [name_of(p["k"]), int(p["lv"]) + 1], 88, 27)
 		b.pressed.connect(func():
 			if gs.input_guard > 0 or b.disabled:      # 「최고 기록!」 창의 「확인」을 두 번 눌러 여기까지 눌리지 않게
 				return
@@ -138,7 +165,7 @@ static func result_row(gs, hide: bool) -> void:
 			Save.next_card = p["k"]
 			gs.go_home())
 	else:
-		b = _btn(p, "젤리 %s개 더 모으면 %s" % [Core.big_text(p["more"]), _isle_text(p) if isle else "%s Lv.%d" % [name_of(p["k"]), int(p["lv"]) + 1]], 72, 24)
+		b = _btn(p, goal_text(p) if p.has("goal") else "젤리 %s개 더 모으면 %s" % [Core.big_text(p["more"]), _isle_text(p) if isle else "%s Lv.%d" % [name_of(p["k"]), int(p["lv"]) + 1]], 72, 24)
 		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cv.add_child(b)
 	cv.move_child(b, gs.card_chips.get_index() + 1)
