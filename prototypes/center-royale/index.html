@@ -1223,8 +1223,6 @@ const NET = { url: NET_URL, ws: null, status: NET_URL ? 'connecting' : 'off', id
 const NAME_KEY = 'center_royale_name';
 { let saved = ''; try { saved = RULES.cleanName(localStorage.getItem(NAME_KEY)); } catch (e) {}
   NET.name = RULES.cleanName(Q.get('name')) || saved; NET.named = !!NET.name; if (!NET.name) NET.name = '손님' + (1 + Math.floor(Math.random() * 99)); }
-// 방에 있으면 서버가 정해 준 이름(같은 이름이 있으면 「모찌2」처럼 숫자가 붙음)
-const netMyName = () => { const p = NET.status === 'room' && NET.lobby && NET.lobby.players.find(p => p.id === NET.id); return p ? p.name : NET.name; };
 function netSetName(n) {
   NET.name = n; NET.named = true;
   try { localStorage.setItem(NAME_KEY, n); } catch (e) {}
