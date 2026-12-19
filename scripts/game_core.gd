@@ -1777,7 +1777,7 @@ func substep(h: float) -> void:
 			b.fl = minf(1.0, b.fl + h * 5.0) if b.touch else maxf(0.0, b.fl - h * 1.5)
 		b.touch = false
 		var jg := P_JIGW if b.wob > 0 else jiggle
-		var vmax := VMAX
+		var vmax: float = bead_phys.flight_vmax if bead_phys and b.fly else VMAX
 		if b.woke > 0:
 			b.woke -= h
 			vmax = 260.0       # 막 깨어난 숫자는 모양이 돌아오는 힘으로 튀어 오르지 않게

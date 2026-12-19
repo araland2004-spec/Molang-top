@@ -66,6 +66,7 @@ var _vi := PackedFloat64Array()
 ## ① 빈자리만큼 작게 태어나 자라기(game_core._room_s) ② 맞물린 짝을 바로 찾아(deep_k·stuck_n) 바깥 점은 제대로 밀고(out_step) 몸째로도 떼기(push_k) ③ iters 3
 var fit_merge := false
 var vmax := 1400.0         # 최고 속도 (판 단위/초)
+var flight_vmax := 0.0  # 비행 중에만 적용하는 속도 상한
 var melt := false          # 합쳐질 때 두 몸을 이은 모양 그대로 태어나기 (game_core._melt)
 var deep_k := 0.6         # 두 몸 상자가 이만큼(작은 쪽 반지름 배수) 겹치면 속에 들어간 점을 찾아봐요
 var note_t := 0.9         # 던진 뒤 이 시간(초) 동안은 낀 것으로 안 봄
@@ -100,6 +101,7 @@ func setup(cfg: Dictionary) -> void:
 	fold_k = float(cfg.get("fold_k", fold_k))
 	near = float(cfg.get("near", near))
 	vmax = float(cfg.get("vmax", vmax))
+	flight_vmax = float(cfg.get("flight_vmax", vmax))
 	melt = bool(cfg.get("melt", melt))
 	pop_max = float(cfg.get("pop_max", pop_max))
 	slack = float(cfg.get("slack", slack))
