@@ -12,8 +12,8 @@
   "sobo_score_div_note": "[자동 결정 2026-12-15 02시] sobosuba 판(무한, 스위치 sobo_board)으로 끝난 판은 젤리를 셀 때만 점수를 이 값으로 나눠요(점수·랭킹·최고 기록은 그대로, 끝까지 한 판 보너스도 그대로). 판이 약 2배 길고 점수가 3~4배라 제곱 곡선 젤리가 판당 4~5배(던진 수당 1.14 → 2.1~3.1)로 뛰던 것 → 1.75 면 던진 수당 1.02·1.13·1.38(실력 0.3·0.6·0.9, 예전 판 1.08·1.26·1.08) = 플레이 1분당 젤리가 예전과 비슷, 잘하는 사람이 조금 더. econ_sim 7일(실력 0.6): 번 젤리 19,740(예전 판) · 76,597(나누기 없음) · 32,871(1.75, 플레이 시간 1.75배) · 섬 비중 36% · 22% · 32%. 되돌리려면 1(나누기 없음)",
   "endless_bonus_note": "끝까지 한 판 보너스 (스위치 features.endless_bonus): 정상 종료 + 실제 발사 bonus_min_throws 번 이상 + 점수 bonus_min_score 이상이면 min(bonus_cap, bonus_base + ⌊점수 / bonus_div⌋)를 기본 보상에 더해요. 같은 하루 paid_per_day 판·판당 1번 안. 2026-12-07 GPT #19 승인",
 
-  "daily_note": "오늘의 판 끝 젤리 = base + 무한 모드 식(점수). 7일 연속마다 보석 streak_gem",
-  "daily": {"base": 60, "streak_gem": 30},
+  "daily_note": "오늘의 판 끝 젤리 = base + 무한 모드 식(점수). 7일 연속마다 보석 streak_gem. throws = 한 판에 던질 수 있는 횟수 [사용자 결정 2026-12-20] · throws_short = 「N번 승부」 날의 횟수(스위치 daily_short) · bots = 랭킹 연습 상대의 가운데 점수, 규칙마다(스위치 daily_bot_rule) [자동 결정 2026-12-20 02시]",
+  "daily": {"base": 60, "streak_gem": 30, "throws": 150, "throws_short": 100, "bots": {"basic": 28000, "noitem": 28000, "throws": 18000, "big": 50000, "shake": 28000}},
 
   "dex_note": "도감에 처음 등록할 때 젤리 = mul × (단계 − from + 1)²  (단계 from 부터, 그 아래는 0). 2026-12-07 F8: mul 10 → 2 (GPT #19 승인, 첫 1시간 각성이 몰리던 것 — 되돌리려면 10). 예(mul 2): 16 2 · 128 32 · 2048 128",
   "dex_first": {"from": 4, "mul": 2},

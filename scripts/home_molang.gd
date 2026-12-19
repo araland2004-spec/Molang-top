@@ -873,7 +873,7 @@ func _check_ready() -> void:
 			tip.outline_modulate = Color("#5a2f8f")
 	if Save.Story.on():
 		_show_halo(k)
-		if not _front().is_empty() and is_inside_tree():      # 보이는 곳으로 나와요
+		if not busy and not _front().is_empty() and is_inside_tree():      # 보이는 곳으로 나와요 (이야기 장면 중엔 그 자리 — 단짝은 늘 앞자리라 첫인사 도중 걸어 나갔어요, 12-20)
 			_set_sleep(false)
 			mode = "walk"
 			mode_t = 0.0

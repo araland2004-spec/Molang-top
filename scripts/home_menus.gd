@@ -901,8 +901,8 @@ func welcome_group() -> void:
 	Social.label(c,"먼저 만나고 싶은 친구를 눌러 보세요",40,120,560,48,28)
 	for i in mini(6,pending.size()):
 		var t:int=pending[i]
-		var x:=56+(i%3)*180
-		var y:=184+(i/3)*154
+		var x:=56+(i%3)*180+(maxi(0,3-pending.size())*90)      # 세 마리까지는 가운데 한 줄 (아래가 비지 않게)
+		var y:=(184 if pending.size()>3 else 261)+(i/3)*154
 		var b:=Social.button(c,"",x,y,168,144,func(): MolCard.open(main,t,welcome_group,true),false)
 		b.accessibility_name=num_name(t)
 		Social.pic(b,DArt.texture("t:%d"%t),30,6,108,92)
@@ -938,7 +938,7 @@ func _pal_page(v:VBoxContainer) -> void:
 		visit.pressed.connect(_visit_pal.bind(k))
 		row.add_child(visit)
 		if Save.Revive.done():
-			var stars:=DArt.button("별빛 인사 보유 중" if Save.has_stars(k) else "별빛 인사 꾸미기  ·  젤리 %d"%Save.econ_i("growth","memory_price",3000),false,68,24)
+			var stars:=DArt.button("별빛 인사 보유 중" if Save.has_stars(k) else "별빛 인사 꾸미기  ·  젤리 %s"%main._comma(Save.econ_i("growth","memory_price",3000)),false,68,24)
 			stars.disabled=Save.has_stars(k)
 			stars.pressed.connect(_confirm_stars.bind(k))
 			v.add_child(stars)
@@ -956,7 +956,7 @@ func _confirm_stars(k) -> void:
 	Social.pic(c,DArt.texture(Save.Story.key_of(k)),220,112,200,162)
 	Social.label(c,"이 친구를 톡 누르면 별빛이 피어나요",20,278,600,60,29)
 	Social.label(c,"한 번 구매하면 단짝을 바꿔도 남아요",20,336,600,45,24)
-	var b:=Social.button(c,"젤리 %d개로 구매"%price,52,400,536,100,func():
+	var b:=Social.button(c,"젤리 %s개로 구매"%main._comma(price),52,400,536,100,func():
 		if is_instance_valid(sheet) and sheet.is_ancestor_of(c) and Save.buy_stars(k):
 			open_dex("pals")
 			main.toast_top("별빛 인사를 배웠어요! 만나기를 눌러 보세요"),true,32)

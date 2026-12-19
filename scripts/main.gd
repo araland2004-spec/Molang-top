@@ -2240,7 +2240,7 @@ func open_daily_popup() -> void:
 	PopArt.label(body,str(rule.get("d","")),18,274,560,54,29)
 	var foot:=PopArt.panel(body,48,330,500,78,32)
 	PopArt.pic(foot,PopArt.glyph(6),50,4,70,70)
-	PopArt.label(foot,"오늘 기록 "+GameCore.score_text(Save.league.today_score()) if done else "하루 한 번 · 최대 150회",122,0,350,78,31,PopArt.GOLD if done else Color.WHITE)
+	PopArt.label(foot,"오늘 기록 "+GameCore.score_text(Save.league.today_score()) if done else "하루 한 번 · 최대 %d회" % Save.league.rule_throws(str(rule["id"])),122,0,350,78,31,PopArt.GOLD if done else Color.WHITE)
 	var go:=PopArt.button(c,"내일 또 도전" if done else "도전하기",68,673,504,119,Callable(),not done,51)
 	go.set_meta("wide", true)
 	go.set_meta("coach", "daily_go")      # 처음 안내 화살표 (first_coach.gd)

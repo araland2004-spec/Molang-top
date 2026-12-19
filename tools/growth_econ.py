@@ -31,7 +31,7 @@ def sim(prof,how,days=200,seed=0):
     def rate():      # 하루 젤리
         r=sum(l*ms(l)*(V['num_base']+V['num_tier']*t) for t,l in lv.items())
         r+=sum(l*ms(l)*V['box_gain'][min(RAR[i],2)]*(1+V['family_pct']/100*min(V['family_max'],own[i]-1)) for i,l in blv.items())
-        return r*(1+(V['revive_pct']*rv+V['isle_pct']*isles+5*lv.get(8,0))/100)
+        return r*(1+(V['revive_pct']*rv+V['isle_pct']*isles+5*lv.get(8,0))/100)+(24*V.get('nest_hour',0) if r>0 else 0)      # 둥지: 친구가 하나라도 있으면 시간당 nest_hour (save.gd farm_rate_f)
     def draw():
         nonlocal dup,stock
         rr=0;x=R.random()*100

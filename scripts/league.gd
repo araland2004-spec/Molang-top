@@ -267,7 +267,20 @@ static func day_no() -> int:
 
 
 func rule() -> Dictionary:
-	return RULES[day_no() % RULES.size()]
+	var r: Dictionary = RULES[day_no() % RULES.size()]
+	if str(r["id"]) == "throws" and Save.feat("daily_short", true):
+		var n := rule_throws("throws")
+		return {"id": "throws", "n": "%d번 승부" % n, "d": "짧고 굵게! 아이템 없이 최고 점수"}
+	return r
+
+
+## 오늘의 판에서 던질 수 있는 횟수 (economy.json daily). 규칙과 상관없이 모두 150번이 되어서(사용자 결정 2026-12-20)
+## 예전 「150번 던지기」 날이 「맨손」 날과 똑같아짐 → 그날만 더 짧게 throws_short 번 (스위치 daily_short) [자동 결정 2026-12-20 02시]
+static func rule_throws(id: String) -> int:
+	var sv: Node = (Engine.get_main_loop() as SceneTree).root.get_node("Save")
+	if id == "throws" and sv.feat("daily_short", true):
+		return sv.econ_i("daily", "throws_short", 100)
+	return sv.econ_i("daily", "throws", 150)
 
 
 ## 오늘의 판에서 쓸 수 있는 아이템 (규칙대로, 가방·하루 횟수와 상관없이 모두 같게)
@@ -320,6 +333,17 @@ func note_daily(score: int) -> void:
 	if str(d.get("day", "")) == Save.kst_day() and score > int(d.get("score", 0)):
 		d["score"] = score
 		d["best"] = maxi(int(d.get("best", 0)), score)
+		_note_rule_best(score)
+
+
+## 규칙마다 내 최고 (던지기 제한이 생긴 2026-12-20 뒤부터). 연습 상대 점수를 여기에 맞춰요 —
+## 예전 best 는 제한 없이 500번 던지던 점수라 그대로 쓰면 늘 꼴찌였어요
+func _note_rule_best(score: int) -> void:
+	var d := dst()
+	if not (d.get("best_r") is Dictionary):
+		d["best_r"] = {}
+	var id := str(rule()["id"])
+	d["best_r"][id] = maxi(int(d["best_r"].get(id, 0)), score)
 
 
 ## 판이 끝나면: 점수 기록 + 보상(젤리 · 7일 연속마다 보석 30). 받은 것 설명을 돌려줘요
@@ -328,6 +352,7 @@ func finish_daily(score: int) -> String:
 	daily_board = []      # 내 점수가 들어간 목록으로 다시
 	d["score"] = maxi(int(d.get("score", 0)), score)
 	d["best"] = maxi(int(d.get("best", 0)), score)
+	_note_rule_best(score)
 	var j := Save.econ_i("daily", "base", 30) + Save.endless_jelly(score)      # data/economy.json daily
 	Save.add_jelly(j)
 	var txt := "젤리 +%d" % j
@@ -355,6 +380,11 @@ func _bot_daily() -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = hash(Save.kst_day() + "daily")
 	var base := maxf(25000.0, float(dst().get("best", 0)) * 0.8 if daily_only() else float(Save.d.get("best", 0)) * 0.5)      # 오늘의 판은 오늘의 판 최고 기록에 맞춰요
+	if Save.feat("daily_bot_rule", true):      # 규칙마다 나오는 점수가 달라서(큰 몰랑이 날은 약 3배) 규칙별 기준 + 규칙별 내 최고 [자동 결정 2026-12-20 02시]
+		var id := str(rule()["id"])
+		var bots = Save.economy.get("daily", {}).get("bots", {})
+		var mine = dst().get("best_r", {})
+		base = maxf(float(bots.get(id, 25000)) if bots is Dictionary else 25000.0, (float(mine.get(id, 0)) if mine is Dictionary else 0.0) * 0.8)
 	var hr := clampf((_kst() % 86400) / 86400.0, 0.05, 1.0)
 	daily_board = []
 	var names := BOT_NAMES.duplicate()

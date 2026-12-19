@@ -195,7 +195,28 @@ func refresh() -> void:
 	var n := ISLES.count(Save, main.isle)
 	var fl: String = ISLES.floor_of(main.isle) if _vert() else ""
 	UI.set_label(name_l, (fl + " · " if fl != "" else "") + ISLES.name_of(main.isle) + ("" if main.isle == "" or ISLES.is_show(main.isle) else " · %d마리" % n), 34)
+	_name_plate()
 	dots.queue_redraw()
+
+
+## 섬 이름 뒤 밝은 판 — 앞자리에 모이는 단짝이 이름 위를 지나가도 읽히게 (스위치 map_note) [자동 결정 2026-12-20 02시]
+func _name_plate() -> void:
+	if not Save.feat("map_note", true):
+		return
+	var p: Panel = name_l.get_node_or_null("Plate")
+	if p == null:
+		p = Panel.new()
+		p.name = "Plate"
+		p.show_behind_parent = true
+		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color("#f1f5fc", 0.86)
+		sb.set_corner_radius_all(26)
+		p.add_theme_stylebox_override("panel", sb)
+		name_l.add_child(p)
+	var w := name_l.get_theme_font("font").get_string_size(name_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, name_l.get_theme_font_size("font_size")).x + 48.0
+	p.position = Vector2((440.0 - w) * 0.5, 1)
+	p.size = Vector2(w, 50)
 
 
 func _draw_dots() -> void:

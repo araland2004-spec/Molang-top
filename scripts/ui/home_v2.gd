@@ -808,7 +808,7 @@ func open_play_pick() -> void:
 	if big_row: BigStart.row(main, panel, 1262.0)
 	var best := GameCore.score_text(int(Save.d.get("best",0)))
 	var stage := mini(int(Save.d.get("prog",0))+1,Save.data["stages"].size())
-	var daily := "오늘 완료 · 내일 또" if Save.league.played_today() else "최대 150회 · "+str(Save.league.rule()["n"])      # [사용자 요청 2026-12-09] 「랭킹 보기」 뺌
+	var daily := "오늘 완료 · 내일 또" if Save.league.played_today() else "최대 %d회 · " % Save.league.rule_throws(str(Save.league.rule()["id"]))+str(Save.league.rule()["n"])      # [사용자 요청 2026-12-09] 「랭킹 보기」 뺌
 	var endless := UI.hit(panel,"무한 모드",31,168,825,326,func(): menus.close_sheet(); main._go_game("endless"))
 	_mode_card(endless,"infinite","무한 모드","최고 기록  "+best if Save.endless_paid_left()>0 else "젤리 마감 · 기록과 도감은 계속")
 	endless.set_meta("coach","endless")

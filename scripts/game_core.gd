@@ -481,7 +481,7 @@ func stage_opt(k: String) -> Variant:
 
 func endless_throws() -> int:
 	if mode == "daily":
-		return 150
+		return Save.league.rule_throws(daily_rule)      # [사용자 결정 2026-12-20] 150번 제한 (economy.json daily.throws)
 	return 450 if prog >= 10 else 300      # 스테이지가 10단계로 줄어서: 다 깨면 450번
 
 
