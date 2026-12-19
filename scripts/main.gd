@@ -2300,10 +2300,10 @@ func _separate() -> void:
 			var l := d.length()
 			if l < want and l > 0.0001:
 				var push := d / l * (want - l) * 0.5
-				if a.hop_t < 0.0:
+				if a.hop_t < 0.0 and not a.busy:      # 이야기 장면 중인 아이는 안 밀어요 (숨겨 둔 다른 아이들이 지나가며 밀어서 대화 도중 화면 밖으로 나갔어요, 12-20 QA)
 					a.position.x -= push.x
 					a.position.z -= push.y
-				if b.hop_t < 0.0:
+				if b.hop_t < 0.0 and not b.busy:
 					b.position.x += push.x
 					b.position.z += push.y
 	# 섬 칸 밖으로 나가면 가장 가까운 칸 쪽으로
@@ -2899,6 +2899,8 @@ func _follow_evolve(t: int, opened: bool) -> void:
 			if is_instance_valid(n): n.visible = true
 		# 떠나온 홈 섬의 시점(base)이 아니라 지금 섬의 시점으로 돌아가요 — 새 섬이 비뚤게 잡힌 채 남던 것 [2026-12-17 야간 QA]
 		var y3 := clampf(y2, D1_YAW - D1_YAW_FREE, D1_YAW + D1_YAW_FREE) if Save.feat("cam_limited", true) else y2
+		var fv := _fixed_view()
+		if not fv.is_empty(): y3 = float(fv["yaw"])      # 시점이 정해진 섬(가을숲·호수)은 그 방향 그대로 — 10° 비뚤게 남아 왼쪽에 배경 밖 남색 하늘이 보였어요 (12-20 QA)
 		await _cam_tween(v2, [b2[0], _cam_zoom_for_land(), y3, b2[3]], 0.8).finished
 	if _rider:
 		_rider.queue_free()
