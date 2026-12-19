@@ -66,7 +66,7 @@ func setup(state: GameState, clock: GameClock, player: Player, rig: CameraRig) -
 	_rig = rig
 	add_to_group("hud")
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_touch = DisplayServer.is_touchscreen_available()
+	_touch = InputHints.is_touch()
 
 	var joystick := TouchJoystick.new()
 	joystick.player = player

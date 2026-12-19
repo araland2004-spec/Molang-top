@@ -119,7 +119,7 @@ func _refresh() -> void:
 ## 아래 '다음·닫기' 안내 — 지금 입력 장치의 버튼 이름으로
 func _write_more() -> void:
 	_hint_ver = InputHints.version
-	var touch := DisplayServer.is_touchscreen_available()
+	var touch := InputHints.is_touch()
 	var last := _i >= _lines.size() - 1
 	_more.text = ("눌러서 " if touch else ("A — " if InputHints.pad else "Space · 클릭 — ")) + ("닫기" if last else "다음")
 

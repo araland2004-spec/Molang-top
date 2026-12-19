@@ -388,7 +388,7 @@ func _refresh_hint() -> void:
 	_hint_ver = InputHints.version
 	if _hint == null:
 		return
-	if DisplayServer.is_touchscreen_available() and not InputHints.pad:
+	if InputHints.is_touch() and not InputHints.pad:
 		_hint.text = ""
 		return
 	var parts: Array[String] = []
@@ -428,6 +428,16 @@ func _style_button(b: Button, c: Color, active: bool) -> void:
 		sb.content_margin_top = 4
 		sb.content_margin_bottom = 4
 		b.add_theme_stylebox_override(s, sb)
+	# 못 누르는 버튼(손에 들고 있어요 · 맨 앞의 '< 앞으로')도 읽히게 — 예전엔 회색 바탕에 회색 글자라 안 보였어요 (2026-12-20)
+	var off := StyleBoxFlat.new()
+	off.bg_color = Color(0.85, 0.82, 0.76, 0.7)
+	off.set_corner_radius_all(10)
+	off.content_margin_left = 12
+	off.content_margin_right = 12
+	off.content_margin_top = 4
+	off.content_margin_bottom = 4
+	b.add_theme_stylebox_override("disabled", off)
+	b.add_theme_color_override("font_disabled_color", INK_SOFT)
 	var fc := Color(1, 1, 1) if active else INK
 	b.add_theme_color_override("font_color", fc)
 	b.add_theme_color_override("font_hover_color", fc)
@@ -467,7 +477,7 @@ func _build_quests() -> void:
 		if not has_orders:
 			col.add_child(_label("지금은 할 일이 없어요", 18))
 		col.add_child(_label("다음 이야기는 준비 중이에요.", 14, INK_SOFT))
-	var touch := DisplayServer.is_touchscreen_available()
+	var touch := InputHints.is_touch()
 	for q in act:
 		var kind := "튜토리얼" if q.get("kind", "") == "tutorial" else "이야기"
 		col.add_child(_label(kind, 13, GREEN_INK))
@@ -722,7 +732,7 @@ func _build_bag() -> void:
 		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		mv.add_child(sl)
 		mv.add_child(b_next)
-	if not DisplayServer.is_touchscreen_available():
+	if not InputHints.is_touch():
 		var bag_hint := func(): return "LT/RT 종류 · 십자키 고르기 · A 손에 들기 · X/Y 핫바 앞·뒤로" if InputHints.pad else "1~5 종류 · 방향키 고르기 · Enter 손에 들기 · Z/C 핫바 앞·뒤로"
 		var hint := _label(bag_hint.call(), 12, INK_SOFT)
 		_key_labels.append([hint, bag_hint])
@@ -1257,7 +1267,7 @@ func _build_people() -> void:
 		col.add_child(b2)
 	var ppl_hint := func(): return ("십자키 ← → 사람 · ↑ ↓ 이야기 고르기 · A 다시 보기" if InputHints.pad
 		else "← → 사람 · ↑ ↓ 이야기 고르기 · Enter 다시 보기")
-	if not DisplayServer.is_touchscreen_available():
+	if not InputHints.is_touch():
 		var pl := _label(ppl_hint.call(), 12, INK_SOFT)
 		_key_labels.append([pl, ppl_hint])
 		col.add_child(pl)

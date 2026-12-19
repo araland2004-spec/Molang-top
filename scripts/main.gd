@@ -83,6 +83,9 @@ var _fainting := false
 var _fish_pv := {}
 var _purify_pv := {}
 var pollution: Pollution   # 오염된 공기·물과 정화 [제안 2026-12-09]
+## 집 안의 낮 빛 배율 (해·환경광) [제안 2026-12-20] — 지붕 없는 임시 방의 밝은 바닥·벽이 바깥 해를 그대로 받아
+## 낮에 하얗게 날아갔어요. 집 안 에셋이 오면 다시 맞춰요
+const INDOOR_LIGHT := 0.6
 const INTERIOR_POS := Vector3(400, 0, 400)
 const NPC_PATH := "res://data/npcs.json"
 
@@ -1482,6 +1485,7 @@ func _use_door(door: Door) -> void:
 			hud.sleep_transition(func():
 				indoors = true
 				weather.set_indoors(true)
+				_apply_daylight()
 				player.global_position = interior.spawn_point()
 				player.velocity = Vector3.ZERO
 				camera_rig.global_position = player.global_position
@@ -1492,6 +1496,7 @@ func _use_door(door: Door) -> void:
 			hud.sleep_transition(func():
 				indoors = false
 				weather.set_indoors(false)
+				_apply_daylight()
 				if outside:
 					var fwd := outside.global_transform.basis.z
 					player.global_position = outside.global_position + fwd * 0.9 + Vector3(0, 0.1, 0)
@@ -1873,6 +1878,10 @@ func _apply_daylight() -> void:
 	# 비·흐림엔 안개 빛도 같이 어둡게 (밤엔 이미 어두워 그대로) — 예전엔 흰 안개만 짙어져서 비 오는 날이 맑은 날보다 하얗게 떠 보였어요 (2026-12-20)
 	var fog_dim := lerpf(1.0, wl, day)
 	_env.fog_light_color *= Color(fog_dim, fog_dim, fog_dim)
+	if indoors:
+		var inl := lerpf(1.0, INDOOR_LIGHT, day)   # 밤엔 그대로
+		_sun.light_energy *= inl
+		_env.ambient_light_energy *= inl
 	for n in get_tree().get_nodes_in_group("night_light"):
 		n.call("set_night", clampf(1.0 - day * 1.4, 0.0, 1.0))
 

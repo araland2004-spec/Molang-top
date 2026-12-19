@@ -41,7 +41,7 @@ static func save_settings() -> void:
 
 
 static func apply(window: Window) -> void:
-	var touch := DisplayServer.is_touchscreen_available()
+	var touch := InputHints.is_touch()
 	# 폰에서는 글자·버튼이 너무 작아서 기본 1.6배
 	window.content_scale_factor = (1.6 if touch else 1.0) * ui_scale
 	if OS.get_name() != "Web" and not touch:

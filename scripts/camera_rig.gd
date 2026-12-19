@@ -122,7 +122,8 @@ func _process(delta: float) -> void:
 		var z := Input.get_axis("zoom_in", "zoom_out")   # 게임패드 오른쪽 스틱
 		if absf(z) > 0.05:
 			zoom_by(z * delta * 12.0)
-	yaw = lerp_angle(yaw, _target_yaw, 1.0 - exp(-8.0 * delta))
+	# 각도를 이어서 세니 그냥 lerp — 예전엔 lerp_angle 이라 Q/E(LB/RB)를 빨리 다섯 번 누르면 가까운 쪽인 반대로 돌았어요 (2026-12-20)
+	yaw = lerpf(yaw, _target_yaw, 1.0 - exp(-8.0 * delta))
 	distance = lerpf(distance, _target_distance, 1.0 - exp(-8.0 * delta))
 	_apply()
 

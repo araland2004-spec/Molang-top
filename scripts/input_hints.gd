@@ -18,6 +18,15 @@ const TOUCH := {"interact": "오른쪽 아래 동그란 버튼", "notebook": "�
 const GAMEPAD := {"interact": "A", "notebook": "View", "pause": "Menu", "next_item": "십자키 →", "run": "RT", "cancel": "B", "accept": "A"}
 
 
+## 폰 화면(큰 글자·동그란 버튼)으로 보일지. PC 프로그램은 터치 화면이 달려 있어도 PC 화면이에요 —
+## 예전엔 터치 화면이 있는 리눅스 PC(Wayland, Steam Deck 데스크톱 모드 등)에서 폰 화면으로 바뀌고 키 안내·전체화면 설정이 사라졌어요 (2026-12-20).
+## 웹은 그대로 화면을 보고 정해요. PC 에서 폰 화면을 보려면 프로젝트 설정 `emulate_touch_from_mouse` 를 켜요
+static func is_touch() -> bool:
+	if OS.has_feature("pc") and not Input.emulate_touch_from_mouse:
+		return false
+	return DisplayServer.is_touchscreen_available()
+
+
 static func note(event: InputEvent) -> void:
 	var now := pad
 	if event is InputEventJoypadButton:
@@ -35,7 +44,7 @@ static func note(event: InputEvent) -> void:
 
 
 static func key(action: String) -> String:
-	var t: Dictionary = GAMEPAD if pad else (TOUCH if DisplayServer.is_touchscreen_available() else KEYBOARD)
+	var t: Dictionary = GAMEPAD if pad else (TOUCH if InputHints.is_touch() else KEYBOARD)
 	return String(t.get(action, action))
 
 

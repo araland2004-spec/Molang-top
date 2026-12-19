@@ -88,7 +88,7 @@ var _hint_ver := -1
 ## 닫기 키 안내를 지금 입력 장치에 맞춰요 (키보드 Esc · 게임패드 B · 폰은 글자만)
 func _write_close_text() -> void:
 	_hint_ver = InputHints.version
-	_close_btn.text = "닫기" if (DisplayServer.is_touchscreen_available() and not InputHints.pad) else "닫기 (%s)" % InputHints.key("cancel")
+	_close_btn.text = "닫기" if (InputHints.is_touch() and not InputHints.pad) else "닫기 (%s)" % InputHints.key("cancel")
 
 
 func _process(_delta: float) -> void:

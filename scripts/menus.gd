@@ -340,7 +340,7 @@ func _build_settings() -> void:
 	card.add_child(v)
 	v.add_child(_label("설정", 22))
 
-	var touch := DisplayServer.is_touchscreen_available()
+	var touch := InputHints.is_touch()
 	if OS.get_name() != "Web" and not touch:
 		_add_option(v, "screen", "화면", [["창", false], ["전체화면", true]])
 	_add_option(v, "ui", "글자·UI 크기", [["작게", 0.85], ["보통", 1.0], ["크게", 1.2]])
@@ -436,7 +436,7 @@ func _refresh_settings() -> void:
 func _input(event: InputEvent) -> void:
 	InputHints.note(event)   # 키 안내를 마지막 입력 장치에 맞춰요
 	# PC: F11 또는 Alt+Enter 로 창 ↔ 전체화면 (어디서든)
-	if event is InputEventKey and event.pressed and not event.echo and OS.get_name() != "Web" and not DisplayServer.is_touchscreen_available():
+	if event is InputEventKey and event.pressed and not event.echo and OS.get_name() != "Web" and not InputHints.is_touch():
 		var ke := event as InputEventKey
 		if ke.physical_keycode == KEY_F11 or (ke.alt_pressed and ke.physical_keycode in [KEY_ENTER, KEY_KP_ENTER]):
 			_set_value("screen", not Settings.fullscreen)
