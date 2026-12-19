@@ -1094,12 +1094,29 @@ func pal_keys() -> Array:
 func has_stars(k) -> bool:
 	return d.get("pal_stars",[]) is Array and d.get("pal_stars",[]).has(Story.key_of(k))
 
+## 인사 단계: 0 없음 · 1 별빛 · 2 무지개 · 3 은하수 (scripts/ui/star_hi.gd, 스위치 star_steps — 끄면 별빛까지만)
+func star_lv(k) -> int:
+	if not has_stars(k): return 0
+	var sky = d.get("pal_sky", {})
+	return 1 + (clampi(int(sky.get(Story.key_of(k), 0)), 0, 2) if sky is Dictionary and feat("star_steps") else 0)
+
+## 다음 인사 값 (0 = 더 없음)
+func star_price(k) -> int:
+	var lv := star_lv(k)
+	if lv == 0: return econ_i("growth","memory_price",3000)
+	var a = economy.get("growth", {}).get("memory_steps", []) if feat("star_steps") else []
+	return int(a[lv - 1]) if a is Array and lv <= mini(2, a.size()) else 0
+
 func buy_stars(k) -> bool:
-	var price := econ_i("growth","memory_price",3000)
-	if price <= 0 or not Revive.done() or not pal_keys().has(k) or friend_lv(k)<1 or has_stars(k) or int(d["jelly"]) < price:
+	var price := star_price(k)
+	if price <= 0 or not Revive.done() or not pal_keys().has(k) or friend_lv(k)<1 or int(d["jelly"]) < price:
 		return false
-	if not (d.get("pal_stars") is Array): d["pal_stars"] = []
-	d["pal_stars"].append(Story.key_of(k))
+	if not has_stars(k):
+		if not (d.get("pal_stars") is Array): d["pal_stars"] = []
+		d["pal_stars"].append(Story.key_of(k))
+	else:
+		if not (d.get("pal_sky") is Dictionary): d["pal_sky"] = {}
+		d["pal_sky"][Story.key_of(k)] = star_lv(k)
 	d["jelly"] = int(d["jelly"]) - price
 	save()
 	jelly_changed.emit()

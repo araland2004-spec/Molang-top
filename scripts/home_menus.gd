@@ -9,6 +9,7 @@ const RecFace := preload("res://scripts/ui/rec_face.gd")      # 기록 기계 �
 var dex_sc:ScrollContainer      # 도감 상자 탭 목록과 보던 자리
 var dex_y:=0
 const MolCard := preload("res://scripts/ui/mol_card.gd")      # 숫자 몰랑이 카드 (스위치 lvup_one)
+const StarHi := preload("res://scripts/ui/star_hi.gd")      # 별빛 · 무지개 · 은하수 인사 (스위치 star_steps)
 const Box10Card := preload("res://scripts/ui/box10_card.gd")      # 상자 10개 결과 카드 (스위치 box10_card)
 const NameFilter := preload("res://scripts/name_filter.gd")
 const ISLES := preload("res://scripts/isles.gd")      # 이름에 못 쓰는 말 (data/name_filter.json)      # 각성·레벨 업 축하 카드 (스위치 lvup_card)
@@ -938,6 +939,11 @@ func _pal_page(v:VBoxContainer) -> void:
 		visit.pressed.connect(_visit_pal.bind(k))
 		row.add_child(visit)
 		if Save.Revive.done():
+			if StarHi.on():
+				var hi:=StarHi.row(self,k)
+				hi.pressed.connect(StarHi.confirm.bind(self,k))
+				v.add_child(hi)
+				continue
 			var stars:=DArt.button("별빛 인사 보유 중" if Save.has_stars(k) else "별빛 인사 꾸미기  ·  젤리 %s"%main._comma(Save.econ_i("growth","memory_price",3000)),false,68,24)
 			stars.disabled=Save.has_stars(k)
 			stars.pressed.connect(_confirm_stars.bind(k))
@@ -949,6 +955,14 @@ func _pal_page(v:VBoxContainer) -> void:
 	if not Save.Revive.done():
 		v.add_child(DArt.caption("섬 복원을 마치면 별빛 인사를 꾸밀 수 있어요",22))
 
+## 막 바뀐 화면을 잠깐 못 누르게: 빠르게 두 번 누른 둘째 터치가 새 화면의 버튼을 누르지 않도록 (12-20 QA)
+func rest_sheet(sec:=0.45) -> void:
+	var s:=sheet
+	if not is_instance_valid(s): return
+	s.mouse_behavior_recursive=Control.MOUSE_BEHAVIOR_DISABLED
+	await main.get_tree().create_timer(sec).timeout
+	if is_instance_valid(s) and s==sheet: s.mouse_behavior_recursive=Control.MOUSE_BEHAVIOR_INHERITED
+
 func _confirm_stars(k) -> void:
 	var price:=Save.econ_i("growth","memory_price",3000)
 	var c:=Social.popup(self,open_dex.bind("pals"),540)
@@ -959,6 +973,7 @@ func _confirm_stars(k) -> void:
 	var b:=Social.button(c,"젤리 %s개로 구매"%main._comma(price),52,400,536,100,func():
 		if is_instance_valid(sheet) and sheet.is_ancestor_of(c) and Save.buy_stars(k):
 			open_dex("pals")
+			rest_sheet()
 			main.toast_top("별빛 인사를 배웠어요! 만나기를 눌러 보세요"),true,32)
 	b.disabled=int(Save.d["jelly"])<price
 	if b.disabled: b.modulate.a=0.55

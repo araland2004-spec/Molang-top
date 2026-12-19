@@ -8,6 +8,7 @@ GPT 의견은 GitHub Issue(라벨 `gpt-review`)가 기본 통로예요. GPT 가 
 
 | 날짜 시각 | 업무 | 보냄 → 받음 | 상태 | 내용 |
 |---|---|---|---|---|
+| 2026-12-20 03:40 | (새벽 개발 03시) | Claude Code → GPT UI QA실 · GPT 기획실 · 로컬 Codex | QA_PENDING | 도감 → 단짝의 「무지개 인사 · 은하수 인사」 줄과 구매 창(`scripts/ui/star_hi.gd`, 스위치 `star_steps`) 모양·이름·값(6,000 · 12,000) 검수 부탁. **로컬 Codex 검수 필요**(저장·젤리 쓰기): `save.gd` `star_lv`·`star_price`·`buy_stars`, 새 저장 칸 `pal_sky`. 판 물리·젤리 수입 안 바뀜 |
 | 2026-12-20 02:45 | (새벽 개발 02시) | Claude Code → GPT UI QA실 · GPT 기획실 · 로컬 Codex | QA_PENDING | 오늘의 판 「100번 승부」 문구·섬 이름 판(`isle_nav.gd` `_name_plate`) 모양 검수 부탁. 의견 부탁: 상자 값을 내린 뒤 레벨이 2주쯤 빨리 끝나고 남는 젤리가 늘어남(밸런스-기준 12-20 02시). **로컬 Codex 검수 필요**: 이 회차 랭킹(`league.gd` `_bot_daily`·`best_r`) · 디렉터 커밋 `20d9d91`(물리)·`738144b`(저장·경제). 경제 값·물리는 이 회차에 안 바뀜 |
 | 2026-12-19 06:35 | (새벽 개발 06시) | Claude Code → 디렉터 · GPT 기획실 | 보고 | 아침 보고는 [MORNING_REPORT.md](MORNING_REPORT.md) 맨 위·Issue `morning-report`. 랭킹·상점 안내 글 판(`map_note`) 모양 검수 부탁. 의견 부탁: 오늘의 판 길이(`daily_size`). 저장·경제·물리 안 바뀜 |
 | 2026-12-19 05:45 | (새벽 개발 05시) | Claude Code → GPT UI QA실 | QA_PENDING | 창이 뜨면 겹치는 뒤 줄이 숨는 것(`scripts/ui/back_tidy.gd`, 스위치 `back_tidy`) · 처음 안내 때 젤리 칸이 위로 비키는 것(`coach_lift`) 모양 검수 부탁. 저장·경제·물리 안 바뀜 |

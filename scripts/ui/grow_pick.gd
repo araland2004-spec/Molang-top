@@ -9,6 +9,7 @@ const DArt := preload("res://scripts/ui/dex_art.gd")
 const Core := preload("res://scripts/game_core.gd")
 const UI := preload("res://scripts/ui/jelly.gd")
 const ReviveCard := preload("res://scripts/ui/revive_card.gd")
+const StarHi := preload("res://scripts/ui/star_hi.gd")
 const ISLE := "@isle"      # pick_all 의 "k": 친구가 아니라 섬 살리기
 
 
@@ -55,7 +56,7 @@ static func pick_all() -> Dictionary:
 	var f := pick()
 	var rv = Save.Revive
 	if not Save.feat("grow_pick_isle", false) or not rv.on() or rv.done() or Save.mol_awake_count() == 0:      # 첫 친구도 아직이면 친구가 먼저
-		return f
+		return f if not f.is_empty() else StarHi.pick()      # 다 키웠으면 단짝의 다음 인사 (12-20 03시)
 	var need: int = rv.cost() - rv.poured()
 	var have := int(Save.d["jelly"])
 	var r := {"k": ISLE, "step": rv.step() + 1, "item": str(rv.steps()[rv.step()].get("item", "")), "cost": need, "ok": have >= need, "more": maxi(0, need - have)}
@@ -93,6 +94,11 @@ static func open(main: Node, k) -> void:
 		if goal.get("k","")==k:
 			preload("res://scripts/ui/isle_nav.gd").ask_open(main,Save.Isles.info(k.substr(6)))
 		return
+	if k is String and k.begins_with("@star:"):
+		var s := StarHi.pick()
+		main.menus.open_dex("pals")
+		if s.get("k", "") == k: StarHi.confirm(main.menus, s["who"])
+		return
 	if k is String and k == ISLE:
 		main.open_revive()
 		return
@@ -107,7 +113,9 @@ static func open(main: Node, k) -> void:
 static func _btn(p: Dictionary, txt: String, h: int, sz: int) -> Button:
 	var b := DArt.button(txt, false, h, sz)
 	b.name = "GrowPick"
-	if p.has("goal"):
+	if p.has("star"):
+		b.icon = DArt.texture(who(p["who"]))
+	elif p.has("goal"):
 		b.icon = preload("res://scripts/ui/mol.gd").art("cur_jelly",40)
 	elif p.has("step"):
 		b.icon = load(UI.ROOT + str(p["item"]) + ".png") if ReviveCard.Games.has(p["item"]) else preload("res://scripts/ui/mol.gd").art("cur_jelly", 40)
@@ -129,6 +137,12 @@ static func dex_button(main: Node) -> Button:
 		goal_btn.pressed.connect(func(): open(main,p["k"]))
 		return goal_btn
 	p = pick() if on() else {}
+	if p.is_empty() and on():
+		p = StarHi.pick()
+		if not p.is_empty():
+			var star_btn := _btn(p, star_text(p), 88, 26)
+			star_btn.pressed.connect(func(): open(main, p["k"]))
+			return star_btn
 	if p.is_empty():
 		return null
 	var b: Button
@@ -145,6 +159,9 @@ static func dex_button(main: Node) -> Button:
 static func goal_text(p:Dictionary) -> String:
 	return ("%s 열기  ›" % p["goal"]) if p["ok"] else ("%s까지 젤리 %s개" % [p["goal"],Core.big_text(p["more"])])
 
+static func star_text(p: Dictionary) -> String:
+	return "단짝에게 %s  ›" % p["star"] if p["ok"] else "%s까지 젤리 %s개" % [p["star"], Core.big_text(p["more"])]
+
 static func result_row(gs, hide: bool) -> void:
 	var cv: Node = gs.card_chips.get_parent()
 	var old := cv.get_node_or_null("GrowPick")
@@ -157,7 +174,7 @@ static func result_row(gs, hide: bool) -> void:
 	var isle := p.has("step")
 	var b: Button
 	if p["ok"]:
-		b = _btn(p, goal_text(p) if p.has("goal") else (_isle_text(p) + "  ›") if isle else "%s Lv.%d 키우기  ›" % [name_of(p["k"]), int(p["lv"]) + 1], 88, 27)
+		b = _btn(p, star_text(p) if p.has("star") else goal_text(p) if p.has("goal") else (_isle_text(p) + "  ›") if isle else "%s Lv.%d 키우기  ›" % [name_of(p["k"]), int(p["lv"]) + 1], 88, 27)
 		b.pressed.connect(func():
 			if gs.input_guard > 0 or b.disabled:      # 「최고 기록!」 창의 「확인」을 두 번 눌러 여기까지 눌리지 않게
 				return
@@ -165,7 +182,7 @@ static func result_row(gs, hide: bool) -> void:
 			Save.next_card = p["k"]
 			gs.go_home())
 	else:
-		b = _btn(p, goal_text(p) if p.has("goal") else "젤리 %s개 더 모으면 %s" % [Core.big_text(p["more"]), _isle_text(p) if isle else "%s Lv.%d" % [name_of(p["k"]), int(p["lv"]) + 1]], 72, 24)
+		b = _btn(p, star_text(p) if p.has("star") else goal_text(p) if p.has("goal") else "젤리 %s개 더 모으면 %s" % [Core.big_text(p["more"]), _isle_text(p) if isle else "%s Lv.%d" % [name_of(p["k"]), int(p["lv"]) + 1]], 72, 24)
 		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cv.add_child(b)
 	cv.move_child(b, gs.card_chips.get_index() + 1)

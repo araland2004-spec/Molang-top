@@ -309,5 +309,7 @@
   "daily_bot_rule": true,
   "daily_bot_rule_note": "true = 오늘의 판 랭킹 연습 상대 점수를 규칙마다 맞춤(economy.json daily.bots + 규칙별 내 최고) · false = 예전처럼 최고 기록 하나로(제한 없던 때의 큰 기록 때문에 늘 꼴찌) [자동 결정 2026-12-20 02시]",
   "map_note": true,
-  "map_note_note": "true = 랭킹·상점에서 카드 밖(섬 그림 위)에 놓인 안내 글에 밝은 판을 깔아 지나가는 몰랑이와 안 겹치게(scripts/ui/dex_art.gd map_note) · false = 글만 바로(예전) [자동 결정 2026-12-19 06시]"
+  "map_note_note": "true = 랭킹·상점에서 카드 밖(섬 그림 위)에 놓인 안내 글에 밝은 판을 깔아 지나가는 몰랑이와 안 겹치게(scripts/ui/dex_art.gd map_note) · false = 글만 바로(예전) [자동 결정 2026-12-19 06시]",
+  "star_steps": true,
+  "star_steps_note": "true = 별빛 인사 다음에 무지개 · 은하수 인사(scripts/ui/star_hi.gd, 값 economy.json growth.memory_steps) + 다 키운 뒤 결과 카드·도감 추천이 단짝의 다음 인사를 권함 · false = 별빛까지만(산 기록은 남음) [자동 결정 2026-12-20 03시]"
 }

@@ -3,10 +3,13 @@
 젤리 = 키우는 데만(친구 레벨 · 섬 살리기 · 새 섬 · 연구 · 상자 조금 더), 상자 = 하루 선물. 값은 data/*.json 을 그대로 읽어요.
    python3 tools/growth_econ.py [씨앗 수]
 판 표본 = balance_bot.gd 결과 tools/balance_runs_20261217.txt(섬 0단계) · balance_runs_20261218_lift.txt(섬 10·20단계, 원이 올라가 길어진 판 · 하루 첫 판은 아이템 5종)
+   별빛 인사(growth.memory_price · memory_steps)는 다른 젤리 쓸 곳이 다 끝난 뒤에 사는 것으로 셈 · STAR=3000,6000,12000 이면 그 값으로 · STAR=0 이면 빼고
    LIFT=0 이면 예전처럼 섬 0단계 판만 · ECON=<파일> 이면 다른 economy.json 으로"""
 import os,sys,json,random,statistics as st
 H=os.path.dirname(os.path.abspath(__file__)); J=lambda n: json.load(open(os.path.join(H,'..','data',n)))
 E=json.load(open(os.environ['ECON'])) if 'ECON' in os.environ else J('economy.json'); G=J('growth.json'); RV=J('revive.json')['steps']; V=E['growth']; RK=float(os.environ.get('RK') or V['pick_rv'])
+STAR=[int(x) for x in os.environ['STAR'].split(',')] if 'STAR' in os.environ else [V.get('memory_price',0)]+V.get('memory_steps',[])
+STAR=[x for x in STAR if x>0]
 runs={}; key=''      # 열쇠 = 실력 + ('' 섬 0단계 · '/10' · '/20' · '/20i' 아이템 5종)
 for l in list(open(os.path.join(H,'balance_runs_20261217.txt')))+(list(open(os.path.join(H,'balance_runs_20261218_lift.txt'))) if os.environ.get('LIFT')!='0' else []):
     if l.startswith('SET'):
@@ -27,7 +30,7 @@ def cost(c0,lv): return max(5,int(round(c0*V['lv_grow']**(lv-1)/5.0))*5)
 def ms(lv): return (2 if lv>=5 else 1)*(2 if lv>=10 else 1)
 def sim(prof,how,days=200,seed=0):
     R=random.Random(seed); _,sk,ne,ns,sess,nad,bad=prof
-    n={};lv={};own=[0]*ALL;blv={};dup=0;jelly=0.0;rv=0;isles=0;res={'cap':0,'item':0};stage=0;stock=0;M={};log=[];q=0;ups=0
+    n={};lv={};own=[0]*ALL;blv={};dup=0;jelly=0.0;rv=0;isles=0;res={'cap':0,'item':0};stage=0;stock=0;hi=0;M={};log=[];q=0;ups=0
     def rate():      # 하루 젤리
         r=sum(l*ms(l)*(V['num_base']+V['num_tier']*t) for t,l in lv.items())
         r+=sum(l*ms(l)*V['box_gain'][min(RAR[i],2)]*(1+V['family_pct']/100*min(V['family_max'],own[i]-1)) for i,l in blv.items())
@@ -83,6 +86,7 @@ def sim(prof,how,days=200,seed=0):
             have=sum(1 for x in own if x)
             if bought<E['box_gift']['buy_per_day'] and any(x<=V['family_max'] for x in own):
                 o.append(([b for a,b in E['box']['steps'] if have>=a][-1],{'레벨 먼저':.02}.get(how,3),'box',0))
+            if STAR and rv>=len(RV) and hi<len(STAR)*(len(lv)+len(blv)): o.append((STAR[hi//(len(lv)+len(blv))],1e-6,'star',0))      # 꾸미기라 늘 맨 나중. 싼 단계부터 모두에게
             if not o: break
             c,w,k,x=min(o,key=lambda a:a[0]/a[1])
             if jelly<c: break
@@ -97,6 +101,7 @@ def sim(prof,how,days=200,seed=0):
             if k=='lv': lv[x]+=1;u+=1
             elif k=='blv': blv[x]+=1;u+=1
             elif k=='rv': rv+=1
+            elif k=='star': hi+=1
             elif k=='isle': isles+=1;M['섬%d'%isles]=d
             elif k=='res': res[x]+=1
             else: bought+=1;draw()
@@ -108,8 +113,11 @@ def sim(prof,how,days=200,seed=0):
         if have==ALL and all(l>=10 for l in blv.values()) and all(l>=10 for l in lv.values()): M.setdefault('레벨 끝',d)
         if all(x>V['family_max'] for x in own): M.setdefault('가족 끝',d)
         if all(res[r['id']]>=r['max'] for r in E['research']['list']): M.setdefault('연구 끝',d)
+        if STAR:
+            for i,nm in enumerate(('별빛','무지개','은하수')):
+                if i<len(STAR) and hi>=(i+1)*(len(lv)+len(blv)) and rv>=len(RV): M.setdefault(nm+' 다',d)
         T=sum(inc.values());log.append((T,inc.get('섬',0)/T,inc.get('광고',0)/T,u,have,len(lv),jelly,sum(own)))
-        if all(k in M for k in('레벨 끝','가족 끝','살리기 끝','연구 끝')) and isles>=3: M['모두 끝']=d;break
+        if all(k in M for k in('레벨 끝','가족 끝','살리기 끝','연구 끝')) and isles>=3: M.setdefault('모두 끝',d)
     return M,log
 if __name__=='__main__':
     N=int(sys.argv[1]) if len(sys.argv)>1 else 20
@@ -117,9 +125,9 @@ if __name__=='__main__':
         for p in PROF:
             if how not in('고루','추천대로','추천+섬') and p[0]!='보통': continue
             rs=[sim(p,how,seed=s) for s in range(N)]
-            ks=['섬1','섬2','섬3','상자친구 50%','상자친구 75%','상자친구 전부','살리기10','살리기 끝','연구 끝','레벨 끝','가족 끝','모두 끝']
+            ks=['섬1','섬2','섬3','상자친구 50%','상자친구 75%','상자친구 전부','살리기10','살리기 끝','연구 끝','레벨 끝','가족 끝','모두 끝','별빛 다','무지개 다','은하수 다']
             print('##',how,p[0],'|',' · '.join('%s %s일'%(k,int(st.median([r[0].get(k,999) for r in rs]))) for k in ks))
             if how in('고루','추천대로','추천+섬'):
-                for D in(1,3,7,14,30,60,90):
+                for D in(1,3,7,14,30,60,90,120,180):
                     z=[r[1][D-1] for r in rs if len(r[1])>=D]
                     if z: print('   %2d일 | 하루 %5d | 섬 %2d%% 광고 %2d%% | 그날 레벨 업 %2d | 상자친구 %4.1f 숫자친구 %4.1f | 남은 젤리 %d'%(D,st.mean(a[0] for a in z),100*st.mean(a[1] for a in z),100*st.mean(a[2] for a in z),st.mean(a[3] for a in z),st.mean(a[4] for a in z),st.mean(a[5] for a in z),st.mean(a[6] for a in z)))

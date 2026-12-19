@@ -432,6 +432,7 @@ func _process(dt: float) -> void:
 	if _rd_t <= 0.0:      # 켜 둔 채로 다 자라도 바로 반짝이게
 		_rd_t = 1.0
 		if _grows() or Save.Story.on(): _check_ready()
+		_check_sky()
 	if tip and tip.visible:
 		tip.position.y = r * 2.0 + 0.28 + sin(clock * 4.0) * 0.05
 	if halo and halo.visible:
@@ -665,10 +666,12 @@ func poke() -> void:
 	if m3d: m3d.react([11, 13, 10].pick_random(), 1.6)       # 누르면 웃어요
 	var h := Label3D.new()
 	var clan:=Save.family(str(gkey())) if not look.is_empty() and not fluff else 0
-	var stars:=not fluff and Save.has_stars(gkey())
-	h.text = "✦ ♥ ✦" if stars else ("♥ ♥ ♥" if clan>=10 else ("♥ ♥" if clan>=6 else "♥"))
+	var hi:=0 if fluff else Save.star_lv(gkey())      # 1 별빛 · 2 무지개 · 3 은하수 (scripts/ui/star_hi.gd)
+	var stars:=hi>0
+	h.text = ("✦ ✦ ♥ ✦ ✦" if hi>=3 else "✦ ♥ ✦") if stars else ("♥ ♥ ♥" if clan>=10 else ("♥ ♥" if clan>=6 else "♥"))
 	if clan>=3 or stars:
-		for i in (8 if stars else (6 if clan>=6 else 3)):
+		var many:int=StarHi.COUNT[hi]
+		for i in (many if stars else (6 if clan>=6 else 3)):
 			var dot:=MeshInstance3D.new()
 			var sphere:=SphereMesh.new()
 			sphere.radius=0.035 if stars else 0.025
@@ -677,13 +680,18 @@ func poke() -> void:
 			sphere.rings=4
 			var mat:=StandardMaterial3D.new()
 			mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-			mat.albedo_color=Color("#ffdc76") if stars else Color("#ffaace")
+			mat.albedo_color=StarHi.color(hi,i,many) if stars else Color("#ffaace")
 			sphere.material=mat
 			dot.mesh=sphere
+			if hi>1:      # 무지개·은하수는 구슬 대신 네 갈래 별
+				dot.mesh=StarHi.star_mesh()
+				dot.material_override=StarHi.mat(StarHi.color(hi,i,many))
+				dot.scale=Vector3.ONE*r*0.24
 			add_child(dot)
 			dot.position=Vector3.UP*r
 			var angle:=TAU*i/(8.0 if stars else (6.0 if clan>=6 else 3.0))
 			var dest:=Vector3(cos(angle)*r*1.6,r*(2.1+0.45*sin(angle*3)),sin(angle)*r*1.6)
+			if hi>1: dest=StarHi.spot(hi,i)*r
 			var flight:=dot.create_tween().set_parallel()
 			flight.tween_property(dot,"position",dest,0.72).set_trans(Tween.TRANS_SINE)
 			flight.tween_property(dot,"scale",Vector3.ZERO,0.38).set_delay(0.34)
@@ -692,18 +700,20 @@ func poke() -> void:
 	h.font_size = 96
 	h.modulate = Color("#ffe27c") if stars else Color("#ff8fb0")
 	h.outline_size = 10
+	h.outline_modulate = h.modulate.darkened(0.45)      # 글자가 먼저 사라지고 검은 테두리만 남던 것 (12-20 03시)
 	h.pixel_size = 0.004
-	h.alpha_cut = Label3D.ALPHA_CUT_DISCARD
 	h.position = Vector3(0, r * 2.2 + 0.2, 0)
 	add_child(h)
 	var tw := h.create_tween().set_parallel()
 	tw.tween_property(h, "position:y", h.position.y + 0.45, 0.8).set_ease(Tween.EASE_OUT)
 	tw.tween_property(h, "modulate:a", 0.0, 0.5).set_delay(0.3)
+	tw.tween_property(h, "outline_modulate:a", 0.0, 0.5).set_delay(0.3)
 	tw.chain().tween_callback(h.queue_free)
 
 
 # ───────────────────────── 성장: 털뭉치 → 귀 → 꼬리 (scripts/grow.gd, 모양만 여기서) [사용자 결정 2026-12-16] ─────────────────────────
 const Parts := preload("res://scripts/ui/mol_parts.gd")
+const StarHi := preload("res://scripts/ui/star_hi.gd")
 const BOX_SIZE := [0.62, 0.82, 1.0]      # 상자 몰랑이가 자라는 크기 (아기 → 제 모습 → 다 큼)
 var acc: Array = []      # 귀·모자 조각 (아기 때는 숨겨요)
 var _grow_k := 1.0       # 이번에 커지는 배수
@@ -832,6 +842,16 @@ func _light_quad(size: Vector2) -> MeshInstance3D:
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(n)
 	return n
+
+
+## 은하수 인사를 배운 아이가 단짝이면 곁에 늘 작은 별이 맴돌아요 (단짝 셋까지)
+var sky: CPUParticles3D
+func _check_sky() -> void:
+	var want := not fluff and not shiny and made > 0 and Save.star_lv(gkey()) >= 3 and Save.pals().has(who)
+	if want and sky == null:
+		sky = StarHi.orbit(self, r)
+	if sky and sky.emitting != want:
+		sky.emitting = want
 
 
 func can_reveal() -> bool:
