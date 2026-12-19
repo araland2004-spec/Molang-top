@@ -65,7 +65,12 @@ function lobbyMsg(r) {
   return { t: 'lobby', room: r.name, state: r.state, host: r.host && r.host.id, max: MAX, round: r.round,
     players: r.clients.map(c => ({ id: c.id, name: c.name, slot: c.slot })) };
 }
-function cleanName(s) { s = String(s || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 8); return s || '손님'; }
+// 이름 다듬기는 규칙 코드의 cleanName (이름 화면과 같은 규칙). 같은 방에 같은 이름이 있으면 「모찌2」처럼 숫자를 붙임 (끊겨서 돌아올 사람 이름도 피함)
+function roomName(r, s, self) {
+  const base = RULES.cleanName(s) || '손님', used = new Set([...r.clients.filter(c => c !== self), ...r.ghosts.values()].map(c => c.name));
+  for (let n = 1; ; n++) { const tail = n > 1 ? String(n) : '', t = [...base].slice(0, RULES.NAME_MAX - tail.length).join('') + tail; if (!used.has(t)) return t; }
+}
+const SPARE_NAMES = ['하루', '구름', '단추', '호두', '별이', '자몽', '누룽지', '방울', '코코', '메밀', '두리', '초코', '참깨', '토토', '몽실', '살구', '뭉치', '나루', '보늬', '새벽'];
 
 const cleanRoom = s => String(s || 'main').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 20) || 'main';
 
@@ -105,7 +110,7 @@ function startRound(r, o = {}) {
   r.clients.forEach((c, i) => { c.slot = slots[i]; c.inRound = true; c.spec = false; c.seq = 0; c.tickSeq = 0; c.seqTicks = 0; });
   startSim(r);
   bcast(r, lobbyMsg(r)); // 방 상태 'play' (대기실 글자용)
-  bcast(r, { t: 'start', seed: r.seed, round: r.round, fast: r.fast, humans: r.clients.map(c => ({ id: c.id, name: c.name, slot: c.slot })) });
+  bcast(r, { t: 'start', seed: r.seed, round: r.round, fast: r.fast, names: r.sim.G.players.map(p => p.name), humans: r.clients.map(c => ({ id: c.id, name: c.name, slot: c.slot })) });
 }
 
 // ---- 2-2: 방마다 규칙 sim (클라와 같은 시드·같은 규칙 코드)
@@ -113,7 +118,9 @@ function startSim(r) {
   const sim = RULES.create();
   const G = sim.newGame({ seed: r.seed, fast: r.fast, people: r.clients.map(c => c.slot) });
   for (const c of r.clients) { const p = G.players[c.slot]; p.name = c.name; if (c.auto) p.ai = true; }
-  if (!r.clients.some(c => c.slot === 0)) G.players[0].name = '하루'; // 0번 자리 기본 이름은 「나」 → 봇이면 클라(netAssignSlots)와 같게. 안 그러면 피드·토스트·확정 결과에 「나 탈락」이 모두에게 떴음
+  // 봇 이름: 0번 자리 기본 이름은 「나」라 바꾸고(안 그러면 「나 탈락」이 모두에게 뜸), 사람과 이름이 같은 봇도 다른 이름으로. 클라는 'start' 의 names 로 같게
+  const ppl = new Set(r.clients.map(c => c.slot)), used = new Set(r.clients.map(c => c.name)), spare = SPARE_NAMES.filter(n => !used.has(n));
+  for (const p of G.players) if (!ppl.has(p.id) && (p.id === 0 || used.has(p.name))) p.name = spare.shift() || '봇' + p.id;
   r.sim = sim; r.simLast = Date.now(); r.simAcc = 0; r.tickN = 0; r.ssT = 0; r.endAt = 0;
   r.evN = {}; r.evq = []; r.base = null; r.baseT = 0; r.snapN = 0;
   sim.on((type, d) => { r.evN[type] = (r.evN[type] || 0) + 1; r.evq.push([type, d]); }); // 2-4: 틱마다 자리별로 나눠 보냄
@@ -144,7 +151,7 @@ function endRound(r, now) {
 // 판 도중에 들어온 사람: 같은 시드로 섬을 만들게 시작 정보를 주고 관전 (스냅샷 'ss' 는 bcast 로 같이 받음)
 function joinAsSpectator(r, c) {
   c.spec = true;
-  send(c, { t: 'start', spec: true, seed: r.seed, round: r.round, fast: r.fast, humans: r.clients.filter(k => k.inRound).map(k => ({ id: k.id, name: k.name, slot: k.slot })) });
+  send(c, { t: 'start', spec: true, seed: r.seed, round: r.round, fast: r.fast, names: r.sim.G.players.map(p => p.name), humans: r.clients.filter(k => k.inRound).map(k => ({ id: k.id, name: k.name, slot: k.slot })) });
   sendFull(r, c);
 }
 // 2-4 (첫 조각): 규칙 이벤트를 받을 사람에게만 — 토스트는 그 자리, 소리는 들을 자리들, 피드는 모두, 배틀 글자·이펙트는 그 배틀에 있는 사람
@@ -217,7 +224,7 @@ function onMessage(c, raw) {
       if (!m.fallback) { send(c, { t: 'resume', ok: false }); c.conn.close(); if (!rm.clients.length && !rm.ghosts.size) rooms.delete(rm.name); return; }
     }
     if (rm.clients.length >= MAX) { send(c, { t: 'full' }); if (c.browse) browse(c); else c.conn.close(); return; }
-    c.browse = false; c.name = cleanName(m.name); c.room = rm; c.slot = -1; c.inRound = false; c.auto = !!m.auto; c.key = newKey();
+    c.browse = false; c.name = roomName(rm, m.name, c); c.room = rm; c.slot = -1; c.inRound = false; c.auto = !!m.auto; c.key = newKey();
     rm.clients.push(c); if (!rm.host) rm.host = c;
     send(c, { t: 'welcome', id: c.id, room: rm.name, key: c.key });
     bcast(rm, lobbyMsg(rm));
@@ -228,6 +235,10 @@ function onMessage(c, raw) {
   if (m.t === 'ping') { send(c, { t: 'pong', c: m.c }); return; }
   if (!r) { if (m.t === 'list') browse(c); return; }
   if (m.t === 'full') { const now = Date.now(); if (r.sim && now - (c.fullT || 0) > 500) { c.fullT = now; sendFull(r, c); } return; }
+  if (m.t === 'name') { // 이름 바꾸기: 뛰는 중에는 안 됨 (판의 피드·결과와 달라짐). 대기실·관전·판 끝에서
+    const now = Date.now(); if ((c.inRound && r.state === 'play') || now - (c.nameT || 0) < 200) return;
+    c.nameT = now; const n = roomName(r, m.name, c); if (n !== c.name) { c.name = n; bcast(r, lobbyMsg(r)); } return;
+  }
   if (m.t === 'leave') { leaveRoom(c, false); browse(c); return; }
   if (m.t === 'start') { if (r.host === c && !othersPlaying(r, c)) startRound(r, { fast: !!m.fast, seed: typeof m.seed === 'number' ? m.seed : 0 }); return; }
   if (m.t === 'lobby') { if (r.host === c && !othersPlaying(r, c)) { r.state = 'lobby'; r.sim = null; r.ghosts.clear(); for (const k of r.clients) { k.inRound = false; k.slot = -1; k.spec = false; } bcast(r, lobbyMsg(r)); } return; }
@@ -279,7 +290,7 @@ function resume(r, c, key, auto) {
   p.human = true; p.ai = auto; p.goal = null; p.input.x = p.input.z = 0; p.input.acts.length = 0; // 봇이 조종하던 자리를 다시 사람 입력으로
   send(c, { t: 'welcome', id: c.id, room: r.name, key, resumed: true });
   bcast(r, lobbyMsg(r));
-  send(c, { t: 'start', resume: true, seed: r.seed, round: r.round, fast: r.fast, humans: r.clients.filter(k => k.inRound).map(k => ({ id: k.id, name: k.name, slot: k.slot })) });
+  send(c, { t: 'start', resume: true, seed: r.seed, round: r.round, fast: r.fast, names: r.sim.G.players.map(p => p.name), humans: r.clients.filter(k => k.inRound).map(k => ({ id: k.id, name: k.name, slot: k.slot })) });
   sendFull(r, c);
   for (const k of r.clients) if (k !== c) send(k, { t: 'back', slot: g.slot, id: g.id, name: g.name });
   return true;
