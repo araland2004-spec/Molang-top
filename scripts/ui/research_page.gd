@@ -7,6 +7,10 @@ const DArt := preload("res://scripts/ui/dex_art.gd")
 const Store := preload("res://scripts/ui/store_art.gd")
 
 
+const WAIT_MS := 900      # 한 단계를 산 뒤 다음 구매까지 쉬는 시간
+static var _wait := 0
+
+
 ## 효과 글 (지금 단계)
 static func effect(id: String, lv: int) -> String:
 	match id:
@@ -78,7 +82,11 @@ static func _card(menus: Node, r: Dictionary) -> Control:
 		# 그 사이 값이 바뀌었으면(두 번 들어온 터치) 사지 않고 화면만 새로
 		if Save.research_lv(id) != lv:
 			return
+		# 사면 화면이 새로 그려져 같은 자리에 다음 단계 「올리기」가 바로 놓여요 → 빠르게 여러 번 누르면 확인 없이 연달아 사졌어요 (12-20 야간 QA)
+		if Time.get_ticks_msec() < _wait:
+			return
 		if Save.research_buy(id):
+			_wait = Time.get_ticks_msec() + WAIT_MS
 			Save.buzz(40)
 			main.sfx_tone("ui_reward", 660, 1320, 0.12, 0.12)
 			main.refresh_ui()

@@ -173,6 +173,8 @@ func _process(_dt: float) -> void:
 		var sh = main.menus.sheet
 		if is_instance_valid(sh) and sh.has_meta("say"):
 			name_l.modulate.a = 0.0
+		elif name_l.has_meta("coached"):      # 처음 안내 화살표가 이름 위에 내려와 있는 동안 (first_coach.gd)
+			name_l.modulate.a = 0.0
 		elif not name_l.has_meta("tucked"):      # 창과 겹쳐 쉬는 동안(back_tidy.gd)은 그쪽이 정해요
 			name_l.modulate.a = 1.0
 

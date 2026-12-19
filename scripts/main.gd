@@ -880,6 +880,7 @@ func _show_land() -> void:
 		land_top[c] = SHOW.height(kind, Vector2(c.x, c.y), 0.0) - FLOOR_TOP
 	_land_shadow_rebuild()
 	_decor_rebuild()
+	_fill_roam()
 
 
 ## 그 섬의 기본 카메라 거리
@@ -1384,6 +1385,7 @@ func _grow_land(animate: bool) -> int:
 		_put_column(c, n1, animate and added.has(c), added.find(c))
 	_land_shadow_rebuild()
 	_decor_rebuild()
+	_fill_roam()
 	return added.size()
 
 
@@ -1493,6 +1495,7 @@ func _grow_land_to(k: int) -> void:
 		_put_column(c, n1, false, 0)
 	_land_shadow_rebuild()
 	_decor_rebuild()
+	_fill_roam()
 
 
 ## 솜털이: 같은 상자 친구가 또 나와 생긴 가족. 이 섬에 사는 친구의 색으로 작은 털뭉치가 돌아다녀요 (섬마다 최대 FLUFF_MAX, 친구마다 골고루)
@@ -1509,6 +1512,35 @@ func _add_fluffs(list: Array) -> void:
 	out = out.slice(0, mini(FLUFF_MAX, maxi(0, 30 - list.size())))
 	for f in out:
 		list.push_front(f)
+
+
+## 몰랑이가 다니는 칸. 시점이 정해진 분화 섬(가을숲·호수)은 땅이 화면보다 넓어서, 기본 시점에서 화면 안이고 아래 버튼 묶음에 안 가리는 칸만.
+## 화면 크기가 바뀌면(폴드 펼침) 같은 배열을 다시 채워요. 스위치 isle_in_view [자동 결정 2026-12-20 05시]
+var roam: Array[Vector2i] = []
+func _fill_roam() -> void:
+	var seen: Array[Vector2i] = []
+	var fv := _fixed_view()
+	if isle != "" and not fv.is_empty() and Save.feat("isle_in_view", true):
+		var vs := get_viewport().get_visible_rect().size
+		var asp := vs.x / maxf(1.0, vs.y)
+		var th := tan(deg_to_rad(_vfov()) * 0.5)
+		var look: Vector3 = (fv["pivot"] as Vector3) + Vector3(0, -0.4, 0)
+		var dir := Vector3(0, 0, 1).rotated(Vector3.RIGHT, float(fv["pitch"])).rotated(Vector3.UP, float(fv["yaw"]))
+		var inv := Transform3D(Basis(), look + dir * _zoom_for_isle(isle) * _dist_k()).looking_at(look, Vector3.UP).affine_inverse()
+		var woods := _show_kind(isle) == "forest_e4"
+		for c in walk_cells:
+			if woods and (c.y < SHOW.FOREST_SEE_Z.x or c.y > SHOW.FOREST_SEE_Z.y):
+				continue
+			var p := inv * Vector3(c.x, ground_y(c.x, c.y), c.y)
+			if p.z > -0.5:
+				continue
+			var q := Vector2(0.5 + p.x / (-p.z * th * asp) * 0.5, 0.5 - p.y / (-p.z * th) * 0.5)
+			if q.x > 0.09 and q.x < 0.91 and q.y > 0.3 and q.y < ROAM_LOW:
+				seen.append(c)
+	roam.assign(seen if seen.size() >= 8 else walk_cells)
+
+
+const ROAM_LOW := 0.68      # 이보다 아래는 「말을 걸어요」·섬 이름·「젤리 받기」가 덮는 자리
 
 
 func spawn_molangs() -> void:
@@ -1566,17 +1598,18 @@ func spawn_molangs() -> void:
 			by[rank.call(it)].append(it)
 		list = by[0] + by[1] + by[2] + by[3]      # 눌러야 하는 아이는 빠지지 않게 (못 누르면 못 자라고, 각성도 못 해 새 섬이 안 열려요)
 		list = list.slice(list.size() - 30)       # 너무 많으면 큰 숫자·상자 몰랑이 쪽으로 (가벼움)
+	_fill_roam()
 	for it in list:
 		var m := HomeMolang.new()
 		mol_root.add_child(m)
 		m.ground = ground_y
 		m.water = water
-		m.setup(str(it[0]), bool(it[1]), int(it[2]), walk_cells, FLOOR_TOP)
+		m.setup(str(it[0]), bool(it[1]), int(it[2]), roam, FLOOR_TOP)
 		# 섬 안에 서로 떨어지게 자리 잡기 (예전엔 한쪽에 뭉쳐 있었음)
 		var best_p := Vector2.ZERO
 		var best_d := -1.0
 		for tries in 24:
-			var cc: Vector2i = walk_cells[randi() % walk_cells.size()]
+			var cc: Vector2i = roam[randi() % roam.size()]
 			var p := Vector2(cc.x, cc.y) + Vector2(randf_range(-0.3, 0.3), randf_range(-0.3, 0.3))
 			var dmin := 99.0
 			for o in molangs:
@@ -2236,7 +2269,7 @@ func open_daily_popup() -> void:
 	var badge:=PopArt.panel(body,88,111,164,164,82)
 	PopArt.pic(badge,PopArt.glyph(7),18,18,128,128)
 	var pill:=PopArt.panel(body,268,143,237,102,51,true)
-	PopArt.label(pill,str(rule.get("n","오늘의 판")),10,0,217,102,48,PopArt.INK)
+	PopArt.label(pill,str(rule.get("n","오늘의 판")),26,0,185,102,48,PopArt.INK)      # 「100번 승부」가 알약 끝에 닿지 않게 양옆 26
 	PopArt.label(body,str(rule.get("d","")),18,274,560,54,29)
 	var foot:=PopArt.panel(body,48,330,500,78,32)
 	PopArt.pic(foot,PopArt.glyph(6),50,4,70,70)
@@ -2300,10 +2333,10 @@ func _separate() -> void:
 			var l := d.length()
 			if l < want and l > 0.0001:
 				var push := d / l * (want - l) * 0.5
-				if a.hop_t < 0.0:
+				if a.hop_t < 0.0 and not a.busy:      # 이야기 장면 중인 아이는 안 밀어요 (숨겨 둔 다른 아이들이 지나가며 밀어서 대화 도중 화면 밖으로 나갔어요, 12-20 QA)
 					a.position.x -= push.x
 					a.position.z -= push.y
-				if b.hop_t < 0.0:
+				if b.hop_t < 0.0 and not b.busy:
 					b.position.x += push.x
 					b.position.z += push.y
 	# 섬 칸 밖으로 나가면 가장 가까운 칸 쪽으로
@@ -2757,7 +2790,7 @@ func _awaken(m: Node3D) -> void:
 func _front_cells() -> Array:
 	var out: Array = []
 	var vs := get_viewport().get_visible_rect().size
-	for c in walk_cells:
+	for c in roam:
 		var p := Vector3(c.x, ground_y(c.x, c.y), c.y)
 		if cam.is_position_behind(p):
 			continue
@@ -2899,6 +2932,8 @@ func _follow_evolve(t: int, opened: bool) -> void:
 			if is_instance_valid(n): n.visible = true
 		# 떠나온 홈 섬의 시점(base)이 아니라 지금 섬의 시점으로 돌아가요 — 새 섬이 비뚤게 잡힌 채 남던 것 [2026-12-17 야간 QA]
 		var y3 := clampf(y2, D1_YAW - D1_YAW_FREE, D1_YAW + D1_YAW_FREE) if Save.feat("cam_limited", true) else y2
+		var fv := _fixed_view()
+		if not fv.is_empty(): y3 = float(fv["yaw"])      # 시점이 정해진 섬(가을숲·호수)은 그 방향 그대로 — 10° 비뚤게 남아 왼쪽에 배경 밖 남색 하늘이 보였어요 (12-20 QA)
 		await _cam_tween(v2, [b2[0], _cam_zoom_for_land(), y3, b2[3]], 0.8).finished
 	if _rider:
 		_rider.queue_free()
@@ -3627,6 +3662,7 @@ func _build_hud() -> void:
 	toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_root.add_child(toast_label)
 	get_viewport().size_changed.connect(_layout_hud)
+	get_viewport().size_changed.connect(_fill_roam)
 	_layout_hud()
 
 
@@ -5023,6 +5059,11 @@ func _update_sky(now: float) -> void:
 	var nk: float = s["night"] * 0.7
 	sky_grad.set_color(0, (s["top"] as Color).lerp(Color("#0b1c22"), nk))
 	sky_grad.set_color(1, (s["bot"] as Color).lerp(Color("#123036"), nk))
+	# 호수·가을숲: 그림 한 장짜리 원경 바깥(폴드·가로의 양옆, 세로 폰의 바닥 아래)이 남색 밤하늘로 비지 않게 그 섬의 안개 색으로 (스위치 isle_sky) [자동 결정 2026-12-20 05시]
+	var look := _isle_sky()
+	if not look.is_empty():
+		sky_grad.set_color(0, look["fog_top"])
+		sky_grad.set_color(1, look["fog_bottom"])
 	if fog_band and not _fog_hold:
 		if _d1_view_on():      # 새 홈 맵은 밤하늘 색 대신 배경 안개 색으로
 			fog_band.set_sky(SHOW.D1_LOOK["fog_top"], SHOW.D1_LOOK["fog_bottom"])
@@ -5035,7 +5076,9 @@ func _update_sky(now: float) -> void:
 	var vs := get_viewport().get_visible_rect().size
 	var night: float = s["night"]
 	if sky_pic:
-		sky_pic.modulate.a = 1.0      # 배경은 화면 테마 그림 (홈 = 남색 Twilight Opal)
+		sky_pic.modulate.a = 1.0 if look.is_empty() else 0.0      # 배경은 화면 테마 그림 (홈 = 남색 Twilight Opal)
+	if not look.is_empty():
+		night = 0.0      # 물속·숲 속에는 별이 없어요
 	if night <= 0.0 and _stars_off and vs == _stars_vs:
 		return      # 낮: 별은 이미 다 꺼져 있어요 (매 프레임 40개를 다시 놓지 않음)
 	_stars_off = night <= 0.0
@@ -5044,6 +5087,16 @@ func _update_sky(now: float) -> void:
 		var r: ColorRect = st[0]
 		r.position = Vector2(st[1] * vs.x, st[2] * vs.y)
 		r.modulate.a = night * (0.5 + 0.5 * sin(now * 1.4 + st[3]))
+
+
+## 안개 색 하늘을 쓰는 섬의 색 묶음 (아니면 빈 것)
+func _isle_sky() -> Dictionary:
+	if isle == "" or not Save.feat("isle_sky", true):
+		return {}
+	match _show_kind(isle):
+		"lake_d2": return SHOW.LAKE_LOOK
+		"forest_e4": return SHOW.FOREST_LOOK
+	return {}
 
 
 func _vfov_for(hfov: float) -> float:

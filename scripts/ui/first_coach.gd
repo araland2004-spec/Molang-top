@@ -149,8 +149,21 @@ func _process(dt: float) -> void:
 		key = r[1]
 	var show := is_instance_valid(target) and _on_screen(target) and not _toast_near()
 	_lift(show)
+	_hide_name(show)
 	_a = move_toward(_a, 1.0 if show else 0.0, dt * 4.0)
 	draw.queue_redraw()
+
+
+## 「젤리 받기」를 위에서 가리키면 화살표가 바로 위 섬 이름 글자를 덮어요 → 그동안 이름을 쉬어요 (12-20 QA)
+func _hide_name(show: bool) -> void:
+	var nav = main.island_home.nav if main.island_home else null
+	if nav == null or not is_instance_valid(nav.name_l):
+		return
+	var on: bool = show and not modal and key == "farm" and _screen_rect(target).get_center().y > draw.size.y * 0.35
+	if on and not nav.name_l.has_meta("coached"):
+		nav.name_l.set_meta("coached", true)
+	elif not on and nav.name_l.has_meta("coached"):
+		nav.name_l.remove_meta("coached")
 
 
 ## 아래 탭을 가리킬 때 화살표·글 알약이 바로 위 「젤리 모으는 중」 칸의 글을 덮었어요 → 그만큼 칸이 위로 비켜요

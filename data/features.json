@@ -313,5 +313,9 @@
   "star_steps": true,
   "star_steps_note": "true = 별빛 인사 다음에 무지개 · 은하수 인사(scripts/ui/star_hi.gd, 값 economy.json growth.memory_steps) + 다 키운 뒤 결과 카드·도감 추천이 단짝의 다음 인사를 권함 · false = 별빛까지만(산 기록은 남음) [자동 결정 2026-12-20 03시]",
   "star_all": true,
-  "star_all_note": "true = 별빛·무지개·은하수 인사를 단짝이 아니어도 다 자란(Lv.10) 친구 누구나 배워요: 도감 → 친구 카드 맨 아래 · 단짝 탭 아래 「다음 친구」 · 단짝이 다 배우면 추천도 다른 친구로 · false = 단짝만(산 기록은 남음) [자동 결정 2026-12-20 04시]"
+  "star_all_note": "true = 별빛·무지개·은하수 인사를 단짝이 아니어도 다 자란(Lv.10) 친구 누구나 배워요: 도감 → 친구 카드 맨 아래 · 단짝 탭 아래 「다음 친구」 · 단짝이 다 배우면 추천도 다른 친구로 · false = 단짝만(산 기록은 남음) [자동 결정 2026-12-20 04시]",
+  "isle_sky": true,
+  "isle_sky_note": "true = 호수·가을숲에서 배경 그림 바깥(폴드·가로 양옆, 세로 폰 바닥 아래)을 그 섬의 안개 색으로(scripts/main.gd _isle_sky) · false = 남색 밤하늘(예전) [자동 결정 2026-12-20 05시]",
+  "isle_in_view": true,
+  "isle_in_view_note": "true = 가을숲·호수 몰랑이가 기본 시점의 화면 안, 아래 버튼에 안 가리는 칸에서만 다님(scripts/main.gd _fill_roam) · false = 섬 전체(예전, 화면 밖으로 걸어가 안 보일 때가 있음) [자동 결정 2026-12-20 05시]"
 }

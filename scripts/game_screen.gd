@@ -635,6 +635,7 @@ func _show_mission(i: int) -> void:
 	mission.visible = true
 	mission.modulate.a = 1
 	mission_t = 2.9
+	_toast_clear()
 
 
 func _toast(text: String) -> void:
@@ -651,7 +652,16 @@ func _toast(text: String) -> void:
 	# 처음 안내 글이 떠 있으면 그 위쪽(대기줄 아래)에, 아니면 판 가운데쯤
 	var ty := 0.22 if hint_lbl.visible else 0.55
 	toast_lbl.position = Vector2((size.x - toast_lbl.size.x) / 2, board_area.position.y + board_area.size.y * ty)
+	_toast_clear()
 	toast_t = 1.65
+
+
+## 스테이지를 시작할 때 뜨는 목표 카드와 알림이 같은 자리라 알림 글 가운데가 가려졌어요 → 알림을 카드 바로 아래로 (12-20 QA)
+func _toast_clear() -> void:
+	if mission.visible and toast_lbl.visible:
+		var m := Rect2(mission.position, mission.size * mission.scale)
+		if m.grow(8).intersects(Rect2(toast_lbl.position, toast_lbl.size)):
+			toast_lbl.position.y = m.end.y + 16
 
 
 

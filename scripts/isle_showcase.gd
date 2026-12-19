@@ -1048,6 +1048,7 @@ const FOREST_GLB := "res://assets/forest_e4/forest_e4.glb"
 const FOREST_S := 1.0 / 0.62
 const FOREST_VIEW := {"yaw": 1.5708, "pitch": -0.21, "pivot": Vector3(-5.6, 6.2, 0.5), "dist": 26.0}      # 블렌더 카메라(E4_Portrait)에 맞춘 시점
 const FOREST_WALK_X := -5      # 몰랑이는 앞쪽 뜰에서만 (이보다 뒤는 숲 속)
+const FOREST_SEE_Z := Vector2i(-5, 3)      # 몰랑이가 노는 좌우 폭 (가운데 오솔길 — 이 밖은 나무 뒤라 안 보여요)
 const FOREST_BACK_X := -9.0    # 이보다 뒤에 있는 것은 원경으로 쳐요
 const FOREST_TOP_Y := 14.0     # 이보다 위에 있는 것(천장 블록)도 원경과 같이 — 엿보일 때 위층 홈 섬 바닥을 뚫고 올라와 홈을 덮었어요
 const FOREST_LOOK := {"sun": 1.35, "sun_color": Color(1.0, 0.83, 0.60), "amb": 0.72, "amb_color": Color(1.0, 0.78, 0.60), "fill": 0.2, "exposure": 1.0, "glow": 0.08,

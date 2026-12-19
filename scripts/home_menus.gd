@@ -1455,9 +1455,12 @@ func _daily_view(v:VBoxContainer):
 	for label in line.get_children():
 		if label is Label: label.add_theme_color_override("font_color",Mol.Cool.INK)
 	if not L.played_today():
-		v.add_child(_cta("오늘의 판 도전하기","ic_calendar",func():
+		var go:=_cta("오늘의 판 도전하기","ic_calendar",func():
 			close_sheet()
-			main._go_game("daily")))
+			main._go_game("daily"))
+		go.icon=Social.glyph(6)      # 오늘의 판 창과 같은 분홍 달력 (예전 그림은 검은 선이라 이 화면에서만 튀었어요)
+		for st in ["normal","hover","pressed","hover_pressed","focus"]: go.add_theme_color_override("icon_%s_color"%st,Color.WHITE)
+		v.add_child(go)
 	var table:=Store.panel(0)
 	table.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	v.add_child(table)
