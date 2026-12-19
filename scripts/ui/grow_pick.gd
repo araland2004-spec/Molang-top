@@ -160,7 +160,7 @@ static func goal_text(p:Dictionary) -> String:
 	return ("%s 열기  ›" % p["goal"]) if p["ok"] else ("%s까지 젤리 %s개" % [p["goal"],Core.big_text(p["more"])])
 
 static func star_text(p: Dictionary) -> String:
-	return "단짝에게 %s  ›" % p["star"] if p["ok"] else "%s까지 젤리 %s개" % [p["star"], Core.big_text(p["more"])]
+	return "%s에게 %s  ›" % ["단짝" if Save.pal_keys().has(p["who"]) else name_of(p["who"]), p["star"]] if p["ok"] else "%s까지 젤리 %s개" % [p["star"], Core.big_text(p["more"])]
 
 static func result_row(gs, hide: bool) -> void:
 	var cv: Node = gs.card_chips.get_parent()

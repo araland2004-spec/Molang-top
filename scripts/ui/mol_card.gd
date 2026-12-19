@@ -322,7 +322,7 @@ class Card extends Control:
 		var g := Save.farm_day_text(t, lv)
 		if lv == 0 and Save.Grow.on():      # 데려오기 전엔 할 일만
 			A.label(body, "%s 만들 때마다 한 칸씩 차요" % Mol.josa(main.menus.num_name(t), "을", "를"), 35, 694, 570, 42, 29, A.MINT)
-			A.label(body, "데려온 아이는 꺼 둔 동안에도 자라요", 35, 740, 570, 42, 27, A.GOLD)
+			A.label(body, "데려오면 섬 젤리가 하루 +%s" % Save.day_text(Save.friend_day(t, 1) + Save.nest_friend() * 24.0) if Save.econ2() and Save.nest_friend() > 0 else "데려온 아이는 꺼 둔 동안에도 자라요", 35, 740, 570, 42, 27, A.GOLD)
 		elif top:
 			A.label(body, "하루 젤리 +" + g, 35, 688, 570, 40, 28, A.GOLD)
 		else:
@@ -370,7 +370,29 @@ class Card extends Control:
 		var foot := why if why != "" else ("홈에 데려와서 키워요" if lv == 0 and Save.Grow.on() else _hold_text(lv))
 		if top: foot = "다 키웠어요!"
 		if foot2 != "": foot = foot2
+		if top and _star_row(t): return
 		A.label(body, foot, 35, 922 if not top else 830, 570, 40, 24 if not top else 34, Color("#d8ccff") if why == "" or foot2 != "" else A.GOLD)
+
+	## 다 키운 친구: 레벨 업 버튼 자리에 다음 인사(별빛 → 무지개 → 은하수) (스위치 star_all) [자동 결정 2026-12-20 04시]
+	func _star_row(k) -> bool:
+		var Hi = main.menus.StarHi
+		if not Hi.on() or not Save.feat("star_all", false) or not Save.star_ok(k):
+			return false
+		var lv: int = Save.star_lv(k)
+		var price: int = Save.star_price(k)
+		if price <= 0:
+			A.label(body, "다 키웠어요!  ·  %s까지 배웠어요" % Hi.NAMES[lv], 35, 838, 570, 44, 30, A.GOLD)
+			return true
+		var m := main
+		var since := Time.get_ticks_msec()
+		var b: Button = A.button(body, "", 45, 818, 550, 92, func():
+			if Time.get_ticks_msec() - since > 500:      # 레벨 업을 빠르게 누르던 손가락이 이어서 누르지 않게
+				Hi.confirm(m.menus, k, func(): (m.menus.MolCard.open_box(m, k) if k is String else m.menus.MolCard.open(m, k))), false)
+		b.name = "StarRow"
+		b.accessibility_name = "%s 배우기" % Hi.NAMES[lv + 1]
+		A.label(b, "%s  ·  젤리 %s  ›" % [Hi.NAMES[lv + 1], main._comma(price)], 10, 0, 530, 92, 34)
+		A.label(body, "다 키웠어요! 이제 톡 누르면 하는 인사를 가르쳐요", 35, 918, 570, 40, 24, A.GOLD)
+		return true
 
 	## 능력 한 줄. 아직 안 연 아이템의 능력은 판에서 안 나오니 그렇게 적어요 (예전엔 「뿅망치 +1」이라 쓰고 아무것도 안 줬어요)
 	func _abil(head_txt: String, lv: int) -> String:
@@ -425,4 +447,5 @@ class Card extends Control:
 		var x0 := (550 - w - 58) * 0.5
 		A.pic(btn_l, main._jelly_icon(), x0, 24, 52, 52)
 		A.label(btn_l, txt, x0 + 58, 0, w, 100, 40, A.INK)
+		if top and _star_row(bid): return
 		A.label(body, "다 키웠어요!" if top else (_hold_text(lv) if ok else "젤리가 모자라요"), 35, 830 if top else 922, 570, 40, 34 if top else 24, Color("#d8ccff") if ok and not top else A.GOLD)

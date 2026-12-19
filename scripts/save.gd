@@ -1107,9 +1107,13 @@ func star_price(k) -> int:
 	var a = economy.get("growth", {}).get("memory_steps", []) if feat("star_steps") else []
 	return int(a[lv - 1]) if a is Array and lv <= mini(2, a.size()) else 0
 
+## 인사를 배울 수 있는 친구인가: 단짝, 그리고 다 자란(Lv.10) 친구 누구나 (스위치 star_all — 끄면 단짝만)
+func star_ok(k) -> bool:
+	return Revive.done() and friend_lv(k) >= 1 and (pal_keys().has(k) or (feat("star_steps") and feat("star_all") and friend_lv(k) >= MOL_LV_MAX))
+
 func buy_stars(k) -> bool:
 	var price := star_price(k)
-	if price <= 0 or not Revive.done() or not pal_keys().has(k) or friend_lv(k)<1 or int(d["jelly"]) < price:
+	if price <= 0 or not star_ok(k) or int(d["jelly"]) < price:
 		return false
 	if not has_stars(k):
 		if not (d.get("pal_stars") is Array): d["pal_stars"] = []
@@ -1395,15 +1399,24 @@ func farm_rate_f() -> float:
 	if not econ2():
 		return float(farm_rate())
 	var r := 0.0
+	var many := 0      # 섬에 온 친구 수
 	for k in dex():
 		r += friend_day(int(k), mol_lv(int(k)))
+		many += int(mol_lv(int(k)) > 0)
 	for m in BOX_MOLS:
 		r += friend_day(str(m["id"]), friend_lv(str(m["id"])))
+		many += int(friend_lv(str(m["id"])) > 0)
 	var up := mol_bonus("farm") + Skins.ab("farm") + isle_bought_n() * float(_gv("isle_pct"))
 	if Revive.on():
 		up += Revive.step() * float(_gv("revive_pct"))
 	# 첫 친구가 생기면 둥지도 함께 생산한다. 첫 레벨 업의 증가량은 그대로 유지한다.
-	return r / 24.0 * (1.0 + up / 100.0) + (econ_f("growth","nest_hour",1.0) if r > 0 else 0.0)
+	# 친구가 하나 올 때마다 둥지도 조금 더 벌어요 (nest_friend, 0 이면 예전처럼 늘 같음) [자동 결정 2026-12-20 04시]
+	return r / 24.0 * (1.0 + up / 100.0) + (econ_f("growth","nest_hour",1.0) + nest_friend() * many if r > 0 else 0.0)
+
+
+## 친구 한 마리가 올 때 둥지가 시간마다 더 버는 젤리
+func nest_friend() -> float:
+	return econ_f("growth", "nest_friend", 0.0)
 
 
 ## 섬 수입 글자 「시간당 N」. 새 경제 초반엔 시간당이 1보다 작아서(친구 셋 = 하루 2.7) 「시간당 1」로 올려 보이면 9배쯤 부풀어요 → 그땐 「하루 2.7」

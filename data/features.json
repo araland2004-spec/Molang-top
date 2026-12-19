@@ -311,5 +311,7 @@
   "map_note": true,
   "map_note_note": "true = 랭킹·상점에서 카드 밖(섬 그림 위)에 놓인 안내 글에 밝은 판을 깔아 지나가는 몰랑이와 안 겹치게(scripts/ui/dex_art.gd map_note) · false = 글만 바로(예전) [자동 결정 2026-12-19 06시]",
   "star_steps": true,
-  "star_steps_note": "true = 별빛 인사 다음에 무지개 · 은하수 인사(scripts/ui/star_hi.gd, 값 economy.json growth.memory_steps) + 다 키운 뒤 결과 카드·도감 추천이 단짝의 다음 인사를 권함 · false = 별빛까지만(산 기록은 남음) [자동 결정 2026-12-20 03시]"
+  "star_steps_note": "true = 별빛 인사 다음에 무지개 · 은하수 인사(scripts/ui/star_hi.gd, 값 economy.json growth.memory_steps) + 다 키운 뒤 결과 카드·도감 추천이 단짝의 다음 인사를 권함 · false = 별빛까지만(산 기록은 남음) [자동 결정 2026-12-20 03시]",
+  "star_all": true,
+  "star_all_note": "true = 별빛·무지개·은하수 인사를 단짝이 아니어도 다 자란(Lv.10) 친구 누구나 배워요: 도감 → 친구 카드 맨 아래 · 단짝 탭 아래 「다음 친구」 · 단짝이 다 배우면 추천도 다른 친구로 · false = 단짝만(산 기록은 남음) [자동 결정 2026-12-20 04시]"
 }

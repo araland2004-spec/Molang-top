@@ -41,6 +41,7 @@
   godot --headless --path . --import   # .godot/extension_list.cfg 에 확장이 들어가요
   ```
   결과(`native/bin/`)는 커밋하지 않아요.
+  - 1분 안에 만들기(클라우드 시험용): 쓰는 클래스만 남기면 1,094개 → 72개 파일, 약 30초. `{"enabled_classes":["RefCounted","Object","OS","ClassDBSingleton","Engine","EditorPlugin","WorkerThreadPool","Image","FileAccess","XMLParser","RenderingServer","RenderingDevice"]}` 를 파일로 두고 위 cmake 줄에 `-DGODOTCPP_BUILD_PROFILE=<그 파일>` 을 더해요. 무한 봇 한 판이 약 40초 → 9초 [2026-12-20]
 
 ## 잰 값 (2026-12-09, 클라우드 PC · 무한 모드 봇)
 - 판 몰랑이 20~29개 프레임 물리: GDScript 평균 8.9ms → C++ 2.5ms

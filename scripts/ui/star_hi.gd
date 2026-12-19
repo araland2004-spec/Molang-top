@@ -12,6 +12,10 @@ const LINES := ["", "이 친구를 톡 누르면 별빛이 피어나요", "톡 �
 const COUNT := [0, 8, 14, 24]      # 톡 누를 때 별 수
 
 
+static func _gp():      # grow_pick.gd 도 이 파일을 미리 불러서, 여기서는 쓸 때 불러요
+	return load("res://scripts/ui/grow_pick.gd")
+
+
 static func on() -> bool:
 	return Save.feat("star_steps", false)
 
@@ -88,13 +92,32 @@ static func row(menus, k) -> Button:
 	return b
 
 
-## 사는 창: 그림 둘레에 별이 도는 미리 보기 + 세 단계 표시
-static func confirm(menus, k) -> void:
+## 단짝 탭 아래: 다른 친구들에게도 (스위치 star_all). 인사를 배운 수 + 다음 친구 버튼 [자동 결정 2026-12-20 04시]
+## 단짝만 꾸밀 수 있으면 친구 하나에 2만 1천이 끝이라, 다 키운 뒤 젤리가 다시 쌓였어요 (밸런스-기준 12-20 04시)
+static func others(menus, v: VBoxContainer) -> void:
+	if not on() or not Save.feat("star_all", false) or not Save.Revive.done():
+		return
+	var all: Array = _gp()._friends().filter(func(k): return Save.friend_lv(k) > 0)
+	var got := all.filter(func(k): return Save.star_lv(k) > 0).size()
+	v.add_child(DArt.caption("인사를 배운 친구   %d / %d" % [got, all.size()], 30))
+	var p := _cheap(all.filter(func(k): return not Save.pal_keys().has(k) and Save.star_ok(k)))
+	if p.is_empty():
+		v.add_child(DArt.caption("Lv.%d까지 키운 친구는 단짝이 아니어도 배울 수 있어요" % Save.MOL_LV_MAX, 23))
+		return
+	var b: Button = _gp()._btn(p, "%s에게 %s  ·  젤리 %s  ›" % [_gp().name_of(p["who"]), p["star"], menus.main._comma(p["cost"])], 88, 26)
+	b.name = "StarNext"
+	b.pressed.connect(func(): confirm(menus, p["who"]))
+	v.add_child(b)
+
+
+## 사는 창: 그림 둘레에 별이 도는 미리 보기 + 세 단계 표시. back = 닫거나 산 뒤 돌아갈 곳 (없으면 단짝 탭)
+static func confirm(menus, k, back := Callable()) -> void:
+	if not back.is_valid(): back = menus.open_dex.bind("pals")
 	var lv: int = Save.star_lv(k) + 1
 	var price: int = Save.star_price(k)
 	if price <= 0:
 		return
-	var c: Control = A.popup(menus, menus.open_dex.bind("pals"), 640)
+	var c: Control = A.popup(menus, back, 640)
 	A.label(c, NAMES[lv], 50, 30, 540, 78, 46)
 	var p := Preview.new()
 	p.lv = lv
@@ -103,12 +126,13 @@ static func confirm(menus, k) -> void:
 	A.pic(c, DArt.texture(Save.Story.key_of(k)), 220, 138, 200, 162)
 	A.label(c, "   ".join([1, 2, 3].map(func(i): return ("● " if i <= lv else "○ ") + str(NAMES[i]).trim_suffix(" 인사"))), 20, 330, 600, 44, 26, A.GOLD)
 	A.label(c, LINES[lv], 20, 378, 600, 52, 27)
-	A.label(c, "한 번 구매하면 단짝을 바꿔도 남아요", 20, 430, 600, 44, 24)
+	var pal: bool = Save.pal_keys().has(k)
+	A.label(c, "한 번 구매하면 단짝을 바꿔도 남아요" if pal else "%s 배워요 · 한 번 구매하면 늘 남아요" % Mol.josa(_gp().name_of(k), "이", "가"), 20, 430, 600, 44, 24)
 	var b: Button = A.button(c, "젤리 %s개로 구매" % menus.main._comma(price), 52, 486, 536, 96, func():
 		if is_instance_valid(menus.sheet) and menus.sheet.is_ancestor_of(c) and Save.star_lv(k) == lv - 1 and Save.buy_stars(k):
-			menus.open_dex("pals")
+			back.call()
 			menus.rest_sheet()
-			menus.main.toast_top("%s 배웠어요! 만나기를 눌러 보세요" % Mol.josa(NAMES[lv], "을", "를")), true, 32)
+			menus.main.toast_top("%s 배웠어요! %s" % [Mol.josa(NAMES[lv], "을", "를"), "만나기를 눌러 보세요" if pal else "섬에서 톡 눌러 보세요"]), true, 32)
 	b.name = "StarBuy"
 	b.disabled = int(Save.d["jelly"]) < price
 	if b.disabled:
@@ -116,12 +140,17 @@ static func confirm(menus, k) -> void:
 		A.label(c, "젤리 %s개만 더 모으면 돼요" % menus.main._comma(price - int(Save.d["jelly"])), 20, 586, 600, 36, 23, A.GOLD)
 
 
-## 다 키웠을 때 결과 카드·도감 추천: 단짝의 다음 인사 중 가장 싼 것 (없으면 {})
+## 다 키웠을 때 결과 카드·도감 추천: 단짝의 다음 인사 중 가장 싼 것, 단짝이 다 배웠으면 다른 친구 (없으면 {})
 static func pick() -> Dictionary:
 	if not on() or not Save.Revive.done():
 		return {}
+	var p := _cheap(Save.pal_keys())
+	return p if not p.is_empty() or not Save.feat("star_all", false) else _cheap(_gp()._friends().filter(func(k): return Save.star_ok(k)))
+
+
+static func _cheap(ks: Array) -> Dictionary:
 	var best := {}
-	for k in Save.pal_keys():
+	for k in ks:
 		var c: int = Save.star_price(k)
 		if c > 0 and (best.is_empty() or c < int(best["cost"])):
 			var have := int(Save.d["jelly"])

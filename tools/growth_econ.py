@@ -2,7 +2,8 @@
 """키우기 경제 계산기 (스위치 features.json growth_econ · docs/밸런스-기준.md 2026-12-17 저녁).
 젤리 = 키우는 데만(친구 레벨 · 섬 살리기 · 새 섬 · 연구 · 상자 조금 더), 상자 = 하루 선물. 값은 data/*.json 을 그대로 읽어요.
    python3 tools/growth_econ.py [씨앗 수]
-판 표본 = balance_bot.gd 결과 tools/balance_runs_20261217.txt(섬 0단계) · balance_runs_20261218_lift.txt(섬 10·20단계, 원이 올라가 길어진 판 · 하루 첫 판은 아이템 5종)
+판 표본 = balance_bot.gd 결과 tools/balance_runs_20261220_lift.txt(섬 0·10·20단계 10판씩, 원이 올라가 길어진 판 · 하루 첫 판은 아이템 5종) · 오늘의 판 점수는 balance_runs_20261220.txt
+   ★ 식을 옮겨 적은 계산기라 게임과 다를 수 있어요 → 진짜 저장 코드로 사는 tools/econ_play.gd 와 맞춰 봐요(12-20 04시엔 첫 주 하루 젤리가 이쪽이 10~25% 적게 나왔어요)
    별빛 인사(growth.memory_price · memory_steps)는 다른 젤리 쓸 곳이 다 끝난 뒤에 사는 것으로 셈 · STAR=3000,6000,12000 이면 그 값으로 · STAR=0 이면 빼고
    LIFT=0 이면 예전처럼 섬 0단계 판만 · ECON=<파일> 이면 다른 economy.json 으로"""
 import os,sys,json,random,statistics as st
@@ -11,11 +12,14 @@ E=json.load(open(os.environ['ECON'])) if 'ECON' in os.environ else J('economy.js
 STAR=[int(x) for x in os.environ['STAR'].split(',')] if 'STAR' in os.environ else [V.get('memory_price',0)]+V.get('memory_steps',[])
 STAR=[x for x in STAR if x>0]
 runs={}; key=''      # 열쇠 = 실력 + ('' 섬 0단계 · '/10' · '/20' · '/20i' 아이템 5종)
-for l in list(open(os.path.join(H,'balance_runs_20261217.txt')))+(list(open(os.path.join(H,'balance_runs_20261218_lift.txt'))) if os.environ.get('LIFT')!='0' else []):
+for l in open(os.path.join(H,'balance_runs_20261220_lift.txt')):
     if l.startswith('SET'):
-        p=l.strip().split('|'); key='/'+p[2]+('' if p[3]=='-' else 'i')
+        p=l.strip().split('|'); key='' if p[2]=='0' else '/'+p[2]+('' if p[3]=='-' else 'i')
     if l.startswith('RUN'):
-        p=l.strip().split('|'); p[1]+=key; runs.setdefault(p[1],[]).append((int(p[2]),int(p[3]),{int(a.split(':')[0]):int(a.split(':')[1]) for a in p[5].split(',')}))
+        p=l.strip().split('|')
+        if key and os.environ.get('LIFT')=='0': continue
+        p[1]+=key; runs.setdefault(p[1],[]).append((int(p[2]),int(p[3]),{int(a.split(':')[0]):int(a.split(':')[1]) for a in p[5].split(',')}))
+DAY=[int(l.split('score ')[1]) for l in open(os.path.join(H,'balance_runs_20261220.txt')) if l.startswith('DAY')]
 meet={int(k):v for k,v in G['meet'].items()}
 RAR=[0]*8+[1]*6+[2]*7+[3]+[0,0,1,2]; SEASON=set(range(22,26)); ALL=len(RAR)
 QUEST=[30,20,20,20,30,50,40,60,50,100,80,100,60,150]
@@ -34,7 +38,7 @@ def sim(prof,how,days=200,seed=0):
     def rate():      # 하루 젤리
         r=sum(l*ms(l)*(V['num_base']+V['num_tier']*t) for t,l in lv.items())
         r+=sum(l*ms(l)*V['box_gain'][min(RAR[i],2)]*(1+V['family_pct']/100*min(V['family_max'],own[i]-1)) for i,l in blv.items())
-        return r*(1+(V['revive_pct']*rv+V['isle_pct']*isles+5*lv.get(8,0))/100)+(24*V.get('nest_hour',0) if r>0 else 0)      # 둥지: 친구가 하나라도 있으면 시간당 nest_hour (save.gd farm_rate_f)
+        return r*(1+(V['revive_pct']*rv+V['isle_pct']*isles+5*lv.get(8,0))/100)+(24*(V.get('nest_hour',0)+V.get('nest_friend',0)*(len(lv)+len(blv))) if r>0 else 0)      # 둥지: 친구가 하나라도 있으면 시간당 nest_hour (save.gd farm_rate_f)
     def draw():
         nonlocal dup,stock
         rr=0;x=R.random()*100
@@ -61,8 +65,8 @@ def sim(prof,how,days=200,seed=0):
             if paid<E['endless']['paid_per_day']:
                 paid+=1;v=(min(260,sc//E['endless']['flat_div'])+40)*jb;add('판',v)
                 if paid<=E['ad_x2']['per_day'] and nad>1: add('광고',min(E['ad_x2']['max'],v))
-        th,sc,m=R.choice(runs[sk]);add('오늘의판',E['daily']['base']+min(E['endless']['flat_cap'],sc//E['endless']['flat_div']))
-        for _ in range(ns):
+        sc=R.choice(DAY);add('오늘의판',E['daily']['base']+min(E['endless']['flat_cap'],sc//E['endless']['flat_div']))
+        for _ in range(6 if d==1 else ns):      # 첫날은 처음 안내로 6단계까지
             if stage<50: stage+=1;add('판',(60 if stage%5==0 else 40) if stage<=20 else (150 if stage%5==0 else 60))
         add('미션',[50,60,30,80,100,30,90][(d-1)%7]+130);add('선물',30);add('광고',min(nad,E['ad_reward']['per_day'])*E['ad_reward']['min'])
         if q<14 and d%(1 if q<6 else 3)==0: add('미션',QUEST[q]*3);q+=1

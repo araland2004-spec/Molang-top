@@ -912,11 +912,12 @@ func welcome_group() -> void:
 	Social.button(c,label,48,505,544,94,func():
 		if not is_instance_valid(sheet) or not sheet.is_ancestor_of(c): return
 		var n:=Save.Grow.bring_group()
+		var more:=n*Save.nest_friend()
 		close_sheet()
 		if n>0:
 			main.spawn_molangs()
 			main.refresh_ui()
-			main._toast("친구 %d마리가 섬에 왔어요!"%n),true,36)
+			main._toast("친구 %d마리가 섬에 왔어요!"%n+("\n섬 젤리 시간당 +%s"%Save.day_text(more) if more>0 else "")),true,36)
 	Social.button(c,"나중에 도감에서 보기",80,606,480,68,later,false,26)
 
 func _pal_page(v:VBoxContainer) -> void:
@@ -952,6 +953,7 @@ func _pal_page(v:VBoxContainer) -> void:
 		var go:=DArt.button("단짝 고르기  ›",true,86,30)
 		go.pressed.connect(func(): dex_filter="all"; open_dex("num"))
 		v.add_child(go)
+	StarHi.others(self,v)
 	if not Save.Revive.done():
 		v.add_child(DArt.caption("섬 복원을 마치면 별빛 인사를 꾸밀 수 있어요",22))
 
